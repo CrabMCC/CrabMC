@@ -118,6 +118,11 @@ pub async fn spawn_supervised_launch(spec: &SupervisorLaunchSpec) -> Result<u32>
         // Coloca o supervisor em um novo grupo de processos para sobreviver ao encerramento da GUI.
         sup_cmd.process_group(0);
     }
+    #[cfg(windows)]
+    {
+        // CREATE_NO_WINDOW | CREATE_NEW_PROCESS_GROUP para rodar em segundo plano sem abrir console.
+        sup_cmd.creation_flags(0x0800_0000 | 0x0000_0200);
+    }
 
     let mut sup_child = sup_cmd.spawn().map_err(|err| {
         LauncherError::Launch(format!("Failed to spawn process supervisor: {err}"))
@@ -326,6 +331,10 @@ pub async fn run_supervisor(
         #[cfg(unix)]
         {
             relaunch.process_group(0);
+        }
+        #[cfg(windows)]
+        {
+            relaunch.creation_flags(0x0000_0200);
         }
         let _ = relaunch.spawn();
     }

@@ -1,0 +1,448 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  build-linux:
+    name: Build & Validate Linux (x86_64)
+    runs-on: ubuntu-22.04
+    outputs:
+      version: ${{ steps.meta.outputs.version }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Read version from Cargo.toml
+        id: meta
+        shell: bash
+        run: |
+          VERSION="$(grep -m1 '^version' Cargo.toml | sed -E 's/.*"([^"]+)".*/\1/')"
+          echo "version=${VERSION}" >> "${GITHUB_OUTPUT}"
+          echo "Detected Cargo.toml version: ${VERSION}"
+          if [[ "${GITHUB_REF_TYPE}" == "tag" ]]; then
+            EXPECTED="v${VERSION}"
+            if [[ "${GITHUB_REF_NAME}" != "${EXPECTED}" ]]; then
+              echo "::error::Tag '${GITHUB_REF_NAME}' does not match Cargo.toml version '${EXPECTED}'"
+              exit 1
+            fi
+          fi
+
+      - name: Install Linux build and validation dependencies
+        shell: bash
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            pkg-config \
+            libfontconfig1-dev \
+            libdbus-1-dev \
+            libxkbcommon-dev \
+            libwayland-dev \
+            libx11-dev \
+            libgl1-mesa-dev \
+            libegl1-mesa-dev \
+            libgl1-mesa-dri \
+            desktop-file-utils \
+            appstream \
+            xvfb \
+            file
+
+      - name: Install Rust stable toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Cargo artifacts
+        uses: Swatinem/rust-cache@v2
+
+      - name: Run unit and integration tests
+        shell: bash
+        run: cargo test --locked
+
+      - name: Build release binary
+        shell: bash
+        run: cargo build --release --locked
+
+      - name: Inspect Linux shared libraries and glibc compatibility
+        shell: bash
+        run: |
+          echo "Dynamic dependencies:"
+          ldd target/release/crab-launcher
+          MAX_GLIBC="$(objdump -T target/release/crab-launcher | grep -oE 'GLIBC_[0-9]+\.[0-9]+(\.[0-9]+)?' | sort -Vu | tail -n1 || true)"
+          echo "Maximum GLIBC symbol requirement: ${MAX_GLIBC}"
+          if [[ -n "${MAX_GLIBC}" ]]; then
+            VER="${MAX_GLIBC#GLIBC_}"
+            if [[ "$(printf '%s\n2.35\n' "${VER}" | sort -V | tail -n1)" != "2.35" ]]; then
+              echo "::error::Binary requires ${MAX_GLIBC}, exceeding ubuntu-22.04 glibc 2.35 baseline"
+              exit 1
+            fi
+          fi
+
+      - name: Validate desktop entry and AppStream metadata
+        shell: bash
+        run: |
+          desktop-file-validate packaging/linux/org.crablauncher.Crab.desktop
+          appstreamcli validate --no-net packaging/linux/org.crablauncher.Crab.metainfo.xml
+
+      - name: Download appimagetool
+        shell: bash
+        run: |
+          curl -fsSL -o "${RUNNER_TEMP}/appimagetool" \
+            "https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage"
+          chmod +x "${RUNNER_TEMP}/appimagetool"
+
+      - name: Package AppImage and tarball
+        shell: bash
+        env:
+          APPIMAGETOOL: ${{ runner.temp }}/appimagetool
+        run: |
+          bash packaging/linux/package-appimage.sh "${{ steps.meta.outputs.version }}"
+          bash packaging/linux/package-tarball.sh "${{ steps.meta.outputs.version }}"
+          ls -lh dist/
+
+      - name: Validate Linux tarball and AppImage startup
+        shell: bash
+        run: |
+          VERSION="${{ steps.meta.outputs.version }}"
+          TARBALL="dist/Crab-${VERSION}-linux-x64.tar.gz"
+          APPIMAGE="dist/Crab-${VERSION}-linux-x64.AppImage"
+
+          # 1. Inspect tarball contents for unexpected dev/secret artifacts
+          tar -tzf "${TARBALL}" > "${RUNNER_TEMP}/tar-files.txt"
+          cat "${RUNNER_TEMP}/tar-files.txt"
+          if grep -E '(^|/)\.git/|accounts\.json|config\.json|\.env($|/)|target/' "${RUNNER_TEMP}/tar-files.txt"; then
+            echo "::error::Unexpected development or user data file found in tarball"
+            exit 1
+          fi
+
+          # 2. Extract tarball and validate CLI + clean First-Run GUI startup
+          TEST_TAR="${RUNNER_TEMP}/test-tar"
+          mkdir -p "${TEST_TAR}/extract" "${TEST_TAR}/xdg-config" "${TEST_TAR}/xdg-data" "${TEST_TAR}/xdg-cache"
+          tar -xzf "${TARBALL}" -C "${TEST_TAR}/extract"
+          BIN="${TEST_TAR}/extract/Crab-${VERSION}-linux-x64/crab-launcher"
+
+          VER_OUT="$("${BIN}" --version)"
+          echo "Tarball --version: ${VER_OUT}"
+          test "${VER_OUT}" = "crab-launcher ${VERSION}"
+
+          XDG_CONFIG_HOME="${TEST_TAR}/xdg-config" \
+          XDG_DATA_HOME="${TEST_TAR}/xdg-data" \
+          XDG_CACHE_HOME="${TEST_TAR}/xdg-cache" \
+          LIBGL_ALWAYS_SOFTWARE=1 \
+          SLINT_BACKEND=winit-software \
+          xvfb-run -a "${BIN}" >"${TEST_TAR}/startup.log" 2>&1 &
+          APP_PID=$!
+          sleep 4
+          if ! kill -0 "${APP_PID}" 2>/dev/null; then
+            cat "${TEST_TAR}/startup.log"
+            echo "::error::Tarball binary exited prematurely during startup test"
+            exit 1
+          fi
+          kill "${APP_PID}" 2>/dev/null || true
+          wait "${APP_PID}" 2>/dev/null || true
+          cat "${TEST_TAR}/startup.log"
+          test -f "${TEST_TAR}/xdg-config/crab/config.json"
+          grep -q '"completed": false' "${TEST_TAR}/xdg-config/crab/config.json"
+
+          # 3. Validate AppImage CLI + clean First-Run GUI startup (without FUSE)
+          TEST_APP="${RUNNER_TEMP}/test-appimage"
+          mkdir -p "${TEST_APP}/xdg-config" "${TEST_APP}/xdg-data" "${TEST_APP}/xdg-cache"
+          APP_VER_OUT="$(APPIMAGE_EXTRACT_AND_RUN=1 "${APPIMAGE}" --version)"
+          echo "AppImage --version: ${APP_VER_OUT}"
+          test "${APP_VER_OUT}" = "crab-launcher ${VERSION}"
+
+          APPIMAGE_EXTRACT_AND_RUN=1 \
+          XDG_CONFIG_HOME="${TEST_APP}/xdg-config" \
+          XDG_DATA_HOME="${TEST_APP}/xdg-data" \
+          XDG_CACHE_HOME="${TEST_APP}/xdg-cache" \
+          LIBGL_ALWAYS_SOFTWARE=1 \
+          SLINT_BACKEND=winit-software \
+          xvfb-run -a "${APPIMAGE}" >"${TEST_APP}/startup.log" 2>&1 &
+          APP_PID=$!
+          sleep 4
+          if ! kill -0 "${APP_PID}" 2>/dev/null; then
+            cat "${TEST_APP}/startup.log"
+            echo "::error::AppImage exited prematurely during startup test"
+            exit 1
+          fi
+          kill "${APP_PID}" 2>/dev/null || true
+          wait "${APP_PID}" 2>/dev/null || true
+          cat "${TEST_APP}/startup.log"
+          test -f "${TEST_APP}/xdg-config/crab/config.json"
+          grep -q '"completed": false' "${TEST_APP}/xdg-config/crab/config.json"
+          if test -f "${TEST_APP}/xdg-data/applications/org.crablauncher.Crab.desktop"; then
+            echo "::error::AppImage should not write a temporary mount .desktop file"
+            exit 1
+          fi
+
+      - name: Upload Linux release artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: linux-x64-packages
+          path: |
+            dist/Crab-${{ steps.meta.outputs.version }}-linux-x64.AppImage
+            dist/Crab-${{ steps.meta.outputs.version }}-linux-x64.tar.gz
+          if-no-files-found: error
+
+  build-windows:
+    name: Build & Validate Windows (x86_64)
+    runs-on: windows-latest
+    outputs:
+      version: ${{ steps.meta.outputs.version }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Read version from Cargo.toml
+        id: meta
+        shell: pwsh
+        run: |
+          $cargoToml = Get-Content -Raw Cargo.toml
+          if ($cargoToml -notmatch '(?m)^version\s*=\s*"([^"]+)"') {
+            throw "Could not parse version from Cargo.toml"
+          }
+          $version = $Matches[1]
+          "version=$version" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          Write-Host "Detected Cargo.toml version: $version"
+          if ($env:GITHUB_REF_TYPE -eq "tag") {
+            $expected = "v$version"
+            if ($env:GITHUB_REF_NAME -ne $expected) {
+              throw "Tag '$env:GITHUB_REF_NAME' does not match Cargo.toml version '$expected'"
+            }
+          }
+
+      - name: Install Rust stable toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Cargo artifacts
+        uses: Swatinem/rust-cache@v2
+
+      - name: Ensure Inno Setup 6 is available
+        shell: pwsh
+        run: |
+          $iscc = Get-Command ISCC.exe -ErrorAction SilentlyContinue
+          if (-not $iscc) {
+            $paths = @(
+              "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe",
+              "$env:ProgramFiles\Inno Setup 6\ISCC.exe"
+            )
+            $found = $paths | Where-Object { Test-Path $_ } | Select-Object -First 1
+            if (-not $found) {
+              choco install innosetup -y --no-progress
+            }
+          }
+
+      - name: Run unit and integration tests
+        shell: pwsh
+        run: cargo test --locked
+
+      - name: Build release binary
+        shell: pwsh
+        run: cargo build --release --locked
+
+      - name: Package Windows installer and portable ZIP
+        shell: pwsh
+        run: |
+          $ver = "${{ steps.meta.outputs.version }}"
+          .\packaging\windows\package-installer.ps1 -Version $ver
+          .\packaging\windows\package-portable.ps1 -Version $ver
+          Get-ChildItem dist | Format-Table Name, Length
+
+      - name: Validate portable ZIP and Inno Setup installer
+        shell: pwsh
+        run: |
+          Set-StrictMode -Version Latest
+          $ErrorActionPreference = "Stop"
+          $ver = "${{ steps.meta.outputs.version }}"
+          $zipPath = (Resolve-Path "dist\Crab-$ver-windows-x64-portable.zip").Path
+          $setupPath = (Resolve-Path "dist\Crab-$ver-windows-x64-setup.exe").Path
+
+          # 1. Validate portable ZIP contents, portable data isolation, and First-Run startup
+          $portableTest = Join-Path $env:RUNNER_TEMP "test-portable"
+          if (Test-Path $portableTest) { Remove-Item -Recurse -Force $portableTest }
+          Expand-Archive -Path $zipPath -DestinationPath $portableTest
+          $portableDir = Join-Path $portableTest "Crab-$ver-windows-x64-portable"
+          $portableExe = Join-Path $portableDir "crab-launcher.exe"
+
+          foreach ($req in @("crab-launcher.exe", "portable.txt", "README-PORTABLE.txt", "LICENSE", "TERMS.md", "PRIVACY.md", "THIRD_PARTY_NOTICES.md")) {
+            if (-not (Test-Path (Join-Path $portableDir $req))) {
+              throw "Missing expected file in portable archive: $req"
+            }
+          }
+
+          $verOut = (& $portableExe --version | Out-String).Trim()
+          Write-Host "Portable --version: $verOut"
+          if ($verOut -ne "crab-launcher $ver") {
+            throw "Unexpected portable --version output: '$verOut'"
+          }
+
+          $env:SLINT_BACKEND = "winit-software"
+          $proc = Start-Process -FilePath $portableExe -WorkingDirectory $portableDir -PassThru
+          Start-Sleep -Seconds 5
+          if ($proc.HasExited) {
+            throw "Portable crab-launcher.exe exited prematurely (code $($proc.ExitCode))"
+          }
+          Stop-Process -Id $proc.Id -Force
+          $proc.WaitForExit()
+
+          $portableConfig = Join-Path $portableDir "data\config.json"
+          if (-not (Test-Path $portableConfig)) {
+            throw "Portable mode did not create config.json inside data\: $portableConfig"
+          }
+          $portableCfgText = Get-Content -Raw $portableConfig
+          if ($portableCfgText -notmatch '"completed"\s*:\s*false') {
+            throw "Expected First-Run Setup completed=false in portable config.json"
+          }
+
+          # 2. Validate Inno Setup installation, startup, manual upgrade data preservation, and uninstallation
+          $installDir = Join-Path $env:RUNNER_TEMP "crab-installed"
+          if (Test-Path $installDir) { Remove-Item -Recurse -Force $installDir }
+
+          $setupProc = Start-Process -FilePath $setupPath `
+            -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/CURRENTUSER", "/DIR=`"$installDir`"" `
+            -Wait -PassThru
+          if ($setupProc.ExitCode -ne 0) {
+            throw "Inno Setup installer failed with exit code $($setupProc.ExitCode)"
+          }
+
+          $installedExe = Join-Path $installDir "crab-launcher.exe"
+          $uninstaller = Join-Path $installDir "unins000.exe"
+          foreach ($req in @($installedExe, $uninstaller, (Join-Path $installDir "LICENSE"), (Join-Path $installDir "TERMS.md"), (Join-Path $installDir "PRIVACY.md"))) {
+            if (-not (Test-Path $req)) {
+              throw "Missing expected installed file: $req"
+            }
+          }
+
+          $instVerOut = (& $installedExe --version | Out-String).Trim()
+          Write-Host "Installed --version: $instVerOut"
+          if ($instVerOut -ne "crab-launcher $ver") {
+            throw "Unexpected installed --version output: '$instVerOut'"
+          }
+
+          $appDataRoot = Join-Path $env:APPDATA "crab\crab"
+          if (Test-Path $appDataRoot) { Remove-Item -Recurse -Force $appDataRoot }
+
+          $proc2 = Start-Process -FilePath $installedExe -WorkingDirectory $installDir -PassThru
+          Start-Sleep -Seconds 5
+          if ($proc2.HasExited) {
+            throw "Installed crab-launcher.exe exited prematurely (code $($proc2.ExitCode))"
+          }
+          Stop-Process -Id $proc2.Id -Force
+          $proc2.WaitForExit()
+
+          $installedConfig = Join-Path $appDataRoot "config\config.json"
+          if (-not (Test-Path $installedConfig)) {
+            throw "Installed build did not create config.json at $installedConfig"
+          }
+          $installedCfgText = Get-Content -Raw $installedConfig
+          if ($installedCfgText -notmatch '"completed"\s*:\s*false') {
+            throw "Expected First-Run Setup completed=false in installed config.json"
+          }
+
+          # Simulate user data before manual upgrade
+          $markerDir = Join-Path $appDataRoot "data\instances\upgrade-check"
+          New-Item -ItemType Directory -Force -Path $markerDir | Out-Null
+          $markerFile = Join-Path $markerDir "instance.json"
+          '{"name":"Upgrade Preservation Check"}' | Set-Content -Path $markerFile -Encoding UTF8
+
+          $upgradeProc = Start-Process -FilePath $setupPath `
+            -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/CURRENTUSER", "/DIR=`"$installDir`"" `
+            -Wait -PassThru
+          if ($upgradeProc.ExitCode -ne 0) {
+            throw "Manual upgrade via installer failed with exit code $($upgradeProc.ExitCode)"
+          }
+          if (-not (Test-Path $markerFile) -or -not (Test-Path $installedConfig)) {
+            throw "Manual upgrade failed to preserve existing user data!"
+          }
+
+          $uninstallProc = Start-Process -FilePath $uninstaller `
+            -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART" `
+            -Wait -PassThru
+          if ($uninstallProc.ExitCode -ne 0) {
+            throw "Uninstaller failed with exit code $($uninstallProc.ExitCode)"
+          }
+          if (-not (Test-Path $markerFile)) {
+            throw "Uninstaller unexpectedly removed user instance data!"
+          }
+
+      - name: Upload Windows release artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-x64-packages
+          path: |
+            dist/Crab-${{ steps.meta.outputs.version }}-windows-x64-setup.exe
+            dist/Crab-${{ steps.meta.outputs.version }}-windows-x64-portable.zip
+          if-no-files-found: error
+
+  publish-release:
+    name: Generate Checksums & Stage GitHub Release
+    needs:
+      - build-linux
+      - build-windows
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-22.04
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Download build artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: release-artifacts
+          merge-multiple: true
+
+      - name: Verify expected artifacts and generate SHA256SUMS.txt
+        shell: bash
+        run: |
+          VERSION="${{ needs.build-linux.outputs.version }}"
+          cd release-artifacts
+          EXPECTED=(
+            "Crab-${VERSION}-windows-x64-setup.exe"
+            "Crab-${VERSION}-windows-x64-portable.zip"
+            "Crab-${VERSION}-linux-x64.AppImage"
+            "Crab-${VERSION}-linux-x64.tar.gz"
+          )
+          for file in "${EXPECTED[@]}"; do
+            if [[ ! -s "${file}" ]]; then
+              echo "::error::Missing or empty release artifact: ${file}"
+              exit 1
+            fi
+          done
+
+          sha256sum "${EXPECTED[@]}" > SHA256SUMS.txt
+          sha256sum -c SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      - name: Upload assets to GitHub Release (draft pre-release)
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          VERSION="${{ needs.build-linux.outputs.version }}"
+          ASSETS=(
+            "release-artifacts/Crab-${VERSION}-windows-x64-setup.exe"
+            "release-artifacts/Crab-${VERSION}-windows-x64-portable.zip"
+            "release-artifacts/Crab-${VERSION}-linux-x64.AppImage"
+            "release-artifacts/Crab-${VERSION}-linux-x64.tar.gz"
+            "release-artifacts/SHA256SUMS.txt"
+          )
+
+          if gh release view "${TAG}" >/dev/null 2>&1; then
+            gh release upload "${TAG}" "${ASSETS[@]}" --clobber
+          else
+            gh release create "${TAG}" "${ASSETS[@]}" \
+              --draft \
+              --prerelease \
+              --title "Crab Launcher ${TAG}" \
+              --generate-notes
+          fi

@@ -22,7 +22,7 @@ reqwest = { version = "0.12", default-features = false, features = ["json", "rus
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sha1 = "0.10"
-slint = { version = "1.19", default-features = false, features = ["std", "backend-winit", "renderer-femtovg", "compat-1-2"] }
+slint = { version = "1.19", default-features = false, features = ["std", "backend-winit", "renderer-femtovg", "renderer-software", "compat-1-2"] }
 tar = "0.4"
 tempfile = "3"
 thiserror = "2"
@@ -37,6 +37,15 @@ zip = { version = "2", default-features = false, features = ["deflate"] }
 [build-dependencies]
 slint-build = "1.19"
 rspolib = "0.1.2"
+
+[target.'cfg(windows)'.dependencies]
+rfd = { version = "0.15", default-features = false }
+
+[target.'cfg(windows)'.build-dependencies]
+winresource = "0.1"
+
+[profile.release]
+strip = "symbols"
 
 [profile.dev]
 opt-level = 1

@@ -2,12 +2,34 @@ use crate::core::tweaks::model::SystemCapabilities;
 
 /// Detecta a quantidade aproximada de memória RAM física total do sistema em MiB.
 pub fn detect_system_memory_mib() -> Option<u64> {
-    read_proc_meminfo_mib("MemTotal:")
+    #[cfg(target_os = "linux")]
+    {
+        read_proc_meminfo_mib("MemTotal:")
+    }
+    #[cfg(target_os = "windows")]
+    {
+        crate::platform::windows::detect_windows_memory_mib().map(|(total, _)| total)
+    }
+    #[cfg(not(any(target_os = "linux", target_os = "windows")))]
+    {
+        None
+    }
 }
 
-/// Detecta a memória RAM disponível do sistema em MiB (via `/proc/meminfo` no Linux).
+/// Detecta a memória RAM disponível do sistema em MiB.
 pub fn detect_available_memory_mib() -> Option<u64> {
-    read_proc_meminfo_mib("MemAvailable:")
+    #[cfg(target_os = "linux")]
+    {
+        read_proc_meminfo_mib("MemAvailable:")
+    }
+    #[cfg(target_os = "windows")]
+    {
+        crate::platform::windows::detect_windows_memory_mib().map(|(_, avail)| avail)
+    }
+    #[cfg(not(any(target_os = "linux", target_os = "windows")))]
+    {
+        None
+    }
 }
 
 /// Detecta a resolução nativa do monitor principal quando disponível (sem presumir valores fixos).
@@ -46,23 +68,16 @@ pub fn detect_native_monitor_resolution() -> Option<(u32, u32)> {
     }
 }
 
+#[cfg(target_os = "linux")]
 fn read_proc_meminfo_mib(prefix: &str) -> Option<u64> {
-    #[cfg(target_os = "linux")]
-    {
-        let content = std::fs::read_to_string("/proc/meminfo").ok()?;
-        for line in content.lines() {
-            if let Some(rest) = line.strip_prefix(prefix) {
-                let kb: u64 = rest.split_whitespace().next()?.parse().ok()?;
-                return Some(kb / 1024);
-            }
+    let content = std::fs::read_to_string("/proc/meminfo").ok()?;
+    for line in content.lines() {
+        if let Some(rest) = line.strip_prefix(prefix) {
+            let kb: u64 = rest.split_whitespace().next()?.parse().ok()?;
+            return Some(kb / 1024);
         }
-        None
     }
-    #[cfg(not(target_os = "linux"))]
-    {
-        let _ = prefix;
-        None
-    }
+    None
 }
 
 /// Formata um valor em MiB como `XXXX MiB (X.X GiB)`.
@@ -83,7 +98,7 @@ pub fn format_system_info_report_from_caps(caps: &SystemCapabilities) -> String 
     let avail_ram = format_mib_display(detect_available_memory_mib());
 
     format!(
-        "Crab Launcher v{}\nOperating System: {}\nCPU Architecture: {}\nPhysical Memory: {} (Available: {})\nGraphics Adapter: {}\nDisplay Session: {}\nGameMode: {}\nMangoHud: {}\nVulkan: {}\nMesa Zink: {}\nUI Toolkit: Slint 1.19\nLicense: MIT",
+        "Crab Launcher v{}\nOperating System: {}\nCPU Architecture: {}\nPhysical Memory: {} (Available: {})\nGraphics Adapter: {}\nDisplay Session: {}\nGameMode: {}\nMangoHud: {}\nVulkan: {}\nMesa Zink: {}\nUI Toolkit: Slint 1.19\nLicense: GPL-3.0-only",
         env!("CARGO_PKG_VERSION"),
         caps.os_name,
         caps.cpu_arch,

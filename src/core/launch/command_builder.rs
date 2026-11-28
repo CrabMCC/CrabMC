@@ -25,6 +25,11 @@ impl LaunchCommand {
         cmd.current_dir(&self.working_dir)
             .args(&self.args)
             .envs(&self.env);
+        #[cfg(windows)]
+        {
+            // Evita janela de terminal atrás do jogo quando stdout/stderr são capturados pelo Crab.
+            cmd.creation_flags(0x0800_0000);
+        }
         cmd
     }
 

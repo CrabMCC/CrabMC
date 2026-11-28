@@ -855,10 +855,11 @@ pub fn run(rt: Handle) -> Result<()> {
         state,
     };
 
-    // Integração desktop Linux (ícone XDG + arquivo .desktop sem exigir root)
-    let _ = crab_launcher::platform::desktop::ensure_linux_desktop_integration(include_bytes!(
-        "../assets/branding/logo-icon.svg"
-    ));
+    // Integração desktop Linux (ícones XDG + arquivo .desktop sem exigir root)
+    let _ = crab_launcher::platform::desktop::ensure_linux_desktop_integration(
+        include_bytes!("../packaging/linux/org.crablauncher.Crab.png"),
+        include_bytes!("../assets/branding/logo-icon.svg"),
+    );
 
     let main_window = MainWindow::new().expect("Failed to create MainWindow");
     let setup_window =
@@ -3382,13 +3383,11 @@ fn wire_settings_callbacks(
             let sw_clone = sw.clone();
             let key_str = key.to_string();
             std::thread::spawn(move || {
-                let picked = std::process::Command::new("zenity")
-                    .args(["--file-selection", "--directory", "--title=Select Folder"])
-                    .output()
+                let title = localization::message("Select Folder");
+                let picked = crab_launcher::platform::pick_folder(title.as_str())
                     .ok()
-                    .filter(|o| o.status.success())
-                    .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
-                    .filter(|s| !s.is_empty());
+                    .flatten()
+                    .map(|p| p.to_string_lossy().into_owned());
                 if let Some(dir) = picked {
                     let _ = std::fs::create_dir_all(&dir);
                     let _ = slint::invoke_from_event_loop(move || {
@@ -5290,7 +5289,12 @@ fn start_launch_flow_with_mode(
 
         // 6. Modo Close Launcher: estabelece supervisor headless ANTES de encerrar a interface gráfica
         if effective.on_launch_behavior == LaunchBehavior::Close {
-            let launcher_exe = match std::env::current_exe() {
+            let launcher_exe = match std::env::var_os("APPIMAGE")
+                .map(PathBuf::from)
+                .filter(|p| p.is_file())
+                .map(Ok)
+                .unwrap_or_else(std::env::current_exe)
+            {
                 Ok(p) => p,
                 Err(err) => {
                     set_status(
@@ -9506,23 +9510,24 @@ fn refresh_edit_resources_ui(win: &EditInstanceWindow, svc: &Services, inst: &In
 }
 
 fn pick_zip_dialog(title: &str, save_mode: bool) -> Option<PathBuf> {
-    let mut cmd = std::process::Command::new("zenity");
-    cmd.arg("--file-selection")
-        .arg("--title")
-        .arg(localization::message(title).as_str());
+    let localized = localization::message(title);
     if save_mode {
-        cmd.arg("--save").arg("--confirm-overwrite");
-    }
-    cmd.arg("--file-filter=ZIP archives (*.zip) | *.zip");
-    let out = cmd.output().ok()?;
-    if !out.status.success() {
-        return None;
-    }
-    let s = String::from_utf8_lossy(&out.stdout).trim().to_string();
-    if s.is_empty() {
-        None
+        crab_launcher::platform::pick_save_file(
+            localized.as_str(),
+            "ZIP archives (*.zip)",
+            &["zip"],
+            None,
+        )
+        .ok()
+        .flatten()
     } else {
-        Some(PathBuf::from(s))
+        crab_launcher::platform::pick_open_file(
+            localized.as_str(),
+            "ZIP archives (*.zip)",
+            &["zip"],
+        )
+        .ok()
+        .flatten()
     }
 }
 
@@ -11363,18 +11368,14 @@ fn wire_download_mods_callbacks(
             let rt = svc.rt.clone();
             rt.spawn(async move {
                 let res = tokio::task::spawn_blocking(move || {
-                    let out = std::process::Command::new("zenity")
-                        .args([
-                            "--file-selection",
-                            "--title=Add Mod JAR",
-                            "--file-filter=Mod JAR (*.jar) | *.jar",
-                        ])
-                        .output()
-                        .ok()?;
-                    if !out.status.success() {
-                        return None;
-                    }
-                    let src = PathBuf::from(String::from_utf8_lossy(&out.stdout).trim());
+                    let title = localization::message("Add Mod JAR");
+                    let src = crab_launcher::platform::pick_open_file(
+                        title.as_str(),
+                        "Mod JAR (*.jar)",
+                        &["jar"],
+                    )
+                    .ok()
+                    .flatten()?;
                     let fname = src.file_name()?;
                     let _ = std::fs::create_dir_all(&mods_dir);
                     std::fs::copy(&src, mods_dir.join(fname)).ok()?;
@@ -12267,23 +12268,21 @@ fn wire_download_mods_callbacks(
 }
 
 fn pick_file_with_filter(title: &str, filter: &str) -> Option<PathBuf> {
-    let out = std::process::Command::new("zenity")
-        .args([
-            "--file-selection",
-            &format!("--title={}", localization::message(title)),
-            &format!("--file-filter={filter}"),
-        ])
-        .output()
-        .ok()?;
-    if !out.status.success() {
-        return None;
-    }
-    let s = String::from_utf8_lossy(&out.stdout).trim().to_string();
-    if s.is_empty() {
-        None
-    } else {
-        Some(PathBuf::from(s))
-    }
+    let localized = localization::message(title);
+    let (label, exts): (&str, Vec<&str>) = match filter.split_once('|') {
+        Some((lbl, pattern)) => {
+            let parsed = pattern
+                .split_whitespace()
+                .filter_map(|tok| tok.strip_prefix("*."))
+                .filter(|ext| !ext.is_empty())
+                .collect();
+            (lbl.trim(), parsed)
+        }
+        None => (filter.trim(), Vec::new()),
+    };
+    crab_launcher::platform::pick_open_file(localized.as_str(), label, &exts)
+        .ok()
+        .flatten()
 }
 
 fn wire_edit_components_callbacks(
@@ -12856,19 +12855,16 @@ fn wire_edit_components_callbacks(
                 let rt = svc.rt.clone();
                 rt.spawn(async move {
                     let _ = tokio::task::spawn_blocking(move || {
-                        let out = std::process::Command::new("zenity")
-                            .args([
-                                "--file-selection",
-                                "--save",
-                                "--confirm-overwrite",
-                                "--title=Export Log",
-                            ])
-                            .output()
-                            .ok()?;
-                        if !out.status.success() {
-                            return None;
-                        }
-                        let dst = PathBuf::from(String::from_utf8_lossy(&out.stdout).trim());
+                        let title = localization::message("Export Log");
+                        let default_name = src.file_name().and_then(|n| n.to_str());
+                        let dst = crab_launcher::platform::pick_save_file(
+                            title.as_str(),
+                            "Log files (*.log *.txt)",
+                            &["log", "txt"],
+                            default_name,
+                        )
+                        .ok()
+                        .flatten()?;
                         std::fs::copy(&src, &dst).ok()?;
                         Some(())
                     })
@@ -14040,10 +14036,7 @@ fn wire_native_dialog_windows(
     // EditInstanceWindow native dialogs & Mod Details link
     {
         edit_window.on_open_url_clicked(move |url| {
-            let u = url.trim().to_string();
-            if u.starts_with("https://") || u.starts_with("http://") {
-                let _ = std::process::Command::new("xdg-open").arg(&u).spawn();
-            }
+            let _ = crab_launcher::platform::open_url(url.as_str());
         });
     }
     {

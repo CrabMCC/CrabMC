@@ -126,14 +126,20 @@ pub async fn run_install_processors(
             proc_spec.jar
         );
 
+        let mut proc_cmd = Command::new(java_executable);
+        proc_cmd
+            .arg("-cp")
+            .arg(&cp)
+            .arg(&main_class)
+            .args(&resolved_args);
+        #[cfg(windows)]
+        {
+            proc_cmd.creation_flags(0x0800_0000);
+        }
+
         let output = tokio::select! {
             _ = cancel.cancelled() => return Err(LauncherError::Cancelled),
-            res = Command::new(java_executable)
-                .arg("-cp")
-                .arg(&cp)
-                .arg(&main_class)
-                .args(&resolved_args)
-                .output() => res.map_err(|err| {
+            res = proc_cmd.output() => res.map_err(|err| {
                     LauncherError::Launch(format!("Failed to start processor '{}': {err}", proc_spec.jar))
                 })?,
         };

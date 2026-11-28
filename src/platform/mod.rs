@@ -7,6 +7,8 @@ pub mod system_info;
 pub mod windows;
 
 use crate::core::tweaks::model::SystemCapabilities;
+#[cfg(not(any(target_os = "linux", target_os = "windows")))]
+use crate::core::tweaks::model::{GpuDetectionReport, GpuOffloadMethod, ToolAvailability};
 use crate::error::{LauncherError, Result};
 use std::path::{Path, PathBuf};
 
@@ -16,6 +18,18 @@ pub fn open_in_file_manager(path: &Path) -> Result<()> {
         path: path.to_path_buf(),
         source,
     })
+}
+
+/// Abre uma URL HTTP(S) no navegador padrão do sistema operacional.
+pub fn open_url(url: &str) -> Result<()> {
+    let trimmed = url.trim();
+    if !(trimmed.starts_with("https://") || trimmed.starts_with("http://")) {
+        return Err(LauncherError::Launch(format!(
+            "Unsupported URL scheme: {trimmed}"
+        )));
+    }
+    open::that(trimmed)
+        .map_err(|err| LauncherError::Launch(format!("Failed to open URL in browser: {err}")))
 }
 
 /// Detecta capacidades da plataforma atual (Linux / Windows / fallback).
@@ -68,13 +82,83 @@ pub fn open_mangohud_config() -> Result<PathBuf> {
     }
 }
 
+/// Abre seletor nativo de pastas.
+pub fn pick_folder(title: &str) -> Result<Option<PathBuf>> {
+    #[cfg(target_os = "linux")]
+    {
+        linux::pick_folder_native(title)
+    }
+    #[cfg(target_os = "windows")]
+    {
+        windows::pick_folder_native(title)
+    }
+    #[cfg(not(any(target_os = "linux", target_os = "windows")))]
+    {
+        let _ = title;
+        Err(LauncherError::Launch(
+            "Native folder picker is not configured for this platform.".to_string(),
+        ))
+    }
+}
+
+/// Abre seletor nativo para escolher um arquivo existente.
+pub fn pick_open_file(
+    title: &str,
+    filter_label: &str,
+    extensions: &[&str],
+) -> Result<Option<PathBuf>> {
+    #[cfg(target_os = "linux")]
+    {
+        linux::pick_open_file_native(title, filter_label, extensions)
+    }
+    #[cfg(target_os = "windows")]
+    {
+        windows::pick_open_file_native(title, filter_label, extensions)
+    }
+    #[cfg(not(any(target_os = "linux", target_os = "windows")))]
+    {
+        let _ = (title, filter_label, extensions);
+        Err(LauncherError::Launch(
+            "Native file picker is not configured for this platform.".to_string(),
+        ))
+    }
+}
+
+/// Abre seletor nativo para salvar um arquivo.
+pub fn pick_save_file(
+    title: &str,
+    filter_label: &str,
+    extensions: &[&str],
+    default_name: Option<&str>,
+) -> Result<Option<PathBuf>> {
+    #[cfg(target_os = "linux")]
+    {
+        linux::pick_save_file_native(title, filter_label, extensions, default_name)
+    }
+    #[cfg(target_os = "windows")]
+    {
+        windows::pick_save_file_native(title, filter_label, extensions, default_name)
+    }
+    #[cfg(not(any(target_os = "linux", target_os = "windows")))]
+    {
+        let _ = (title, filter_label, extensions, default_name);
+        Err(LauncherError::Launch(
+            "Native save dialog is not configured for this platform.".to_string(),
+        ))
+    }
+}
+
 /// Abre seletor nativo de executável Java quando suportado pelo sistema operacional.
 pub fn pick_java_executable() -> Result<Option<PathBuf>> {
     #[cfg(target_os = "linux")]
     {
         linux::pick_java_executable_native()
     }
-    #[cfg(not(target_os = "linux"))]
+    #[cfg(target_os = "windows")]
+    {
+        windows::pick_java_executable_native()
+    }
+    #[cfg(not(any(target_os = "linux", target_os = "windows")))]
     {
         Err(LauncherError::Launch(
             "Native file picker is not configured for this platform; enter the Java path manually or use Detect."
@@ -88,10 +172,31 @@ pub fn pick_icon_file() -> Result<Option<PathBuf>> {
     {
         linux::pick_icon_file_native()
     }
-    #[cfg(not(target_os = "linux"))]
+    #[cfg(target_os = "windows")]
+    {
+        windows::pick_icon_file_native()
+    }
+    #[cfg(not(any(target_os = "linux", target_os = "windows")))]
     {
         Err(LauncherError::Launch(
             "Native icon file picker is not configured for this platform.".to_string(),
+        ))
+    }
+}
+
+pub fn pick_modpack_file() -> Result<Option<PathBuf>> {
+    #[cfg(target_os = "linux")]
+    {
+        linux::pick_modpack_file_native()
+    }
+    #[cfg(target_os = "windows")]
+    {
+        windows::pick_modpack_file_native()
+    }
+    #[cfg(not(any(target_os = "linux", target_os = "windows")))]
+    {
+        Err(LauncherError::Launch(
+            "Native file picker is not configured for this platform.".to_string(),
         ))
     }
 }

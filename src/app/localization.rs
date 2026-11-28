@@ -17,25 +17,6 @@ fn text(source: &str) -> &str {
         .map_or(source, |index| PT_BR[index].1)
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn catalog_preserves_runtime_values_and_english_fallback() {
-        select("pt-BR");
-        let translated = template("Delete '{0}'?", &[&"Mundo {0}"]);
-        let diagnostic = message("Launch failed: /home/test/world");
-        let untranslated = message("Third-party content");
-        select("en");
-
-        assert_eq!(translated.as_str(), "Excluir 'Mundo {0}'?");
-        assert_eq!(diagnostic.as_str(), "Falha ao iniciar: /home/test/world");
-        assert_eq!(untranslated.as_str(), "Third-party content");
-        assert_eq!(message("Settings saved.").as_str(), "Settings saved.");
-    }
-}
-
 pub(super) fn message(source: &str) -> SharedString {
     let translated = text(source);
     if let Some((heading, detail)) = source.split_once(": ") {
@@ -73,4 +54,23 @@ pub(super) fn template(source: &str, args: &[&dyn std::fmt::Display]) -> SharedS
     }
     result.push_str(remaining);
     result.into()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn catalog_preserves_runtime_values_and_english_fallback() {
+        select("pt-BR");
+        let translated = template("Delete '{0}'?", &[&"Mundo {0}"]);
+        let diagnostic = message("Launch failed: /home/test/world");
+        let untranslated = message("Third-party content");
+        select("en");
+
+        assert_eq!(translated.as_str(), "Excluir 'Mundo {0}'?");
+        assert_eq!(diagnostic.as_str(), "Falha ao iniciar: /home/test/world");
+        assert_eq!(untranslated.as_str(), "Third-party content");
+        assert_eq!(message("Settings saved.").as_str(), "Settings saved.");
+    }
 }

@@ -1,9 +1,12 @@
 [Desktop Entry]
 Type=Application
 Name=Crab Launcher
+GenericName=Minecraft Launcher
 Comment=A fast, minimalist Minecraft launcher
 Exec=crab-launcher
 Icon=org.crablauncher.Crab
 Terminal=false
 Categories=Game;
+Keywords=Minecraft;Launcher;Modpack;Fabric;Forge;NeoForge;
 StartupWMClass=org.crablauncher.Crab
+StartupNotify=true

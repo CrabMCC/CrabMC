@@ -19,7 +19,13 @@ pub struct AppPaths {
 
 impl AppPaths {
     /// Resolve os diretórios padrão do sistema para o Crab.
+    /// Se existir um marcador de modo portátil (`portable.txt` ou `crab-portable`) ao lado
+    /// do executável, ou `CRAB_PORTABLE_DIR` no ambiente, usa a pasta local em modo portátil.
     pub fn resolve() -> Result<Self> {
+        if let Some(portable_root) = detect_portable_root() {
+            return Ok(Self::from_root(portable_root));
+        }
+
         let proj = ProjectDirs::from("org", "crab", "crab")
             .ok_or(LauncherError::DirectoriesUnavailable)?;
 
@@ -205,5 +211,46 @@ impl AppPaths {
 
     pub fn logs_dir(&self) -> PathBuf {
         self.data_dir.join("logs")
+    }
+}
+
+fn detect_portable_root() -> Option<PathBuf> {
+    if let Some(custom) = std::env::var_os("CRAB_PORTABLE_DIR") {
+        let path = PathBuf::from(custom);
+        if !path.as_os_str().is_empty() {
+            return Some(path);
+        }
+    }
+    let exe_dir = std::env::current_exe()
+        .ok()
+        .and_then(|exe| exe.parent().map(Path::to_path_buf))?;
+    portable_data_dir_for_exe_dir(&exe_dir)
+}
+
+fn portable_data_dir_for_exe_dir(exe_dir: &Path) -> Option<PathBuf> {
+    if exe_dir.join("portable.txt").is_file() || exe_dir.join("crab-portable").is_file() {
+        Some(exe_dir.join("data"))
+    } else {
+        None
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn detects_portable_marker_next_to_executable() {
+        let tmp = tempfile::tempdir().unwrap();
+        assert!(portable_data_dir_for_exe_dir(tmp.path()).is_none());
+
+        std::fs::write(tmp.path().join("portable.txt"), "portable mode\n").unwrap();
+        let data_dir = portable_data_dir_for_exe_dir(tmp.path()).unwrap();
+        assert_eq!(data_dir, tmp.path().join("data"));
+
+        let paths = AppPaths::from_root(&data_dir);
+        assert_eq!(paths.config_file(), data_dir.join("config.json"));
+        assert_eq!(paths.instances_dir(), data_dir.join("instances"));
+        assert_eq!(paths.cache_dir, data_dir.join("cache"));
     }
 }

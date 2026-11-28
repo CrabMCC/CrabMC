@@ -166,18 +166,141 @@ pub fn pick_modpack_file_native() -> Result<Option<PathBuf>> {
     pick_file_generic("Import Modpack", "*.zip *.mrpack", "Modpacks (ZIP, MRPACK)")
 }
 
+pub fn pick_folder_native(title: &str) -> Result<Option<PathBuf>> {
+    if let Some(zenity) = gamemode::find_in_path("zenity") {
+        let out = Command::new(zenity)
+            .args([
+                "--file-selection",
+                "--directory",
+                &format!("--title={title}"),
+            ])
+            .output()
+            .map_err(|err| {
+                LauncherError::Launch(format!("Failed to launch folder picker: {err}"))
+            })?;
+        if out.status.success() {
+            let path = String::from_utf8_lossy(&out.stdout).trim().to_string();
+            return Ok(if path.is_empty() {
+                None
+            } else {
+                Some(PathBuf::from(path))
+            });
+        }
+        return Ok(None);
+    }
+    if let Some(kdialog) = gamemode::find_in_path("kdialog") {
+        let out = Command::new(kdialog)
+            .args(["--getexistingdirectory", ".", "--title", title])
+            .output()
+            .map_err(|err| {
+                LauncherError::Launch(format!("Failed to launch folder picker: {err}"))
+            })?;
+        if out.status.success() {
+            let path = String::from_utf8_lossy(&out.stdout).trim().to_string();
+            return Ok(if path.is_empty() {
+                None
+            } else {
+                Some(PathBuf::from(path))
+            });
+        }
+        return Ok(None);
+    }
+    Err(LauncherError::Launch(
+        "No native folder picker (zenity or kdialog) found.".to_string(),
+    ))
+}
+
+pub fn pick_open_file_native(
+    title: &str,
+    filter_label: &str,
+    extensions: &[&str],
+) -> Result<Option<PathBuf>> {
+    let glob_filter = format_extensions_glob(extensions);
+    pick_file_generic(title, &glob_filter, filter_label)
+}
+
+pub fn pick_save_file_native(
+    title: &str,
+    filter_label: &str,
+    extensions: &[&str],
+    default_name: Option<&str>,
+) -> Result<Option<PathBuf>> {
+    let glob_filter = format_extensions_glob(extensions);
+    if let Some(zenity) = gamemode::find_in_path("zenity") {
+        let mut cmd = Command::new(zenity);
+        cmd.args([
+            "--file-selection",
+            "--save",
+            "--confirm-overwrite",
+            &format!("--title={title}"),
+        ]);
+        if let Some(name) = default_name {
+            cmd.arg(format!("--filename={name}"));
+        }
+        if !glob_filter.is_empty() {
+            cmd.arg(format!("--file-filter={filter_label} | {glob_filter}"));
+        }
+        let out = cmd
+            .output()
+            .map_err(|err| LauncherError::Launch(format!("Failed to launch save dialog: {err}")))?;
+        if out.status.success() {
+            let path = String::from_utf8_lossy(&out.stdout).trim().to_string();
+            return Ok(if path.is_empty() {
+                None
+            } else {
+                Some(PathBuf::from(path))
+            });
+        }
+        return Ok(None);
+    }
+    if let Some(kdialog) = gamemode::find_in_path("kdialog") {
+        let start = default_name.unwrap_or(".");
+        let filter = if glob_filter.is_empty() {
+            "*|All Files".to_string()
+        } else {
+            format!("{glob_filter}|{filter_label}")
+        };
+        let out = Command::new(kdialog)
+            .args(["--getsavefilename", start, &filter, "--title", title])
+            .output()
+            .map_err(|err| LauncherError::Launch(format!("Failed to launch save dialog: {err}")))?;
+        if out.status.success() {
+            let path = String::from_utf8_lossy(&out.stdout).trim().to_string();
+            return Ok(if path.is_empty() {
+                None
+            } else {
+                Some(PathBuf::from(path))
+            });
+        }
+        return Ok(None);
+    }
+    Err(LauncherError::Launch(
+        "No native file picker (zenity or kdialog) found.".to_string(),
+    ))
+}
+
+fn format_extensions_glob(extensions: &[&str]) -> String {
+    extensions
+        .iter()
+        .map(|ext| ext.trim().trim_start_matches('.'))
+        .filter(|ext| !ext.is_empty())
+        .map(|ext| format!("*.{ext}"))
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
 fn pick_file_generic(
     title: &str,
     glob_filter: &str,
     filter_label: &str,
 ) -> Result<Option<PathBuf>> {
     if let Some(zenity) = gamemode::find_in_path("zenity") {
-        let out = Command::new(zenity)
-            .args([
-                "--file-selection",
-                &format!("--title={title}"),
-                &format!("--file-filter={filter_label} | {glob_filter}"),
-            ])
+        let mut cmd = Command::new(zenity);
+        cmd.args(["--file-selection", &format!("--title={title}")]);
+        if !glob_filter.is_empty() {
+            cmd.arg(format!("--file-filter={filter_label} | {glob_filter}"));
+        }
+        let out = cmd
             .output()
             .map_err(|err| LauncherError::Launch(format!("Failed to launch file picker: {err}")))?;
         if out.status.success() {
@@ -191,14 +314,13 @@ fn pick_file_generic(
         return Ok(None);
     }
     if let Some(kdialog) = gamemode::find_in_path("kdialog") {
+        let filter = if glob_filter.is_empty() {
+            "*|All Files".to_string()
+        } else {
+            format!("{glob_filter}|{filter_label}")
+        };
         let out = Command::new(kdialog)
-            .args([
-                "--getopenfilename",
-                ".",
-                &format!("{glob_filter}|{filter_label}"),
-                "--title",
-                title,
-            ])
+            .args(["--getopenfilename", ".", &filter, "--title", title])
             .output()
             .map_err(|err| LauncherError::Launch(format!("Failed to launch file picker: {err}")))?;
         if out.status.success() {

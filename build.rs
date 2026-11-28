@@ -20,4 +20,20 @@ fn main() {
         .with_bundled_translations("ui/translations")
         .with_default_translation_context(slint_build::DefaultTranslationContext::None);
     slint_build::compile_with_config("ui/app.slint", config).expect("Failed to compile Slint UI");
+
+    #[cfg(windows)]
+    if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows") {
+        println!("cargo:rerun-if-changed=packaging/windows/crab.ico");
+        let mut res = winresource::WindowsResource::new();
+        res.set_icon("packaging/windows/crab.ico");
+        res.set("ProductName", "Crab Launcher");
+        res.set(
+            "FileDescription",
+            "Crab Launcher — Native Minecraft Launcher",
+        );
+        res.set("CompanyName", "Crab Launcher");
+        res.set("LegalCopyright", "GNU General Public License v3.0");
+        res.compile()
+            .expect("Failed to compile Windows icon and version resources");
+    }
 }

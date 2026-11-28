@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>org.crablauncher.Crab</id>
+  <name>Crab Launcher</name>
+  <summary>A fast, minimalist, native Minecraft launcher</summary>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>GPL-3.0-only</project_license>
+  <developer_name>Crab Launcher Contributors</developer_name>
+  <description>
+    <p>
+      Crab Launcher is a lightweight, native Minecraft: Java Edition launcher built with Rust and Slint.
+      It provides isolated instance management, built-in modloader installers (Fabric, Forge, NeoForge,
+      Quilt, and LiteLoader), Modrinth content and modpack integration, managed Java runtimes, custom
+      themes, icon packs, and full localization support.
+    </p>
+  </description>
+  <launchable type="desktop-id">org.crablauncher.Crab.desktop</launchable>
+  <url type="homepage">https://github.com/vegecederi/crablauncher</url>
+  <url type="bugtracker">https://github.com/vegecederi/crablauncher/issues</url>
+  <url type="vcs-browser">https://github.com/vegecederi/crablauncher</url>
+  <categories>
+    <category>Game</category>
+  </categories>
+  <provides>
+    <binary>crab-launcher</binary>
+  </provides>
+  <content_rating type="oars-1.1" />
+  <releases>
+    <release version="0.1.0" date="2026-11-28" type="development">
+      <description>
+        <p>Initial public alpha pre-release with Windows and Linux x86_64 builds.</p>
+      </description>
+    </release>
+  </releases>
+</component>

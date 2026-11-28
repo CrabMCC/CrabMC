@@ -36,26 +36,28 @@ pub async fn probe_java_executable(path: &Path, is_managed: bool) -> Result<Java
         )));
     }
 
-    let output = tokio::time::timeout(
-        PROBE_TIMEOUT,
-        Command::new(path)
-            .arg("-XshowSettings:properties")
-            .arg("-version")
-            .output(),
-    )
-    .await
-    .map_err(|_| {
-        LauncherError::JavaRuntime(format!(
-            "Timed out while probing Java at {}",
-            path.display()
-        ))
-    })?
-    .map_err(|err| {
-        LauncherError::JavaRuntime(format!(
-            "Failed to execute Java at {}: {err}",
-            path.display()
-        ))
-    })?;
+    let mut cmd = Command::new(path);
+    cmd.arg("-XshowSettings:properties").arg("-version");
+    #[cfg(windows)]
+    {
+        // Evita abrir janela de console ao sondar Java no Windows.
+        cmd.creation_flags(0x0800_0000);
+    }
+
+    let output = tokio::time::timeout(PROBE_TIMEOUT, cmd.output())
+        .await
+        .map_err(|_| {
+            LauncherError::JavaRuntime(format!(
+                "Timed out while probing Java at {}",
+                path.display()
+            ))
+        })?
+        .map_err(|err| {
+            LauncherError::JavaRuntime(format!(
+                "Failed to execute Java at {}: {err}",
+                path.display()
+            ))
+        })?;
 
     let stderr = String::from_utf8_lossy(&output.stderr);
     let stdout = String::from_utf8_lossy(&output.stdout);
@@ -138,6 +140,10 @@ pub async fn test_jvm_arguments(
         .arg(format!("-Xmx{max_memory_mb}M"))
         .args(&clean_args)
         .arg("-version");
+    #[cfg(windows)]
+    {
+        cmd.creation_flags(0x0800_0000);
+    }
 
     let output = tokio::time::timeout(PROBE_TIMEOUT, cmd.output())
         .await

@@ -349,14 +349,7 @@ fn inspect(win: &AddInstanceWindow, svc: &Services, browse: bool) {
     svc.rt.spawn(async move {
         let result = tokio::task::spawn_blocking(move || -> Result<_> {
             let path = if browse {
-                #[cfg(target_os = "linux")]
-                {
-                    crab_launcher::platform::linux::pick_modpack_file_native()?
-                }
-                #[cfg(not(target_os = "linux"))]
-                {
-                    return Err(LauncherError::Launch("Enter a local archive path.".into()));
-                }
+                crab_launcher::platform::pick_modpack_file()?
             } else {
                 Some(PathBuf::from(current_path.trim()))
             };
@@ -1688,21 +1681,11 @@ pub(super) fn wire_edit_modpack(main: &MainWindow, edit: &EditInstanceWindow, sv
             let main_weak_c = main_weak.clone();
             let edit_state_c = Arc::clone(&edit_state);
             svc.rt.spawn(async move {
-                let picked = tokio::task::spawn_blocking(|| -> Result<Option<PathBuf>> {
-                    #[cfg(target_os = "linux")]
-                    {
-                        crab_launcher::platform::linux::pick_modpack_file_native()
-                    }
-                    #[cfg(not(target_os = "linux"))]
-                    {
-                        Err(LauncherError::Launch(
-                            "Native file picker is not configured for this platform.".into(),
-                        ))
-                    }
-                })
-                .await
-                .map_err(|e| LauncherError::Launch(e.to_string()))
-                .and_then(|r| r);
+                let picked =
+                    tokio::task::spawn_blocking(crab_launcher::platform::pick_modpack_file)
+                        .await
+                        .map_err(|e| LauncherError::Launch(e.to_string()))
+                        .and_then(|r| r);
 
                 let local_path = match picked {
                     Ok(Some(p)) => p,

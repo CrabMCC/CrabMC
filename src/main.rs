@@ -1,3 +1,8 @@
+#![cfg_attr(
+    all(target_os = "windows", not(debug_assertions)),
+    windows_subsystem = "windows"
+)]
+
 mod app;
 
 use tracing::error;
@@ -5,6 +10,11 @@ use tracing_subscriber::EnvFilter;
 
 fn main() {
     let args: Vec<String> = std::env::args().collect();
+
+    if args.len() == 2 && (args[1] == "--version" || args[1] == "-V") {
+        println!("crab-launcher {}", env!("CARGO_PKG_VERSION"));
+        return;
+    }
 
     // Modo supervisor headless: usado quando "Close Launcher" está ativo.
     // Monitora o processo do Minecraft sem iniciar a interface Slint.

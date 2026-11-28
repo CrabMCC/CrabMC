@@ -7,13 +7,16 @@ Crab Launcher incorporates or references the following third-party software, fon
 ## Core Frameworks & Rust Crates
 
 - **Slint** (`slint`, `slint-build`) — Licensed under GNU GPLv3 / Royalty-Free / Commercial License. Copyright © SixtyFPS GmbH. <https://slint.dev/>
-- **Rust ecosystem crates** (including `tokio`, `reqwest`, `serde`, `serde_json`, `toml`, `tracing`, `image`, `zip`, `flate2`, `tar`, `arboard`, `keyring`, `qrcode`, `chrono`, `directories`, `regex`, `sha1`, `md-5`, `thiserror`, `uuid`, `open`) — Licensed under their respective open-source licenses (MIT / Apache-2.0 / BSD / ISC). See `Cargo.toml` and `Cargo.lock` for exact versions.
+- **Rust ecosystem crates** (including `tokio`, `reqwest`, `serde`, `serde_json`, `toml`, `tracing`, `image`, `zip`, `flate2`, `tar`, `arboard`, `keyring`, `qrcode`, `chrono`, `directories`, `regex`, `sha1`, `md-5`, `thiserror`, `uuid`, `open`, `rspolib`, and on Windows `rfd` and `winresource`) — Licensed under their respective open-source licenses (MIT / Apache-2.0 / BSD / ISC). See `Cargo.toml` and `Cargo.lock` for exact versions.
 
 ---
 
 ## Icons & Icon Packs
 
 - **Lucide Icons** (`assets/icons/ui/lucide/`, `assets/icons/ui/lucide-dark/`) — Licensed under the **ISC License**. Copyright © Lucide Contributors. <https://lucide.dev/>
+- **Phosphor Icons** (`assets/icons/ui/phosphor-fill/`) — Licensed under the **MIT License**. Copyright © Phosphor Icons. <https://phosphoricons.com/>
+- **Tabler Icons** (`assets/icons/ui/tabler/`) — Licensed under the **MIT License**. Copyright © Paweł Kuna / Tabler. <https://tabler.io/icons>
+- **Fluent System Icons** (`assets/icons/ui/fluent-system/`) — Licensed under the **MIT License**. Copyright © Microsoft Corporation. <https://github.com/microsoft/fluentui-system-icons>
 
 ---
 
@@ -21,8 +24,11 @@ Crab Launcher incorporates or references the following third-party software, fon
 
 - **Geist Sans** (`assets/fonts/geist/`) — Licensed under the **SIL Open Font License 1.1 (OFL-1.1)**. Copyright © The Geist Project Authors. <https://github.com/vercel/geist-font>
 - **Inter** (`assets/fonts/inter/`) — Licensed under the **SIL Open Font License 1.1 (OFL-1.1)**. Copyright © The Inter Project Authors. <https://rsms.me/inter/>
-- **JetBrains Mono** (`assets/fonts/`) — Licensed under the **SIL Open Font License 1.1 (OFL-1.1)**. Copyright © JetBrains s.r.o. <https://www.jetbrains.com/lp/mono/>
-- **Pricedown** (`assets/fonts/`, used selectively by the Vice theme) — Designed by Ray Larabie (Typodermic Fonts). **Notice**: redistribution terms for the font file should be verified by the maintainer before public distribution.
+- **JetBrains Mono** (`assets/fonts/jetbrains-mono/`) — Licensed under the **SIL Open Font License 1.1 (OFL-1.1)**. Copyright © JetBrains s.r.o. <https://www.jetbrains.com/lp/mono/>
+- **Fira Code** (`assets/fonts/fira-code/`) — Licensed under the **SIL Open Font License 1.1 (OFL-1.1)**.
+- **IBM Plex Mono** (`assets/fonts/ibm-plex-mono/`) — Licensed under the **SIL Open Font License 1.1 (OFL-1.1)**.
+- **Source Code Pro** (`assets/fonts/source-code-pro/`) — Licensed under the **SIL Open Font License 1.1 (OFL-1.1)**.
+- **Pricedown** (`assets/themes/vice/fonts/`, used selectively by the Vice theme) — Designed by Ray Larabie (Typodermic Fonts). **Notice**: redistribution terms for the font file should be verified by the maintainer before public distribution.
 
 ---
 
