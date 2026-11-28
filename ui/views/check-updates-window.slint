@@ -18,7 +18,7 @@ export struct UpdateCandidateItem {
 /// Janela independente de verificação e instalação de atualizações (Mods, Texture Packs, Shader Packs).
 export component CheckUpdatesWindow inherits Window {
     title: "Check for Updates — Crab Launcher";
-    icon: @image-url("../../assets/app/logo-icon.svg");
+    icon: @image-url("../../assets/branding/logo-icon.svg");
     default-font-family: Theme.font-family;
     preferred-width: 600px;
     preferred-height: 440px;
@@ -98,9 +98,9 @@ export component CheckUpdatesWindow inherits Window {
                             }
                             if !item.has-icon: Image {
                                 source: item.provider == "Modrinth"
-                                    ? @image-url("../../assets/providers/modrinth.svg")
+                                    ? @image-url("../../assets/icons/providers/modrinth.svg")
                                     : item.provider == "CurseForge"
-                                        ? @image-url("../../assets/providers/curseforge.svg")
+                                        ? @image-url("../../assets/icons/providers/curseforge.svg")
                                         : Theme.icon-puzzle;
                                 width: 24px;
                                 height: 24px;

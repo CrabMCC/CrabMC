@@ -41,6 +41,26 @@ const BUILTIN_THEMES: &[(&str, &str)] = &[
         "vice",
         include_str!("../../../assets/themes/vice/theme.toml"),
     ),
+    (
+        "graphite",
+        include_str!("../../../assets/themes/graphite/theme.toml"),
+    ),
+    (
+        "catppuccin-mocha",
+        include_str!("../../../assets/themes/catppuccin-mocha/theme.toml"),
+    ),
+    (
+        "tokyo-night",
+        include_str!("../../../assets/themes/tokyo-night/theme.toml"),
+    ),
+    (
+        "gruvbox",
+        include_str!("../../../assets/themes/gruvbox/theme.toml"),
+    ),
+    (
+        "obsidian",
+        include_str!("../../../assets/themes/obsidian/theme.toml"),
+    ),
 ];
 
 struct RawThemeEntry {
@@ -135,6 +155,11 @@ pub fn discover_and_load_themes(user_themes_dir: &Path) -> Vec<ResolvedTheme> {
         "legacy",
         "deep-dark",
         "vice",
+        "graphite",
+        "catppuccin-mocha",
+        "tokyo-night",
+        "gruvbox",
+        "obsidian",
     ];
     resolved.sort_by(|a, b| {
         let pos_a = order.iter().position(|&x| x == a.id).unwrap_or(99);
@@ -226,6 +251,9 @@ fn resolve_theme_recursive(
     apply_color(&mut base.success, c.success.as_deref());
     apply_color(&mut base.warning_text, c.warning.as_deref());
     apply_color(&mut base.console_bg, c.console_bg.as_deref());
+    if let Some(adaptive) = c.adaptive_status_colors {
+        base.adaptive_status_colors = adaptive;
+    }
 
     if let Some(radius) = entry.manifest.geometry.border_radius {
         base.border_radius = radius.min(12);

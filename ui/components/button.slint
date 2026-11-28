@@ -3,6 +3,7 @@ import { ChevronIcon } from "chevron.slint";
 
 export component CrabButton inherits Rectangle {
     in property <string> text;
+    in property <string> label-font-family: Theme.font-family;
     in property <image> icon;
     in property <bool> has-icon: false;
     in property <bool> show-chevron: false;
@@ -136,7 +137,7 @@ export component CrabButton inherits Rectangle {
                     : root.is-primary
                         ? Theme.text-on-accent
                         : root.is-danger
-                            ? #ffffff
+                            ? Theme.text-on-danger
                             : root.is-flat-danger
                                 ? (touch.has-hover ? Theme.error-text : Theme.icon-secondary)
                                 : Theme.icon-primary;
@@ -145,6 +146,7 @@ export component CrabButton inherits Rectangle {
 
         if root.text != "": Text {
             text: root.text;
+            font-family: root.label-font-family;
             font-size: Theme.font-md;
             font-weight: root.is-primary ? 600 : 500;
             color: !root.enabled
@@ -152,7 +154,7 @@ export component CrabButton inherits Rectangle {
                 : root.is-primary
                     ? Theme.text-on-accent
                     : root.is-danger
-                        ? #ffffff
+                        ? Theme.text-on-danger
                         : root.is-flat-danger
                             ? (touch.has-hover ? Theme.error-text : Theme.text-secondary)
                             : Theme.text-primary;

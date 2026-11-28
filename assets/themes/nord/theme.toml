@@ -4,7 +4,6 @@ schema_version = 1
 id = "nord"
 name = "Nord"
 version = "1.0.0"
-description = "Arctic slate palette with calm frost accents."
 base = "crab-dark"
 
 [colors]

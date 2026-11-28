@@ -8,23 +8,23 @@ pub const DEFAULT_ICON_PACK_ID: &str = "lucide";
 const BUILTIN_ICON_PACKS: &[(&str, &str)] = &[
     (
         "lucide",
-        include_str!("../../../assets/icon-packs/lucide/manifest.json"),
+        include_str!("../../../assets/icons/ui/lucide/manifest.json"),
     ),
     (
         "lucide-dark",
-        include_str!("../../../assets/icon-packs/lucide-dark/manifest.json"),
+        include_str!("../../../assets/icons/ui/lucide-dark/manifest.json"),
     ),
     (
         "phosphor-fill",
-        include_str!("../../../assets/icon-packs/phosphor-fill/manifest.json"),
+        include_str!("../../../assets/icons/ui/phosphor-fill/manifest.json"),
     ),
     (
         "tabler",
-        include_str!("../../../assets/icon-packs/tabler/manifest.json"),
+        include_str!("../../../assets/icons/ui/tabler/manifest.json"),
     ),
     (
         "fluent-system",
-        include_str!("../../../assets/icon-packs/fluent-system/manifest.json"),
+        include_str!("../../../assets/icons/ui/fluent-system/manifest.json"),
     ),
 ];
 
@@ -76,202 +76,202 @@ macro_rules! match_pack_icons {
     ($dir:literal, $key:expr) => {
         match $key {
             "arrow-down" => Some(include_bytes!(concat!(
-                "../../../assets/icon-packs/",
+                "../../../assets/icons/ui/",
                 $dir,
                 "/icons/arrow-down.svg"
             ))),
             "arrow-up" => Some(include_bytes!(concat!(
-                "../../../assets/icon-packs/",
+                "../../../assets/icons/ui/",
                 $dir,
                 "/icons/arrow-up.svg"
             ))),
             "calendar" => Some(include_bytes!(concat!(
-                "../../../assets/icon-packs/",
+                "../../../assets/icons/ui/",
                 $dir,
                 "/icons/calendar.svg"
             ))),
             "check" => Some(include_bytes!(concat!(
-                "../../../assets/icon-packs/",
+                "../../../assets/icons/ui/",
                 $dir,
                 "/icons/check.svg"
             ))),
             "chevron-down" => Some(include_bytes!(concat!(
-                "../../../assets/icon-packs/",
+                "../../../assets/icons/ui/",
                 $dir,
                 "/icons/chevron-down.svg"
             ))),
             "chevron-left" => Some(include_bytes!(concat!(
-                "../../../assets/icon-packs/",
+                "../../../assets/icons/ui/",
                 $dir,
                 "/icons/chevron-left.svg"
             ))),
             "chevron-right" => Some(include_bytes!(concat!(
-                "../../../assets/icon-packs/",
+                "../../../assets/icons/ui/",
                 $dir,
                 "/icons/chevron-right.svg"
             ))),
             "chevron-up" => Some(include_bytes!(concat!(
-                "../../../assets/icon-packs/",
+                "../../../assets/icons/ui/",
                 $dir,
                 "/icons/chevron-up.svg"
             ))),
             "clock" => Some(include_bytes!(concat!(
-                "../../../assets/icon-packs/",
+                "../../../assets/icons/ui/",
                 $dir,
                 "/icons/clock.svg"
             ))),
             "coffee" => Some(include_bytes!(concat!(
-                "../../../assets/icon-packs/",
+                "../../../assets/icons/ui/",
                 $dir,
                 "/icons/coffee.svg"
             ))),
             "copy" => Some(include_bytes!(concat!(
-                "../../../assets/icon-packs/",
+                "../../../assets/icons/ui/",
                 $dir,
                 "/icons/copy.svg"
             ))),
             "cube" => Some(include_bytes!(concat!(
-                "../../../assets/icon-packs/",
+                "../../../assets/icons/ui/",
                 $dir,
                 "/icons/cube.svg"
             ))),
             "download" => Some(include_bytes!(concat!(
-                "../../../assets/icon-packs/",
+                "../../../assets/icons/ui/",
                 $dir,
                 "/icons/download.svg"
             ))),
             "edit" => Some(include_bytes!(concat!(
-                "../../../assets/icon-packs/",
+                "../../../assets/icons/ui/",
                 $dir,
                 "/icons/edit.svg"
             ))),
             "external-link" => Some(include_bytes!(concat!(
-                "../../../assets/icon-packs/",
+                "../../../assets/icons/ui/",
                 $dir,
                 "/icons/external-link.svg"
             ))),
             "file-text" => Some(include_bytes!(concat!(
-                "../../../assets/icon-packs/",
+                "../../../assets/icons/ui/",
                 $dir,
                 "/icons/file-text.svg"
             ))),
             "flask-conical" => Some(include_bytes!(concat!(
-                "../../../assets/icon-packs/",
+                "../../../assets/icons/ui/",
                 $dir,
                 "/icons/flask-conical.svg"
             ))),
             "folder-plus" => Some(include_bytes!(concat!(
-                "../../../assets/icon-packs/",
+                "../../../assets/icons/ui/",
                 $dir,
                 "/icons/folder-plus.svg"
             ))),
             "folder" => Some(include_bytes!(concat!(
-                "../../../assets/icon-packs/",
+                "../../../assets/icons/ui/",
                 $dir,
                 "/icons/folder.svg"
             ))),
             "info" => Some(include_bytes!(concat!(
-                "../../../assets/icon-packs/",
+                "../../../assets/icons/ui/",
                 $dir,
                 "/icons/info.svg"
             ))),
             "layers" => Some(include_bytes!(concat!(
-                "../../../assets/icon-packs/",
+                "../../../assets/icons/ui/",
                 $dir,
                 "/icons/layers.svg"
             ))),
             "layout-grid" => Some(include_bytes!(concat!(
-                "../../../assets/icon-packs/",
+                "../../../assets/icons/ui/",
                 $dir,
                 "/icons/layout-grid.svg"
             ))),
             "palette" => Some(include_bytes!(concat!(
-                "../../../assets/icon-packs/",
+                "../../../assets/icons/ui/",
                 $dir,
                 "/icons/palette.svg"
             ))),
             "play" => Some(include_bytes!(concat!(
-                "../../../assets/icon-packs/",
+                "../../../assets/icons/ui/",
                 $dir,
                 "/icons/play.svg"
             ))),
             "plus" => Some(include_bytes!(concat!(
-                "../../../assets/icon-packs/",
+                "../../../assets/icons/ui/",
                 $dir,
                 "/icons/plus.svg"
             ))),
             "puzzle" => Some(include_bytes!(concat!(
-                "../../../assets/icon-packs/",
+                "../../../assets/icons/ui/",
                 $dir,
                 "/icons/puzzle.svg"
             ))),
             "refresh" => Some(include_bytes!(concat!(
-                "../../../assets/icon-packs/",
+                "../../../assets/icons/ui/",
                 $dir,
                 "/icons/refresh.svg"
             ))),
             "save" => Some(include_bytes!(concat!(
-                "../../../assets/icon-packs/",
+                "../../../assets/icons/ui/",
                 $dir,
                 "/icons/save.svg"
             ))),
             "scan-search" => Some(include_bytes!(concat!(
-                "../../../assets/icon-packs/",
+                "../../../assets/icons/ui/",
                 $dir,
                 "/icons/scan-search.svg"
             ))),
             "search" => Some(include_bytes!(concat!(
-                "../../../assets/icon-packs/",
+                "../../../assets/icons/ui/",
                 $dir,
                 "/icons/search.svg"
             ))),
             "settings" => Some(include_bytes!(concat!(
-                "../../../assets/icon-packs/",
+                "../../../assets/icons/ui/",
                 $dir,
                 "/icons/settings.svg"
             ))),
             "sliders-horizontal" => Some(include_bytes!(concat!(
-                "../../../assets/icon-packs/",
+                "../../../assets/icons/ui/",
                 $dir,
                 "/icons/sliders-horizontal.svg"
             ))),
             "square" => Some(include_bytes!(concat!(
-                "../../../assets/icon-packs/",
+                "../../../assets/icons/ui/",
                 $dir,
                 "/icons/square.svg"
             ))),
             "star" => Some(include_bytes!(concat!(
-                "../../../assets/icon-packs/",
+                "../../../assets/icons/ui/",
                 $dir,
                 "/icons/star.svg"
             ))),
             "terminal" => Some(include_bytes!(concat!(
-                "../../../assets/icon-packs/",
+                "../../../assets/icons/ui/",
                 $dir,
                 "/icons/terminal.svg"
             ))),
             "trash" => Some(include_bytes!(concat!(
-                "../../../assets/icon-packs/",
+                "../../../assets/icons/ui/",
                 $dir,
                 "/icons/trash.svg"
             ))),
             "user-plus" => Some(include_bytes!(concat!(
-                "../../../assets/icon-packs/",
+                "../../../assets/icons/ui/",
                 $dir,
                 "/icons/user-plus.svg"
             ))),
             "user" => Some(include_bytes!(concat!(
-                "../../../assets/icon-packs/",
+                "../../../assets/icons/ui/",
                 $dir,
                 "/icons/user.svg"
             ))),
             "wrench" => Some(include_bytes!(concat!(
-                "../../../assets/icon-packs/",
+                "../../../assets/icons/ui/",
                 $dir,
                 "/icons/wrench.svg"
             ))),
             "x" => Some(include_bytes!(concat!(
-                "../../../assets/icon-packs/",
+                "../../../assets/icons/ui/",
                 $dir,
                 "/icons/x.svg"
             ))),
@@ -422,13 +422,13 @@ pub fn resolve_icon_svg_path(pack: &ResolvedIconPack, icon_file: &str) -> Option
             return Some(candidate);
         }
     }
-    let builtin_dir = PathBuf::from(format!("assets/icon-packs/{}/icons", pack.id));
+    let builtin_dir = PathBuf::from(format!("assets/icons/ui/{}/icons", pack.id));
     let candidate = builtin_dir.join(icon_file);
     if candidate.is_file() {
         return Some(candidate);
     }
     // Fallback automático para Lucide
-    let fallback = PathBuf::from("assets/icon-packs/lucide/icons").join(icon_file);
+    let fallback = PathBuf::from("assets/icons/ui/lucide/icons").join(icon_file);
     if fallback.is_file() {
         Some(fallback)
     } else {

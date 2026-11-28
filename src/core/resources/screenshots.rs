@@ -84,7 +84,23 @@ pub fn rename_screenshot(
         .extension()
         .and_then(|e| e.to_str())
         .unwrap_or("png");
-    let new_path = dir.join(format!("{trimmed}.{ext}"));
+    let suffix = format!(".{ext}");
+    let clean_stem = if trimmed.len() > suffix.len()
+        && trimmed[trimmed.len() - suffix.len()..].eq_ignore_ascii_case(&suffix)
+    {
+        trimmed[..trimmed.len() - suffix.len()].trim()
+    } else {
+        trimmed
+    };
+    if clean_stem.is_empty() {
+        return Err(LauncherError::InvalidMetadata(
+            "Invalid screenshot name.".into(),
+        ));
+    }
+    let new_path = dir.join(format!("{clean_stem}.{ext}"));
+    if new_path == old_path {
+        return Ok(new_path);
+    }
     if new_path.exists() {
         return Err(LauncherError::InvalidMetadata(
             "A screenshot with that name already exists.".into(),

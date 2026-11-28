@@ -4,7 +4,6 @@ schema_version = 1
 id = "amoled"
 name = "AMOLED"
 version = "1.0.0"
-description = "Pure black OLED surfaces with orange accents."
 base = "crab-dark"
 
 [colors]

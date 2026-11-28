@@ -3,10 +3,12 @@ use crate::core::minecraft::libraries::{resolve_libraries, TargetPlatform};
 use crate::core::minecraft::metadata::VersionMetadata;
 use crate::error::Result;
 use crate::platform::paths::AppPaths;
-use crate::services::download::DownloadRequest;
+use crate::services::download::{wait_while_download_paused, DownloadRequest};
 use crate::services::integrity::{verify_file, FileIntegrity};
 use std::collections::HashMap;
 use std::path::PathBuf;
+use std::time::{Duration, Instant};
+use tokio_util::sync::CancellationToken;
 
 /// Categoria de arquivo dentro do plano de instalação.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -109,10 +111,37 @@ impl InstallationPlanner {
         metadata: &VersionMetadata,
         asset_index: &AssetIndex,
     ) -> Result<InstallationPlan> {
+        let cancel = CancellationToken::new();
+        self.build_plan_cancellable(metadata, asset_index, &cancel, |_, _| {})
+            .await
+    }
+
+    /// Monta o plano completo respeitando pausa/cancelamento em cada verificação de arquivo
+    /// e reportando `(verificados, total)` para a interface.
+    pub async fn build_plan_cancellable<F>(
+        &self,
+        metadata: &VersionMetadata,
+        asset_index: &AssetIndex,
+        cancel: &CancellationToken,
+        mut on_check_progress: F,
+    ) -> Result<InstallationPlan>
+    where
+        F: FnMut(usize, usize),
+    {
+        wait_while_download_paused(cancel).await?;
+
         let mut items = Vec::new();
         let mut native_extractions = Vec::new();
         let platform_tag = self.platform.tag();
         let natives_dir = self.paths.version_natives_dir(&metadata.id, &platform_tag);
+
+        let resolved_libs = resolve_libraries(&metadata.libraries, &self.platform, &HashMap::new());
+        let resolved_assets = asset_index.deduplicated_objects_with_base(&self.resources_base_url);
+        let total_checks = 1 + resolved_libs.len() + resolved_assets.len();
+        let mut checked: usize = 0;
+        let mut last_emit = Instant::now() - Duration::from_secs(1);
+
+        on_check_progress(0, total_checks);
 
         // 1. Cliente do Minecraft
         let client_dest = self.paths.version_jar_file(&metadata.id);
@@ -122,6 +151,7 @@ impl InstallationPlanner {
             metadata.downloads.client.size,
         )
         .await?;
+        checked += 1;
         items.push(PlannedDownload {
             kind: PlannedItemKind::ClientJar,
             request: DownloadRequest {
@@ -134,10 +164,15 @@ impl InstallationPlanner {
         });
 
         // 2. Bibliotecas Java e nativas
-        let resolved_libs = resolve_libraries(&metadata.libraries, &self.platform, &HashMap::new());
         for lib in resolved_libs {
+            wait_while_download_paused(cancel).await?;
             let dest = self.paths.library_file(&lib.relative_path);
             let local_state = verify_file(&dest, lib.sha1.as_deref(), lib.size).await?;
+            checked += 1;
+            if last_emit.elapsed() >= Duration::from_millis(50) {
+                last_emit = Instant::now();
+                on_check_progress(checked, total_checks);
+            }
 
             let kind = if lib.is_native {
                 native_extractions.push(PlannedNativeExtraction {
@@ -168,10 +203,15 @@ impl InstallationPlanner {
         }
 
         // 3. Objetos de assets deduplicados por hash
-        let resolved_assets = asset_index.deduplicated_objects_with_base(&self.resources_base_url);
         for asset in resolved_assets {
+            wait_while_download_paused(cancel).await?;
             let dest = self.paths.asset_object_file(&asset.hash);
             let local_state = verify_file(&dest, Some(&asset.hash), Some(asset.size)).await?;
+            checked += 1;
+            if last_emit.elapsed() >= Duration::from_millis(50) {
+                last_emit = Instant::now();
+                on_check_progress(checked, total_checks);
+            }
             items.push(PlannedDownload {
                 kind: PlannedItemKind::AssetObject,
                 request: DownloadRequest {
@@ -183,6 +223,8 @@ impl InstallationPlanner {
                 local_state,
             });
         }
+
+        on_check_progress(total_checks, total_checks);
 
         Ok(InstallationPlan {
             version_id: metadata.id.clone(),

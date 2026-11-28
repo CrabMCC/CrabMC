@@ -13,13 +13,14 @@ Crab Launcher incorporates or references the following third-party software, fon
 
 ## Icons & Icon Packs
 
-- **Lucide Icons** (`assets/icons/`, `assets/icon-packs/lucide/`, `assets/icon-packs/lucide-dark/`) — Licensed under the **ISC License**. Copyright © Lucide Contributors. <https://lucide.dev/>
+- **Lucide Icons** (`assets/icons/ui/lucide/`, `assets/icons/ui/lucide-dark/`) — Licensed under the **ISC License**. Copyright © Lucide Contributors. <https://lucide.dev/>
 
 ---
 
 ## Fonts
 
-- **Inter** (`assets/fonts/`) — Licensed under the **SIL Open Font License 1.1 (OFL-1.1)**. Copyright © The Inter Project Authors. <https://rsms.me/inter/>
+- **Geist Sans** (`assets/fonts/geist/`) — Licensed under the **SIL Open Font License 1.1 (OFL-1.1)**. Copyright © The Geist Project Authors. <https://github.com/vercel/geist-font>
+- **Inter** (`assets/fonts/inter/`) — Licensed under the **SIL Open Font License 1.1 (OFL-1.1)**. Copyright © The Inter Project Authors. <https://rsms.me/inter/>
 - **JetBrains Mono** (`assets/fonts/`) — Licensed under the **SIL Open Font License 1.1 (OFL-1.1)**. Copyright © JetBrains s.r.o. <https://www.jetbrains.com/lp/mono/>
 - **Pricedown** (`assets/fonts/`, used selectively by the Vice theme) — Designed by Ray Larabie (Typodermic Fonts). **Notice**: redistribution terms for the font file should be verified by the maintainer before public distribution.
 
@@ -29,10 +30,10 @@ Crab Launcher incorporates or references the following third-party software, fon
 
 The following logos are included solely for identifying supported modloaders, Java runtime providers, content platforms, and Linux tools. They remain the property and trademarks of their respective owners:
 
-- **Modloaders** (`assets/modloaders/`): Fabric, Minecraft Forge, NeoForge, Quilt, LiteLoader, Vanilla Minecraft icon.
-- **Java Providers** (`assets/java-providers/`): Mojang, Eclipse Adoptium, Azul Zulu, IBM Semeru.
-- **Content Providers** (`assets/providers/`): Modrinth, CurseForge.
-- **Linux Tools** (`assets/linux/`): MangoHud, Feral GameMode.
+- **Modloaders** (`assets/icons/modloaders/`): Fabric, Minecraft Forge, NeoForge, Quilt, LiteLoader, Vanilla Minecraft icon.
+- **Java Providers** (`assets/icons/java-providers/`): Mojang, Eclipse Adoptium, Azul Zulu, IBM Semeru.
+- **Content Providers** (`assets/icons/providers/`): Modrinth, CurseForge.
+- **Linux Tools** (`assets/platforms/linux/`): MangoHud, Feral GameMode.
 
 ---
 

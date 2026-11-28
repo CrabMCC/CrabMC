@@ -20,7 +20,7 @@ import { ReviewModsWindow, ReviewItemEntry } from "views/review-mods-window.slin
 import { CheckUpdatesWindow, UpdateCandidateItem } from "views/check-updates-window.slint";
 import { VerifyDependenciesWindow, DependencyIssueItem } from "views/verify-dependencies-window.slint";
 import { AddInstanceWindow, VersionItem, AddLoaderVersionItem, PackResultItem } from "views/add-instance-window.slint";
-import { SettingsWindow, JavaRuntimeItem, ThemeItem, IconPackItem } from "views/settings-window.slint";
+import { SettingsWindow, JavaRuntimeItem, ThemeItem, IconPackItem, InterfaceFontOption } from "views/settings-window.slint";
 import { AccountItem } from "views/accounts-window.slint";
 import { EditInstanceWindow, GroupOption, ComponentItem, LocalModItem, PackItem, WorldItem, ServerItem, ScreenshotItem, SessionLogItem, SessionLogLine } from "views/edit-instance-window.slint";
 import { ConsoleWindow, ConsoleLogLine } from "views/console-window.slint";
@@ -77,6 +77,7 @@ export {
     SettingsWindow,
     JavaRuntimeItem,
     ThemeItem,
+    InterfaceFontOption,
     IconPackItem,
     AccountItem,
     EditInstanceWindow,
@@ -136,7 +137,7 @@ export struct GroupSectionItem {
 
 export component MainWindow inherits Window {
     title: Strings.app-name + " " + root.app-version;
-    icon: @image-url("../assets/app/logo-icon.svg");
+    icon: @image-url("../assets/branding/logo-icon.svg");
     default-font-family: Theme.font-family;
     forward-focus: key-scope;
     preferred-width: 1060px;
@@ -249,6 +250,8 @@ export component MainWindow inherits Window {
     in-out property <length> instance-context-y: 0px;
 
     in-out property <bool> show-empty-context-menu: false;
+    in-out property <string> empty-context-group-id: "";
+    in-out property <string> empty-context-group-name: "";
     in-out property <length> empty-context-x: 0px;
     in-out property <length> empty-context-y: 0px;
 
@@ -293,7 +296,24 @@ export component MainWindow inherits Window {
     in-out property <string> offline-username-input: "";
     in property <string> offline-account-error: "";
 
-    callback add-instance-clicked();
+    callback add-instance-clicked(string);
+
+    function show-empty-area-menu(mx: length, my: length, group-id: string, group-name: string) {
+        root.show-folders-menu = false;
+        root.show-groups-menu = false;
+        root.show-accounts-menu = false;
+        root.show-group-context-menu = false;
+        root.show-instance-context-menu = false;
+        root.empty-context-group-id = group-id;
+        root.empty-context-group-name = group-name;
+        if (root.use-floating-context-menus) {
+            root.open-floating-empty-menu(mx, my);
+        } else {
+            root.empty-context-x = mx;
+            root.empty-context-y = my;
+            root.show-empty-context-menu = true;
+        }
+    }
     callback instance-search-changed(string);
     callback toolbar-prefs-changed(bool, bool, bool, bool); // hide_search, show_status_bar, show_labels, compact
     callback layout-saved(string, string, string);          // toolbar_pos, sidebar_pos, status_bar_pos
@@ -593,7 +613,7 @@ export component MainWindow inherits Window {
                 root.show-group-context-menu = false;
                 root.show-toolbar-context-menu = false;
                 root.dismiss-floating-menu();
-                root.add-instance-clicked();
+                root.add-instance-clicked("");
             }
             folders-toggled(bx, by, bw, bh) => {
                 root.show-groups-menu = false;
@@ -773,18 +793,7 @@ export component MainWindow inherits Window {
                     }
                     pointer-event(ev) => {
                         if (ev.kind == PointerEventKind.down && ev.button == PointerEventButton.right) {
-                            root.show-folders-menu = false;
-                            root.show-groups-menu = false;
-                            root.show-accounts-menu = false;
-                            root.show-group-context-menu = false;
-                            root.show-instance-context-menu = false;
-                            if (root.use-floating-context-menus) {
-                                root.open-floating-empty-menu(self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
-                            } else {
-                                root.empty-context-x = self.absolute-position.x + self.mouse-x;
-                                root.empty-context-y = self.absolute-position.y + self.mouse-y;
-                                root.show-empty-context-menu = true;
-                            }
+                            root.show-empty-area-menu(self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y, "", "");
                         }
                     }
                 }
@@ -830,7 +839,7 @@ export component MainWindow inherits Window {
                             has-icon: true;
                             variant: "primary";
                             clicked => {
-                                root.add-instance-clicked();
+                                root.add-instance-clicked("");
                             }
                         }
                     }
@@ -936,6 +945,16 @@ export component MainWindow inherits Window {
                             border-width: self.is-drop-target ? 1px : 0px;
                             border-color: Theme.accent;
                             background: self.is-drop-target ? Theme.accent-muted : transparent;
+
+                            TouchArea {
+                                clicked => { root.dismiss-floating-menu(); }
+                                pointer-event(ev) => {
+                                    if (ev.kind == PointerEventKind.down && ev.button == PointerEventButton.right) {
+                                        root.show-empty-area-menu(self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y,
+                                            section.is-ungrouped ? "" : section.id, section.is-ungrouped ? "" : section.name);
+                                    }
+                                }
+                            }
 
                             VerticalLayout {
                                 spacing: 4px;
@@ -1201,7 +1220,7 @@ export component MainWindow inherits Window {
                 root.show-group-context-menu = false;
                 root.show-toolbar-context-menu = false;
                 root.dismiss-floating-menu();
-                root.add-instance-clicked();
+                root.add-instance-clicked("");
             }
             folders-toggled(bx, by, bw, bh) => {
                 root.show-groups-menu = false;
@@ -1475,7 +1494,7 @@ export component MainWindow inherits Window {
                     VerticalLayout {
                         alignment: center;
                         Image {
-                            source: @image-url("../assets/icons/steve-head.svg");
+                            source: @image-url("../assets/icons/misc/steve-head.svg");
                             width: 16px;
                             height: 16px;
                             image-rendering: pixelated;
@@ -1742,11 +1761,12 @@ export component MainWindow inherits Window {
                     padding-left: Theme.space-sm;
                     padding-right: Theme.space-sm;
                     Text {
-                        text: "Crab Launcher";
+                        text: root.empty-context-group-name == "" ? "Crab Launcher" : root.empty-context-group-name;
                         font-size: Theme.font-xs;
                         font-weight: 600;
                         color: Theme.text-secondary;
                         vertical-alignment: center;
+                        overflow: elide;
                     }
                 }
             }
@@ -1758,7 +1778,7 @@ export component MainWindow inherits Window {
                 icon: Theme.icon-plus;
                 clicked => {
                     root.show-empty-context-menu = false;
-                    root.add-instance-clicked();
+                    root.add-instance-clicked(root.empty-context-group-id);
                 }
             }
 

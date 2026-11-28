@@ -12,7 +12,7 @@ directories = "6"
 flate2 = "1"
 futures-util = "0.3"
 hex = "0.4"
-keyring = { version = "3", features = ["sync-secret-service", "apple-native", "windows-native"] }
+keyring = { version = "3", features = ["sync-secret-service", "crypto-rust", "apple-native", "windows-native"] }
 md-5 = "0.10"
 open = "5"
 qrcode = "0.14"

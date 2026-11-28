@@ -4,7 +4,6 @@ schema_version = 1
 id = "legacy"
 name = "Legacy"
 version = "1.0.0"
-description = "Mossy earth tones inspired by classic Minecraft."
 base = "crab-dark"
 
 [colors]

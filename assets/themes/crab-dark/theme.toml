@@ -4,7 +4,6 @@ schema_version = 1
 id = "crab-dark"
 name = "Crab Dark"
 version = "1.0.0"
-description = "Minimalist dark theme with warm orange accents."
 
 [colors]
 background = "#1a1a1a"

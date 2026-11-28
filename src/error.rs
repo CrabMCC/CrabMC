@@ -71,6 +71,8 @@ pub enum LauncherError {
 
     #[error("authentication error: {0}")]
     Auth(String),
+    #[error("Microsoft session expired or was revoked. Please sign in again.")]
+    AuthSignInRequired,
 
     #[error("launch error: {0}")]
     Launch(String),

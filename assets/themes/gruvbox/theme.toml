@@ -1,0 +1,31 @@
+schema_version = 1
+
+[metadata]
+id = "gruvbox"
+name = "Gruvbox"
+version = "1.0.0"
+
+[colors]
+background = "#282828"
+surface = "#32302f"
+surface_elevated = "#3c3836"
+border = "#665c54"
+border_subtle = "#504945"
+accent = "#fabd2f"
+accent_hover = "#fe8019"
+accent_pressed = "#d79921"
+accent_muted = "#fabd2f33"
+accent_foreground = "#1d2021"
+text_primary = "#ebdbb2"
+text_secondary = "#bdae93"
+text_disabled = "#928374"
+hover = "#504945"
+pressed = "#32302f"
+danger = "#fb4934"
+success = "#b8bb26"
+warning = "#fabd2f"
+console_bg = "#1d2021"
+adaptive_status_colors = true
+
+[geometry]
+border_radius = 4

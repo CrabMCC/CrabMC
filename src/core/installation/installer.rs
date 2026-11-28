@@ -9,7 +9,7 @@ use crate::core::minecraft::metadata::VersionMetadata;
 use crate::core::minecraft::natives::extract_native_archive;
 use crate::error::{LauncherError, Result};
 use crate::platform::paths::AppPaths;
-use crate::services::download::{DownloadManager, DownloadRequest};
+use crate::services::download::{wait_while_download_paused, DownloadManager, DownloadRequest};
 use crate::services::instance_manager::InstanceManager;
 use crate::services::manifest_service::ManifestService;
 use crate::services::storage::read_json;
@@ -144,12 +144,16 @@ impl InstanceInstaller {
         on_progress: Arc<dyn Fn(InstallProgress) + Send + Sync>,
     ) -> Result<()> {
         // 1. Resolver metadados da versão
+        wait_while_download_paused(cancel).await?;
         on_progress(InstallProgress::indeterminate(
             instance_id,
             InstallStage::ResolvingMetadata,
         ));
 
-        let loaded_manifest = self.manifest_service.fetch_or_cached().await?;
+        let loaded_manifest = tokio::select! {
+            _ = cancel.cancelled() => return Err(LauncherError::Cancelled),
+            res = self.manifest_service.fetch_or_cached() => res?,
+        };
         let manifest_entry = loaded_manifest
             .manifest
             .find_version(version_id)
@@ -184,7 +188,8 @@ impl InstanceInstaller {
 
         let asset_index: AssetIndex = read_json(&asset_index_path).await?;
 
-        // 3. Construir plano e verificar arquivos locais
+        // 3. Construir plano e verificar arquivos locais (com suporte a Pause e Abort)
+        wait_while_download_paused(cancel).await?;
         on_progress(InstallProgress::indeterminate(
             instance_id,
             InstallStage::CheckingLocalFiles,
@@ -192,7 +197,28 @@ impl InstanceInstaller {
 
         let planner = InstallationPlanner::new(self.paths.clone(), self.platform.clone())
             .with_resources_base_url(self.resources_base_url.clone());
-        let plan = planner.build_plan(&version_metadata, &asset_index).await?;
+        let id_check = instance_id.to_string();
+        let cb_check = Arc::clone(&on_progress);
+        let plan = planner
+            .build_plan_cancellable(
+                &version_metadata,
+                &asset_index,
+                cancel,
+                move |done, total| {
+                    cb_check(InstallProgress {
+                        instance_id: id_check.clone(),
+                        stage: InstallStage::CheckingLocalFiles,
+                        message: InstallStage::CheckingLocalFiles.message().to_string(),
+                        completed_files: done,
+                        total_files: total,
+                        downloaded_bytes: 0,
+                        total_bytes: 0,
+                        bytes_per_sec: 0,
+                        indeterminate: total == 0,
+                    });
+                },
+            )
+            .await?;
 
         info!(
             "Installation plan for {}: {} valid, {} missing, {} corrupted",
@@ -202,23 +228,25 @@ impl InstanceInstaller {
             plan.corrupted_count()
         );
 
-        // 4. Executar downloads pendentes
+        // 4. Executar downloads pendentes agrupados por componente (Client JAR -> Libraries -> Assets)
         self.execute_downloads(instance_id, &plan, cancel, Arc::clone(&on_progress))
             .await?;
 
         // 5. Extrair bibliotecas nativas (se houver)
         if !plan.native_extractions.is_empty() {
-            if cancel.is_cancelled() {
-                return Err(LauncherError::Cancelled);
-            }
+            wait_while_download_paused(cancel).await?;
             on_progress(InstallProgress::indeterminate(
                 instance_id,
                 InstallStage::ExtractingNatives,
             ));
 
             let extractions = plan.native_extractions.clone();
+            let cancel_extract = cancel.clone();
             tokio::task::spawn_blocking(move || -> Result<()> {
                 for task in extractions {
+                    if cancel_extract.is_cancelled() {
+                        return Err(LauncherError::Cancelled);
+                    }
                     extract_native_archive(
                         &task.archive_path,
                         &task.dest_dir,
@@ -235,6 +263,7 @@ impl InstanceInstaller {
         }
 
         // 6. Verificação final
+        wait_while_download_paused(cancel).await?;
         on_progress(InstallProgress::indeterminate(
             instance_id,
             InstallStage::Verifying,
@@ -255,18 +284,69 @@ impl InstanceInstaller {
             return Ok(());
         }
 
+        let client_items: Vec<PlannedDownload> = pending
+            .iter()
+            .filter(|p| p.kind == PlannedItemKind::ClientJar)
+            .cloned()
+            .collect();
+        let lib_items: Vec<PlannedDownload> = pending
+            .iter()
+            .filter(|p| {
+                matches!(
+                    p.kind,
+                    PlannedItemKind::Library | PlannedItemKind::NativeLibrary
+                )
+            })
+            .cloned()
+            .collect();
+        let asset_items: Vec<PlannedDownload> = pending
+            .iter()
+            .filter(|p| p.kind == PlannedItemKind::AssetObject)
+            .cloned()
+            .collect();
+
+        for (stage, group) in [
+            (InstallStage::DownloadingClient, client_items),
+            (InstallStage::DownloadingLibraries, lib_items),
+            (InstallStage::DownloadingAssets, asset_items),
+        ] {
+            if group.is_empty() {
+                continue;
+            }
+            self.execute_download_group(
+                instance_id,
+                stage,
+                group,
+                cancel,
+                Arc::clone(&on_progress),
+            )
+            .await?;
+        }
+
+        Ok(())
+    }
+
+    async fn execute_download_group(
+        &self,
+        instance_id: &str,
+        stage: InstallStage,
+        pending: Vec<PlannedDownload>,
+        cancel: &CancellationToken,
+        on_progress: Arc<dyn Fn(InstallProgress) + Send + Sync>,
+    ) -> Result<()> {
+        wait_while_download_paused(cancel).await?;
+
         let total_files = pending.len();
-        let total_bytes = plan.total_pending_bytes();
+        let total_bytes: u64 = pending.iter().filter_map(|p| p.request.expected_size).sum();
         let completed_files = Arc::new(AtomicUsize::new(0));
         let downloaded_bytes = Arc::new(AtomicU64::new(0));
         let started_at = Instant::now();
         let last_emit = Arc::new(Mutex::new(Instant::now() - Duration::from_secs(1)));
 
-        let initial_stage = stage_for_kind(pending[0].kind);
         on_progress(InstallProgress {
             instance_id: instance_id.to_string(),
-            stage: initial_stage,
-            message: initial_stage.message().to_string(),
+            stage,
+            message: stage.message().to_string(),
             completed_files: 0,
             total_files,
             downloaded_bytes: 0,
@@ -275,7 +355,7 @@ impl InstanceInstaller {
             indeterminate: false,
         });
 
-        let results: Vec<Result<()>> = stream::iter(pending)
+        let mut download_stream = stream::iter(pending)
             .map(|item| {
                 let dm = self.download_manager.clone();
                 let cancel = cancel.clone();
@@ -286,7 +366,7 @@ impl InstanceInstaller {
                 let instance_id = instance_id.to_string();
 
                 async move {
-                    let stage = stage_for_kind(item.kind);
+                    wait_while_download_paused(&cancel).await?;
                     let dl_bytes_ref = Arc::clone(&downloaded_bytes);
                     let completed_ref = Arc::clone(&completed_files);
                     let last_emit_ref = Arc::clone(&last_emit);
@@ -340,27 +420,16 @@ impl InstanceInstaller {
                         }
                     }
 
-                    Ok(())
+                    Ok::<(), LauncherError>(())
                 }
             })
-            .buffer_unordered(self.max_concurrent)
-            .collect()
-            .await;
+            .buffer_unordered(self.max_concurrent);
 
-        for res in results {
+        // Interrompe imediatamente no primeiro erro ou cancelamento sem drenar milhares de itens pendentes.
+        while let Some(res) = download_stream.next().await {
             res?;
         }
 
         Ok(())
-    }
-}
-
-fn stage_for_kind(kind: PlannedItemKind) -> InstallStage {
-    match kind {
-        PlannedItemKind::ClientJar => InstallStage::DownloadingClient,
-        PlannedItemKind::Library | PlannedItemKind::NativeLibrary => {
-            InstallStage::DownloadingLibraries
-        }
-        PlannedItemKind::AssetObject => InstallStage::DownloadingAssets,
     }
 }

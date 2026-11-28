@@ -1,4 +1,5 @@
 // Sistema de design dinâmico do Crab Launcher (controlado pelo Theme Engine em Rust).
+import "../assets/fonts/geist/Geist.ttf";
 import "../assets/fonts/inter/Inter.ttf";
 import "../assets/fonts/jetbrains-mono/JetBrainsMono-Regular.ttf";
 import "../assets/fonts/fira-code/FiraCode-Regular.ttf";
@@ -11,7 +12,7 @@ export global Theme {
     in-out property <bool> is-vice-theme: false;
     in-out property <bool> disable-special-effects: false;
     in-out property <float> wallpaper-opacity: 1.0;
-    in-out property <string> display-font-family: "Inter";
+    out property <string> display-font-family: root.is-vice-theme ? "Pricedown" : root.font-family;
     in-out property <color> chrome-bg: #222222;
     in-out property <string> icon-pack-id: "lucide";
     in-out property <bool> icon-pack-dark: false;
@@ -42,17 +43,19 @@ export global Theme {
     in-out property <color> text-on-accent: #141414;
 
     // Estados semânticos
+    in property <bool> adaptive-status-colors: false;
     in-out property <color> success: #4caf50;
     in-out property <color> danger: #d14343;
-    in-out property <color> danger-hover: #e05252;
-    in-out property <color> danger-pressed: #b83434;
-    in-out property <color> danger-muted: #d1434322;
-    in-out property <color> warning-bg: #332718;
-    in-out property <color> warning-border: #664822;
+    out property <color> text-on-danger: root.adaptive-status-colors ? root.text-on-accent : #ffffff;
+    in-out property <color> danger-hover: root.adaptive-status-colors ? root.text-primary.mix(root.danger, 0.15) : #e05252;
+    in-out property <color> danger-pressed: root.adaptive-status-colors ? root.bg-primary.mix(root.danger, 0.15) : #b83434;
+    in-out property <color> danger-muted: root.adaptive-status-colors ? root.danger.mix(root.bg-secondary, 0.16) : #d1434322;
+    in-out property <color> warning-bg: root.adaptive-status-colors ? root.warning-text.mix(root.bg-secondary, 0.12) : #332718;
+    in-out property <color> warning-border: root.adaptive-status-colors ? root.warning-text.mix(root.border, 0.42) : #664822;
     in-out property <color> warning-text: #f0b35a;
-    in-out property <color> error-bg: #331c1c;
-    in-out property <color> error-border: #662e2e;
-    in-out property <color> error-text: #f27474;
+    in-out property <color> error-bg: root.adaptive-status-colors ? root.danger.mix(root.bg-secondary, 0.12) : #331c1c;
+    in-out property <color> error-border: root.adaptive-status-colors ? root.danger.mix(root.border, 0.42) : #662e2e;
+    in-out property <color> error-text: root.adaptive-status-colors ? root.danger : #f27474;
 
     // Console
     in-out property <color> console-bg: #141414;
@@ -77,8 +80,7 @@ export global Theme {
     out property <length> sidebar-width: 184px;
     out property <length> button-height: 30px;
 
-    // Tipografia Inter (tamanhos refinados +1px para melhor legibilidade mantendo densidade compacta)
-    in-out property <string> font-family: "Inter";
+    in-out property <string> font-family: "Geist";
     out property <length> font-xs: 12px;
     out property <length> font-sm: 13px;
     out property <length> font-md: 14px;
@@ -86,44 +88,44 @@ export global Theme {
     out property <length> font-xl: 18px;
 
     // Ícones dinâmicos controlados pelo Icon Pack ativo (atualizados em tempo real via ThemeBroadcaster)
-    in-out property <image> icon-arrow-down: @image-url("../assets/icons/arrow-down.svg");
-    in-out property <image> icon-arrow-up: @image-url("../assets/icons/arrow-up.svg");
-    in-out property <image> icon-calendar: @image-url("../assets/icons/calendar.svg");
-    in-out property <image> icon-check: @image-url("../assets/icons/check.svg");
-    in-out property <image> icon-chevron-down: @image-url("../assets/icons/chevron-down.svg");
-    in-out property <image> icon-chevron-left: @image-url("../assets/icons/chevron-left.svg");
-    in-out property <image> icon-chevron-right: @image-url("../assets/icons/chevron-right.svg");
-    in-out property <image> icon-chevron-up: @image-url("../assets/icons/chevron-up.svg");
-    in-out property <image> icon-clock: @image-url("../assets/icons/clock.svg");
-    in-out property <image> icon-coffee: @image-url("../assets/icons/coffee.svg");
-    in-out property <image> icon-copy: @image-url("../assets/icons/copy.svg");
-    in-out property <image> icon-cube: @image-url("../assets/icons/cube.svg");
-    in-out property <image> icon-download: @image-url("../assets/icons/download.svg");
-    in-out property <image> icon-edit: @image-url("../assets/icons/edit.svg");
-    in-out property <image> icon-external-link: @image-url("../assets/icons/external-link.svg");
-    in-out property <image> icon-file-text: @image-url("../assets/icons/file-text.svg");
-    in-out property <image> icon-flask-conical: @image-url("../assets/icons/flask-conical.svg");
-    in-out property <image> icon-folder-plus: @image-url("../assets/icons/folder-plus.svg");
-    in-out property <image> icon-folder: @image-url("../assets/icons/folder.svg");
-    in-out property <image> icon-info: @image-url("../assets/icons/info.svg");
-    in-out property <image> icon-layers: @image-url("../assets/icons/layers.svg");
-    in-out property <image> icon-layout-grid: @image-url("../assets/icons/layout-grid.svg");
-    in-out property <image> icon-palette: @image-url("../assets/icons/palette.svg");
-    in-out property <image> icon-play: @image-url("../assets/icons/play.svg");
-    in-out property <image> icon-plus: @image-url("../assets/icons/plus.svg");
-    in-out property <image> icon-puzzle: @image-url("../assets/icons/puzzle.svg");
-    in-out property <image> icon-refresh: @image-url("../assets/icons/refresh.svg");
-    in-out property <image> icon-save: @image-url("../assets/icons/save.svg");
-    in-out property <image> icon-scan-search: @image-url("../assets/icons/scan-search.svg");
-    in-out property <image> icon-search: @image-url("../assets/icons/search.svg");
-    in-out property <image> icon-settings: @image-url("../assets/icons/settings.svg");
-    in-out property <image> icon-sliders-horizontal: @image-url("../assets/icons/sliders-horizontal.svg");
-    in-out property <image> icon-square: @image-url("../assets/icons/square.svg");
-    in-out property <image> icon-star: @image-url("../assets/icons/star.svg");
-    in-out property <image> icon-terminal: @image-url("../assets/icons/terminal.svg");
-    in-out property <image> icon-trash: @image-url("../assets/icons/trash.svg");
-    in-out property <image> icon-user-plus: @image-url("../assets/icons/user-plus.svg");
-    in-out property <image> icon-user: @image-url("../assets/icons/user.svg");
-    in-out property <image> icon-wrench: @image-url("../assets/icons/wrench.svg");
-    in-out property <image> icon-x: @image-url("../assets/icons/x.svg");
+    in-out property <image> icon-arrow-down: @image-url("../assets/icons/ui/lucide/icons/arrow-down.svg");
+    in-out property <image> icon-arrow-up: @image-url("../assets/icons/ui/lucide/icons/arrow-up.svg");
+    in-out property <image> icon-calendar: @image-url("../assets/icons/ui/lucide/icons/calendar.svg");
+    in-out property <image> icon-check: @image-url("../assets/icons/ui/lucide/icons/check.svg");
+    in-out property <image> icon-chevron-down: @image-url("../assets/icons/ui/lucide/icons/chevron-down.svg");
+    in-out property <image> icon-chevron-left: @image-url("../assets/icons/ui/lucide/icons/chevron-left.svg");
+    in-out property <image> icon-chevron-right: @image-url("../assets/icons/ui/lucide/icons/chevron-right.svg");
+    in-out property <image> icon-chevron-up: @image-url("../assets/icons/ui/lucide/icons/chevron-up.svg");
+    in-out property <image> icon-clock: @image-url("../assets/icons/ui/lucide/icons/clock.svg");
+    in-out property <image> icon-coffee: @image-url("../assets/icons/ui/lucide/icons/coffee.svg");
+    in-out property <image> icon-copy: @image-url("../assets/icons/ui/lucide/icons/copy.svg");
+    in-out property <image> icon-cube: @image-url("../assets/icons/ui/lucide/icons/cube.svg");
+    in-out property <image> icon-download: @image-url("../assets/icons/ui/lucide/icons/download.svg");
+    in-out property <image> icon-edit: @image-url("../assets/icons/ui/lucide/icons/edit.svg");
+    in-out property <image> icon-external-link: @image-url("../assets/icons/ui/lucide/icons/external-link.svg");
+    in-out property <image> icon-file-text: @image-url("../assets/icons/ui/lucide/icons/file-text.svg");
+    in-out property <image> icon-flask-conical: @image-url("../assets/icons/ui/lucide/icons/flask-conical.svg");
+    in-out property <image> icon-folder-plus: @image-url("../assets/icons/ui/lucide/icons/folder-plus.svg");
+    in-out property <image> icon-folder: @image-url("../assets/icons/ui/lucide/icons/folder.svg");
+    in-out property <image> icon-info: @image-url("../assets/icons/ui/lucide/icons/info.svg");
+    in-out property <image> icon-layers: @image-url("../assets/icons/ui/lucide/icons/layers.svg");
+    in-out property <image> icon-layout-grid: @image-url("../assets/icons/ui/lucide/icons/layout-grid.svg");
+    in-out property <image> icon-palette: @image-url("../assets/icons/ui/lucide/icons/palette.svg");
+    in-out property <image> icon-play: @image-url("../assets/icons/ui/lucide/icons/play.svg");
+    in-out property <image> icon-plus: @image-url("../assets/icons/ui/lucide/icons/plus.svg");
+    in-out property <image> icon-puzzle: @image-url("../assets/icons/ui/lucide/icons/puzzle.svg");
+    in-out property <image> icon-refresh: @image-url("../assets/icons/ui/lucide/icons/refresh.svg");
+    in-out property <image> icon-save: @image-url("../assets/icons/ui/lucide/icons/save.svg");
+    in-out property <image> icon-scan-search: @image-url("../assets/icons/ui/lucide/icons/scan-search.svg");
+    in-out property <image> icon-search: @image-url("../assets/icons/ui/lucide/icons/search.svg");
+    in-out property <image> icon-settings: @image-url("../assets/icons/ui/lucide/icons/settings.svg");
+    in-out property <image> icon-sliders-horizontal: @image-url("../assets/icons/ui/lucide/icons/sliders-horizontal.svg");
+    in-out property <image> icon-square: @image-url("../assets/icons/ui/lucide/icons/square.svg");
+    in-out property <image> icon-star: @image-url("../assets/icons/ui/lucide/icons/star.svg");
+    in-out property <image> icon-terminal: @image-url("../assets/icons/ui/lucide/icons/terminal.svg");
+    in-out property <image> icon-trash: @image-url("../assets/icons/ui/lucide/icons/trash.svg");
+    in-out property <image> icon-user-plus: @image-url("../assets/icons/ui/lucide/icons/user-plus.svg");
+    in-out property <image> icon-user: @image-url("../assets/icons/ui/lucide/icons/user.svg");
+    in-out property <image> icon-wrench: @image-url("../assets/icons/ui/lucide/icons/wrench.svg");
+    in-out property <image> icon-x: @image-url("../assets/icons/ui/lucide/icons/x.svg");
 }

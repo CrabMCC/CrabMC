@@ -22,6 +22,16 @@ pub struct LoaderProfile {
     pub libraries: Vec<Library>,
 }
 
+impl LoaderProfile {
+    pub fn fabric_intermediary_version(&self) -> Option<&str> {
+        self.libraries.iter().find_map(|library| {
+            let coordinate = library.name.strip_prefix("net.fabricmc:intermediary:")?;
+            let version = coordinate.split(':').next()?;
+            (!version.is_empty()).then_some(version)
+        })
+    }
+}
+
 /// Compõe os metadados base do Minecraft Vanilla com um `LoaderProfile` opcional,
 /// aplicando precedência do modloader em `mainClass`, deduplicação de bibliotecas por `group:artifact`
 /// e mesclagem ordenada de argumentos JVM e de jogo.
@@ -142,4 +152,35 @@ fn maven_group_artifact(coord: &str) -> Option<String> {
     let group = parts.next()?;
     let artifact = parts.next()?;
     Some(format!("{group}:{artifact}"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::core::minecraft::libraries::{resolve_libraries, TargetPlatform};
+
+    #[test]
+    fn fabric_intermediary_uses_the_profile_coordinate_for_old_and_new_versions() {
+        for version in ["1.14", "1.21.1"] {
+            let profile: LoaderProfile = serde_json::from_value(serde_json::json!({
+                "id": format!("fabric-loader-0.16.14-{version}"),
+                "inheritsFrom": version,
+                "libraries": [
+                    {"name": "net.fabricmc:fabric-loader:0.16.14", "url": "https://maven.fabricmc.net/"},
+                    {"name": format!("net.fabricmc:intermediary:{version}"), "url": "https://maven.fabricmc.net/"}
+                ]
+            }))
+            .unwrap();
+            assert_eq!(profile.fabric_intermediary_version(), Some(version));
+            let resolved = resolve_libraries(
+                &profile.libraries,
+                &TargetPlatform::current(),
+                &HashMap::new(),
+            );
+            assert!(resolved.iter().any(|lib| lib.url == format!(
+                "https://maven.fabricmc.net/net/fabricmc/intermediary/{version}/intermediary-{version}.jar"
+            )));
+        }
+        assert_eq!(LoaderProfile::default().fabric_intermediary_version(), None);
+    }
 }

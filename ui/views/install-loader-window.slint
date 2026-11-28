@@ -16,7 +16,7 @@ export struct LoaderVersionItem {
 /// Janela independente "Install Loader — {instance_name}" para Fabric, Forge e NeoForge.
 export component InstallLoaderWindow inherits Window {
     title: "Install Loader — " + root.instance-name;
-    icon: @image-url("../../assets/app/logo-icon.svg");
+    icon: @image-url("../../assets/branding/logo-icon.svg");
     default-font-family: Theme.font-family;
     preferred-width: 760px;
     preferred-height: 500px;
@@ -76,7 +76,7 @@ export component InstallLoaderWindow inherits Window {
 
                     NavigationItem {
                         label: "Fabric";
-                        icon: @image-url("../../assets/modloaders/fabric.png");
+                        icon: @image-url("../../assets/icons/modloaders/fabric.png");
                         preserve-icon-colors: true;
                         selected: root.selected-loader == 0;
                         clicked => {
@@ -87,7 +87,7 @@ export component InstallLoaderWindow inherits Window {
 
                     NavigationItem {
                         label: "Forge";
-                        icon: @image-url("../../assets/modloaders/forge.jpg");
+                        icon: @image-url("../../assets/icons/modloaders/forge.jpg");
                         preserve-icon-colors: true;
                         selected: root.selected-loader == 1;
                         clicked => {
@@ -98,7 +98,7 @@ export component InstallLoaderWindow inherits Window {
 
                     NavigationItem {
                         label: "NeoForge";
-                        icon: @image-url("../../assets/modloaders/neoforge.png");
+                        icon: @image-url("../../assets/icons/modloaders/neoforge.png");
                         preserve-icon-colors: true;
                         selected: root.selected-loader == 2;
                         clicked => {
@@ -109,7 +109,7 @@ export component InstallLoaderWindow inherits Window {
 
                     NavigationItem {
                         label: "Quilt";
-                        icon: @image-url("../../assets/modloaders/quilt.png");
+                        icon: @image-url("../../assets/icons/modloaders/quilt.png");
                         preserve-icon-colors: true;
                         selected: root.selected-loader == 3;
                         clicked => {
@@ -120,7 +120,7 @@ export component InstallLoaderWindow inherits Window {
 
                     NavigationItem {
                         label: "LiteLoader";
-                        icon: @image-url("../../assets/modloaders/liteloader.png");
+                        icon: @image-url("../../assets/icons/modloaders/liteloader.png");
                         preserve-icon-colors: true;
                         selected: root.selected-loader == 4;
                         clicked => {

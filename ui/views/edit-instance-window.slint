@@ -8,6 +8,7 @@ import { CrabRadioButton } from "../components/radio.slint";
 import { CrabDropdown, DropdownOption } from "../components/dropdown.slint";
 import { NavigationItem } from "../components/navigation-item.slint";
 import { SettingsSection } from "../components/settings-section.slint";
+import { CrabStatusBanner } from "../components/status-banner.slint";
 import { DescriptionBlockItem } from "download-mods-window.slint";
 
 export struct GroupOption {
@@ -97,7 +98,7 @@ export struct SessionLogLine {
 /// Janela Edit Instance reformulada em 4 regiões (referência: Prism Launcher).
 export component EditInstanceWindow inherits Window {
     title: "Edit Instance — " + root.instance-name;
-    icon: @image-url("../../assets/app/logo-icon.svg");
+    icon: @image-url("../../assets/branding/logo-icon.svg");
     default-font-family: Theme.font-family;
     preferred-width: 980px;
     preferred-height: 740px;
@@ -136,6 +137,8 @@ export component EditInstanceWindow inherits Window {
     // Version page
     in property <[ComponentItem]> components: [];
     in-out property <string> selected-component-uid: "";
+    private property <bool> selected-component-editable: root.selected-component-uid != ""
+        && root.selected-component-uid != "net.fabricmc.intermediary";
 
     callback change-component-version-clicked(string);
     callback move-component-up-clicked(string);
@@ -345,8 +348,8 @@ export component EditInstanceWindow inherits Window {
     in property <string> zink-status: "";
 
     in-out property <bool> show-reset-confirm: false;
-    in property <string> error-message: "";
-    in property <string> status-message: "";
+    in-out property <string> error-message: "";
+    in-out property <string> status-message: "";
 
     // Callbacks
     callback install-loader-clicked();
@@ -480,7 +483,7 @@ export component EditInstanceWindow inherits Window {
 
                     if root.has-modpack: NavigationItem {
                         label: "Modpack";
-                        icon: @image-url("../../assets/providers/modrinth.svg");
+                        icon: @image-url("../../assets/icons/providers/modrinth.svg");
                         preserve-icon-colors: true;
                         selected: root.active-page == 9;
                         clicked => {
@@ -632,31 +635,31 @@ export component EditInstanceWindow inherits Window {
                                             width: 20px;
                                             alignment: center;
                                             if comp.uid == "net.fabricmc.fabric-loader" || comp.uid == "net.fabricmc.intermediary": Image {
-                                                source: @image-url("../../assets/modloaders/fabric.png");
+                                                source: @image-url("../../assets/icons/modloaders/fabric.png");
                                                 width: 16px;
                                                 height: 16px;
                                                 image-fit: contain;
                                             }
                                             if comp.uid == "net.minecraftforge": Image {
-                                                source: @image-url("../../assets/modloaders/forge.jpg");
+                                                source: @image-url("../../assets/icons/modloaders/forge.jpg");
                                                 width: 16px;
                                                 height: 16px;
                                                 image-fit: contain;
                                             }
                                             if comp.uid == "net.neoforged": Image {
-                                                source: @image-url("../../assets/modloaders/neoforge.png");
+                                                source: @image-url("../../assets/icons/modloaders/neoforge.png");
                                                 width: 16px;
                                                 height: 16px;
                                                 image-fit: contain;
                                             }
                                             if comp.uid == "org.quiltmc.quilt-loader": Image {
-                                                source: @image-url("../../assets/modloaders/quilt.png");
+                                                source: @image-url("../../assets/icons/modloaders/quilt.png");
                                                 width: 16px;
                                                 height: 16px;
                                                 image-fit: contain;
                                             }
                                             if comp.uid == "com.mumfrey.liteloader": Image {
-                                                source: @image-url("../../assets/modloaders/liteloader.png");
+                                                source: @image-url("../../assets/icons/modloaders/liteloader.png");
                                                 width: 16px;
                                                 height: 16px;
                                                 image-fit: contain;
@@ -895,9 +898,9 @@ export component EditInstanceWindow inherits Window {
                                             }
                                             if !m.has-icon: Image {
                                                 source: m.provider == "Modrinth"
-                                                    ? @image-url("../../assets/providers/modrinth.svg")
+                                                    ? @image-url("../../assets/icons/providers/modrinth.svg")
                                                     : m.provider == "CurseForge"
-                                                        ? @image-url("../../assets/providers/curseforge.svg")
+                                                        ? @image-url("../../assets/icons/providers/curseforge.svg")
                                                         : Theme.icon-puzzle;
                                                 width: 24px;
                                                 height: 24px;
@@ -988,9 +991,9 @@ export component EditInstanceWindow inherits Window {
                                     width: 28px;
                                     height: 28px;
                                     source: root.selected-mod-provider == "Modrinth"
-                                        ? @image-url("../../assets/providers/modrinth.svg")
+                                        ? @image-url("../../assets/icons/providers/modrinth.svg")
                                         : root.selected-mod-provider == "CurseForge"
-                                            ? @image-url("../../assets/providers/curseforge.svg")
+                                            ? @image-url("../../assets/icons/providers/curseforge.svg")
                                             : Theme.icon-puzzle;
                                     image-fit: contain;
                                     colorize: root.selected-mod-provider == "Local" ? Theme.icon-secondary : transparent;
@@ -1192,9 +1195,9 @@ export component EditInstanceWindow inherits Window {
                                             }
                                             if !pk.has-icon: Image {
                                                 source: pk.provider == "Modrinth"
-                                                    ? @image-url("../../assets/providers/modrinth.svg")
+                                                    ? @image-url("../../assets/icons/providers/modrinth.svg")
                                                     : pk.provider == "CurseForge"
-                                                        ? @image-url("../../assets/providers/curseforge.svg")
+                                                        ? @image-url("../../assets/icons/providers/curseforge.svg")
                                                         : Theme.icon-palette;
                                                 width: 24px;
                                                 height: 24px;
@@ -1328,9 +1331,9 @@ export component EditInstanceWindow inherits Window {
                                     width: 28px;
                                     height: 28px;
                                     source: root.selected-texture-pack-provider == "Modrinth"
-                                        ? @image-url("../../assets/providers/modrinth.svg")
+                                        ? @image-url("../../assets/icons/providers/modrinth.svg")
                                         : root.selected-texture-pack-provider == "CurseForge"
-                                            ? @image-url("../../assets/providers/curseforge.svg")
+                                            ? @image-url("../../assets/icons/providers/curseforge.svg")
                                             : Theme.icon-palette;
                                     image-fit: contain;
                                     colorize: root.selected-texture-pack-provider == "Local" ? Theme.icon-secondary : transparent;
@@ -1548,9 +1551,9 @@ export component EditInstanceWindow inherits Window {
                                             }
                                             if !sp.has-icon: Image {
                                                 source: sp.provider == "Modrinth"
-                                                    ? @image-url("../../assets/providers/modrinth.svg")
+                                                    ? @image-url("../../assets/icons/providers/modrinth.svg")
                                                     : sp.provider == "CurseForge"
-                                                        ? @image-url("../../assets/providers/curseforge.svg")
+                                                        ? @image-url("../../assets/icons/providers/curseforge.svg")
                                                         : Theme.icon-layers;
                                                 width: 24px;
                                                 height: 24px;
@@ -1642,9 +1645,9 @@ export component EditInstanceWindow inherits Window {
                                     width: 28px;
                                     height: 28px;
                                     source: root.selected-shader-pack-provider == "Modrinth"
-                                        ? @image-url("../../assets/providers/modrinth.svg")
+                                        ? @image-url("../../assets/icons/providers/modrinth.svg")
                                         : root.selected-shader-pack-provider == "CurseForge"
-                                            ? @image-url("../../assets/providers/curseforge.svg")
+                                            ? @image-url("../../assets/icons/providers/curseforge.svg")
                                             : Theme.icon-layers;
                                     image-fit: contain;
                                     colorize: root.selected-shader-pack-provider == "Local" ? Theme.icon-secondary : transparent;
@@ -2862,7 +2865,7 @@ export component EditInstanceWindow inherits Window {
                     HorizontalLayout {
                         spacing: Theme.space-sm;
                         Image {
-                            source: @image-url("../../assets/providers/modrinth.svg");
+                            source: @image-url("../../assets/icons/providers/modrinth.svg");
                             width: 22px;
                             height: 22px;
                             y: (parent.height - self.height) / 2;
@@ -3167,7 +3170,7 @@ export component EditInstanceWindow inherits Window {
                             icon: Theme.icon-arrow-up;
                             has-icon: true;
                             variant: "ghost";
-                            enabled: root.selected-component-uid != "" && !root.is-running;
+                            enabled: root.selected-component-editable && !root.is-running;
                             align-left: true;
                             clicked => { root.move-component-up-clicked(root.selected-component-uid); }
                         }
@@ -3177,7 +3180,7 @@ export component EditInstanceWindow inherits Window {
                             icon: Theme.icon-arrow-down;
                             has-icon: true;
                             variant: "ghost";
-                            enabled: root.selected-component-uid != "" && !root.is-running;
+                            enabled: root.selected-component-editable && !root.is-running;
                             align-left: true;
                             clicked => { root.move-component-down-clicked(root.selected-component-uid); }
                         }
@@ -3187,7 +3190,7 @@ export component EditInstanceWindow inherits Window {
                             icon: Theme.icon-trash;
                             has-icon: true;
                             variant: "flat-danger";
-                            enabled: root.selected-component-uid != "" && !root.is-running;
+                            enabled: root.selected-component-editable && !root.is-running;
                             align-left: true;
                             clicked => { root.remove-component-clicked(root.selected-component-uid); }
                         }
@@ -3199,7 +3202,7 @@ export component EditInstanceWindow inherits Window {
                             icon: Theme.icon-sliders-horizontal;
                             has-icon: true;
                             variant: "ghost";
-                            enabled: root.selected-component-uid != "" && !root.is-running;
+                            enabled: root.selected-component-editable && !root.is-running;
                             align-left: true;
                             clicked => { root.customize-component-clicked(root.selected-component-uid); }
                         }
@@ -3209,7 +3212,7 @@ export component EditInstanceWindow inherits Window {
                             icon: Theme.icon-edit;
                             has-icon: true;
                             variant: "ghost";
-                            enabled: root.selected-component-uid != "";
+                            enabled: root.selected-component-editable;
                             align-left: true;
                             clicked => { root.edit-component-clicked(root.selected-component-uid); }
                         }
@@ -3219,7 +3222,7 @@ export component EditInstanceWindow inherits Window {
                             icon: Theme.icon-refresh;
                             has-icon: true;
                             variant: "ghost";
-                            enabled: root.selected-component-uid != "" && !root.is-running;
+                            enabled: root.selected-component-editable && !root.is-running;
                             align-left: true;
                             clicked => { root.revert-component-clicked(root.selected-component-uid); }
                         }
@@ -3930,8 +3933,7 @@ export component EditInstanceWindow inherits Window {
                         enabled: root.selected-screenshot-file != "";
                         align-left: true;
                         clicked => {
-                            root.rename-screenshot-input = root.selected-screenshot-file;
-                            root.show-rename-screenshot-dialog = true;
+                            root.request-rename-screenshot-dialog(root.selected-screenshot-file);
                         }
                     }
 
@@ -3978,13 +3980,18 @@ export component EditInstanceWindow inherits Window {
                     }
                 }
 
-                Text {
-                    text: root.error-message != "" ? root.error-message : root.status-message;
-                    font-size: Theme.font-xs;
-                    color: root.error-message != "" ? Theme.error-text : Theme.accent;
+                HorizontalLayout {
                     horizontal-stretch: 1;
-                    vertical-alignment: center;
-                    overflow: elide;
+                    alignment: start;
+                    CrabStatusBanner {
+                        y: (parent.height - self.height) / 2;
+                        text: root.error-message != "" ? root.error-message : root.status-message;
+                        is-error: root.error-message != "";
+                        dismissed => {
+                            root.error-message = "";
+                            root.status-message = "";
+                        }
+                    }
                 }
 
                 CrabButton {

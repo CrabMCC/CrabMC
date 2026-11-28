@@ -36,7 +36,7 @@ export struct PackResultItem {
 
 export component AddInstanceWindow inherits Window {
     title: Strings.add-window-title;
-    icon: @image-url("../../assets/app/logo-icon.svg");
+    icon: @image-url("../../assets/branding/logo-icon.svg");
     default-font-family: Theme.font-family;
     preferred-width: 960px;
     preferred-height: 680px;
@@ -297,7 +297,7 @@ export component AddInstanceWindow inherits Window {
                     }
                     NavigationItem {
                         label: "Modrinth";
-                        icon: @image-url("../../assets/providers/modrinth.svg");
+                        icon: @image-url("../../assets/icons/providers/modrinth.svg");
                         preserve-icon-colors: true;
                         selected: root.active-source == 2;
                         clicked => { if (!root.is-creating) { root.source-changed(2); } }
@@ -1192,12 +1192,12 @@ export component AddInstanceWindow inherits Window {
                                     alignment: start;
 
                                     for ml in [
-                                        { idx: 0, label: "Vanilla", icon: @image-url("../../assets/modloaders/vanilla.svg") },
-                                        { idx: 1, label: "Fabric", icon: @image-url("../../assets/modloaders/fabric.png") },
-                                        { idx: 2, label: "Forge", icon: @image-url("../../assets/modloaders/forge.jpg") },
-                                        { idx: 3, label: "NeoForge", icon: @image-url("../../assets/modloaders/neoforge.png") },
-                                        { idx: 4, label: "Quilt", icon: @image-url("../../assets/modloaders/quilt.png") },
-                                        { idx: 5, label: "LiteLoader", icon: @image-url("../../assets/modloaders/liteloader.png") },
+                                        { idx: 0, label: "Vanilla", icon: @image-url("../../assets/icons/modloaders/vanilla.svg") },
+                                        { idx: 1, label: "Fabric", icon: @image-url("../../assets/icons/modloaders/fabric.png") },
+                                        { idx: 2, label: "Forge", icon: @image-url("../../assets/icons/modloaders/forge.jpg") },
+                                        { idx: 3, label: "NeoForge", icon: @image-url("../../assets/icons/modloaders/neoforge.png") },
+                                        { idx: 4, label: "Quilt", icon: @image-url("../../assets/icons/modloaders/quilt.png") },
+                                        { idx: 5, label: "LiteLoader", icon: @image-url("../../assets/icons/modloaders/liteloader.png") },
                                     ]: Rectangle {
                                         height: 28px;
                                         border-radius: Theme.radius-sm;

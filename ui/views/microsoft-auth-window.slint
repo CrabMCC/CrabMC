@@ -4,7 +4,7 @@ import { CrabButton } from "../components/button.slint";
 /// Janela dedicada de autenticação Microsoft via OAuth 2.0 Device Code Flow com QR Code local.
 export component MicrosoftAuthWindow inherits Window {
     title: "Sign in with Microsoft — Crab Launcher";
-    icon: @image-url("../../assets/app/logo-icon.svg");
+    icon: @image-url("../../assets/branding/logo-icon.svg");
     default-font-family: Theme.font-family;
     preferred-width: 440px;
     preferred-height: 490px;
@@ -37,7 +37,7 @@ export component MicrosoftAuthWindow inherits Window {
             VerticalLayout {
                 alignment: center;
                 Image {
-                    source: @image-url("../../assets/icons/microsoft.svg");
+                    source: @image-url("../../assets/icons/providers/microsoft.svg");
                     width: 22px;
                     height: 22px;
                 }
@@ -152,6 +152,18 @@ export component MicrosoftAuthWindow inherits Window {
 
         Rectangle {
             vertical-stretch: 1;
+        }
+
+        if root.error-message == "" && root.user-code == "": Rectangle {
+            height: 3px;
+            clip: true;
+            background: Theme.bg-secondary;
+            Rectangle {
+                width: parent.width / 3;
+                height: parent.height;
+                x: (parent.width - self.width) * (mod(animation-tick() / 1ms, 1200) / 1200.0);
+                background: Theme.accent;
+            }
         }
 
         // Indicador de espera

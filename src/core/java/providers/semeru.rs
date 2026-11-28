@@ -1,108 +1,102 @@
 use crate::core::java::providers::adoptium::{adoptium_arch, adoptium_os};
 use crate::core::java::providers::{AvailableJavaBuild, JavaPackageType, JavaProviderKind};
-use crate::error::Result;
+use crate::error::{LauncherError, Result};
 use futures_util::stream::{self, StreamExt};
 use reqwest::Client;
 use serde::Deserialize;
 
-#[derive(Debug, Deserialize)]
+#[derive(Deserialize)]
 struct SemeruRelease {
-    #[serde(default)]
-    timestamp: Option<String>,
-    version_data: SemeruVersionData,
-    #[serde(default)]
-    binaries: Vec<SemeruBinary>,
+    tag_name: String,
+    published_at: Option<String>,
+    assets: Vec<SemeruAsset>,
 }
 
-#[derive(Debug, Deserialize)]
-struct SemeruVersionData {
-    major: u32,
-    semver: String,
-    #[serde(default)]
-    build: Option<u32>,
-}
-
-#[derive(Debug, Deserialize)]
-struct SemeruBinary {
-    architecture: String,
-    os: String,
-    image_type: String,
-    package: SemeruPackage,
-}
-
-#[derive(Debug, Deserialize)]
-struct SemeruPackage {
-    link: String,
+#[derive(Deserialize)]
+struct SemeruAsset {
+    name: String,
+    browser_download_url: String,
     size: u64,
-    #[serde(default)]
-    checksum: Option<String>,
+    digest: Option<String>,
 }
 
-/// Consulta builds oficiais do IBM Semeru Open Edition (OpenJ9).
+/// Consulta os releases oficiais mantidos pela IBM.
 pub async fn fetch_semeru_builds(client: &Client) -> Result<Vec<AvailableJavaBuild>> {
     let os = adoptium_os()?;
     let arch = adoptium_arch()?;
-    let majors = [21u32, 17, 11, 8];
-
-    let results: Vec<Vec<AvailableJavaBuild>> = stream::iter(majors)
-        .map(|major| {
-            let client = client.clone();
-            async move {
-                let url = format!(
-                    "https://api.adoptium.net/v3/assets/feature_releases/{major}/ga?architecture={arch}&os={os}&jvm_impl=openj9&vendor=ibm&page_size=2"
-                );
-                let Ok(resp) = client.get(&url).send().await else {
-                    return Vec::new();
-                };
-                let Ok(resp) = resp.error_for_status() else {
-                    return Vec::new();
-                };
-                let Ok(releases) = resp.json::<Vec<SemeruRelease>>().await else {
-                    return Vec::new();
-                };
-
-                let mut out = Vec::new();
-                for rel in releases {
-                    let released = rel
-                        .timestamp
-                        .as_deref()
-                        .and_then(|s| s.get(0..10))
-                        .map(ToString::to_string);
-                    for bin in rel.binaries {
-                        let pkg_type = match bin.image_type.as_str() {
-                            "jre" => JavaPackageType::Jre,
-                            "jdk" => JavaPackageType::Jdk,
-                            _ => continue,
-                        };
-                        out.push(AvailableJavaBuild {
-                            provider: JavaProviderKind::Semeru,
-                            distribution: "IBM Semeru Open".to_string(),
-                            component: None,
-                            major_version: rel.version_data.major,
-                            full_version: rel.version_data.semver.clone(),
-                            build_number: rel.version_data.build.map(|b| format!("+{b}")),
-                            release_date: released.clone(),
-                            arch: bin.architecture,
-                            os: bin.os,
-                            package_type: pkg_type,
-                            jvm_impl: Some("openj9".to_string()),
-                            download_url: bin.package.link,
-                            download_size: Some(bin.package.size),
-                            checksum: bin.package.checksum,
-                            is_recommended: matches!(major, 17 | 21)
-                                && pkg_type == JavaPackageType::Jre,
-                            is_experimental: false,
-                        });
-                    }
-                }
-                out
-            }
+    let extension = if os == "windows" { ".zip" } else { ".tar.gz" };
+    let mut releases = stream::iter([25, 21, 17, 11, 8])
+        .map(|major| async move {
+            let url = format!(
+                "https://api.github.com/repos/ibmruntimes/semeru{major}-binaries/releases/latest"
+            );
+            let release = client
+                .get(url)
+                .send()
+                .await?
+                .error_for_status()?
+                .json::<SemeruRelease>()
+                .await?;
+            Ok::<_, reqwest::Error>((major, release))
         })
-        .buffer_unordered(4)
-        .collect()
-        .await;
+        .buffer_unordered(4);
 
-    let mut builds: Vec<AvailableJavaBuild> = results.into_iter().flatten().collect();
-    builds.sort_by_key(|a| std::cmp::Reverse(a.major_version));
+    let mut builds = Vec::new();
+    let mut first_error = None;
+    while let Some(result) = releases.next().await {
+        let (major, release) = match result {
+            Ok(entry) => entry,
+            Err(error) => {
+                tracing::warn!("Could not load IBM Semeru release: {error}");
+                first_error.get_or_insert(error);
+                continue;
+            }
+        };
+        let Some(version) = release.tag_name.strip_prefix("jdk-") else {
+            continue;
+        };
+        let released = release
+            .published_at
+            .as_deref()
+            .and_then(|date| date.get(..10))
+            .map(str::to_owned);
+
+        for (kind, package_type) in [("jre", JavaPackageType::Jre), ("jdk", JavaPackageType::Jdk)] {
+            let name = format!("ibm-semeru-open-{kind}_{arch}_{os}_{version}{extension}");
+            let Some(asset) = release.assets.iter().find(|asset| asset.name == name) else {
+                continue;
+            };
+            builds.push(AvailableJavaBuild {
+                provider: JavaProviderKind::Semeru,
+                distribution: "IBM Semeru Open".into(),
+                component: None,
+                major_version: major,
+                full_version: version.into(),
+                build_number: None,
+                release_date: released.clone(),
+                arch: arch.into(),
+                os: os.into(),
+                package_type,
+                jvm_impl: Some("openj9".into()),
+                download_url: asset.browser_download_url.clone(),
+                download_size: Some(asset.size),
+                checksum: asset
+                    .digest
+                    .as_deref()
+                    .and_then(|digest| digest.strip_prefix("sha256:"))
+                    .map(str::to_owned),
+                is_recommended: matches!(major, 17 | 21) && package_type == JavaPackageType::Jre,
+                is_experimental: false,
+            });
+        }
+    }
+    if builds.is_empty() {
+        if let Some(error) = first_error {
+            return Err(LauncherError::JavaRuntime(format!(
+                "Could not load IBM Semeru builds: {error}"
+            )));
+        }
+    }
+    builds.sort_by_key(|build| std::cmp::Reverse(build.major_version));
     Ok(builds)
 }

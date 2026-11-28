@@ -419,35 +419,64 @@ fn update_task_progress_for_modpack(op_id: u64, progress: &StageProgress) {
     let downloaded = progress.downloaded_bytes;
     let total_bytes = progress.total_bytes;
 
-    let _ = slint::invoke_from_event_loop(move || {
-        with_task_progress_op(op_id, |tp| {
-            tp.set_task_stage(stage.into());
-            tp.set_current_file(current.into());
-            tp.set_indeterminate(indeterminate);
-            if !indeterminate && total > 0 {
-                let ratio = if total_bytes > 0 {
-                    (downloaded as f32 / total_bytes as f32).clamp(0.0, 1.0)
-                } else {
-                    (completed as f32 / total as f32).clamp(0.0, 1.0)
-                };
-                tp.set_progress(ratio);
-                tp.set_overall_progress(ratio * 0.85);
-                tp.set_percent_text(format!("{:.0}%", ratio * 100.0).into());
-                tp.set_overall_percent_text(format!("{:.0}%", ratio * 85.0).into());
-                tp.set_files_text(format!("{completed}/{total} files").into());
-                if total_bytes > 0 {
-                    tp.set_bytes_text(
-                        format!(
-                            "{} / {}",
-                            format_bytes(downloaded),
-                            format_bytes(total_bytes)
-                        )
-                        .into(),
-                    );
-                }
-            }
-        });
-    });
+    let stage_lower = stage.to_ascii_lowercase();
+    let slot_idx: usize = if stage_lower.contains("archive") || stage_lower.contains("fetch") {
+        0
+    } else if stage_lower.contains("extract")
+        || stage_lower.contains("stage")
+        || stage_lower.contains("read")
+    {
+        1
+    } else if stage_lower.contains("apply")
+        || stage_lower.contains("sync")
+        || stage_lower.contains("index")
+        || stage_lower.contains("enrich")
+        || stage_lower.contains("final")
+    {
+        3
+    } else {
+        2
+    };
+
+    let ratio = if !indeterminate && total > 0 {
+        if total_bytes > 0 {
+            (downloaded as f32 / total_bytes as f32).clamp(0.0, 1.0)
+        } else {
+            (completed as f32 / total as f32).clamp(0.0, 1.0)
+        }
+    } else {
+        0.0
+    };
+    let mut parts = Vec::new();
+    if !indeterminate && total > 0 {
+        parts.push(format!("{completed}/{total} files"));
+        if total_bytes > 0 {
+            parts.push(format!(
+                "{} / {}",
+                format_bytes(downloaded),
+                format_bytes(total_bytes)
+            ));
+        }
+    }
+    if !current.is_empty() {
+        parts.push(current);
+    }
+    let detail = if parts.is_empty() {
+        Some(stage.clone())
+    } else {
+        Some(parts.join("  •  "))
+    };
+    let status_txt = if indeterminate {
+        match slot_idx {
+            0 => "Resolving...".to_string(),
+            1 => "Extracting...".to_string(),
+            3 => "Verifying...".to_string(),
+            _ => "Running".to_string(),
+        }
+    } else {
+        format!("{:.0}%", ratio * 100.0)
+    };
+    task_progress_ui::advance_to_slot(op_id, slot_idx, status_txt, ratio, detail, indeterminate);
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -1037,32 +1066,35 @@ pub(super) fn wire(main: &MainWindow, add: &AddInstanceWindow, svc: &Services) {
             let group = win.get_selected_group_id().to_string();
             let group = (!group.is_empty()).then_some(group);
 
-            let op_id = next_task_op_id();
             let title_display = name.clone();
-            with_task_progress(|tp| {
-                tp.set_task_title(format!("Installing Modpack: {title_display}").into());
-                tp.set_task_kind("modpack".into());
-                tp.set_task_stage("Preparing modpack installation...".into());
-                tp.set_step_text("Downloading modpack components".into());
-                tp.set_task_state("Running".into());
-                tp.set_overall_progress(0.0);
-                tp.set_overall_percent_text("0%".into());
-                tp.set_progress(0.0);
-                tp.set_percent_text("0%".into());
-                tp.set_indeterminate(true);
-                tp.set_files_text("".into());
-                tp.set_bytes_text("".into());
-                tp.set_speed_text("".into());
-                tp.set_current_file("".into());
-                tp.set_error_message("".into());
-                tp.set_elapsed_seconds(0);
-                tp.set_is_finished(false);
-                tp.set_is_paused(false);
-                tp.set_is_cancelling(false);
-                tp.set_can_pause(false);
-                tp.set_download_items(ModelRc::default());
-                let _ = tp.show();
-            });
+            let op_id = task_progress_ui::begin_session(
+                format!("Installing Modpack: {title_display}"),
+                "modpack",
+                true,
+                vec![
+                    task_progress_ui::TaskSlotSpec::running(
+                        "mp-archive",
+                        "Fetch & Prepare Modpack Archive",
+                        "Modrinth",
+                        "Resolving...",
+                    ),
+                    task_progress_ui::TaskSlotSpec::queued(
+                        "mp-extract",
+                        "Extract & Stage Pack Files",
+                        "libraries",
+                    ),
+                    task_progress_ui::TaskSlotSpec::queued(
+                        "mp-files",
+                        "Download Modpack Mods & Assets",
+                        "modloader",
+                    ),
+                    task_progress_ui::TaskSlotSpec::queued(
+                        "mp-apply",
+                        "Finalize Instance & Mod Index",
+                        "verify",
+                    ),
+                ],
+            );
 
             let (svc, weak, main) = (svc.clone(), weak.clone(), main.clone());
             let rt = svc.rt.clone();
@@ -1524,32 +1556,35 @@ pub(super) fn wire_edit_modpack(main: &MainWindow, edit: &EditInstanceWindow, sv
             win.set_error_message("".into());
             win.set_status_message("Updating modpack...".into());
 
-            let op_id = next_task_op_id();
             let pack_name = existing_mp.pack_name.clone();
-            with_task_progress(|tp| {
-                tp.set_task_title(format!("Updating Modpack: {pack_name}").into());
-                tp.set_task_kind("modpack".into());
-                tp.set_task_stage("Preparing modpack update...".into());
-                tp.set_step_text("Updating modpack components".into());
-                tp.set_task_state("Running".into());
-                tp.set_overall_progress(0.0);
-                tp.set_overall_percent_text("0%".into());
-                tp.set_progress(0.0);
-                tp.set_percent_text("0%".into());
-                tp.set_indeterminate(true);
-                tp.set_files_text("".into());
-                tp.set_bytes_text("".into());
-                tp.set_speed_text("".into());
-                tp.set_current_file("".into());
-                tp.set_error_message("".into());
-                tp.set_elapsed_seconds(0);
-                tp.set_is_finished(false);
-                tp.set_is_paused(false);
-                tp.set_is_cancelling(false);
-                tp.set_can_pause(false);
-                tp.set_download_items(ModelRc::default());
-                let _ = tp.show();
-            });
+            let op_id = task_progress_ui::begin_session(
+                format!("Updating Modpack: {pack_name}"),
+                "modpack",
+                true,
+                vec![
+                    task_progress_ui::TaskSlotSpec::running(
+                        "mp-archive",
+                        "Download Updated Modpack Archive",
+                        "Modrinth",
+                        "Resolving...",
+                    ),
+                    task_progress_ui::TaskSlotSpec::queued(
+                        "mp-extract",
+                        "Extract & Stage Update",
+                        "libraries",
+                    ),
+                    task_progress_ui::TaskSlotSpec::queued(
+                        "mp-files",
+                        "Download Updated Mods & Assets",
+                        "modloader",
+                    ),
+                    task_progress_ui::TaskSlotSpec::queued(
+                        "mp-apply",
+                        "Sync Files & Preserve Saves",
+                        "verify",
+                    ),
+                ],
+            );
 
             let svc_c = svc.clone();
             let edit_weak_c = edit_weak.clone();
@@ -1672,7 +1707,6 @@ pub(super) fn wire_edit_modpack(main: &MainWindow, edit: &EditInstanceWindow, sv
                     }
                 };
 
-                let op_id = next_task_op_id();
                 let pack_name = existing_mp.pack_name.clone();
                 let edit_ui_start = edit_weak_c.clone();
                 let _ = slint::invoke_from_event_loop(move || {
@@ -1681,31 +1715,35 @@ pub(super) fn wire_edit_modpack(main: &MainWindow, edit: &EditInstanceWindow, sv
                         w.set_error_message("".into());
                         w.set_status_message("Updating modpack from file...".into());
                     }
-                    with_task_progress(|tp| {
-                        tp.set_task_title(format!("Updating Modpack: {pack_name}").into());
-                        tp.set_task_kind("modpack".into());
-                        tp.set_task_stage("Reading modpack archive...".into());
-                        tp.set_step_text("Updating modpack from file".into());
-                        tp.set_task_state("Running".into());
-                        tp.set_overall_progress(0.0);
-                        tp.set_overall_percent_text("0%".into());
-                        tp.set_progress(0.0);
-                        tp.set_percent_text("0%".into());
-                        tp.set_indeterminate(true);
-                        tp.set_files_text("".into());
-                        tp.set_bytes_text("".into());
-                        tp.set_speed_text("".into());
-                        tp.set_current_file("".into());
-                        tp.set_error_message("".into());
-                        tp.set_elapsed_seconds(0);
-                        tp.set_is_finished(false);
-                        tp.set_is_paused(false);
-                        tp.set_is_cancelling(false);
-                        tp.set_can_pause(false);
-                        tp.set_download_items(ModelRc::default());
-                        let _ = tp.show();
-                    });
                 });
+                let op_id = task_progress_ui::begin_session(
+                    format!("Updating Modpack: {pack_name}"),
+                    "modpack",
+                    true,
+                    vec![
+                        task_progress_ui::TaskSlotSpec::running(
+                            "mp-archive",
+                            "Read Local Modpack Archive",
+                            "metadata",
+                            "Checking...",
+                        ),
+                        task_progress_ui::TaskSlotSpec::queued(
+                            "mp-extract",
+                            "Extract & Stage Update",
+                            "libraries",
+                        ),
+                        task_progress_ui::TaskSlotSpec::queued(
+                            "mp-files",
+                            "Download Updated Mods & Assets",
+                            "modloader",
+                        ),
+                        task_progress_ui::TaskSlotSpec::queued(
+                            "mp-apply",
+                            "Sync Files & Preserve Saves",
+                            "verify",
+                        ),
+                    ],
+                );
 
                 match run_modpack_update(
                     &svc_c,

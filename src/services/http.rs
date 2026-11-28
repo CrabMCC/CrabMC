@@ -10,15 +10,26 @@ pub fn build_http_client() -> Result<Client> {
     build_http_client_with_settings(&DownloadSettings::default(), &ProxySettings::default())
 }
 
+/// Usa a mesma configuração HTTP sem encaminhar requisições de autenticação por redirecionamentos.
+pub fn build_auth_http_client() -> Result<Client> {
+    Ok(default_builder(&DownloadSettings::default())
+        .redirect(reqwest::redirect::Policy::none())
+        .build()?)
+}
+
+fn default_builder(downloads: &DownloadSettings) -> reqwest::ClientBuilder {
+    Client::builder()
+        .user_agent(USER_AGENT)
+        .connect_timeout(Duration::from_secs(downloads.connect_timeout_secs.max(3)))
+        .timeout(Duration::from_secs(60))
+}
+
 /// Cria um cliente HTTP respeitando timeout de conexão e configurações de proxy.
 pub fn build_http_client_with_settings(
     downloads: &DownloadSettings,
     proxy: &ProxySettings,
 ) -> Result<Client> {
-    let mut builder = Client::builder()
-        .user_agent(USER_AGENT)
-        .connect_timeout(Duration::from_secs(downloads.connect_timeout_secs.max(3)))
-        .timeout(Duration::from_secs(60));
+    let mut builder = default_builder(downloads);
 
     match proxy.mode {
         ProxyMode::None => {

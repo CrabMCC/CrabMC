@@ -2,19 +2,16 @@ use crate::error::{LauncherError, Result};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
-use tracing::warn;
 
 const KEYRING_SERVICE: &str = "org.crab.launcher";
 
-/// Conjunto de tokens armazenados de forma segura no cofre do sistema operacional.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize)]
 pub struct StoredTokens {
     pub ms_refresh_token: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
     pub mc_access_token: String,
 }
 
-/// Abstração para armazenamento seguro de tokens (Secret Service / Keychain / Credential Manager
-/// com fallback explícito em memória quando o cofre do SO não estiver disponível).
 pub trait TokenStore: Send + Sync {
     fn save_tokens(&self, account_id: &str, tokens: &StoredTokens) -> Result<()>;
     fn load_tokens(&self, account_id: &str) -> Result<Option<StoredTokens>>;
@@ -22,98 +19,132 @@ pub trait TokenStore: Send + Sync {
     fn is_persistent(&self) -> bool;
 }
 
-/// Armazenamento seguro usando o keyring nativo do sistema operacional,
-/// com fallback automático em memória se o serviço de segredos estiver indisponível.
+#[derive(Default)]
 pub struct OsTokenStore {
-    memory_fallback: Mutex<HashMap<String, StoredTokens>>,
-    use_memory_only: bool,
+    sessions: Mutex<HashMap<String, StoredTokens>>,
+    memory_only: bool,
+}
+
+fn vault_error() -> LauncherError {
+    LauncherError::Auth(
+        "Could not access the system credential vault. Unlock it and try again.".into(),
+    )
+}
+
+fn entry(account_id: &str) -> Result<keyring::Entry> {
+    if !cfg!(any(
+        target_os = "linux",
+        target_os = "windows",
+        target_os = "macos"
+    )) {
+        return Err(vault_error());
+    }
+    keyring::Entry::new(KEYRING_SERVICE, account_id).map_err(|_| vault_error())
 }
 
 impl OsTokenStore {
     pub fn new() -> Arc<Self> {
-        // Sonda rápida para verificar se o backend do keyring responde.
-        let probe_ok = keyring::Entry::new(KEYRING_SERVICE, "__crab_probe__").is_ok();
-        if !probe_ok {
-            warn!("OS secret service unavailable; using temporary in-memory token session.");
-        }
-        Arc::new(Self {
-            memory_fallback: Mutex::new(HashMap::new()),
-            use_memory_only: !probe_ok,
-        })
+        Arc::new(Self::default())
     }
 
     pub fn in_memory() -> Arc<Self> {
         Arc::new(Self {
-            memory_fallback: Mutex::new(HashMap::new()),
-            use_memory_only: true,
+            memory_only: true,
+            ..Self::default()
         })
     }
 }
 
 impl TokenStore for OsTokenStore {
     fn save_tokens(&self, account_id: &str, tokens: &StoredTokens) -> Result<()> {
-        if let Ok(mut mem) = self.memory_fallback.lock() {
-            mem.insert(account_id.to_string(), tokens.clone());
+        let mut sessions = self.sessions.lock().map_err(|_| vault_error())?;
+        if !self.memory_only {
+            // Só a credencial de renovação precisa sobreviver ao reinício do launcher.
+            let payload = serde_json::to_vec(&StoredTokens {
+                ms_refresh_token: tokens.ms_refresh_token.clone(),
+                mc_access_token: String::new(),
+            })?;
+            entry(account_id)?
+                .set_secret(&payload)
+                .map_err(|_| vault_error())?;
         }
-        if self.use_memory_only {
-            return Ok(());
-        }
-        let payload = serde_json::to_string(tokens)?;
-        match keyring::Entry::new(KEYRING_SERVICE, account_id) {
-            Ok(entry) => {
-                if let Err(err) = entry.set_password(&payload) {
-                    warn!(
-                        "Failed to persist tokens in OS keyring ({err}); kept in memory session."
-                    );
-                }
-            }
-            Err(err) => {
-                warn!("OS keyring entry error ({err}); kept in memory session.");
-            }
-        }
+        sessions.insert(account_id.to_owned(), tokens.clone());
         Ok(())
     }
 
     fn load_tokens(&self, account_id: &str) -> Result<Option<StoredTokens>> {
-        if let Ok(mem) = self.memory_fallback.lock() {
-            if let Some(t) = mem.get(account_id) {
-                return Ok(Some(t.clone()));
-            }
+        let sessions = self.sessions.lock().map_err(|_| vault_error())?;
+        if let Some(tokens) = sessions.get(account_id) {
+            return Ok(Some(tokens.clone()));
         }
-        if self.use_memory_only {
+        if self.memory_only {
             return Ok(None);
         }
-        let entry = keyring::Entry::new(KEYRING_SERVICE, account_id)
-            .map_err(|err| LauncherError::Auth(format!("Keyring error: {err}")))?;
-        match entry.get_password() {
+        let entry = entry(account_id)?;
+        match entry.get_secret() {
             Ok(secret) => {
-                let parsed: StoredTokens = serde_json::from_str(&secret).map_err(|err| {
-                    LauncherError::Auth(format!("Corrupted token entry in keyring: {err}"))
+                // Versões anteriores gravavam JSON pelo método de senha nativo.
+                let tokens = serde_json::from_slice(&secret).or_else(|_| {
+                    entry
+                        .get_password()
+                        .ok()
+                        .and_then(|value| serde_json::from_str(&value).ok())
+                        .ok_or_else(vault_error)
                 })?;
-                Ok(Some(parsed))
+                Ok(Some(tokens))
             }
             Err(keyring::Error::NoEntry) => Ok(None),
-            Err(err) => {
-                warn!("Could not read tokens from OS keyring: {err}");
-                Ok(None)
-            }
+            Err(_) => Err(vault_error()),
         }
     }
 
     fn delete_tokens(&self, account_id: &str) -> Result<()> {
-        if let Ok(mut mem) = self.memory_fallback.lock() {
-            mem.remove(account_id);
+        let mut sessions = self.sessions.lock().map_err(|_| vault_error())?;
+        if !self.memory_only {
+            match entry(account_id)?.delete_credential() {
+                Ok(()) | Err(keyring::Error::NoEntry) => {}
+                Err(_) => return Err(vault_error()),
+            }
         }
-        if self.use_memory_only {
-            return Ok(());
-        }
-        if let Ok(entry) = keyring::Entry::new(KEYRING_SERVICE, account_id) {
-            let _ = entry.delete_credential();
-        }
+        sessions.remove(account_id);
         Ok(())
     }
 
     fn is_persistent(&self) -> bool {
-        !self.use_memory_only
+        !self.memory_only
+            && cfg!(any(
+                target_os = "linux",
+                target_os = "windows",
+                target_os = "macos"
+            ))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    #[ignore = "requires an unlocked system credential vault"]
+    fn native_vault_persists_refresh_tokens_and_removes_them() {
+        let id = format!("test-{}", uuid::Uuid::new_v4());
+        let first = OsTokenStore::new();
+        first
+            .save_tokens(
+                &id,
+                &StoredTokens {
+                    ms_refresh_token: "test-refresh".into(),
+                    mc_access_token: "test-minecraft".into(),
+                },
+            )
+            .unwrap();
+
+        let reopened = OsTokenStore::new();
+        let restored = reopened.load_tokens(&id);
+        reopened.delete_tokens(&id).unwrap();
+        let restored = restored.unwrap().unwrap();
+        assert_eq!(restored.ms_refresh_token, "test-refresh");
+        assert!(restored.mc_access_token.is_empty());
+        assert!(reopened.load_tokens(&id).unwrap().is_none());
     }
 }

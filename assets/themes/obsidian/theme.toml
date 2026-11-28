@@ -1,0 +1,31 @@
+schema_version = 1
+
+[metadata]
+id = "obsidian"
+name = "Obsidian"
+version = "1.0.0"
+
+[colors]
+background = "#0d101a"
+surface = "#151827"
+surface_elevated = "#1e2337"
+border = "#44466a"
+border_subtle = "#31344d"
+accent = "#ba8aff"
+accent_hover = "#cea9ff"
+accent_pressed = "#a575f0"
+accent_muted = "#ba8aff33"
+accent_foreground = "#131022"
+text_primary = "#eae4f7"
+text_secondary = "#b8b3d0"
+text_disabled = "#817f9d"
+hover = "#303354"
+pressed = "#24233e"
+danger = "#f08fae"
+success = "#87d7bc"
+warning = "#f1c284"
+console_bg = "#0a0d16"
+adaptive_status_colors = true
+
+[geometry]
+border_radius = 4

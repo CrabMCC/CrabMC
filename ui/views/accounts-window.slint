@@ -8,11 +8,12 @@ export struct AccountItem {
     kind: string, // "Offline" | "Microsoft"
     status: string,
     is-default: bool,
+    avatar: image,
 }
 
 export component AccountsWindow inherits Window {
     title: "Accounts — Crab Launcher";
-    icon: @image-url("../../assets/app/logo-icon.svg");
+    icon: @image-url("../../assets/branding/logo-icon.svg");
     default-font-family: Theme.font-family;
     preferred-width: 540px;
     preferred-height: 400px;
@@ -61,7 +62,7 @@ export component AccountsWindow inherits Window {
 
             CrabButton {
                 text: "Add Microsoft";
-                icon: @image-url("../../assets/icons/microsoft.svg");
+                icon: @image-url("../../assets/icons/providers/microsoft.svg");
                 has-icon: true;
                 variant: "secondary";
                 enabled: !root.auth-in-progress;
@@ -129,7 +130,7 @@ export component AccountsWindow inherits Window {
                         VerticalLayout {
                             alignment: center;
                             Image {
-                                source: @image-url("../../assets/icons/steve-head.svg");
+                                source: @image-url("../../assets/icons/misc/steve-head.svg");
                                 width: 20px;
                                 height: 20px;
                                 image-rendering: pixelated;

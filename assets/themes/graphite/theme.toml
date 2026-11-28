@@ -1,0 +1,31 @@
+schema_version = 1
+
+[metadata]
+id = "graphite"
+name = "Graphite"
+version = "1.0.0"
+
+[colors]
+background = "#202328"
+surface = "#282c32"
+surface_elevated = "#323840"
+border = "#4a5563"
+border_subtle = "#3a424c"
+accent = "#8eb6e3"
+accent_hover = "#a5c8ee"
+accent_pressed = "#779ecb"
+accent_muted = "#8eb6e333"
+accent_foreground = "#171d25"
+text_primary = "#e9edf2"
+text_secondary = "#b3bfcd"
+text_disabled = "#818e9d"
+hover = "#3b444f"
+pressed = "#252c35"
+danger = "#ee929a"
+success = "#9ac9ac"
+warning = "#e6be81"
+console_bg = "#1b1e23"
+adaptive_status_colors = true
+
+[geometry]
+border_radius = 4

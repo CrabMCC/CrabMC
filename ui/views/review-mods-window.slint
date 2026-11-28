@@ -15,7 +15,7 @@ export struct ReviewItemEntry {
 /// Janela nativa de revisão e confirmação de conteúdos selecionados para download.
 export component ReviewModsWindow inherits Window {
     title: "Review & Confirm — Crab Launcher";
-    icon: @image-url("../../assets/app/logo-icon.svg");
+    icon: @image-url("../../assets/branding/logo-icon.svg");
     default-font-family: Theme.font-family;
     preferred-width: 520px;
     preferred-height: 400px;
@@ -64,9 +64,9 @@ export component ReviewModsWindow inherits Window {
                             }
                             if !item.has-icon: Image {
                                 source: item.provider == "Modrinth"
-                                    ? @image-url("../../assets/providers/modrinth.svg")
+                                    ? @image-url("../../assets/icons/providers/modrinth.svg")
                                     : item.provider == "CurseForge"
-                                        ? @image-url("../../assets/providers/curseforge.svg")
+                                        ? @image-url("../../assets/icons/providers/curseforge.svg")
                                         : Theme.icon-puzzle;
                                 width: 24px;
                                 height: 24px;

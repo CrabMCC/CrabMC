@@ -7,7 +7,7 @@ import { JavaRuntimeItem } from "settings-window.slint";
 /// Janela independente "Select Java Runtime" reutilizada em Settings e Edit Instance.
 export component SelectJavaWindow inherits Window {
     title: "Select Java Runtime — Crab Launcher";
-    icon: @image-url("../../assets/app/logo-icon.svg");
+    icon: @image-url("../../assets/branding/logo-icon.svg");
     default-font-family: Theme.font-family;
     preferred-width: 680px;
     preferred-height: 440px;
@@ -19,6 +19,8 @@ export component SelectJavaWindow inherits Window {
     in-out property <string> selected-path: "";
     in-out property <string> search-query: "";
     in property <bool> is-scanning: false;
+    in property <bool> is-saving: false;
+    in property <string> error-message: "";
 
     callback search-changed(string);
     callback refresh-clicked();
@@ -49,6 +51,12 @@ export component SelectJavaWindow inherits Window {
                 enabled: !root.is-scanning;
                 clicked => { root.refresh-clicked(); }
             }
+        }
+
+        if root.error-message != "": Text {
+            text: root.error-message;
+            color: Theme.error-text;
+            wrap: word-wrap;
         }
 
         Rectangle {
@@ -99,6 +107,42 @@ export component SelectJavaWindow inherits Window {
                         padding-right: Theme.space-md;
                         spacing: Theme.space-sm;
 
+                        VerticalLayout {
+                            alignment: center;
+                            Rectangle {
+                                width: 22px;
+                                height: 22px;
+                                border-radius: 4px;
+                                background: rt.provider-key == "ibm" ? #ffffff : Theme.bg-primary;
+                                border-width: 1px;
+                                border-color: Theme.border-subtle;
+                                clip: true;
+
+                                if rt.provider-key == "mojang" || rt.provider-key == "adoptium" || rt.provider-key == "azul" || rt.provider-key == "ibm": Image {
+                                    x: 2px;
+                                    y: 2px;
+                                    width: 18px;
+                                    height: 18px;
+                                    image-fit: contain;
+                                    source: rt.provider-key == "mojang"
+                                        ? @image-url("../../assets/icons/java-providers/mojang.png")
+                                        : rt.provider-key == "adoptium"
+                                            ? @image-url("../../assets/icons/java-providers/adoptium.png")
+                                            : rt.provider-key == "azul"
+                                                ? @image-url("../../assets/icons/java-providers/azul-zulu.png")
+                                                : @image-url("../../assets/icons/java-providers/ibm-semeru.jpg");
+                                }
+                                if rt.provider-key != "mojang" && rt.provider-key != "adoptium" && rt.provider-key != "azul" && rt.provider-key != "ibm": Image {
+                                    x: 4px;
+                                    y: 4px;
+                                    width: 14px;
+                                    height: 14px;
+                                    source: Theme.icon-coffee;
+                                    colorize: rt.path == root.selected-path ? Theme.accent : Theme.icon-secondary;
+                                }
+                            }
+                        }
+
                         Text {
                             text: rt.label;
                             font-size: Theme.font-sm;
@@ -147,7 +191,7 @@ export component SelectJavaWindow inherits Window {
                 icon: Theme.icon-check;
                 has-icon: true;
                 variant: "primary";
-                enabled: root.selected-path != "";
+                enabled: root.selected-path != "" && !root.is-saving && !root.is-scanning;
                 clicked => { root.select-clicked(root.selected-path); }
             }
         }

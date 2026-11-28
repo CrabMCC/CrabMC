@@ -3,7 +3,7 @@ use crate::core::java::providers::{AvailableJavaBuild, JavaProviderKind};
 use crate::core::java::runtime::{probe_java_executable, JavaRuntime};
 use crate::error::{LauncherError, Result};
 use crate::platform::paths::AppPaths;
-use crate::services::download::{DownloadManager, DownloadRequest};
+use crate::services::download::{wait_while_download_paused, DownloadManager, DownloadRequest};
 use flate2::read::GzDecoder;
 use futures_util::stream::{self, StreamExt};
 use reqwest::Client;
@@ -210,13 +210,20 @@ async fn install_mojang_runtime(
         }
     }
 
-    let manifest: MojangRuntimeFileManifest = client
-        .get(&build.download_url)
-        .send()
-        .await?
-        .error_for_status()?
-        .json()
-        .await?;
+    let manifest: MojangRuntimeFileManifest = tokio::select! {
+        _ = cancel.cancelled() => return Err(LauncherError::Cancelled),
+        res = async {
+            wait_while_download_paused(cancel).await?;
+            client
+                .get(&build.download_url)
+                .send()
+                .await?
+                .error_for_status()?
+                .json()
+                .await
+                .map_err(LauncherError::from)
+        } => res?,
+    };
 
     let mut file_tasks: Vec<(PathBuf, DownloadRequest, bool)> = Vec::new();
     let mut link_tasks: Vec<(PathBuf, String)> = Vec::new();
@@ -282,7 +289,7 @@ async fn install_mojang_runtime(
         indeterminate: total_files == 0,
     });
 
-    let results: Vec<Result<()>> = stream::iter(file_tasks)
+    let mut dl_stream = stream::iter(file_tasks)
         .map(|(dest, req, executable)| {
             let dm = download_manager.clone();
             let cancel = cancel.clone();
@@ -291,6 +298,7 @@ async fn install_mojang_runtime(
             let done_bytes = Arc::clone(&downloaded_bytes);
             let dist = build.distribution.clone();
             async move {
+                wait_while_download_paused(&cancel).await?;
                 let cb_delta = Arc::clone(&cb);
                 let done_bytes_delta = Arc::clone(&done_bytes);
                 let done_files_delta = Arc::clone(&done_files);
@@ -329,16 +337,26 @@ async fn install_mojang_runtime(
                     bytes_per_sec: (cur_b as f64 / elapsed) as u64,
                     indeterminate: false,
                 });
-                Ok(())
+                Ok::<(), LauncherError>(())
             }
         })
-        .buffer_unordered(12)
-        .collect()
-        .await;
+        .buffer_unordered(12);
 
-    for res in results {
+    while let Some(res) = dl_stream.next().await {
         res?;
     }
+
+    on_progress(JavaInstallProgress {
+        step: 2,
+        total_steps: 2,
+        stage: format!("Verifying {} runtime...", build.distribution),
+        downloaded_bytes: total_bytes,
+        total_bytes,
+        completed_files: total_files,
+        total_files,
+        bytes_per_sec: 0,
+        indeterminate: true,
+    });
 
     #[cfg(unix)]
     for (dest, target) in link_tasks {

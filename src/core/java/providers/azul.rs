@@ -8,7 +8,7 @@ struct AzulPackage {
     java_version: Vec<u32>,
     #[serde(default)]
     distro_version: Vec<u32>,
-    java_package_type: String,
+    name: String,
     download_url: String,
 }
 
@@ -38,31 +38,44 @@ fn azul_arch() -> Result<&'static str> {
 pub async fn fetch_azul_builds(client: &Client) -> Result<Vec<AvailableJavaBuild>> {
     let (os, ext) = azul_os_and_ext()?;
     let arch = azul_arch()?;
-    let url = format!(
-        "https://api.azul.com/metadata/v1/zulu/packages/?os={os}&arch={arch}&archive_type={ext}&javafx_bundled=false&latest=true&release_status=ga&page_size=40"
-    );
-
-    let packages: Vec<AzulPackage> = client
-        .get(&url)
-        .send()
-        .await?
-        .error_for_status()?
-        .json()
-        .await?;
+    let fetch = |kind| async move {
+        client
+            .get("https://api.azul.com/metadata/v1/zulu/packages/")
+            .query(&[
+                ("os", os),
+                ("arch", arch),
+                ("archive_type", ext),
+                ("java_package_type", kind),
+                ("javafx_bundled", "false"),
+                ("crac_supported", "false"),
+                ("latest", "true"),
+                ("release_status", "ga"),
+                ("page_size", "100"),
+            ])
+            .send()
+            .await?
+            .error_for_status()?
+            .json::<Vec<AzulPackage>>()
+            .await
+    };
+    // A API filtra por tipo, mas não inclui esse campo nos resultados.
+    let (jres, jdks) = tokio::try_join!(fetch("jre"), fetch("jdk"))?;
+    let packages = jres
+        .into_iter()
+        .map(|pkg| (pkg, JavaPackageType::Jre))
+        .chain(jdks.into_iter().map(|pkg| (pkg, JavaPackageType::Jdk)));
 
     let mut builds = Vec::new();
-    for pkg in packages {
+    for (pkg, pkg_type) in packages {
         let Some(&major) = pkg.java_version.first() else {
             continue;
         };
         if major < 8 {
             continue;
         }
-        let pkg_type = match pkg.java_package_type.as_str() {
-            "jre" => JavaPackageType::Jre,
-            "jdk" => JavaPackageType::Jdk,
-            _ => continue,
-        };
+        if os == "linux" && pkg.name.contains("linux_musl") != cfg!(target_env = "musl") {
+            continue;
+        }
         let full_version = pkg
             .java_version
             .iter()

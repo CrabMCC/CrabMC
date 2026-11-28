@@ -199,7 +199,15 @@ pub fn build_launch_plan_with_options(
     vars.insert("auth_access_token".into(), credentials.access_token.clone());
     vars.insert("auth_session".into(), auth_session.clone());
     vars.insert("auth_xuid".into(), credentials.xuid.clone());
-    vars.insert("clientid".into(), "crab".into());
+    vars.insert(
+        "clientid".into(),
+        if credentials.is_offline {
+            "crab"
+        } else {
+            crate::core::auth::microsoft::CLIENT_ID
+        }
+        .into(),
+    );
     vars.insert("user_type".into(), credentials.user_type.clone());
     vars.insert("user_properties".into(), "{}".into());
     vars.insert("version_name".into(), version.id.clone());

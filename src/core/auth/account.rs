@@ -55,6 +55,8 @@ pub struct MinecraftAccount {
     #[serde(default)]
     pub skin_url: Option<String>,
     #[serde(default)]
+    pub cape_url: Option<String>,
+    #[serde(default)]
     pub is_default: bool,
     #[serde(default)]
     pub status: AccountStatus,
@@ -83,7 +85,7 @@ pub struct AccountsFile {
 }
 
 /// Credenciais efêmeras usadas em tempo de execução para lançar o Minecraft.
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub struct LaunchCredentials {
     pub username: String,
     pub uuid: String,

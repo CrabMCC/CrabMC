@@ -1,3 +1,4 @@
+use crate::core::components::model::ModloaderKind;
 use crate::core::java::runtime::JavaRuntime;
 use crate::core::minecraft::metadata::VersionMetadata;
 
@@ -53,35 +54,49 @@ pub enum JavaCompatibilityStatus {
     },
 }
 
+#[derive(Debug, Clone, Copy)]
+pub struct JavaMajorRange {
+    min: u32,
+    max: Option<u32>,
+}
+
+impl JavaMajorRange {
+    pub fn for_instance(metadata_major: u32, loader: Option<ModloaderKind>) -> Self {
+        let min = metadata_major.max(if loader == Some(ModloaderKind::NeoForge) {
+            17
+        } else {
+            8
+        });
+        let max = if metadata_major <= 8 {
+            Some(min)
+        } else if min <= 17 && loader == Some(ModloaderKind::Forge) {
+            Some(21)
+        } else {
+            None
+        };
+        Self { min, max }
+    }
+
+    pub fn contains(self, major: u32) -> bool {
+        major >= self.min && self.max.is_none_or(|max| major <= max)
+    }
+
+    pub fn minimum(self) -> u32 {
+        self.min
+    }
+}
+
 /// Avalia a compatibilidade de um runtime Java considerando os metadados do Minecraft,
 /// requisitos de versões antigas e restrições conhecidas dos modloaders.
 pub fn evaluate_java_compatibility(
     mc_version: &str,
     metadata_required_major: u32,
-    modloader_kind: Option<crate::core::components::model::ModloaderKind>,
+    modloader_kind: Option<ModloaderKind>,
     probed: Option<&JavaRuntime>,
 ) -> JavaCompatibilityStatus {
-    use crate::core::components::model::ModloaderKind;
-
-    let mut min_major = metadata_required_major.max(8);
-    let mut exact_only = metadata_required_major <= 8;
-
-    // Restrições específicas de modloaders e gerações legadas
-    if let Some(kind) = modloader_kind {
-        match kind {
-            ModloaderKind::Forge | ModloaderKind::LiteLoader if min_major <= 8 => {
-                // Forge 1.12.2 e anteriores (e LiteLoader) dependem do URLClassLoader do Java 8.
-                exact_only = true;
-            }
-            ModloaderKind::NeoForge => {
-                min_major = min_major.max(17);
-            }
-            ModloaderKind::Fabric | ModloaderKind::Quilt => {
-                min_major = min_major.max(8);
-            }
-            _ => {}
-        }
-    }
+    let range = JavaMajorRange::for_instance(metadata_required_major, modloader_kind);
+    let min_major = range.min;
+    let exact_only = range.max == Some(min_major);
 
     let recommended_label = if exact_only {
         format!("Java {min_major}")
@@ -108,10 +123,10 @@ pub fn evaluate_java_compatibility(
         };
     }
 
+    if range.contains(rt.major_version) {
+        return JavaCompatibilityStatus::Compatible;
+    }
     if exact_only {
-        if rt.major_version == min_major {
-            return JavaCompatibilityStatus::Compatible;
-        }
         return JavaCompatibilityStatus::Incompatible {
             required_major: min_major,
             recommended_label,
@@ -133,20 +148,35 @@ pub fn evaluate_java_compatibility(
         };
     }
 
-    // Minecraft 1.17..1.20.4 (Java 16/17) frequentemente quebra com Forge em Java 22+
-    if min_major <= 17
-        && rt.major_version > 21
-        && matches!(modloader_kind, Some(ModloaderKind::Forge))
-    {
-        return JavaCompatibilityStatus::Incompatible {
-            required_major: min_major,
-            recommended_label: format!("Java {min_major}"),
-            reason: format!(
-                "Forge for Minecraft {mc_version} targets Java {min_major} and may fail to boot on Java {}.",
-                rt.major_version
-            ),
-        };
+    JavaCompatibilityStatus::Incompatible {
+        required_major: min_major,
+        recommended_label: format!("Java {min_major}"),
+        reason: format!(
+            "Forge for Minecraft {mc_version} targets Java {min_major} and may fail to boot on Java {}.",
+            rt.major_version
+        ),
     }
+}
 
-    JavaCompatibilityStatus::Compatible
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn catalog_range_respects_legacy_and_loader_constraints() {
+        let legacy = JavaMajorRange::for_instance(8, None);
+        assert!(legacy.contains(8));
+        assert!(!legacy.contains(17));
+
+        let forge = JavaMajorRange::for_instance(17, Some(ModloaderKind::Forge));
+        assert!(!forge.contains(16));
+        assert!(forge.contains(17));
+        assert!(forge.contains(21));
+        assert!(!forge.contains(22));
+
+        let modern = JavaMajorRange::for_instance(21, Some(ModloaderKind::Fabric));
+        assert!(!modern.contains(17));
+        assert!(modern.contains(21));
+        assert!(modern.contains(25));
+    }
 }

@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="assets/app/logo-full.svg" alt="Crab Launcher" width="280" />
+<img src="assets/branding/logo-full.svg" alt="Crab Launcher" width="280" />
 
 <h3>A fast, minimalist, native Minecraft launcher built with Rust and Slint.</h3>
 
@@ -54,11 +54,7 @@ cargo run --release
 
 ### Optional Environment Variables
 
-Copy `.env.example` to `.env` if you want to configure optional external integrations (such as Microsoft OAuth Device Code Flow or CurseForge API):
-
-```bash
-cp .env.example .env
-```
+Set `CRAB_CURSEFORGE_API_KEY` in the launcher's environment to use the optional CurseForge integration. Microsoft sign-in uses the project's built-in public client ID and does not require an environment variable or client secret.
 
 ## Contributing
 

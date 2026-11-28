@@ -3,7 +3,6 @@ import { Theme } from "../theme.slint";
 import { CrabButton } from "../components/button.slint";
 import { CrabTextInput } from "../components/input.slint";
 import { CrabCheckbox } from "../components/checkbox.slint";
-import { NavigationItem } from "../components/navigation-item.slint";
 
 export struct JavaBuildItem {
     index: int,
@@ -15,15 +14,81 @@ export struct JavaBuildItem {
     is-recommended: bool,
 }
 
-/// Janela independente de instalação de runtimes Java em 3 painéis (referência: Prism Launcher).
+component ProviderRow inherits Rectangle {
+    in property <string> label;
+    in property <string> detail;
+    in property <image> icon;
+    in property <bool> selected: false;
+
+    callback clicked();
+
+    height: 44px;
+    border-radius: Theme.radius-sm;
+    border-width: 1px;
+    border-color: root.selected ? Theme.accent : transparent;
+    background: root.selected
+        ? Theme.accent-muted
+        : touch.has-hover ? Theme.bg-interactive : transparent;
+
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+
+    HorizontalLayout {
+        padding-left: 8px;
+        padding-right: 8px;
+        spacing: 10px;
+
+        VerticalLayout {
+            alignment: center;
+            Rectangle {
+                width: 26px;
+                height: 26px;
+
+                Image {
+                    x: 3px;
+                    y: 3px;
+                    width: 20px;
+                    height: 20px;
+                    source: root.icon;
+                    image-fit: contain;
+                }
+            }
+        }
+
+        VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: center;
+            spacing: 1px;
+
+            Text {
+                text: root.label;
+                font-size: Theme.font-sm;
+                font-weight: root.selected ? 600 : 500;
+                color: root.selected ? Theme.accent : Theme.text-primary;
+                overflow: elide;
+            }
+            Text {
+                text: root.detail;
+                font-size: 10px;
+                color: Theme.text-secondary;
+                overflow: elide;
+            }
+        }
+    }
+}
+
+/// Janela independente de instalação de runtimes Java em 3 painéis organizados.
 export component InstallJavaWindow inherits Window {
     title: "Install Java — Crab Launcher";
-    icon: @image-url("../../assets/app/logo-icon.svg");
+    icon: @image-url("../../assets/branding/logo-icon.svg");
     default-font-family: Theme.font-family;
-    preferred-width: 860px;
-    preferred-height: 540px;
-    min-width: 720px;
-    min-height: 440px;
+    forward-focus: key-scope;
+    preferred-width: 900px;
+    preferred-height: 560px;
+    min-width: 740px;
+    min-height: 460px;
     background: Theme.bg-primary;
 
     // 0=Mojang, 1=Adoptium, 2=Azul Zulu, 3=IBM Semeru Open
@@ -40,6 +105,7 @@ export component InstallJavaWindow inherits Window {
     in-out property <bool> filter-recommended: false;
 
     in property <bool> is-loading: false;
+    in property <bool> has-available-builds: false;
     in property <bool> is-installing: false;
     in property <string> status-message: "";
     in property <string> error-message: "";
@@ -52,289 +118,417 @@ export component InstallJavaWindow inherits Window {
     callback download-clicked(int);
     callback cancel-clicked();
 
-    VerticalLayout {
-        HorizontalLayout {
-            vertical-stretch: 1;
+    key-scope := FocusScope {
+        width: parent.width;
+        height: parent.height;
+        key-pressed(ev) => {
+            if (ev.text == Key.Escape) {
+                root.cancel-clicked();
+                return accept;
+            }
+            reject
+        }
 
-            // Painel esquerdo: Providers
+        VerticalLayout {
+            // Cabeçalho limpo
             Rectangle {
-                width: 172px;
+                height: 52px;
                 background: Theme.bg-secondary;
 
-                Rectangle {
-                    x: parent.width - 1px;
-                    width: 1px;
-                    height: parent.height;
-                    background: Theme.border;
+                HorizontalLayout {
+                    padding-left: Theme.space-lg;
+                    padding-right: Theme.space-lg;
+                    spacing: 10px;
+
+                    VerticalLayout {
+                        alignment: center;
+                        Image {
+                            source: Theme.icon-coffee;
+                            width: 22px;
+                            height: 22px;
+                            colorize: Theme.accent;
+                        }
+                    }
+
+                    VerticalLayout {
+                        horizontal-stretch: 1;
+                        alignment: center;
+                        spacing: 1px;
+
+                        Text {
+                            text: "Install Java Runtime";
+                            font-size: Theme.font-md;
+                            font-weight: 600;
+                            color: Theme.text-primary;
+                        }
+                        Text {
+                            text: "Download an isolated Java runtime managed by Crab Launcher.";
+                            font-size: Theme.font-xs;
+                            color: Theme.text-secondary;
+                        }
+                    }
+
+                    if root.status-message != "": Text {
+                        text: root.status-message;
+                        font-size: Theme.font-xs;
+                        color: Theme.text-secondary;
+                        vertical-alignment: center;
+                    }
                 }
 
-                VerticalLayout {
-                    padding: Theme.space-sm;
-                    spacing: Theme.space-xs;
-
-                    Text {
-                        text: "Providers";
-                        font-size: Theme.font-xs;
-                        font-weight: 600;
-                        color: Theme.text-secondary;
-                    }
-
-                    NavigationItem {
-                        label: "Mojang";
-                        icon: @image-url("../../assets/java-providers/mojang.png");
-                        preserve-icon-colors: true;
-                        selected: root.selected-provider == 0;
-                        clicked => {
-                            root.selected-provider = 0;
-                            root.provider-changed(0);
-                        }
-                    }
-
-                    NavigationItem {
-                        label: "Adoptium";
-                        icon: @image-url("../../assets/java-providers/adoptium.png");
-                        preserve-icon-colors: true;
-                        selected: root.selected-provider == 1;
-                        clicked => {
-                            root.selected-provider = 1;
-                            root.provider-changed(1);
-                        }
-                    }
-
-                    NavigationItem {
-                        label: "Azul Zulu";
-                        icon: @image-url("../../assets/java-providers/azul-zulu.png");
-                        preserve-icon-colors: true;
-                        selected: root.selected-provider == 2;
-                        clicked => {
-                            root.selected-provider = 2;
-                            root.provider-changed(2);
-                        }
-                    }
-
-                    NavigationItem {
-                        label: "IBM Semeru";
-                        icon: @image-url("../../assets/java-providers/ibm-semeru.jpg");
-                        preserve-icon-colors: true;
-                        selected: root.selected-provider == 3;
-                        clicked => {
-                            root.selected-provider = 3;
-                            root.provider-changed(3);
-                        }
-                    }
-
-                    Rectangle { vertical-stretch: 1; }
+                Rectangle {
+                    y: parent.height - 1px;
+                    height: 1px;
+                    width: parent.width;
+                    background: Theme.border;
                 }
             }
 
-            // Painel intermediário: Major Versions
-            Rectangle {
-                width: 146px;
-                background: Theme.bg-primary;
+            // Corpo em 3 colunas bem definidas
+            HorizontalLayout {
+                vertical-stretch: 1;
 
+                // Painel esquerdo: Providers
                 Rectangle {
-                    x: parent.width - 1px;
-                    width: 1px;
-                    height: parent.height;
-                    background: Theme.border;
-                }
+                    width: 188px;
+                    background: Theme.bg-secondary;
 
-                VerticalLayout {
-                    padding: Theme.space-sm;
-                    spacing: Theme.space-sm;
-
-                    Text {
-                        text: "Major Versions";
-                        font-size: Theme.font-xs;
-                        font-weight: 600;
-                        color: Theme.text-secondary;
+                    Rectangle {
+                        x: parent.width - 1px;
+                        width: 1px;
+                        height: parent.height;
+                        background: Theme.border;
                     }
 
-                    CrabTextInput {
-                        text <=> root.major-search;
-                        placeholder: "Filter...";
-                        edited => { root.filters-changed(); }
-                    }
+                    VerticalLayout {
+                        padding: Theme.space-md;
+                        spacing: 6px;
 
-                    ListView {
-                        vertical-stretch: 1;
+                        Text {
+                            text: "PROVIDERS";
+                            font-size: 11px;
+                            font-weight: 600;
+                            color: Theme.text-secondary;
+                        }
 
-                        for maj in root.major-versions: Rectangle {
-                            height: 30px;
-                            border-radius: Theme.radius-sm;
-                            background: maj == root.selected-major
-                                ? Theme.accent-muted
-                                : m-touch.has-hover ? Theme.bg-interactive : transparent;
-
-                            m-touch := TouchArea {
-                                mouse-cursor: pointer;
-                                clicked => {
-                                    root.selected-major = maj;
-                                    root.major-selected(maj);
-                                }
-                            }
-
-                            HorizontalLayout {
-                                padding-left: Theme.space-sm;
-                                Text {
-                                    text: "Java " + maj;
-                                    font-size: Theme.font-md;
-                                    font-weight: maj == root.selected-major ? 600 : 400;
-                                    color: maj == root.selected-major ? Theme.accent : Theme.text-primary;
-                                    vertical-alignment: center;
-                                }
+                        ProviderRow {
+                            label: "Mojang";
+                            detail: "Official JRE";
+                            icon: @image-url("../../assets/icons/java-providers/mojang.png");
+                            selected: root.selected-provider == 0;
+                            clicked => {
+                                root.selected-provider = 0;
+                                root.provider-changed(0);
                             }
                         }
+
+                        ProviderRow {
+                            label: "Adoptium";
+                            detail: "Eclipse Temurin";
+                            icon: @image-url("../../assets/icons/java-providers/adoptium.png");
+                            selected: root.selected-provider == 1;
+                            clicked => {
+                                root.selected-provider = 1;
+                                root.provider-changed(1);
+                            }
+                        }
+
+                        ProviderRow {
+                            label: "Azul Zulu";
+                            detail: "Zulu Community";
+                            icon: @image-url("../../assets/icons/java-providers/azul-zulu.png");
+                            selected: root.selected-provider == 2;
+                            clicked => {
+                                root.selected-provider = 2;
+                                root.provider-changed(2);
+                            }
+                        }
+
+                        ProviderRow {
+                            label: "IBM Semeru";
+                            detail: "OpenJ9 Runtime";
+                            icon: @image-url("../../assets/icons/java-providers/ibm-semeru.jpg");
+                            selected: root.selected-provider == 3;
+                            clicked => {
+                                root.selected-provider = 3;
+                                root.provider-changed(3);
+                            }
+                        }
+
+                        Rectangle { vertical-stretch: 1; }
                     }
                 }
-            }
 
-            // Painel direito: Available Builds
-            Rectangle {
-                horizontal-stretch: 1;
-                background: Theme.bg-primary;
+                // Painel intermediário: Major Versions
+                if !root.is-loading && root.has-available-builds: Rectangle {
+                    width: 156px;
+                    background: Theme.bg-primary;
 
-                VerticalLayout {
-                    padding: Theme.space-md;
-                    spacing: Theme.space-sm;
+                    Rectangle {
+                        x: parent.width - 1px;
+                        width: 1px;
+                        height: parent.height;
+                        background: Theme.border;
+                    }
 
-                    HorizontalLayout {
+                    VerticalLayout {
+                        padding: Theme.space-md;
                         spacing: Theme.space-sm;
 
+                        Text {
+                            text: "VERSIONS";
+                            font-size: 11px;
+                            font-weight: 600;
+                            color: Theme.text-secondary;
+                        }
+
                         CrabTextInput {
-                            horizontal-stretch: 1;
-                            text <=> root.build-search;
-                            placeholder: "Search builds...";
+                            text <=> root.major-search;
+                            placeholder: "Filter...";
                             leading-icon: Theme.icon-search;
                             has-leading-icon: true;
                             edited => { root.filters-changed(); }
                         }
 
-                        VerticalLayout {
-                            alignment: center;
-                            CrabCheckbox {
-                                label: "Recommended";
-                                checked <=> root.filter-recommended;
-                                toggled => { root.filters-changed(); }
-                            }
-                        }
-                    }
+                        ListView {
+                            vertical-stretch: 1;
 
-                    // Tabela de builds
-                    Rectangle {
-                        vertical-stretch: 1;
-                        border-radius: Theme.radius-sm;
-                        background: Theme.bg-secondary;
-                        border-width: 1px;
-                        border-color: Theme.border;
-                        clip: true;
+                            for maj in root.major-versions: Rectangle {
+                                height: 32px;
+                                border-radius: Theme.radius-sm;
+                                background: maj == root.selected-major
+                                    ? Theme.accent-muted
+                                    : m-touch.has-hover ? Theme.bg-interactive : transparent;
 
-                        VerticalLayout {
-                            Rectangle {
-                                height: 26px;
-                                background: Theme.bg-interactive;
+                                m-touch := TouchArea {
+                                    mouse-cursor: pointer;
+                                    clicked => {
+                                        root.selected-major = maj;
+                                        root.major-selected(maj);
+                                    }
+                                }
 
                                 HorizontalLayout {
                                     padding-left: Theme.space-sm;
                                     padding-right: Theme.space-sm;
-                                    spacing: Theme.space-sm;
+                                    spacing: 6px;
 
-                                    Text { text: "Version"; font-size: Theme.font-xs; font-weight: 600; color: Theme.text-secondary; horizontal-stretch: 2; vertical-alignment: center; }
-                                    Text { text: "Build / Component"; font-size: Theme.font-xs; font-weight: 600; color: Theme.text-secondary; horizontal-stretch: 2; vertical-alignment: center; }
-                                    Text { text: "Released"; font-size: Theme.font-xs; font-weight: 600; color: Theme.text-secondary; width: 78px; vertical-alignment: center; }
-                                    Text { text: "Type"; font-size: Theme.font-xs; font-weight: 600; color: Theme.text-secondary; width: 42px; vertical-alignment: center; }
-                                    Text { text: "Arch"; font-size: Theme.font-xs; font-weight: 600; color: Theme.text-secondary; width: 56px; horizontal-alignment: right; vertical-alignment: center; }
-                                }
-                            }
-
-                            if root.is-loading: Rectangle {
-                                vertical-stretch: 1;
-                                Text {
-                                    text: "Fetching available Java builds...";
-                                    font-size: Theme.font-md;
-                                    color: Theme.text-secondary;
-                                    horizontal-alignment: center;
-                                    vertical-alignment: center;
-                                }
-                            }
-
-                            if !root.is-loading && root.builds.length == 0: Rectangle {
-                                vertical-stretch: 1;
-                                Text {
-                                    text: root.error-message != "" ? root.error-message : "No builds match the current filters.";
-                                    font-size: Theme.font-sm;
-                                    color: root.error-message != "" ? Theme.error-text : Theme.text-secondary;
-                                    horizontal-alignment: center;
-                                    vertical-alignment: center;
-                                    wrap: word-wrap;
-                                }
-                            }
-
-                            if !root.is-loading && root.builds.length > 0: ListView {
-                                vertical-stretch: 1;
-
-                                for b in root.builds: Rectangle {
-                                    height: 30px;
-                                    background: b.index == root.selected-build-index
-                                        ? Theme.accent-muted
-                                        : b-touch.has-hover ? Theme.bg-interactive : transparent;
-
-                                    b-touch := TouchArea {
-                                        mouse-cursor: pointer;
-                                        clicked => { root.selected-build-index = b.index; }
+                                    Text {
+                                        text: "Java " + maj;
+                                        font-size: Theme.font-sm;
+                                        font-weight: maj == root.selected-major ? 600 : 400;
+                                        color: maj == root.selected-major ? Theme.accent : Theme.text-primary;
+                                        horizontal-stretch: 1;
+                                        vertical-alignment: center;
                                     }
 
+                                    if maj == 8 || maj == 17 || maj == 21 || maj == 25: Rectangle {
+                                        height: 16px;
+                                        y: (parent.height - self.height) / 2;
+                                        border-radius: 3px;
+                                        background: Theme.bg-secondary;
+                                        border-width: 1px;
+                                        border-color: Theme.border;
+
+                                        HorizontalLayout {
+                                            padding-left: 4px;
+                                            padding-right: 4px;
+                                            Text {
+                                                text: "LTS";
+                                                font-size: 9px;
+                                                font-weight: 600;
+                                                color: Theme.text-secondary;
+                                                vertical-alignment: center;
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Painel direito: Available Builds
+                Rectangle {
+                    horizontal-stretch: 1;
+                    background: Theme.bg-primary;
+
+                    VerticalLayout {
+                        padding: Theme.space-md;
+                        spacing: Theme.space-sm;
+
+                        HorizontalLayout {
+                            spacing: Theme.space-sm;
+
+                            Text {
+                                text: "AVAILABLE BUILDS";
+                                font-size: 11px;
+                                font-weight: 600;
+                                color: Theme.text-secondary;
+                                horizontal-stretch: 1;
+                                vertical-alignment: center;
+                            }
+
+                            CrabCheckbox {
+                                label: "Recommended only";
+                                checked <=> root.filter-recommended;
+                                toggled => { root.filters-changed(); }
+                            }
+                        }
+
+                        CrabTextInput {
+                            text <=> root.build-search;
+                            placeholder: "Search builds by version, component, or architecture...";
+                            leading-icon: Theme.icon-search;
+                            has-leading-icon: true;
+                            edited => { root.filters-changed(); }
+                        }
+
+                        // Tabela de builds
+                        Rectangle {
+                            vertical-stretch: 1;
+                            border-radius: Theme.radius-sm;
+                            background: Theme.bg-secondary;
+                            border-width: 1px;
+                            border-color: Theme.border;
+                            clip: true;
+
+                            VerticalLayout {
+                                Rectangle {
+                                    height: 28px;
+                                    background: Theme.bg-interactive;
+
                                     HorizontalLayout {
-                                        padding-left: Theme.space-sm;
-                                        padding-right: Theme.space-sm;
+                                        padding-left: Theme.space-md;
+                                        padding-right: Theme.space-md;
                                         spacing: Theme.space-sm;
 
-                                        Text {
-                                            text: b.version;
-                                            font-size: Theme.font-sm;
-                                            font-weight: b.index == root.selected-build-index ? 600 : 400;
-                                            color: b.index == root.selected-build-index ? Theme.accent : Theme.text-primary;
-                                            horizontal-stretch: 2;
-                                            vertical-alignment: center;
-                                            overflow: elide;
-                                        }
-                                        Text {
-                                            text: b.build;
-                                            font-size: Theme.font-xs;
-                                            color: Theme.text-secondary;
-                                            horizontal-stretch: 2;
-                                            vertical-alignment: center;
-                                            overflow: elide;
-                                        }
-                                        Text {
-                                            text: b.released;
-                                            font-size: Theme.font-xs;
-                                            color: Theme.text-secondary;
-                                            width: 78px;
-                                            vertical-alignment: center;
-                                        }
-                                        Text {
-                                            text: b.pkg-type;
-                                            font-size: Theme.font-xs;
-                                            color: Theme.text-secondary;
-                                            width: 42px;
-                                            vertical-alignment: center;
-                                        }
-                                        Text {
-                                            text: b.arch;
-                                            font-size: Theme.font-xs;
-                                            color: Theme.text-secondary;
-                                            width: 56px;
-                                            horizontal-alignment: right;
-                                            vertical-alignment: center;
-                                        }
+                                        Text { text: "Version"; font-size: Theme.font-xs; font-weight: 600; color: Theme.text-secondary; horizontal-stretch: 2; vertical-alignment: center; }
+                                        Text { text: "Build / Component"; font-size: Theme.font-xs; font-weight: 600; color: Theme.text-secondary; horizontal-stretch: 2; vertical-alignment: center; }
+                                        Text { text: "Released"; font-size: Theme.font-xs; font-weight: 600; color: Theme.text-secondary; width: 82px; vertical-alignment: center; }
+                                        Text { text: "Type"; font-size: Theme.font-xs; font-weight: 600; color: Theme.text-secondary; width: 44px; vertical-alignment: center; }
+                                        Text { text: "Arch"; font-size: Theme.font-xs; font-weight: 600; color: Theme.text-secondary; width: 58px; horizontal-alignment: right; vertical-alignment: center; }
                                     }
 
                                     Rectangle {
                                         y: parent.height - 1px;
                                         height: 1px;
                                         width: parent.width;
-                                        background: Theme.border-subtle;
+                                        background: Theme.border;
+                                    }
+                                }
+
+                                if root.is-loading: Rectangle {
+                                    vertical-stretch: 1;
+                                    Text {
+                                        text: "Fetching available Java builds...";
+                                        font-size: Theme.font-md;
+                                        color: Theme.text-secondary;
+                                        horizontal-alignment: center;
+                                        vertical-alignment: center;
+                                    }
+                                }
+
+                                if !root.is-loading && root.builds.length == 0: Rectangle {
+                                    vertical-stretch: 1;
+                                    Text {
+                                        text: root.error-message != "" ? root.error-message : "No builds match the current filters.";
+                                        font-size: Theme.font-sm;
+                                        color: root.error-message != "" ? Theme.error-text : Theme.text-secondary;
+                                        horizontal-alignment: center;
+                                        vertical-alignment: center;
+                                        wrap: word-wrap;
+                                    }
+                                }
+
+                                if !root.is-loading && root.builds.length > 0: ListView {
+                                    vertical-stretch: 1;
+
+                                    for b in root.builds: Rectangle {
+                                        height: 34px;
+                                        background: b.index == root.selected-build-index
+                                            ? Theme.accent-muted
+                                            : b-touch.has-hover ? Theme.bg-interactive : transparent;
+
+                                        b-touch := TouchArea {
+                                            mouse-cursor: pointer;
+                                            clicked => { root.selected-build-index = b.index; }
+                                            double-clicked => {
+                                                root.selected-build-index = b.index;
+                                                if (!root.is-installing && !root.is-loading) {
+                                                    root.download-clicked(b.index);
+                                                }
+                                            }
+                                        }
+
+                                        HorizontalLayout {
+                                            padding-left: Theme.space-md;
+                                            padding-right: Theme.space-md;
+                                            spacing: Theme.space-sm;
+
+                                            HorizontalLayout {
+                                                horizontal-stretch: 2;
+                                                spacing: 5px;
+                                                alignment: start;
+
+                                                if b.is-recommended: VerticalLayout {
+                                                    alignment: center;
+                                                    Image {
+                                                        source: Theme.icon-star;
+                                                        width: 12px;
+                                                        height: 12px;
+                                                        colorize: Theme.accent;
+                                                    }
+                                                }
+
+                                                Text {
+                                                    text: b.version;
+                                                    font-size: Theme.font-sm;
+                                                    font-weight: b.index == root.selected-build-index ? 600 : 500;
+                                                    color: b.index == root.selected-build-index ? Theme.accent : Theme.text-primary;
+                                                    horizontal-stretch: 1;
+                                                    vertical-alignment: center;
+                                                    overflow: elide;
+                                                }
+                                            }
+                                            Text {
+                                                text: b.build;
+                                                font-size: Theme.font-xs;
+                                                color: Theme.text-secondary;
+                                                horizontal-stretch: 2;
+                                                vertical-alignment: center;
+                                                overflow: elide;
+                                            }
+                                            Text {
+                                                text: b.released;
+                                                font-size: Theme.font-xs;
+                                                color: Theme.text-secondary;
+                                                width: 82px;
+                                                vertical-alignment: center;
+                                            }
+                                            Text {
+                                                text: b.pkg-type;
+                                                font-size: Theme.font-xs;
+                                                color: Theme.text-secondary;
+                                                width: 44px;
+                                                vertical-alignment: center;
+                                            }
+                                            Text {
+                                                text: b.arch;
+                                                font-size: Theme.font-xs;
+                                                color: Theme.text-secondary;
+                                                width: 58px;
+                                                horizontal-alignment: right;
+                                                vertical-alignment: center;
+                                            }
+                                        }
+
+                                        Rectangle {
+                                            y: parent.height - 1px;
+                                            height: 1px;
+                                            width: parent.width;
+                                            background: Theme.border-subtle;
+                                        }
                                     }
                                 }
                             }
@@ -342,71 +536,72 @@ export component InstallJavaWindow inherits Window {
                     }
                 }
             }
-        }
 
-        // Barra inferior
-        Rectangle {
-            height: 46px;
-            background: Theme.bg-secondary;
-
+            // Rodapé limpo
             Rectangle {
-                y: 0px;
-                height: 1px;
-                width: parent.width;
-                background: Theme.border;
-            }
+                height: 50px;
+                background: Theme.bg-secondary;
 
-            HorizontalLayout {
-                padding-left: Theme.space-md;
-                padding-right: Theme.space-md;
-                spacing: Theme.space-sm;
-
-                CrabButton {
-                    text: "Refresh";
-                    icon: Theme.icon-refresh;
-                    has-icon: true;
-                    variant: "secondary";
-                    enabled: !root.is-loading && !root.is-installing;
-                    y: (parent.height - self.height) / 2;
-                    clicked => { root.refresh-clicked(); }
+                Rectangle {
+                    y: 0px;
+                    height: 1px;
+                    width: parent.width;
+                    background: Theme.border;
                 }
 
-                CrabButton {
-                    text: "Recommended";
-                    icon: Theme.icon-check;
-                    has-icon: true;
-                    variant: "secondary";
-                    enabled: !root.is-loading && !root.is-installing;
-                    y: (parent.height - self.height) / 2;
-                    clicked => { root.recommended-clicked(); }
-                }
+                HorizontalLayout {
+                    padding-left: Theme.space-lg;
+                    padding-right: Theme.space-lg;
+                    spacing: Theme.space-sm;
 
-                Text {
-                    text: root.status-message;
-                    font-size: Theme.font-xs;
-                    color: Theme.text-secondary;
-                    horizontal-stretch: 1;
-                    vertical-alignment: center;
-                    overflow: elide;
-                }
+                    CrabButton {
+                        text: "Refresh";
+                        icon: Theme.icon-refresh;
+                        has-icon: true;
+                        variant: "secondary";
+                        tooltip: "Reload available builds from provider";
+                        tooltip-align: "start";
+                        tooltip-above: true;
+                        enabled: !root.is-loading && !root.is-installing;
+                        y: (parent.height - self.height) / 2;
+                        clicked => { root.refresh-clicked(); }
+                    }
 
-                CrabButton {
-                    text: "Cancel";
-                    icon: Theme.icon-x;
-                    has-icon: true;
-                    variant: "secondary";
-                    y: (parent.height - self.height) / 2;
-                    clicked => { root.cancel-clicked(); }
-                }
+                    CrabButton {
+                        text: "Select Recommended";
+                        icon: Theme.icon-star;
+                        has-icon: true;
+                        variant: "secondary";
+                        tooltip: "Select the recommended LTS build for Minecraft";
+                        tooltip-above: true;
+                        enabled: !root.is-loading && !root.is-installing;
+                        y: (parent.height - self.height) / 2;
+                        clicked => { root.recommended-clicked(); }
+                    }
 
-                CrabButton {
-                    text: root.is-installing ? "Installing..." : "Download";
-                    icon: Theme.icon-download;
-                    has-icon: true;
-                    variant: "primary";
-                    enabled: root.selected-build-index >= 0 && !root.is-installing && !root.is-loading;
-                    y: (parent.height - self.height) / 2;
-                    clicked => { root.download-clicked(root.selected-build-index); }
+                    Rectangle { horizontal-stretch: 1; }
+
+                    CrabButton {
+                        text: "Cancel";
+                        icon: Theme.icon-x;
+                        has-icon: true;
+                        variant: "secondary";
+                        y: (parent.height - self.height) / 2;
+                        clicked => { root.cancel-clicked(); }
+                    }
+
+                    CrabButton {
+                        text: root.is-installing ? "Installing..." : "Download";
+                        icon: Theme.icon-download;
+                        has-icon: true;
+                        variant: "primary";
+                        tooltip: "Download and install the selected Java runtime";
+                        tooltip-align: "end";
+                        tooltip-above: true;
+                        enabled: root.selected-build-index >= 0 && !root.is-installing && !root.is-loading;
+                        y: (parent.height - self.height) / 2;
+                        clicked => { root.download-clicked(root.selected-build-index); }
+                    }
                 }
             }
         }

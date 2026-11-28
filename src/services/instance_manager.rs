@@ -125,10 +125,22 @@ impl InstanceManager {
         minecraft_version: &str,
         version_type: VersionType,
     ) -> Result<InstanceMetadata> {
+        self.create_instance_in_group(name, minecraft_version, version_type, None)
+            .await
+    }
+
+    pub async fn create_instance_in_group(
+        &self,
+        name: &str,
+        minecraft_version: &str,
+        version_type: VersionType,
+        group_id: Option<String>,
+    ) -> Result<InstanceMetadata> {
         let validated_name = validate_instance_name(name)?;
         let dir_name = self.allocate_unique_dir_name(&validated_name)?;
-        let metadata =
+        let mut metadata =
             InstanceMetadata::new(&validated_name, minecraft_version, version_type, &dir_name)?;
+        metadata.group_id = group_id;
 
         let instance_dir = self.safe_instance_dir(&dir_name)?;
         let game_dir = self.paths.instance_game_dir(&dir_name);
@@ -552,6 +564,17 @@ impl InstanceManager {
             }
         }
         Ok(())
+    }
+
+    /// Atualiza só a sobrescrita de Java, preservando as outras configurações da instância.
+    pub async fn set_instance_java(&self, id: &str, path: String) -> Result<InstanceMetadata> {
+        let mut metadata = self.find_by_id(id).await?;
+        metadata.overrides.override_java = true;
+        metadata.overrides.java_path = Some(path);
+        metadata.updated_at = chrono::Utc::now();
+        let metadata_path = self.paths.instance_metadata_file(&metadata.dir_name);
+        write_json_atomic(&metadata_path, &metadata).await?;
+        Ok(metadata)
     }
 
     /// Atualiza nome, grupo e sobrescritas individuais da instância.

@@ -4,7 +4,6 @@ schema_version = 1
 id = "deep-dark"
 name = "Deep Dark"
 version = "1.0.0"
-description = "Dark sculk palette with teal highlights."
 base = "crab-dark"
 
 [colors]

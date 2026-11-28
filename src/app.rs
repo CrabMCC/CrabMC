@@ -1,9 +1,7 @@
 use crab_launcher::core::auth::account::{
     offline_player_uuid, AccountKind, LaunchCredentials, MinecraftAccount,
 };
-use crab_launcher::core::auth::microsoft::{
-    distribution_client_id, generate_qr_matrix, poll_device_code_token, start_device_code_flow,
-};
+use crab_launcher::core::auth::microsoft::generate_qr_matrix;
 use crab_launcher::core::auth::minecraft::AccountManager;
 use crab_launcher::core::auth::token_store::OsTokenStore;
 use crab_launcher::core::components::manager::{build_patched_client_jar, ComponentManifest};
@@ -11,15 +9,15 @@ use crab_launcher::core::components::model::ModloaderKind;
 use crab_launcher::core::components::profile::{compose_version_metadata, LoaderProfile};
 use crab_launcher::core::config::{
     detect_conflicting_jvm_args, validate_memory_for_java_arch, InstanceGridSpacing,
-    InstanceIconSize, InstanceSortBy, LaunchBehavior, LauncherConfig, SidebarPosition,
-    StatusBarPosition, ToolbarPosition,
+    InstanceIconSize, InstanceSortBy, InterfaceFont, LaunchBehavior, LauncherConfig,
+    SidebarPosition, StatusBarPosition, ToolbarPosition,
 };
 use crab_launcher::core::groups::{GroupManager, InstanceGroup};
 use crab_launcher::core::icon_packs::{
     discover_icon_packs, import_icon_pack_zip, DEFAULT_ICON_PACK_ID,
 };
 use crab_launcher::core::installation::installer::InstanceInstaller;
-use crab_launcher::core::installation::progress::{format_bytes, InstallProgress};
+use crab_launcher::core::installation::progress::{format_bytes, InstallProgress, InstallStage};
 use crab_launcher::core::instance::{
     sort_instances_in_place, validate_instance_name, EffectiveInstanceSettings, InstallationStatus,
     InstanceMetadata, InstanceOverrides,
@@ -31,7 +29,9 @@ use crab_launcher::core::java::installer::{
 use crab_launcher::core::java::providers::{
     fetch_provider_builds, AvailableJavaBuild, JavaPackageType, JavaProviderKind,
 };
-use crab_launcher::core::java::resolver::{required_java_major, select_compatible_runtime};
+use crab_launcher::core::java::resolver::{
+    required_java_major, select_compatible_runtime, JavaMajorRange,
+};
 use crab_launcher::core::java::runtime::{probe_java_executable, test_jvm_arguments, JavaRuntime};
 use crab_launcher::core::launch::command_builder::build_launch_command;
 use crab_launcher::core::launch::console::{ConsoleBuffer, LogLevel};
@@ -92,13 +92,15 @@ use crab_launcher::platform::{
     pick_java_executable,
 };
 use crab_launcher::services::download::{DownloadManager, DEFAULT_MAX_CONCURRENT_DOWNLOADS};
-use crab_launcher::services::http::build_http_client;
+use crab_launcher::services::http::{build_auth_http_client, build_http_client};
 #[path = "app/context_menu_ui.rs"]
 mod context_menu_ui;
 #[path = "app/icon_pack_ui.rs"]
 mod icon_pack_ui;
 #[path = "app/modpack_ui.rs"]
 mod modpack_ui;
+#[path = "app/task_progress_ui.rs"]
+mod task_progress_ui;
 use crab_launcher::services::instance_manager::InstanceManager;
 use crab_launcher::services::manifest_service::ManifestService;
 use crab_launcher::services::storage::{
@@ -119,10 +121,17 @@ use tracing::{error, info};
 
 slint::include_modules!();
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 enum SelectJavaTarget {
     GlobalSettings,
     EditInstance,
+    InstanceOverride(String),
+}
+
+#[derive(Clone)]
+struct InstanceJavaCatalog {
+    minecraft_version: String,
+    loader: Option<ModloaderKind>,
 }
 
 struct AppState {
@@ -134,11 +143,14 @@ struct AppState {
     config: LauncherConfig,
     java_runtimes: Vec<JavaRuntime>,
     java_catalog: Vec<AvailableJavaBuild>,
+    instance_java_catalog: Option<InstanceJavaCatalog>,
+    java_catalog_request: u64,
     loader_catalog: Vec<AvailableLoaderVersion>,
     add_loader_cache: HashMap<(ModloaderKind, String), Vec<AvailableLoaderVersion>>,
     select_icon_for_add: bool,
     themes: Vec<ResolvedTheme>,
     accounts: Vec<MinecraftAccount>,
+    account_avatars: HashMap<String, Vec<u8>>,
     native_resolution: Option<(u32, u32)>,
     capabilities: SystemCapabilities,
     select_java_target: SelectJavaTarget,
@@ -164,11 +176,14 @@ impl AppState {
             config: LauncherConfig::default(),
             java_runtimes: Vec::new(),
             java_catalog: Vec::new(),
+            instance_java_catalog: None,
+            java_catalog_request: 0,
             loader_catalog: Vec::new(),
             add_loader_cache: HashMap::new(),
             select_icon_for_add: false,
             themes: Vec::new(),
             accounts: Vec::new(),
+            account_avatars: HashMap::new(),
             native_resolution: detect_native_monitor_resolution(),
             capabilities,
             select_java_target: SelectJavaTarget::EditInstance,
@@ -244,7 +259,116 @@ fn copy_text_to_clipboard(text: &str) -> bool {
     false
 }
 
-#[derive(Debug, Clone)]
+/// Codifica um caminho absoluto em URI `file:///...` compatível com `text/uri-list`.
+#[cfg(target_os = "linux")]
+fn path_to_file_uri(path: &std::path::Path) -> String {
+    let raw = path.to_string_lossy();
+    let mut encoded = String::with_capacity(raw.len() + 16);
+    encoded.push_str("file://");
+    for b in raw.as_bytes() {
+        match b {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'/' | b'-' | b'_' | b'.' | b'~' => {
+                encoded.push(*b as char);
+            }
+            _ => encoded.push_str(&format!("%{:02X}", b)),
+        }
+    }
+    encoded
+}
+
+/// Copia um arquivo para a área de transferência como URI de arquivo (para colar em gerenciadores
+/// de arquivos, Discord, etc.), com fallback seguro para o caminho em texto persistente.
+fn copy_file_to_clipboard(path: &std::path::Path) -> bool {
+    #[cfg(target_os = "linux")]
+    {
+        use std::io::Write;
+        let uri_list = format!("{}\r\n", path_to_file_uri(path));
+        if std::env::var_os("WAYLAND_DISPLAY").is_some() {
+            if let Ok(mut child) = std::process::Command::new("wl-copy")
+                .args(["--type", "text/uri-list"])
+                .stdin(std::process::Stdio::piped())
+                .stdout(std::process::Stdio::null())
+                .stderr(std::process::Stdio::null())
+                .spawn()
+            {
+                if let Some(mut stdin) = child.stdin.take() {
+                    if stdin.write_all(uri_list.as_bytes()).is_ok() {
+                        return true;
+                    }
+                }
+            }
+        }
+        if let Ok(mut child) = std::process::Command::new("xclip")
+            .args(["-selection", "clipboard", "-t", "text/uri-list"])
+            .stdin(std::process::Stdio::piped())
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .spawn()
+        {
+            if let Some(mut stdin) = child.stdin.take() {
+                if stdin.write_all(uri_list.as_bytes()).is_ok() {
+                    return true;
+                }
+            }
+        }
+    }
+    copy_text_to_clipboard(&path.to_string_lossy())
+}
+
+/// Copia os pixels de uma imagem para o clipboard mantendo a seleção viva no Linux/Wayland.
+fn copy_image_to_clipboard(path: &std::path::Path) -> bool {
+    #[cfg(target_os = "linux")]
+    {
+        use std::io::Write;
+        if std::env::var_os("WAYLAND_DISPLAY").is_some() {
+            if let Ok(raw_png) = std::fs::read(path) {
+                let is_png = path
+                    .extension()
+                    .and_then(|e| e.to_str())
+                    .map(|e| e.eq_ignore_ascii_case("png"))
+                    .unwrap_or(false);
+                if is_png {
+                    if let Ok(mut child) = std::process::Command::new("wl-copy")
+                        .args(["--type", "image/png"])
+                        .stdin(std::process::Stdio::piped())
+                        .stdout(std::process::Stdio::null())
+                        .stderr(std::process::Stdio::null())
+                        .spawn()
+                    {
+                        if let Some(mut stdin) = child.stdin.take() {
+                            if stdin.write_all(&raw_png).is_ok() {
+                                return true;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    let Ok(img) = image::open(path) else {
+        return false;
+    };
+    let rgba = img.to_rgba8();
+    let (width, height) = rgba.dimensions();
+    let raw = rgba.into_raw();
+    PERSISTENT_CLIPBOARD.with(|cell| {
+        let mut slot = cell.borrow_mut();
+        if slot.is_none() {
+            *slot = arboard::Clipboard::new().ok();
+        }
+        if let Some(cb) = slot.as_mut() {
+            let data = arboard::ImageData {
+                width: width as usize,
+                height: height as usize,
+                bytes: std::borrow::Cow::Owned(raw),
+            };
+            return cb.set_image(data).is_ok();
+        }
+        false
+    })
+}
+
+#[derive(Clone)]
 enum LaunchMode {
     Normal,
     Offline(LaunchCredentials),
@@ -484,98 +608,56 @@ struct ThemeBroadcaster {
 }
 
 impl ThemeBroadcaster {
-    /// Aplica o tema resolvido a TODAS as janelas Slint registradas (cada Window possui sua própria instância do global Theme).
     fn apply(&self, theme: &ResolvedTheme) {
-        if let Some(w) = self.unsaved_settings.upgrade() {
-            apply_theme_to_global(&w.global::<Theme>(), theme);
+        self.for_each_theme(|global| apply_theme_to_global(global, theme));
+    }
+
+    fn apply_font(&self, font: InterfaceFont) {
+        let family = SharedString::from(font.family());
+        self.for_each_theme(|global| global.set_font_family(family.clone()));
+    }
+
+    // Cada janela Slint mantém sua própria instância do global Theme.
+    fn for_each_theme(&self, apply: impl Fn(&Theme)) {
+        macro_rules! apply_to_windows {
+            ($($window:ident),+ $(,)?) => {
+                $(if let Some(window) = self.$window.upgrade() {
+                    apply(&window.global::<Theme>());
+                })+
+            };
         }
-        if let Some(w) = self.context_menu.upgrade() {
-            apply_theme_to_global(&w.global::<Theme>(), theme);
-        }
-        if let Some(w) = self.main.upgrade() {
-            apply_theme_to_global(&w.global::<Theme>(), theme);
-        }
-        if let Some(w) = self.add.upgrade() {
-            apply_theme_to_global(&w.global::<Theme>(), theme);
-        }
-        if let Some(w) = self.settings.upgrade() {
-            apply_theme_to_global(&w.global::<Theme>(), theme);
-        }
-        if let Some(w) = self.ms_auth.upgrade() {
-            apply_theme_to_global(&w.global::<Theme>(), theme);
-        }
-        if let Some(w) = self.install_java.upgrade() {
-            apply_theme_to_global(&w.global::<Theme>(), theme);
-        }
-        if let Some(w) = self.install_loader.upgrade() {
-            apply_theme_to_global(&w.global::<Theme>(), theme);
-        }
-        if let Some(w) = self.change_group.upgrade() {
-            apply_theme_to_global(&w.global::<Theme>(), theme);
-        }
-        if let Some(w) = self.select_java.upgrade() {
-            apply_theme_to_global(&w.global::<Theme>(), theme);
-        }
-        if let Some(w) = self.edit.upgrade() {
-            apply_theme_to_global(&w.global::<Theme>(), theme);
-        }
-        if let Some(w) = self.console.upgrade() {
-            apply_theme_to_global(&w.global::<Theme>(), theme);
-        }
-        if let Some(w) = self.launch_summary.upgrade() {
-            apply_theme_to_global(&w.global::<Theme>(), theme);
-        }
-        if let Some(w) = self.select_icon.upgrade() {
-            apply_theme_to_global(&w.global::<Theme>(), theme);
-        }
-        if let Some(w) = self.task_progress.upgrade() {
-            apply_theme_to_global(&w.global::<Theme>(), theme);
-        }
-        if let Some(w) = self.download_mods.upgrade() {
-            apply_theme_to_global(&w.global::<Theme>(), theme);
-        }
-        if let Some(w) = self.rename_instance.upgrade() {
-            apply_theme_to_global(&w.global::<Theme>(), theme);
-        }
-        if let Some(w) = self.change_version.upgrade() {
-            apply_theme_to_global(&w.global::<Theme>(), theme);
-        }
-        if let Some(w) = self.remove_account.upgrade() {
-            apply_theme_to_global(&w.global::<Theme>(), theme);
-        }
-        if let Some(w) = self.confirm_dialog.upgrade() {
-            apply_theme_to_global(&w.global::<Theme>(), theme);
-        }
-        if let Some(w) = self.text_input_dialog.upgrade() {
-            apply_theme_to_global(&w.global::<Theme>(), theme);
-        }
-        if let Some(w) = self.server_dialog.upgrade() {
-            apply_theme_to_global(&w.global::<Theme>(), theme);
-        }
-        if let Some(w) = self.add_offline_account.upgrade() {
-            apply_theme_to_global(&w.global::<Theme>(), theme);
-        }
-        if let Some(w) = self.copy_instance.upgrade() {
-            apply_theme_to_global(&w.global::<Theme>(), theme);
-        }
-        if let Some(w) = self.review_mods.upgrade() {
-            apply_theme_to_global(&w.global::<Theme>(), theme);
-        }
-        if let Some(w) = self.check_updates.upgrade() {
-            apply_theme_to_global(&w.global::<Theme>(), theme);
-        }
-        if let Some(w) = self.verify_dependencies.upgrade() {
-            apply_theme_to_global(&w.global::<Theme>(), theme);
-        }
-        if let Some(w) = self.rename_folder_confirm.upgrade() {
-            apply_theme_to_global(&w.global::<Theme>(), theme);
-        }
-        if let Some(w) = self.java_incompatible.upgrade() {
-            apply_theme_to_global(&w.global::<Theme>(), theme);
-        }
-        if let Some(w) = self.launch_offline.upgrade() {
-            apply_theme_to_global(&w.global::<Theme>(), theme);
-        }
+        apply_to_windows!(
+            unsaved_settings,
+            context_menu,
+            main,
+            add,
+            settings,
+            ms_auth,
+            install_java,
+            install_loader,
+            change_group,
+            select_java,
+            edit,
+            console,
+            launch_summary,
+            select_icon,
+            task_progress,
+            download_mods,
+            rename_instance,
+            change_version,
+            remove_account,
+            confirm_dialog,
+            text_input_dialog,
+            server_dialog,
+            add_offline_account,
+            copy_instance,
+            review_mods,
+            check_updates,
+            verify_dependencies,
+            rename_folder_confirm,
+            java_incompatible,
+            launch_offline,
+        );
     }
 
     /// Aplica o Icon Pack ativo a TODAS as janelas Slint registradas imediatamente.
@@ -700,6 +782,7 @@ struct Services {
     download_manager: DownloadManager,
     installer: InstanceInstaller,
     account_manager: AccountManager,
+    settings_window: Weak<SettingsWindow>,
     process_manager: ProcessManager,
     state: Arc<Mutex<AppState>>,
 }
@@ -721,10 +804,12 @@ pub fn run(rt: Handle) -> Result<()> {
         DEFAULT_MAX_CONCURRENT_DOWNLOADS,
     );
     let token_store = OsTokenStore::new();
-    let account_manager = AccountManager::new(http_client.clone(), paths.clone(), token_store);
+    let account_manager =
+        AccountManager::new(build_auth_http_client()?, paths.clone(), token_store);
     let process_manager = ProcessManager::new();
     let initial_caps = detect_system_capabilities();
     let state = Arc::new(Mutex::new(AppState::new(initial_caps.clone())));
+    let settings_window = Rc::new(SettingsWindow::new().expect("Failed to create SettingsWindow"));
 
     let services = Services {
         rt: rt.clone(),
@@ -736,18 +821,18 @@ pub fn run(rt: Handle) -> Result<()> {
         download_manager,
         installer,
         account_manager,
+        settings_window: settings_window.as_weak(),
         process_manager,
         state,
     };
 
     // Integração desktop Linux (ícone XDG + arquivo .desktop sem exigir root)
     let _ = crab_launcher::platform::desktop::ensure_linux_desktop_integration(include_bytes!(
-        "../assets/app/logo-icon.svg"
+        "../assets/branding/logo-icon.svg"
     ));
 
     let main_window = MainWindow::new().expect("Failed to create MainWindow");
     let add_window = Rc::new(AddInstanceWindow::new().expect("Failed to create AddInstanceWindow"));
-    let settings_window = Rc::new(SettingsWindow::new().expect("Failed to create SettingsWindow"));
     let ms_auth_window =
         Rc::new(MicrosoftAuthWindow::new().expect("Failed to create MicrosoftAuthWindow"));
     let install_java_window =
@@ -821,6 +906,21 @@ pub fn run(rt: Handle) -> Result<()> {
             if let Some(w) = tp_weak.upgrade() {
                 w.set_is_paused(true);
                 w.set_task_state(SharedString::from("Paused"));
+                let items = w.get_download_items();
+                for i in 0..items.row_count() {
+                    if let Some(mut row) = items.row_data(i) {
+                        let st = row.status.as_str();
+                        if st != "Queued"
+                            && st != "Done"
+                            && st != "Cached"
+                            && st != "Failed"
+                            && st != "Cancelled"
+                        {
+                            row.status = SharedString::from("Paused");
+                            items.set_row_data(i, row);
+                        }
+                    }
+                }
             }
         });
     }
@@ -832,6 +932,19 @@ pub fn run(rt: Handle) -> Result<()> {
             if let Some(w) = tp_weak.upgrade() {
                 w.set_is_paused(false);
                 w.set_task_state(SharedString::from("Running"));
+                let items = w.get_download_items();
+                for i in 0..items.row_count() {
+                    if let Some(mut row) = items.row_data(i) {
+                        if row.status.as_str() == "Paused" {
+                            row.status = if row.progress > 0.0 {
+                                SharedString::from(format!("{:.0}%", row.progress * 100.0))
+                            } else {
+                                SharedString::from("Running")
+                            };
+                            items.set_row_data(i, row);
+                        }
+                    }
+                }
             }
         });
     }
@@ -931,7 +1044,7 @@ pub fn run(rt: Handle) -> Result<()> {
 
     if !services.account_manager.is_token_store_persistent() {
         settings_window.set_accounts_error_message(SharedString::from(
-            "OS secret service unavailable: sessions will only persist in memory until Crab closes.",
+            "Microsoft accounts require a supported system credential vault.",
         ));
     }
 
@@ -970,6 +1083,7 @@ pub fn run(rt: Handle) -> Result<()> {
         &services,
     );
     wire_select_java_callbacks(
+        &main_window,
         &settings_window,
         &edit_window,
         &select_java_window,
@@ -1042,25 +1156,21 @@ pub fn run(rt: Handle) -> Result<()> {
     // Java Compatibility Check — janela independente de aviso de incompatibilidade
     {
         let jiw = java_incompatible_window.as_weak();
-        let ew = edit_window.as_weak();
         let sjw = select_java_window.as_weak();
         let svc = services.clone();
         java_incompatible_window.on_select_compatible_java_clicked(move |inst_id| {
-            if let Some(w) = jiw.upgrade() {
-                let _ = w.hide();
-            }
-            if let Some(edit) = ew.upgrade() {
-                if populate_edit_instance_window(&edit, &svc, &inst_id) {
-                    edit.set_active_page(8);
-                    edit.set_settings_subtab(1);
-                    let _ = edit.show();
-                }
-            }
             if let Some(sj) = sjw.upgrade() {
                 if let Ok(mut g) = svc.state.lock() {
-                    g.select_java_target = SelectJavaTarget::EditInstance;
+                    g.select_java_target = SelectJavaTarget::InstanceOverride(inst_id.to_string());
                 }
+                sj.set_error_message(SharedString::new());
+                sj.set_search_query(SharedString::new());
+                sj.set_selected_path(SharedString::new());
                 populate_select_java_window(&sj, &svc.state);
+                if let Some(w) = jiw.upgrade() {
+                    center_window_over(sj.window(), w.window());
+                    let _ = w.hide();
+                }
                 let _ = sj.show();
             }
         });
@@ -1080,35 +1190,41 @@ pub fn run(rt: Handle) -> Result<()> {
             let cw = cw.clone();
             let svc = svc.clone();
             let cancel = CancellationToken::new();
-            let _op_id = next_task_op_id();
             if let Ok(mut g) = svc.state.lock() {
                 g.active_install_cancel = Some(cancel.clone());
             }
-            with_task_progress(|tp| {
-                tp.set_task_title(SharedString::from(format!("Installing Java {req_major}")));
-                tp.set_step_text(SharedString::from("Step 1 of 1"));
-                tp.set_task_stage(SharedString::from(format!(
-                    "Downloading compatible Java {req_major} runtime..."
-                )));
-                tp.set_overall_progress(0.0);
-                tp.set_overall_percent_text(SharedString::from("0%"));
-                tp.set_indeterminate(true);
-                tp.set_is_paused(false);
-                tp.set_is_cancelling(false);
-                tp.set_elapsed_seconds(0);
-                tp.set_is_finished(false);
-                tp.set_error_message(SharedString::new());
-                tp.set_download_items(ModelRc::from(Rc::new(VecModel::<DownloadTaskRow>::from(
-                    vec![],
-                ))));
-                let _ = tp.show();
-            });
+            let op_id = task_progress_ui::begin_session(
+                format!("Installing Java {req_major}"),
+                "java",
+                true,
+                vec![
+                    task_progress_ui::TaskSlotSpec::running(
+                        "java-download",
+                        format!("Adoptium Temurin Java {req_major}"),
+                        "java-adoptium",
+                        "Running",
+                    ),
+                    task_progress_ui::TaskSlotSpec::queued(
+                        "java-verify",
+                        "Verify & Register Runtime",
+                        "verify",
+                    ),
+                ],
+            );
             let rt = svc.rt.clone();
             rt.spawn(async move {
                 match install_temurin_runtime(req_major, &svc.paths, &svc.download_manager, &cancel)
                     .await
                 {
                     Ok(installed) => {
+                        task_progress_ui::advance_to_slot(
+                            op_id,
+                            1,
+                            "Verifying...",
+                            0.0,
+                            None,
+                            true,
+                        );
                         let custom_paths = svc
                             .state
                             .lock()
@@ -1120,11 +1236,9 @@ pub fn run(rt: Handle) -> Result<()> {
                             g.java_runtimes = runtimes;
                             g.active_install_cancel = None;
                         }
+                        task_progress_ui::finish_session(op_id, Ok(()));
                         let new_path = installed.path.to_string_lossy().into_owned();
                         let _ = slint::invoke_from_event_loop(move || {
-                            with_task_progress(|tp| {
-                                let _ = tp.hide();
-                            });
                             if let Some(m) = mw.upgrade() {
                                 apply_main_status(
                                     &m,
@@ -1137,19 +1251,16 @@ pub fn run(rt: Handle) -> Result<()> {
                         });
                     }
                     Err(err) => {
-                        let msg = err.to_string();
+                        let is_cancelled = matches!(err, LauncherError::Cancelled);
+                        let msg = if is_cancelled {
+                            "Java installation cancelled.".to_string()
+                        } else {
+                            err.to_string()
+                        };
                         if let Ok(mut g) = svc.state.lock() {
                             g.active_install_cancel = None;
                         }
-                        let _ = slint::invoke_from_event_loop(move || {
-                            with_task_progress(|tp| {
-                                tp.set_is_finished(true);
-                                tp.set_is_cancelling(false);
-                                tp.set_indeterminate(false);
-                                tp.set_task_state(SharedString::from("Failed"));
-                                tp.set_error_message(SharedString::from(msg));
-                            });
-                        });
+                        task_progress_ui::finish_session(op_id, Err((is_cancelled, msg)));
                     }
                 }
             });
@@ -1416,7 +1527,7 @@ pub fn run(rt: Handle) -> Result<()> {
 
             let config = load_config(&svc.paths).await;
             let groups = svc.group_manager.load().await;
-            let accounts = svc.account_manager.load_accounts().await;
+            reload_account_state(&svc).await;
             let instances = svc
                 .instance_manager
                 .list_instances()
@@ -1451,7 +1562,6 @@ pub fn run(rt: Handle) -> Result<()> {
             if let Ok(mut guard) = svc.state.lock() {
                 guard.config = config;
                 guard.groups = groups;
-                guard.accounts = accounts;
                 guard.instances = instances;
                 guard.java_runtimes = java_runtimes;
                 guard.themes = themes;
@@ -1460,6 +1570,7 @@ pub fn run(rt: Handle) -> Result<()> {
             let state_clone = svc.state.clone();
             let _ = slint::invoke_from_event_loop(move || {
                 broadcaster.apply(&active_theme);
+                broadcaster.apply_font(cfg_for_console.appearance.interface_font);
                 broadcaster.apply_icon_pack(&active_icon_pack_id);
                 broadcaster.apply_visual_effects(
                     cfg_for_console.appearance.disable_special_effects,
@@ -1510,7 +1621,7 @@ fn wire_main_callbacks(
         let main_weak = main_window.as_weak();
         let svc = svc.clone();
 
-        main_window.on_add_instance_clicked(move || {
+        main_window.on_add_instance_clicked(move |group_id| {
             if add_win.get_is_creating() {
                 let _ = add_win.show();
                 return;
@@ -1560,9 +1671,13 @@ fn wire_main_callbacks(
                     });
                 }
             }
+            let selected = group_opts
+                .iter()
+                .find(|option| option.id == group_id)
+                .unwrap_or(&group_opts[0]);
+            add_win.set_selected_group_id(selected.id.clone());
+            add_win.set_selected_group_label(selected.label.clone());
             add_win.set_group_options(ModelRc::from(Rc::new(VecModel::from(group_opts))));
-            add_win.set_selected_group_id(SharedString::new());
-            add_win.set_selected_group_label(SharedString::from("Ungrouped"));
             let _ = add_win.show();
         });
     }
@@ -1681,17 +1796,13 @@ fn wire_main_callbacks(
             let svc = svc.clone();
             let rt = svc.rt.clone();
             rt.spawn(async move {
-                if let Ok(accounts) = svc.account_manager.set_default_account(&id_str).await {
-                    if let Ok(mut guard) = svc.state.lock() {
-                        guard.accounts = accounts;
-                    }
-                    let state = svc.state.clone();
-                    let _ = slint::invoke_from_event_loop(move || {
-                        if let Some(main) = main_weak.upgrade() {
-                            update_active_account_label(&main, &state);
-                        }
-                    });
+                let result = svc.account_manager.set_default_account(&id_str).await;
+                if let Err(error) = &result {
+                    set_status(&main_weak, error.to_string());
                 }
+                let settings = svc.settings_window.clone();
+                publish_account_change(svc, main_weak, settings, result.map(|_| String::new()))
+                    .await;
             });
         });
     }
@@ -1708,10 +1819,7 @@ fn wire_main_callbacks(
             rt.spawn(async move {
                 match svc.account_manager.create_offline_account(&raw).await {
                     Ok(created) => {
-                        let accounts = svc.account_manager.load_accounts().await;
-                        if let Ok(mut guard) = svc.state.lock() {
-                            guard.accounts = accounts;
-                        }
+                        reload_account_state(&svc).await;
                         let state = svc.state.clone();
                         let uname = created.username;
                         let _ = slint::invoke_from_event_loop(move || {
@@ -2346,6 +2454,8 @@ fn wire_add_window_callbacks(
             };
             let raw_name = add_win.get_instance_name().to_string();
             let selected_version_id = add_win.get_selected_version_id().to_string();
+            let group_id = add_win.get_selected_group_id().to_string();
+            let group_id = (!group_id.is_empty()).then_some(group_id);
             let selected_icon_key = {
                 let k = add_win.get_selected_icon_key().to_string();
                 if k.is_empty() {
@@ -2401,10 +2511,14 @@ fn wire_add_window_callbacks(
             let svc = svc.clone();
 
             rt.spawn(async move {
-                // Todas as novas instâncias são criadas inicialmente em Ungrouped.
                 match svc
                     .instance_manager
-                    .create_instance(&raw_name, &selected_version_id, version_type)
+                    .create_instance_in_group(
+                        &raw_name,
+                        &selected_version_id,
+                        version_type,
+                        group_id,
+                    )
                     .await
                 {
                     Ok(mut created) => {
@@ -2880,12 +2994,7 @@ fn wire_settings_callbacks(
         let ij_win = Rc::clone(install_java_window);
         let svc = svc.clone();
         settings_window.on_open_install_java_clicked(move || {
-            ij_win.set_selected_provider(0);
-            ij_win.set_selected_build_index(-1);
-            ij_win.set_error_message(SharedString::new());
-            ij_win.set_status_message(SharedString::new());
-            let _ = ij_win.show();
-            trigger_java_catalog_fetch(&ij_win.as_weak(), &svc, JavaProviderKind::Mojang);
+            open_java_catalog(&ij_win, &svc, None);
         });
     }
 
@@ -2927,6 +3036,51 @@ fn wire_settings_callbacks(
                 svc.rt.spawn(async move {
                     let _ = save_config(&paths, &cfg).await;
                 });
+            }
+        });
+    }
+
+    {
+        let broadcaster = theme_broadcaster.clone();
+        let settings = settings_window.as_weak();
+        let svc = svc.clone();
+        let saves = Arc::new(tokio::sync::Mutex::new(()));
+        settings_window.on_interface_font_selected(move |index| {
+            let Some(&font) = InterfaceFont::ALL.get(index as usize) else {
+                return;
+            };
+            let Ok(mut state) = svc.state.lock() else {
+                return;
+            };
+            state.config.appearance.interface_font = font;
+            drop(state);
+            broadcaster.apply_font(font);
+            if let Some(window) = settings.upgrade() {
+                window.set_selected_interface_font(index);
+                window.set_error_message(SharedString::new());
+            }
+
+            let (svc, saves, settings) = (svc.clone(), saves.clone(), settings.clone());
+            svc.rt.clone().spawn(async move {
+                let _save = saves.lock().await;
+                let Ok(config) = svc.state.lock().map(|state| state.config.clone()) else {
+                    return;
+                };
+                if let Err(error) = save_config(&svc.paths, &config).await {
+                    let _ = settings.upgrade_in_event_loop(move |window| {
+                        window.set_error_message(
+                            format!("Could not save the font preference: {error}").into(),
+                        );
+                    });
+                }
+            });
+        });
+    }
+    {
+        let settings = settings_window.as_weak();
+        settings_window.on_reset_interface_font_clicked(move || {
+            if let Some(window) = settings.upgrade() {
+                window.invoke_interface_font_selected(InterfaceFont::default() as i32);
             }
         });
     }
@@ -3457,7 +3611,7 @@ fn wire_settings_callbacks(
 
 fn render_qr_slint_image(content: &str) -> Option<Image> {
     let (width, modules) = generate_qr_matrix(content).ok()?;
-    let quiet = 2usize;
+    let quiet = 4usize;
     let total = width + quiet * 2;
     let mut buf = SharedPixelBuffer::<Rgb8Pixel>::new(total as u32, total as u32);
     let pixels = buf.make_mut_slice();
@@ -3501,18 +3655,11 @@ fn wire_microsoft_auth_callbacks(
             auth_win.set_copied_feedback(false);
             auth_win.set_error_message(SharedString::new());
 
-            let Some(client_id) = distribution_client_id() else {
-                auth_win.set_status_message(SharedString::new());
-                auth_win.set_error_message(SharedString::from(
-                    "Microsoft authentication is not available in this build.",
-                ));
-                let _ = auth_win.show();
-                return;
-            };
-
             let cancel = CancellationToken::new();
             if let Ok(mut guard) = svc.state.lock() {
-                guard.auth_cancel = Some(cancel.clone());
+                if let Some(old) = guard.auth_cancel.replace(cancel.clone()) {
+                    old.cancel();
+                }
             }
 
             if let Some(sw) = sw_weak.upgrade() {
@@ -3528,80 +3675,64 @@ fn wire_microsoft_auth_callbacks(
             let rt = svc.rt.clone();
 
             rt.spawn(async move {
-                let device = match start_device_code_flow(&svc.http_client, &client_id).await {
-                    Ok(d) => d,
-                    Err(err) => {
-                        let msg = err.to_string();
-                        let _ = slint::invoke_from_event_loop(move || {
-                            if let Some(aw) = auth_weak.upgrade() {
-                                aw.set_status_message(SharedString::new());
-                                aw.set_error_message(SharedString::from(msg));
+                let result = async {
+                    let device = svc.account_manager.request_device_code(&cancel).await?;
+                    let code = device.user_code.clone();
+                    let qr_url = device.qr_target_url().to_owned();
+                    let weak = auth_weak.clone();
+                    let pending = cancel.clone();
+                    let _ = slint::invoke_from_event_loop(move || {
+                        if !pending.is_cancelled() {
+                            if let Some(aw) = weak.upgrade() {
+                                aw.set_user_code(code.into());
+                                aw.set_verification_url(qr_url.as_str().into());
+                                if let Some(img) = render_qr_slint_image(&qr_url) {
+                                    aw.set_qr_image(img);
+                                    aw.set_has_qr(true);
+                                }
+                                aw.set_status_message(
+                                    "Waiting for authentication in your browser...".into(),
+                                );
                             }
-                        });
-                        return;
-                    }
-                };
-
-                let code = device.user_code.clone();
-                let qr_url = device.qr_target_url().to_string();
-                let open_url = qr_url.clone();
-                let auth_weak_code = auth_weak.clone();
-                let _ = slint::invoke_from_event_loop(move || {
-                    if let Some(aw) = auth_weak_code.upgrade() {
-                        aw.set_user_code(SharedString::from(code));
-                        aw.set_verification_url(SharedString::from(open_url));
-                        if let Some(img) = render_qr_slint_image(&qr_url) {
-                            aw.set_qr_image(img);
-                            aw.set_has_qr(true);
                         }
-                        aw.set_status_message(SharedString::from(
-                            "Waiting for authentication in your browser...",
-                        ));
-                    }
-                });
-
-                let token_res =
-                    poll_device_code_token(&svc.http_client, &client_id, &device, &cancel).await;
-                let ms_token = match token_res {
-                    Ok(t) => t,
-                    Err(LauncherError::Cancelled) => {
-                        let _ = slint::invoke_from_event_loop(move || {
-                            if let Some(aw) = auth_weak.upgrade() {
-                                let _ = aw.hide();
-                            }
-                        });
-                        return;
-                    }
-                    Err(err) => {
-                        let msg = err.to_string();
-                        let _ = slint::invoke_from_event_loop(move || {
-                            if let Some(aw) = auth_weak.upgrade() {
-                                aw.set_status_message(SharedString::new());
-                                aw.set_error_message(SharedString::from(msg));
-                            }
-                        });
-                        return;
-                    }
-                };
-
-                let refresh = ms_token.refresh_token.unwrap_or_default();
-                match svc
-                    .account_manager
-                    .complete_microsoft_login(&ms_token.access_token, &refresh)
-                    .await
-                {
+                    });
+                    let tokens = svc
+                        .account_manager
+                        .await_device_sign_in(&device, &cancel)
+                        .await?;
+                    svc.account_manager
+                        .complete_microsoft_login(
+                            &tokens.access_token,
+                            tokens.refresh_token.as_deref().unwrap_or_default(),
+                            &cancel,
+                            |step| {
+                                let weak = auth_weak.clone();
+                                let pending = cancel.clone();
+                                let _ = slint::invoke_from_event_loop(move || {
+                                    if !pending.is_cancelled() {
+                                        if let Some(aw) = weak.upgrade() {
+                                            aw.set_status_message(step.into());
+                                            aw.set_verification_url(SharedString::new());
+                                        }
+                                    }
+                                });
+                            },
+                        )
+                        .await
+                }
+                .await;
+                match result {
                     Ok(_) => {
-                        let accounts = svc.account_manager.load_accounts().await;
-                        if let Ok(mut guard) = svc.state.lock() {
-                            guard.accounts = accounts;
-                            guard.auth_cancel = None;
-                        }
+                        reload_account_state(&svc).await;
                         let state = svc.state.clone();
                         let _ = slint::invoke_from_event_loop(move || {
-                            if let Some(aw) = auth_weak.upgrade() {
-                                let _ = aw.hide();
+                            if !cancel.is_cancelled() {
+                                if let Some(aw) = auth_weak.upgrade() {
+                                    let _ = aw.hide();
+                                }
                             }
                             if let Some(sw) = sw_weak.upgrade() {
+                                sw.set_accounts_error_message(SharedString::new());
                                 sync_settings_accounts_ui(&sw, &svc);
                             }
                             if let Some(main) = main_weak.upgrade() {
@@ -3609,12 +3740,16 @@ fn wire_microsoft_auth_callbacks(
                             }
                         });
                     }
+                    Err(LauncherError::Cancelled) => {}
                     Err(err) => {
                         let msg = err.to_string();
                         let _ = slint::invoke_from_event_loop(move || {
-                            if let Some(aw) = auth_weak.upgrade() {
-                                aw.set_status_message(SharedString::new());
-                                aw.set_error_message(SharedString::from(msg));
+                            if !cancel.is_cancelled() {
+                                if let Some(aw) = auth_weak.upgrade() {
+                                    aw.set_status_message(SharedString::new());
+                                    aw.set_verification_url(SharedString::new());
+                                    aw.set_error_message(SharedString::from(msg));
+                                }
                             }
                         });
                     }
@@ -3627,21 +3762,29 @@ fn wire_microsoft_auth_callbacks(
     {
         let auth_weak = ms_auth_window.as_weak();
         ms_auth_window.on_copy_code_clicked(move |code| {
-            if let Ok(mut clipboard) = arboard::Clipboard::new() {
-                let _ = clipboard.set_text(code.to_string());
-            }
             if let Some(aw) = auth_weak.upgrade() {
-                aw.set_copied_feedback(true);
+                aw.set_copied_feedback(copy_text_to_clipboard(code.as_str()));
             }
         });
     }
 
     {
         let svc = svc.clone();
+        let auth_weak = ms_auth_window.as_weak();
         ms_auth_window.on_open_browser_clicked(move |url| {
             let u = url.to_string();
+            let weak = auth_weak.clone();
+            let pending = svc.state.lock().ok().and_then(|state| state.auth_cancel.clone());
             svc.rt.spawn_blocking(move || {
-                let _ = open::that(u);
+                if open::that(u).is_err() {
+                    let _ = slint::invoke_from_event_loop(move || {
+                        if pending.is_some_and(|token| !token.is_cancelled()) {
+                            if let Some(aw) = weak.upgrade() {
+                                aw.set_status_message("Could not open the browser. Scan the QR code or visit microsoft.com/link.".into());
+                            }
+                        }
+                    });
+                }
             });
         });
     }
@@ -3658,6 +3801,15 @@ fn wire_microsoft_auth_callbacks(
             if let Some(aw) = auth_weak.upgrade() {
                 let _ = aw.hide();
             }
+        });
+    }
+    {
+        let weak = ms_auth_window.as_weak();
+        ms_auth_window.window().on_close_requested(move || {
+            if let Some(window) = weak.upgrade() {
+                window.invoke_cancel_clicked();
+            }
+            slint::CloseRequestResponse::HideWindow
         });
     }
 }
@@ -3943,14 +4095,26 @@ fn wire_edit_instance_callbacks(
     // Open Java Downloader
     {
         let ij_win = Rc::clone(install_java_window);
+        let edit_weak = edit_window.as_weak();
         let svc = svc.clone();
         edit_window.on_open_java_downloader_clicked(move || {
-            ij_win.set_selected_provider(0);
-            ij_win.set_selected_build_index(-1);
-            ij_win.set_error_message(SharedString::new());
-            ij_win.set_status_message(SharedString::new());
-            let _ = ij_win.show();
-            trigger_java_catalog_fetch(&ij_win.as_weak(), &svc, JavaProviderKind::Mojang);
+            let Some(edit) = edit_weak.upgrade() else {
+                return;
+            };
+            let Some((instance, _)) = find_instance_by_id(&svc, &edit.get_instance_id()) else {
+                edit.set_error_message(
+                    "Could not find the instance to resolve its Java requirements.".into(),
+                );
+                return;
+            };
+            open_java_catalog(
+                &ij_win,
+                &svc,
+                Some(InstanceJavaCatalog {
+                    minecraft_version: instance.minecraft_version,
+                    loader: instance.modloader_spec.map(|spec| spec.kind),
+                }),
+            );
         });
     }
 
@@ -4605,6 +4769,14 @@ fn start_launch_flow_with_mode(
 
     let main_weak = main_weak.clone();
     let console_weak = console_weak.clone();
+    let account_id = svc.state.lock().ok().and_then(|state| {
+        state
+            .accounts
+            .iter()
+            .find(|a| a.is_default)
+            .or_else(|| state.accounts.first())
+            .map(|a| a.id.clone())
+    });
     let svc = svc.clone();
     let rt = svc.rt.clone();
 
@@ -4613,69 +4785,77 @@ fn start_launch_flow_with_mode(
         if let Ok(mut g) = svc.state.lock() {
             g.active_install_cancel = Some(launch_cancel.clone());
         }
-        let fail_launch = |main_weak: &Weak<MainWindow>, svc: &Services, msg: String| {
-            if let Ok(mut g) = svc.state.lock() {
-                g.active_install_cancel = None;
-            }
-            set_status(main_weak, format!("Launch failed: {msg}"));
-            let _ = slint::invoke_from_event_loop(move || {
-                with_task_progress(|tp| {
-                    tp.set_task_state(SharedString::from("Failed"));
-                    tp.set_indeterminate(false);
-                    tp.set_is_cancelling(false);
-                    tp.set_is_finished(true);
-                    tp.set_error_message(SharedString::from(msg));
-                });
-            });
-        };
-        let update_launch_step = |step: u32, stage: String, overall: f32, indeterminate: bool| {
-            let _ = slint::invoke_from_event_loop(move || {
-                with_task_progress(|tp| {
-                    tp.set_step_text(SharedString::from(format!("Executing task {step} of 4")));
-                    tp.set_task_stage(SharedString::from(stage));
-                    tp.set_overall_progress(overall);
-                    tp.set_overall_percent_text(SharedString::from(format!(
-                        "{:.0}%",
-                        overall * 100.0
-                    )));
-                    tp.set_indeterminate(indeterminate);
-                });
-            });
-        };
 
         set_status(&main_weak, "Checking installation...");
         let instance = match svc.instance_manager.find_by_id(&instance_id).await {
             Ok(i) => i,
             Err(err) => {
-                fail_launch(&main_weak, &svc, err.to_string());
+                if let Ok(mut g) = svc.state.lock() {
+                    g.active_install_cancel = None;
+                }
+                set_status(&main_weak, format!("Launch failed: {err}"));
                 return;
             }
         };
 
-        let inst_title = format!("Launching {}", instance.name);
-        let _ = slint::invoke_from_event_loop(move || {
-            with_task_progress(|tp| {
-                tp.set_task_title(SharedString::from(inst_title));
-                tp.set_task_kind(SharedString::from("launch"));
-                tp.set_step_text(SharedString::from("Executing task 1 of 4"));
-                tp.set_task_stage(SharedString::from("Verifying Minecraft files & assets..."));
-                tp.set_task_state(SharedString::from("Running"));
-                tp.set_overall_progress(0.10);
-                tp.set_overall_percent_text(SharedString::from("10%"));
-                tp.set_progress(0.0);
-                tp.set_percent_text(SharedString::from("0%"));
-                tp.set_bytes_text(SharedString::new());
-                tp.set_speed_text(SharedString::new());
-                tp.set_files_text(SharedString::new());
-                tp.set_error_message(SharedString::new());
-                tp.set_indeterminate(true);
-                tp.set_is_paused(false);
-                tp.set_is_cancelling(false);
-                tp.set_elapsed_seconds(0);
-                tp.set_is_finished(false);
-                let _ = tp.show();
-            });
-        });
+        let launch_op_id = task_progress_ui::begin_session(
+            format!("Launching {}", instance.name),
+            "launch",
+            false,
+            vec![
+                task_progress_ui::TaskSlotSpec::running(
+                    "launch-verify",
+                    "Verify Game Files & Assets",
+                    "verify",
+                    "Checking...",
+                ),
+                task_progress_ui::TaskSlotSpec::queued(
+                    "launch-java",
+                    "Prepare Java Runtime",
+                    "java",
+                ),
+                task_progress_ui::TaskSlotSpec::queued(
+                    "launch-auth",
+                    "Authenticate & Build Launch Plan",
+                    "auth",
+                ),
+                task_progress_ui::TaskSlotSpec::queued(
+                    "launch-start",
+                    "Start Minecraft Process",
+                    "launch",
+                ),
+            ],
+        );
+
+        let fail_launch = |main_weak: &Weak<MainWindow>, svc: &Services, msg: String| {
+            if let Ok(mut g) = svc.state.lock() {
+                g.active_install_cancel = None;
+            }
+            let is_cancelled = msg.to_ascii_lowercase().contains("cancel");
+            set_status(main_weak, format!("Launch failed: {msg}"));
+            task_progress_ui::finish_session(launch_op_id, Err((is_cancelled, msg)));
+        };
+        let update_launch_step = |step: u32, stage: String, _overall: f32, indeterminate: bool| {
+            let slot_idx = step.saturating_sub(1) as usize;
+            let status_txt = if indeterminate {
+                match slot_idx {
+                    0 => "Checking...",
+                    1 => "Resolving...",
+                    2 => "Running",
+                    _ => "Starting...",
+                }
+            } else {
+                "Running"
+            };
+            task_progress_ui::advance_to_slot(
+                launch_op_id,
+                slot_idx,
+                status_txt,
+                0.0,
+                Some(stage),
+                indeterminate,
+            );
+        };
 
         let (config, mut runtimes, caps) = svc
             .state
@@ -4956,12 +5136,8 @@ fn start_launch_flow_with_mode(
                     0.72,
                     true,
                 );
-                let client_id = distribution_client_id();
-                match svc
-                    .account_manager
-                    .resolve_launch_credentials(client_id.as_deref())
-                    .await
-                {
+                let credentials = resolve_launch_account(&svc, &main_weak, account_id.as_deref()).await;
+                match credentials {
                     Ok(c) => c,
                     Err(err) => {
                         fail_launch(&main_weak, &svc, err.to_string());
@@ -4985,12 +5161,7 @@ fn start_launch_flow_with_mode(
             LaunchMode::Demo => {
                 set_status(&main_weak, "Preparing demo mode launch...");
                 update_launch_step(3, "Preparing Minecraft Demo launch...".to_string(), 0.72, true);
-                let client_id = distribution_client_id();
-                match svc
-                    .account_manager
-                    .resolve_launch_credentials(client_id.as_deref())
-                    .await
-                {
+                match resolve_launch_account(&svc, &main_weak, account_id.as_deref()).await {
                     Ok(c) => c,
                     Err(_) => LaunchCredentials {
                         username: "Player".to_string(),
@@ -5066,7 +5237,7 @@ fn start_launch_flow_with_mode(
             };
 
             set_status(&main_weak, "Starting supervised Minecraft process...");
-            match spawn_supervised_launch(&spec, &svc.paths.cache_dir).await {
+            match spawn_supervised_launch(&spec).await {
                 Ok(_pid) => {
                     // Supervisor confirmou que o Minecraft iniciou com sucesso; encerra a GUI.
                     let _ = slint::invoke_from_event_loop(|| {
@@ -5104,13 +5275,8 @@ fn start_launch_flow_with_mode(
         let state_start = svc.state.clone();
         let id_start = instance_id.clone();
 
+        task_progress_ui::finish_session(launch_op_id, Ok(()));
         let _ = slint::invoke_from_event_loop(move || {
-            with_task_progress(|tp| {
-                tp.set_overall_progress(1.0);
-                tp.set_overall_percent_text(SharedString::from("100%"));
-                tp.set_is_finished(true);
-                let _ = tp.hide();
-            });
             if let Some(main) = main_weak_start.upgrade() {
                 refresh_main_ui(&main, &state_start, Some(&id_start));
                 apply_main_status(&main, "Running.");
@@ -5291,17 +5457,21 @@ fn start_instance_installation_with_loader(
     instance_id: String,
     modloader: Option<(ModloaderKind, String)>,
 ) {
+    let _op_id = next_task_op_id();
     let cancel = CancellationToken::new();
 
-    if let Ok(mut guard) = svc.state.lock() {
+    let mc_version_label = if let Ok(mut guard) = svc.state.lock() {
         if guard.active_installs.contains_key(&instance_id) {
             return;
         }
         guard
             .active_installs
             .insert(instance_id.clone(), cancel.clone());
+        guard.active_install_cancel = Some(cancel.clone());
         guard.focused_install_id = Some(instance_id.clone());
+        let mut mc_ver = String::new();
         if let Some(inst) = guard.instances.iter_mut().find(|i| i.id == instance_id) {
+            mc_ver = inst.minecraft_version.clone();
             inst.set_installation_status(InstallationStatus::Installing, None);
         }
         let selected_id = guard.config.last_selected_instance.clone();
@@ -5318,26 +5488,86 @@ fn start_instance_installation_with_loader(
                 win.set_install_transfer_text(SharedString::new());
             }
         });
-    }
+        mc_ver
+    } else {
+        String::new()
+    };
 
     let main_weak = main_weak.clone();
     let svc = svc.clone();
 
-    let total_steps = if modloader.is_some() { 2 } else { 1 };
+    let has_loader = modloader.is_some();
+    let total_components: i32 = if has_loader { 7 } else { 6 };
+    let loader_row_label = modloader
+        .as_ref()
+        .map(|(k, v)| format!("{} {}", k.label(), v));
+    let client_row_label = if mc_version_label.is_empty() {
+        "Minecraft Client".to_string()
+    } else {
+        format!("Minecraft {mc_version_label} Client")
+    };
+
     let _ = slint::invoke_from_event_loop(move || {
+        let make_row = |id: &str, name: String, provider: &str, status: &str| DownloadTaskRow {
+            id: SharedString::from(id),
+            name: SharedString::from(name),
+            provider: SharedString::from(provider),
+            icon: Image::default(),
+            has_icon: false,
+            progress: 0.0,
+            status: SharedString::from(status),
+            bytes_text: SharedString::new(),
+        };
+        let mut initial_rows = vec![
+            make_row(
+                "metadata",
+                "Version Metadata".into(),
+                "metadata",
+                "Resolving...",
+            ),
+            make_row(
+                "verify",
+                "Local File Verification".into(),
+                "verify",
+                "Queued",
+            ),
+            make_row("client", client_row_label, "client", "Queued"),
+            make_row(
+                "libraries",
+                "Java & LWJGL Libraries".into(),
+                "libraries",
+                "Queued",
+            ),
+            make_row("assets", "Game Assets".into(), "assets", "Queued"),
+            make_row("natives", "Native Libraries".into(), "natives", "Queued"),
+        ];
+        if let Some(lbl) = loader_row_label {
+            initial_rows.push(make_row("modloader", lbl, "modloader", "Queued"));
+        }
         with_task_progress(|tp| {
-            tp.set_task_title(SharedString::from("Installing Minecraft"));
+            tp.set_task_title(SharedString::from("Installing Instance"));
             tp.set_task_kind(SharedString::from("minecraft"));
-            tp.set_task_stage(SharedString::from("Preparing installation..."));
-            tp.set_step_text(SharedString::from(format!("Step 1 of {total_steps}")));
+            tp.set_task_stage(SharedString::from("Resolving version metadata..."));
+            tp.set_step_text(SharedString::from(format!(
+                "Installing component 1 of {total_components}"
+            )));
             tp.set_task_state(SharedString::from("Running"));
             tp.set_overall_progress(0.0);
             tp.set_overall_percent_text(SharedString::from("0%"));
             tp.set_progress(0.0);
             tp.set_percent_text(SharedString::from("0%"));
-            tp.set_indeterminate(true);
+            tp.set_files_text(SharedString::new());
+            tp.set_bytes_text(SharedString::new());
+            tp.set_speed_text(SharedString::new());
+            tp.set_eta_text(SharedString::new());
+            tp.set_error_message(SharedString::new());
+            tp.set_indeterminate(false);
+            tp.set_can_pause(true);
             tp.set_is_paused(false);
             tp.set_is_cancelling(false);
+            tp.set_completed_count(0);
+            tp.set_total_count(total_components);
+            tp.set_download_items(ModelRc::from(Rc::new(VecModel::from(initial_rows))));
             tp.set_elapsed_seconds(0);
             tp.set_is_finished(false);
             let _ = tp.show();
@@ -5360,37 +5590,93 @@ fn start_instance_installation_with_loader(
                     } else {
                         0.0
                     };
-                    let overall = if total_steps == 2 { ratio * 0.7 } else { ratio };
+                    let paused_now = TASK_PAUSED.load(std::sync::atomic::Ordering::Relaxed);
+                    let active_idx: usize = match p.stage {
+                        InstallStage::ResolvingMetadata => 0,
+                        InstallStage::CheckingLocalFiles => 1,
+                        InstallStage::DownloadingClient => 2,
+                        InstallStage::DownloadingLibraries => 3,
+                        InstallStage::DownloadingAssets => 4,
+                        InstallStage::ExtractingNatives => 5,
+                        InstallStage::Verifying | InstallStage::Complete => 6,
+                    };
+
                     with_task_progress(|tp| {
-                        tp.set_task_stage(SharedString::from(&p.message));
-                        tp.set_indeterminate(p.indeterminate);
-                        tp.set_overall_progress(overall);
-                        tp.set_overall_percent_text(SharedString::from(format!(
-                            "{:.0}%",
-                            overall * 100.0
-                        )));
-                        if !p.indeterminate && p.total_files > 0 {
-                            tp.set_progress(ratio);
-                            tp.set_percent_text(SharedString::from(format!(
-                                "{:.0}%",
-                                ratio * 100.0
-                            )));
-                            tp.set_files_text(SharedString::from(format!(
-                                "{}/{} files",
-                                p.completed_files, p.total_files
-                            )));
-                            if p.total_bytes > 0 {
-                                tp.set_bytes_text(SharedString::from(format!(
-                                    "{} / {}",
-                                    format_bytes(p.downloaded_bytes),
-                                    format_bytes(p.total_bytes)
-                                )));
-                                tp.set_speed_text(SharedString::from(format!(
-                                    "{}/s",
-                                    format_bytes(p.bytes_per_sec)
-                                )));
+                        let items = tp.get_download_items();
+                        let count = items.row_count();
+                        if count > 0 {
+                            let mark_done_until = active_idx.min(count);
+                            for idx in 0..mark_done_until {
+                                if let Some(mut row) = items.row_data(idx) {
+                                    if row.progress < 1.0 || row.status.as_str() == "Queued" {
+                                        let was_queued = row.status.as_str() == "Queued";
+                                        row.progress = 1.0;
+                                        row.status = SharedString::from(if was_queued {
+                                            "Cached"
+                                        } else {
+                                            "Done"
+                                        });
+                                        items.set_row_data(idx, row);
+                                    }
+                                }
                             }
+                            if active_idx < count {
+                                if let Some(mut row) = items.row_data(active_idx) {
+                                    row.progress = if p.indeterminate { 0.0 } else { ratio };
+                                    row.status = if paused_now {
+                                        SharedString::from("Paused")
+                                    } else if p.indeterminate {
+                                        SharedString::from(match p.stage {
+                                            InstallStage::ResolvingMetadata => "Resolving...",
+                                            InstallStage::CheckingLocalFiles => "Checking...",
+                                            InstallStage::ExtractingNatives => "Extracting...",
+                                            _ => "Running",
+                                        })
+                                    } else if ratio >= 1.0 {
+                                        SharedString::from("Done")
+                                    } else {
+                                        SharedString::from(format!("{:.0}%", ratio * 100.0))
+                                    };
+                                    if !p.indeterminate && p.total_files > 0 {
+                                        let mut detail = format!(
+                                            "{}/{} files",
+                                            p.completed_files, p.total_files
+                                        );
+                                        if p.total_bytes > 0 {
+                                            detail.push_str(&format!(
+                                                "  •  {} / {}",
+                                                format_bytes(p.downloaded_bytes),
+                                                format_bytes(p.total_bytes)
+                                            ));
+                                            if p.bytes_per_sec > 0 {
+                                                detail.push_str(&format!(
+                                                    "  •  {}/s",
+                                                    format_bytes(p.bytes_per_sec)
+                                                ));
+                                            }
+                                        }
+                                        row.bytes_text = SharedString::from(detail);
+                                    }
+                                    items.set_row_data(active_idx, row);
+                                }
+                            }
+                            let done_so_far = mark_done_until as i32;
+                            let step_num = (active_idx as i32 + 1).min(total_components);
+                            let overall = ((done_so_far as f32
+                                + if p.indeterminate { 0.35 } else { ratio })
+                                / (total_components as f32))
+                                .clamp(0.0, 0.99);
+                            tp.set_completed_count(done_so_far);
+                            tp.set_step_text(SharedString::from(format!(
+                                "Installing component {step_num} of {total_components}"
+                            )));
+                            tp.set_overall_progress(overall);
+                            tp.set_overall_percent_text(SharedString::from(format!(
+                                "{:.0}%",
+                                overall * 100.0
+                            )));
                         }
+                        tp.set_task_stage(SharedString::from(&p.message));
                     });
                     if let Some(win) = weak.upgrade() {
                         win.set_install_active(true);
@@ -5418,7 +5704,9 @@ fn start_instance_installation_with_loader(
 
         let final_res = match res {
             Ok(()) => {
-                if let Some((kind, loader_ver)) = modloader {
+                if cancel.is_cancelled() {
+                    Err(LauncherError::Cancelled)
+                } else if let Some((kind, loader_ver)) = modloader {
                     set_status(
                         &main_weak,
                         format!("Installing {} {}...", kind.label(), loader_ver),
@@ -5426,12 +5714,38 @@ fn start_instance_installation_with_loader(
                     let stage_msg = format!("Installing {} {}...", kind.label(), loader_ver);
                     let _ = slint::invoke_from_event_loop(move || {
                         with_task_progress(|tp| {
+                            let items = tp.get_download_items();
+                            for idx in 0..6.min(items.row_count()) {
+                                if let Some(mut row) = items.row_data(idx) {
+                                    if row.progress < 1.0 {
+                                        let was_queued = row.status.as_str() == "Queued";
+                                        row.progress = 1.0;
+                                        row.status = SharedString::from(if was_queued {
+                                            "Cached"
+                                        } else {
+                                            "Done"
+                                        });
+                                        items.set_row_data(idx, row);
+                                    }
+                                }
+                            }
+                            if let Some(mut row) = items.row_data(6) {
+                                row.status = SharedString::from("Resolving...");
+                                row.progress = 0.0;
+                                items.set_row_data(6, row);
+                            }
                             tp.set_task_kind(SharedString::from("modloader"));
-                            tp.set_step_text(SharedString::from("Step 2 of 2"));
+                            tp.set_completed_count(6);
+                            tp.set_step_text(SharedString::from(format!(
+                                "Installing component 7 of {total_components}"
+                            )));
                             tp.set_task_stage(SharedString::from(stage_msg));
-                            tp.set_overall_progress(0.75);
-                            tp.set_overall_percent_text(SharedString::from("75%"));
-                            tp.set_indeterminate(true);
+                            let overall = 6.0 / (total_components as f32);
+                            tp.set_overall_progress(overall);
+                            tp.set_overall_percent_text(SharedString::from(format!(
+                                "{:.0}%",
+                                overall * 100.0
+                            )));
                         });
                     });
                     let java_exec = svc
@@ -5451,28 +5765,44 @@ fn start_instance_installation_with_loader(
                         &cancel,
                         move |mp: ModloaderInstallProgress| {
                             let _ = slint::invoke_from_event_loop(move || {
+                                let paused_now =
+                                    TASK_PAUSED.load(std::sync::atomic::Ordering::Relaxed);
                                 with_task_progress(|tp| {
                                     tp.set_task_stage(SharedString::from(&mp.stage));
-                                    tp.set_indeterminate(mp.indeterminate);
-                                    if !mp.indeterminate && mp.total_files > 0 {
-                                        let r = (mp.completed_files as f32 / mp.total_files as f32)
-                                            .clamp(0.0, 1.0);
-                                        let overall = 0.70 + r * 0.30;
-                                        tp.set_progress(r);
-                                        tp.set_percent_text(SharedString::from(format!(
-                                            "{:.0}%",
-                                            r * 100.0
-                                        )));
-                                        tp.set_overall_progress(overall);
-                                        tp.set_overall_percent_text(SharedString::from(format!(
-                                            "{:.0}%",
-                                            overall * 100.0
-                                        )));
-                                        tp.set_files_text(SharedString::from(format!(
-                                            "{}/{} files",
-                                            mp.completed_files, mp.total_files
-                                        )));
+                                    let r = if !mp.indeterminate && mp.total_files > 0 {
+                                        (mp.completed_files as f32 / mp.total_files as f32)
+                                            .clamp(0.0, 1.0)
+                                    } else {
+                                        0.0
+                                    };
+                                    let items = tp.get_download_items();
+                                    if let Some(mut row) = items.row_data(6) {
+                                        row.progress = r;
+                                        row.status = if paused_now {
+                                            SharedString::from("Paused")
+                                        } else if mp.indeterminate {
+                                            SharedString::from("Running")
+                                        } else if r >= 1.0 {
+                                            SharedString::from("Done")
+                                        } else {
+                                            SharedString::from(format!("{:.0}%", r * 100.0))
+                                        };
+                                        if !mp.indeterminate && mp.total_files > 0 {
+                                            row.bytes_text = SharedString::from(format!(
+                                                "{}/{} files",
+                                                mp.completed_files, mp.total_files
+                                            ));
+                                        }
+                                        items.set_row_data(6, row);
                                     }
+                                    let overall = ((6.0 + if mp.indeterminate { 0.3 } else { r })
+                                        / (total_components as f32))
+                                        .clamp(0.0, 0.99);
+                                    tp.set_overall_progress(overall);
+                                    tp.set_overall_percent_text(SharedString::from(format!(
+                                        "{:.0}%",
+                                        overall * 100.0
+                                    )));
                                 });
                             });
                         },
@@ -5480,6 +5810,17 @@ fn start_instance_installation_with_loader(
                     .await
                     {
                         Ok(_) => Ok(()),
+                        Err(LauncherError::Cancelled) => {
+                            let _ = svc
+                                .instance_manager
+                                .update_installation_status(
+                                    &instance_id,
+                                    InstallationStatus::Incomplete,
+                                    Some("Installation was cancelled.".to_string()),
+                                )
+                                .await;
+                            Err(LauncherError::Cancelled)
+                        }
                         Err(err) => {
                             let _ = svc
                                 .instance_manager
@@ -5499,10 +5840,10 @@ fn start_instance_installation_with_loader(
             Err(err) => Err(err),
         };
 
-        let (tp_state, tp_ok) = match &final_res {
-            Ok(()) => ("Completed", true),
-            Err(LauncherError::Cancelled) => ("Cancelled", false),
-            Err(_) => ("Failed", false),
+        let (tp_state, tp_ok, is_cancelled) = match &final_res {
+            Ok(()) => ("Completed", true, false),
+            Err(LauncherError::Cancelled) => ("Cancelled", false, true),
+            Err(_) => ("Failed", false, false),
         };
         let status_msg = match &final_res {
             Ok(()) => "Installation complete.".to_string(),
@@ -5512,12 +5853,39 @@ fn start_instance_installation_with_loader(
         let tp_stage = status_msg.clone();
         let _ = slint::invoke_from_event_loop(move || {
             with_task_progress(|tp| {
+                let items = tp.get_download_items();
+                let count = items.row_count();
+                for idx in 0..count {
+                    if let Some(mut row) = items.row_data(idx) {
+                        if tp_ok {
+                            if row.progress < 1.0 {
+                                let was_queued = row.status.as_str() == "Queued";
+                                row.progress = 1.0;
+                                row.status =
+                                    SharedString::from(if was_queued { "Cached" } else { "Done" });
+                                items.set_row_data(idx, row);
+                            }
+                        } else if row.status.as_str() != "Done"
+                            && row.status.as_str() != "Cached"
+                            && row.status.as_str() != "Queued"
+                        {
+                            row.status = SharedString::from(if is_cancelled {
+                                "Cancelled"
+                            } else {
+                                "Failed"
+                            });
+                            items.set_row_data(idx, row);
+                        }
+                    }
+                }
                 tp.set_task_state(SharedString::from(tp_state));
                 tp.set_task_stage(SharedString::from(&tp_stage));
                 tp.set_indeterminate(false);
+                tp.set_is_paused(false);
                 tp.set_is_cancelling(false);
                 tp.set_is_finished(true);
                 if tp_ok {
+                    tp.set_completed_count(total_components);
                     tp.set_overall_progress(1.0);
                     tp.set_overall_percent_text(SharedString::from("100%"));
                     tp.set_progress(1.0);
@@ -5534,6 +5902,7 @@ fn start_instance_installation_with_loader(
 
         let (selected_id, any_active) = if let Ok(mut guard) = svc.state.lock() {
             guard.active_installs.remove(&instance_id);
+            guard.active_install_cancel = None;
             if guard.focused_install_id.as_deref() == Some(&instance_id) {
                 guard.focused_install_id = guard.active_installs.keys().next().cloned();
             }
@@ -5948,6 +6317,7 @@ fn update_active_account_label(win: &MainWindow, state: &Arc<Mutex<AppState>>) {
                 kind: SharedString::from(a.kind.label()),
                 status: SharedString::from(a.status.label()),
                 is_default: a.is_default,
+                avatar: Image::default(),
             })
             .collect();
         win.set_accounts(ModelRc::from(Rc::new(VecModel::from(items))));
@@ -6009,6 +6379,15 @@ fn populate_settings_window(win: &SettingsWindow, state: &Arc<Mutex<AppState>>) 
     win.set_error_message(SharedString::new());
     if let Ok(guard) = state.lock() {
         let cfg = &guard.config;
+        win.set_selected_interface_font(cfg.appearance.interface_font as i32);
+        win.set_interface_font_options(ModelRc::new(VecModel::from(
+            InterfaceFont::ALL
+                .map(|font| InterfaceFontOption {
+                    label: font.label().into(),
+                    family: font.family().into(),
+                })
+                .to_vec(),
+        )));
         win.set_language(SharedString::from(&cfg.language));
         win.set_language_options(ModelRc::from(Rc::new(VecModel::from(
             build_language_options(),
@@ -6230,16 +6609,31 @@ fn apply_theme_to_global(theme_global: &Theme, resolved: &ResolvedTheme) {
     theme_global.set_success(to_slint_color(resolved.success));
     theme_global.set_warning_text(to_slint_color(resolved.warning_text));
     theme_global.set_console_bg(to_slint_color(resolved.console_bg));
+    theme_global.set_adaptive_status_colors(resolved.adaptive_status_colors);
     let is_vice = resolved.id == "vice";
     theme_global.set_is_vice_theme(is_vice);
-    theme_global.set_display_font_family(SharedString::from(if is_vice {
-        "Pricedown"
-    } else {
-        "Inter"
-    }));
     theme_global.set_chrome_bg(to_slint_color(resolved.bg_secondary));
     theme_global.set_radius_sm(resolved.border_radius as f32);
     theme_global.set_radius_md((resolved.border_radius + 1) as f32);
+}
+
+fn detect_java_provider_key(rt: &JavaRuntime) -> &'static str {
+    let hay = format!(
+        "{} {}",
+        rt.vendor.to_ascii_lowercase(),
+        rt.path.to_string_lossy().to_ascii_lowercase()
+    );
+    if hay.contains("adoptium") || hay.contains("temurin") || hay.contains("eclipse") {
+        "adoptium"
+    } else if hay.contains("azul") || hay.contains("zulu") {
+        "azul"
+    } else if hay.contains("ibm") || hay.contains("semeru") || hay.contains("openj9") {
+        "ibm"
+    } else if hay.contains("mojang") || hay.contains("java-runtime-") || hay.contains("minecraft") {
+        "mojang"
+    } else {
+        "other"
+    }
 }
 
 fn populate_select_java_window(win: &SelectJavaWindow, state: &Arc<Mutex<AppState>>) {
@@ -6257,6 +6651,7 @@ fn populate_select_java_window(win: &SelectJavaWindow, state: &Arc<Mutex<AppStat
                 path: SharedString::from(rt.path.to_string_lossy().as_ref()),
                 label: SharedString::from(rt.display_label()),
                 major: rt.major_version as i32,
+                provider_key: SharedString::from(detect_java_provider_key(rt)),
             })
             .collect();
         win.set_runtimes(ModelRc::from(Rc::new(VecModel::from(items))));
@@ -6264,6 +6659,7 @@ fn populate_select_java_window(win: &SelectJavaWindow, state: &Arc<Mutex<AppStat
 }
 
 fn wire_select_java_callbacks(
+    main_window: &MainWindow,
     settings_window: &Rc<SettingsWindow>,
     edit_window: &Rc<EditInstanceWindow>,
     sj_window: &Rc<SelectJavaWindow>,
@@ -6312,18 +6708,21 @@ fn wire_select_java_callbacks(
         let settings_weak = settings_window.as_weak();
         let edit_weak = edit_window.as_weak();
         let sj_weak = sj_window.as_weak();
-        let state = svc.state.clone();
+        let main = main_window.as_weak();
+        let svc = svc.clone();
         sj_window.on_select_clicked(move |path| {
-            let target = state
+            let target = svc
+                .state
                 .lock()
-                .map(|g| g.select_java_target)
+                .map(|g| g.select_java_target.clone())
                 .unwrap_or(SelectJavaTarget::EditInstance);
             match target {
                 SelectJavaTarget::GlobalSettings => {
                     if let Some(sw) = settings_weak.upgrade() {
                         sw.set_java_auto_select(false);
                         sw.set_java_manual_path(path.clone());
-                        let label = state
+                        let label = svc
+                            .state
                             .lock()
                             .ok()
                             .and_then(|g| {
@@ -6339,7 +6738,52 @@ fn wire_select_java_callbacks(
                 SelectJavaTarget::EditInstance => {
                     if let Some(ew) = edit_weak.upgrade() {
                         ew.set_java_path(path);
+                        ew.set_has_unsaved_changes(true);
                     }
+                }
+                SelectJavaTarget::InstanceOverride(id) => {
+                    let Some(window) = sj_weak.upgrade() else {
+                        return;
+                    };
+                    if window.get_is_saving() || path.is_empty() {
+                        return;
+                    }
+                    window.set_is_saving(true);
+                    window.set_error_message(SharedString::new());
+                    let (svc, picker, main) = (svc.clone(), sj_weak.clone(), main.clone());
+                    let path = path.to_string();
+                    svc.rt.clone().spawn(async move {
+                        let result = svc.instance_manager.set_instance_java(&id, path).await;
+                        let _ = picker.upgrade_in_event_loop(move |window| {
+                            window.set_is_saving(false);
+                            match result {
+                                Ok(updated) => {
+                                    if let Ok(mut state) = svc.state.lock() {
+                                        if let Some(instance) = state
+                                            .instances
+                                            .iter_mut()
+                                            .find(|instance| instance.id == id)
+                                        {
+                                            instance.overrides.override_java =
+                                                updated.overrides.override_java;
+                                            instance.overrides.java_path =
+                                                updated.overrides.java_path;
+                                            instance.updated_at = updated.updated_at;
+                                        }
+                                    }
+                                    if let Some(main) = main.upgrade() {
+                                        apply_main_status(
+                                            &main,
+                                            "Java runtime updated for the instance.",
+                                        );
+                                    }
+                                    let _ = window.hide();
+                                }
+                                Err(error) => window.set_error_message(error.to_string().into()),
+                            }
+                        });
+                    });
+                    return;
                 }
             }
             if let Some(w) = sj_weak.upgrade() {
@@ -6366,6 +6810,7 @@ fn populate_java_list(win: &SettingsWindow, state: &Arc<Mutex<AppState>>) {
                 path: SharedString::from(rt.path.to_string_lossy().as_ref()),
                 label: SharedString::from(rt.display_label()),
                 major: rt.major_version as i32,
+                provider_key: SharedString::from(detect_java_provider_key(rt)),
             })
             .collect();
         win.set_java_runtimes(ModelRc::from(Rc::new(VecModel::from(items))));
@@ -6440,6 +6885,80 @@ fn populate_edit_instance_window(
         })
         .collect();
     win.set_components(ModelRc::from(Rc::new(VecModel::from(comps))));
+    if let Some(spec) = inst
+        .modloader_spec
+        .as_ref()
+        .filter(|spec| spec.kind == ModloaderKind::Fabric)
+    {
+        let spec = spec.clone();
+        let mc_version = inst.minecraft_version.clone();
+        let id = inst.id.clone();
+        let weak = win.as_weak();
+        let svc = svc.clone();
+        svc.rt.clone().spawn(async move {
+            let path = inst_dir.join("loader-profile.json");
+            let profile: LoaderProfile = match read_json(&path).await {
+                Ok(profile) => profile,
+                Err(LauncherError::Io { source, .. })
+                    if source.kind() == std::io::ErrorKind::NotFound =>
+                {
+                    return
+                }
+                Err(error) => {
+                    tracing::warn!("Could not read Fabric component profile: {error}");
+                    return;
+                }
+            };
+            if profile
+                .inherits_from
+                .as_deref()
+                .is_some_and(|version| version != mc_version)
+            {
+                return;
+            }
+            let Some(version) = profile.fabric_intermediary_version().map(str::to_owned) else {
+                return;
+            };
+            let _ = weak.upgrade_in_event_loop(move |win| {
+                if win.get_instance_id().as_str() != id
+                    || !find_instance_by_id(&svc, &id).is_some_and(|(current, _)| {
+                        current.minecraft_version == mc_version
+                            && current.modloader_spec.as_ref() == Some(&spec)
+                    })
+                {
+                    return;
+                }
+                let mut components: Vec<_> = win.get_components().iter().collect();
+                let uid = "net.fabricmc.intermediary";
+                if components
+                    .iter()
+                    .any(|component| component.uid.as_str() == uid)
+                {
+                    return;
+                }
+                let position = components
+                    .iter()
+                    .position(|component| {
+                        matches!(
+                            component.uid.as_str(),
+                            "loader.fabric" | "net.fabricmc.fabric-loader"
+                        )
+                    })
+                    .unwrap_or(components.len());
+                components.insert(
+                    position,
+                    ComponentItem {
+                        uid: uid.into(),
+                        name: "Intermediary Mappings".into(),
+                        version: version.into(),
+                        status: "Mappings".into(),
+                        required: true,
+                    },
+                );
+                win.set_components(ModelRc::from(Rc::new(VecModel::from(components))));
+            });
+        });
+    }
     win.set_has_modloader(inst.modloader_spec.is_some());
     win.set_is_running(is_running);
 
@@ -6897,29 +7416,30 @@ fn wire_install_java_callbacks(
                 if let Ok(mut g) = svc.state.lock() {
                     g.active_install_cancel = Some(cancel.clone());
                 }
-                let title = format!(
-                    "Installing Java ({} {})",
-                    build.distribution, build.full_version
+                let provider_slot_key = match build.provider {
+                    JavaProviderKind::Mojang => "java-mojang",
+                    JavaProviderKind::Adoptium => "java-adoptium",
+                    JavaProviderKind::Azul => "java-azul",
+                    JavaProviderKind::Semeru => "java-ibm",
+                };
+                let op_id = task_progress_ui::begin_session(
+                    format!("Installing {} {}", build.distribution, build.full_version),
+                    "java",
+                    true,
+                    vec![
+                        task_progress_ui::TaskSlotSpec::running(
+                            "java-dl",
+                            format!("Download {} {}", build.distribution, build.full_version),
+                            provider_slot_key,
+                            "Running",
+                        ),
+                        task_progress_ui::TaskSlotSpec::queued(
+                            "java-extract",
+                            "Extract & Verify Java Runtime",
+                            "verify",
+                        ),
+                    ],
                 );
-                let _ = slint::invoke_from_event_loop(move || {
-                    with_task_progress(|tp| {
-                        tp.set_task_title(SharedString::from(title));
-                        tp.set_task_kind(SharedString::from("java"));
-                        tp.set_step_text(SharedString::from("Step 1 of 2"));
-                        tp.set_task_stage(SharedString::from(
-                            "Downloading and extracting Java runtime...",
-                        ));
-                        tp.set_task_state(SharedString::from("Running"));
-                        tp.set_overall_progress(0.25);
-                        tp.set_overall_percent_text(SharedString::from("25%"));
-                        tp.set_indeterminate(true);
-                        tp.set_is_paused(false);
-                        tp.set_is_cancelling(false);
-                        tp.set_elapsed_seconds(0);
-                        tp.set_is_finished(false);
-                        let _ = tp.show();
-                    });
-                });
                 let res = install_java_build_with_progress(
                     &build,
                     &svc.paths,
@@ -6927,97 +7447,71 @@ fn wire_install_java_callbacks(
                     &svc.download_manager,
                     &cancel,
                     move |jp: JavaInstallProgress| {
-                        let _ = slint::invoke_from_event_loop(move || {
-                            with_task_progress(|tp| {
-                                tp.set_step_text(SharedString::from(format!(
-                                    "Executing task {} of {}",
-                                    jp.step, jp.total_steps
-                                )));
-                                tp.set_task_stage(SharedString::from(&jp.stage));
-                                tp.set_indeterminate(jp.indeterminate);
-                                let step_ratio = if !jp.indeterminate {
-                                    if jp.total_bytes > 0 {
-                                        (jp.downloaded_bytes as f32 / jp.total_bytes as f32)
-                                            .clamp(0.0, 1.0)
-                                    } else if jp.total_files > 0 {
-                                        (jp.completed_files as f32 / jp.total_files as f32)
-                                            .clamp(0.0, 1.0)
-                                    } else {
-                                        0.0
-                                    }
-                                } else {
-                                    0.0
-                                };
-                                let overall = if jp.step == 1 {
-                                    step_ratio * 0.80
-                                } else {
-                                    0.85
-                                };
-                                tp.set_overall_progress(overall);
-                                tp.set_overall_percent_text(SharedString::from(format!(
-                                    "{:.0}%",
-                                    overall * 100.0
-                                )));
-                                if !jp.indeterminate {
-                                    tp.set_progress(step_ratio);
-                                    tp.set_percent_text(SharedString::from(format!(
-                                        "{:.0}%",
-                                        step_ratio * 100.0
-                                    )));
-                                }
-                                if jp.total_bytes > 0 {
-                                    tp.set_bytes_text(SharedString::from(format!(
-                                        "{} / {}",
-                                        format_bytes(jp.downloaded_bytes),
-                                        format_bytes(jp.total_bytes)
-                                    )));
-                                    tp.set_speed_text(SharedString::from(format!(
-                                        "{}/s",
-                                        format_bytes(jp.bytes_per_sec)
-                                    )));
-                                }
-                                if jp.total_files > 1 {
-                                    tp.set_files_text(SharedString::from(format!(
-                                        "{}/{} files",
-                                        jp.completed_files, jp.total_files
-                                    )));
-                                }
-                            });
-                        });
+                        let slot_idx = jp.step.saturating_sub(1) as usize;
+                        let ratio = if !jp.indeterminate {
+                            if jp.total_bytes > 0 {
+                                (jp.downloaded_bytes as f32 / jp.total_bytes as f32).clamp(0.0, 1.0)
+                            } else if jp.total_files > 0 {
+                                (jp.completed_files as f32 / jp.total_files as f32).clamp(0.0, 1.0)
+                            } else {
+                                0.0
+                            }
+                        } else {
+                            0.0
+                        };
+                        let mut parts = Vec::new();
+                        if jp.total_files > 1 {
+                            parts.push(format!("{}/{} files", jp.completed_files, jp.total_files));
+                        }
+                        if jp.total_bytes > 0 {
+                            parts.push(format!(
+                                "{} / {}",
+                                format_bytes(jp.downloaded_bytes),
+                                format_bytes(jp.total_bytes)
+                            ));
+                            if jp.bytes_per_sec > 0 {
+                                parts.push(format!("{}/s", format_bytes(jp.bytes_per_sec)));
+                            }
+                        }
+                        let detail = if parts.is_empty() {
+                            Some(jp.stage.clone())
+                        } else {
+                            Some(parts.join("  •  "))
+                        };
+                        let status_txt = if jp.indeterminate {
+                            if slot_idx == 0 {
+                                "Running".to_string()
+                            } else {
+                                "Extracting...".to_string()
+                            }
+                        } else {
+                            format!("{:.0}%", ratio * 100.0)
+                        };
+                        task_progress_ui::advance_to_slot(
+                            op_id,
+                            slot_idx,
+                            status_txt,
+                            ratio,
+                            detail,
+                            jp.indeterminate,
+                        );
                     },
                 )
                 .await;
                 if let Ok(mut g) = svc.state.lock() {
                     g.active_install_cancel = None;
                 }
-                let (tp_state, tp_stage, tp_ok) = match &res {
-                    Ok(_) => ("Completed", "Java runtime installed.".to_string(), true),
-                    Err(LauncherError::Cancelled) => (
-                        "Cancelled",
-                        "Java installation cancelled.".to_string(),
-                        false,
+                match &res {
+                    Ok(_) => task_progress_ui::finish_session(op_id, Ok(())),
+                    Err(LauncherError::Cancelled) => task_progress_ui::finish_session(
+                        op_id,
+                        Err((true, "Java installation cancelled.".to_string())),
                     ),
-                    Err(e) => ("Failed", format!("Java installation failed: {e}"), false),
-                };
-                let _ = slint::invoke_from_event_loop(move || {
-                    with_task_progress(|tp| {
-                        tp.set_task_state(SharedString::from(tp_state));
-                        tp.set_task_stage(SharedString::from(&tp_stage));
-                        tp.set_indeterminate(false);
-                        tp.set_is_cancelling(false);
-                        tp.set_is_finished(true);
-                        if tp_ok {
-                            tp.set_overall_progress(1.0);
-                            tp.set_overall_percent_text(SharedString::from("100%"));
-                            tp.set_progress(1.0);
-                            tp.set_percent_text(SharedString::from("100%"));
-                            tp.set_error_message(SharedString::new());
-                            let _ = tp.hide();
-                        } else {
-                            tp.set_error_message(SharedString::from(tp_stage));
-                        }
-                    });
-                });
+                    Err(e) => task_progress_ui::finish_session(
+                        op_id,
+                        Err((false, format!("Java installation failed: {e}"))),
+                    ),
+                }
                 match res {
                     Ok(rt) => {
                         let label = rt.display_label();
@@ -7056,55 +7550,136 @@ fn wire_install_java_callbacks(
     }
 }
 
+fn open_java_catalog(
+    win: &InstallJavaWindow,
+    svc: &Services,
+    instance: Option<InstanceJavaCatalog>,
+) {
+    let Ok(mut state) = svc.state.lock() else {
+        return;
+    };
+    state.instance_java_catalog = instance;
+    drop(state);
+    win.set_selected_provider(0);
+    win.set_major_search(SharedString::new());
+    win.set_build_search(SharedString::new());
+    trigger_java_catalog_fetch(&win.as_weak(), svc, JavaProviderKind::Mojang);
+    let _ = win.show();
+}
+
+async fn instance_java_range(
+    svc: &Services,
+    target: &InstanceJavaCatalog,
+) -> Result<JavaMajorRange> {
+    let version = &target.minecraft_version;
+    let metadata: VersionMetadata = match read_json(&svc.paths.version_metadata_file(version)).await
+    {
+        Ok(metadata) => metadata,
+        Err(_) => {
+            let url = svc.state.lock().ok().and_then(|state| {
+                state
+                    .versions
+                    .iter()
+                    .find(|entry| &entry.id == version)
+                    .map(|entry| entry.url.clone())
+            });
+            let url = match url {
+                Some(url) if !url.is_empty() => url,
+                _ => svc
+                    .manifest_service
+                    .fetch_or_cached()
+                    .await?
+                    .manifest
+                    .find_version(version)
+                    .map(|entry| entry.url.clone())
+                    .ok_or_else(|| {
+                        LauncherError::InvalidMetadata(format!(
+                            "Could not find Minecraft {version} metadata."
+                        ))
+                    })?,
+            };
+            svc.http_client
+                .get(url)
+                .send()
+                .await?
+                .error_for_status()?
+                .json()
+                .await?
+        }
+    };
+    Ok(JavaMajorRange::for_instance(
+        required_java_major(&metadata),
+        target.loader,
+    ))
+}
+
 fn trigger_java_catalog_fetch(
     ij_weak: &Weak<InstallJavaWindow>,
     svc: &Services,
     provider: JavaProviderKind,
 ) {
-    if let Some(win) = ij_weak.upgrade() {
-        win.set_is_loading(true);
-        win.set_error_message(SharedString::new());
-        win.set_selected_build_index(-1);
-        win.set_status_message(SharedString::from(format!(
-            "Loading {} catalog...",
-            provider.label()
-        )));
-    }
+    let Some(win) = ij_weak.upgrade() else { return };
+    let (request, target) = {
+        let Ok(mut state) = svc.state.lock() else {
+            return;
+        };
+        state.java_catalog_request = state.java_catalog_request.wrapping_add(1);
+        state.java_catalog.clear();
+        (
+            state.java_catalog_request,
+            state.instance_java_catalog.clone(),
+        )
+    };
+    win.set_is_loading(true);
+    win.set_has_available_builds(false);
+    win.set_error_message(SharedString::new());
+    win.set_selected_build_index(-1);
+    win.set_status_message(format!("Loading {} catalog...", provider.label()).into());
+    refresh_install_java_ui(&win, &svc.state, true);
     let ij_weak = ij_weak.clone();
     let svc = svc.clone();
-    svc.rt.spawn(async move {
-        match fetch_provider_builds(&svc.http_client, provider).await {
-            Ok(builds) => {
-                let count = builds.len();
-                if let Ok(mut guard) = svc.state.lock() {
-                    guard.java_catalog = builds;
-                }
-                let state = svc.state.clone();
-                let _ = slint::invoke_from_event_loop(move || {
-                    if let Some(win) = ij_weak.upgrade() {
-                        win.set_is_loading(false);
-                        win.set_status_message(SharedString::from(format!(
-                            "{count} build(s) available."
-                        )));
-                        refresh_install_java_ui(&win, &state, true);
-                    }
-                });
+    svc.rt.clone().spawn(async move {
+        let result = async {
+            let range = match &target {
+                Some(target) => Some(instance_java_range(&svc, target).await?),
+                None => None,
+            };
+            let mut builds = fetch_provider_builds(&svc.http_client, provider).await?;
+            if let Some(range) = range {
+                builds.retain(|build| range.contains(build.major_version));
             }
-            Err(err) => {
-                let msg = err.to_string();
-                if let Ok(mut guard) = svc.state.lock() {
-                    guard.java_catalog.clear();
-                }
-                let _ = slint::invoke_from_event_loop(move || {
-                    if let Some(win) = ij_weak.upgrade() {
-                        win.set_is_loading(false);
-                        win.set_builds(ModelRc::from(Rc::new(VecModel::from(Vec::new()))));
-                        win.set_major_versions(ModelRc::from(Rc::new(VecModel::from(Vec::new()))));
-                        win.set_error_message(SharedString::from(msg));
-                    }
-                });
-            }
+            Ok::<_, LauncherError>((builds, range.map(JavaMajorRange::minimum)))
         }
+        .await;
+        let _ = ij_weak.upgrade_in_event_loop(move |win| {
+            let Ok(mut state) = svc.state.lock() else {
+                return;
+            };
+            if request != state.java_catalog_request {
+                return;
+            }
+            win.set_is_loading(false);
+            match result {
+                Ok((builds, preferred)) => {
+                    let count = builds.len();
+                    state.java_catalog = builds;
+                    win.set_has_available_builds(count > 0);
+                    win.set_selected_major(preferred.unwrap_or(0) as i32);
+                    win.set_status_message(format!("{count} build(s) available.").into());
+                    if count == 0 && target.is_some() {
+                        win.set_error_message(
+                            "This provider has no compatible builds for the instance.".into(),
+                        );
+                    }
+                }
+                Err(error) => {
+                    win.set_status_message("Could not load Java builds.".into());
+                    win.set_error_message(error.to_string().into());
+                }
+            }
+            drop(state);
+            refresh_install_java_ui(&win, &svc.state, false);
+        });
     });
 }
 
@@ -7144,7 +7719,7 @@ fn refresh_install_java_ui(
         .java_catalog
         .iter()
         .enumerate()
-        .filter(|(_, b)| selected_major == 0 || b.major_version as i32 == selected_major)
+        .filter(|(_, b)| b.major_version as i32 == selected_major)
         .filter(|(_, b)| match b.package_type {
             JavaPackageType::Jre => want_jre,
             JavaPackageType::Jdk => want_jdk,
@@ -7170,6 +7745,12 @@ fn refresh_install_java_ui(
         })
         .collect();
 
+    if !items
+        .iter()
+        .any(|item| item.index == win.get_selected_build_index())
+    {
+        win.set_selected_build_index(-1);
+    }
     win.set_major_versions(ModelRc::from(Rc::new(VecModel::from(majors))));
     win.set_selected_major(selected_major);
     win.set_builds(ModelRc::from(Rc::new(VecModel::from(items))));
@@ -7284,26 +7865,36 @@ fn wire_install_loader_callbacks(
                 if let Ok(mut g) = svc.state.lock() {
                     g.active_install_cancel = Some(cancel.clone());
                 }
-                let title = format!("Installing {} {}", chosen.loader.label(), chosen.version);
-                let _ = slint::invoke_from_event_loop(move || {
-                    with_task_progress(|tp| {
-                        tp.set_task_title(SharedString::from(title));
-                        tp.set_task_kind(SharedString::from("modloader"));
-                        tp.set_step_text(SharedString::from("Step 1 of 2"));
-                        tp.set_task_stage(SharedString::from(
-                            "Downloading and installing modloader...",
-                        ));
-                        tp.set_task_state(SharedString::from("Running"));
-                        tp.set_overall_progress(0.25);
-                        tp.set_overall_percent_text(SharedString::from("25%"));
-                        tp.set_indeterminate(true);
-                        tp.set_is_paused(false);
-                        tp.set_is_cancelling(false);
-                        tp.set_elapsed_seconds(0);
-                        tp.set_is_finished(false);
-                        let _ = tp.show();
-                    });
-                });
+                let is_forge_like = matches!(
+                    chosen.loader,
+                    ModloaderKind::Forge | ModloaderKind::NeoForge
+                );
+                let mut slots = vec![
+                    task_progress_ui::TaskSlotSpec::running(
+                        "loader-profile",
+                        format!("Fetch {} {} Profile", chosen.loader.label(), chosen.version),
+                        "metadata",
+                        "Resolving...",
+                    ),
+                    task_progress_ui::TaskSlotSpec::queued(
+                        "loader-libs",
+                        format!("Download {} Libraries", chosen.loader.short_name()),
+                        "libraries",
+                    ),
+                ];
+                if is_forge_like {
+                    slots.push(task_progress_ui::TaskSlotSpec::queued(
+                        "loader-proc",
+                        format!("Run {} Install Processors", chosen.loader.short_name()),
+                        "modloader",
+                    ));
+                }
+                let op_id = task_progress_ui::begin_session(
+                    format!("Installing {} {}", chosen.loader.label(), chosen.version),
+                    "modloader",
+                    true,
+                    slots,
+                );
                 let res = install_modloader_with_progress(
                     &instance_id,
                     chosen.loader,
@@ -7315,79 +7906,50 @@ fn wire_install_loader_callbacks(
                     &svc.instance_manager,
                     &cancel,
                     move |mp: ModloaderInstallProgress| {
-                        let _ = slint::invoke_from_event_loop(move || {
-                            with_task_progress(|tp| {
-                                tp.set_step_text(SharedString::from(format!(
-                                    "Executing task {} of {}",
-                                    mp.step, mp.total_steps
-                                )));
-                                tp.set_task_stage(SharedString::from(&mp.stage));
-                                tp.set_indeterminate(mp.indeterminate);
-                                let step_frac = if !mp.indeterminate && mp.total_files > 0 {
-                                    (mp.completed_files as f32 / mp.total_files as f32)
-                                        .clamp(0.0, 1.0)
-                                } else {
-                                    0.0
-                                };
-                                let overall = ((mp.step.saturating_sub(1) as f32 + step_frac)
-                                    / mp.total_steps.max(1) as f32)
-                                    .clamp(0.0, 1.0);
-                                tp.set_overall_progress(overall);
-                                tp.set_overall_percent_text(SharedString::from(format!(
-                                    "{:.0}%",
-                                    overall * 100.0
-                                )));
-                                if !mp.indeterminate && mp.total_files > 0 {
-                                    tp.set_progress(step_frac);
-                                    tp.set_percent_text(SharedString::from(format!(
-                                        "{:.0}%",
-                                        step_frac * 100.0
-                                    )));
-                                    tp.set_files_text(SharedString::from(format!(
-                                        "{}/{} files",
-                                        mp.completed_files, mp.total_files
-                                    )));
-                                }
-                            });
-                        });
+                        let slot_idx = mp.step.saturating_sub(1) as usize;
+                        let frac = if !mp.indeterminate && mp.total_files > 0 {
+                            (mp.completed_files as f32 / mp.total_files as f32).clamp(0.0, 1.0)
+                        } else {
+                            0.0
+                        };
+                        let detail = if !mp.indeterminate && mp.total_files > 0 {
+                            Some(format!(
+                                "{}  •  {}/{} files",
+                                mp.stage, mp.completed_files, mp.total_files
+                            ))
+                        } else {
+                            Some(mp.stage.clone())
+                        };
+                        let status_txt = if mp.indeterminate {
+                            "Running".to_string()
+                        } else {
+                            format!("{:.0}%", frac * 100.0)
+                        };
+                        task_progress_ui::advance_to_slot(
+                            op_id,
+                            slot_idx,
+                            status_txt,
+                            frac,
+                            detail,
+                            mp.indeterminate,
+                        );
                     },
                 )
                 .await;
                 if let Ok(mut g) = svc.state.lock() {
                     g.active_install_cancel = None;
                 }
-                let (tp_state, tp_stage, tp_ok) = match &res {
-                    Ok(_) => ("Completed", "Modloader installed.".to_string(), true),
-                    Err(LauncherError::Cancelled) => (
-                        "Cancelled",
-                        "Modloader installation cancelled.".to_string(),
-                        false,
+                match &res {
+                    Ok(_) => task_progress_ui::finish_session(op_id, Ok(())),
+                    Err(LauncherError::Cancelled) => task_progress_ui::finish_session(
+                        op_id,
+                        Err((true, "Modloader installation cancelled.".to_string())),
                     ),
-                    Err(e) => (
-                        "Failed",
-                        format!("Modloader installation failed: {e}"),
-                        false,
+                    Err(e) => task_progress_ui::finish_session(
+                        op_id,
+                        Err((false, format!("Modloader installation failed: {e}"))),
                     ),
-                };
-                let _ = slint::invoke_from_event_loop(move || {
-                    with_task_progress(|tp| {
-                        tp.set_task_state(SharedString::from(tp_state));
-                        tp.set_task_stage(SharedString::from(&tp_stage));
-                        tp.set_indeterminate(false);
-                        tp.set_is_cancelling(false);
-                        tp.set_is_finished(true);
-                        if tp_ok {
-                            tp.set_overall_progress(1.0);
-                            tp.set_overall_percent_text(SharedString::from("100%"));
-                            tp.set_progress(1.0);
-                            tp.set_percent_text(SharedString::from("100%"));
-                            tp.set_error_message(SharedString::new());
-                            let _ = tp.hide();
-                        } else {
-                            tp.set_error_message(SharedString::from(tp_stage));
-                        }
-                    });
-                });
+                }
 
                 match res {
                     Ok(spec) => {
@@ -11841,16 +12403,15 @@ fn wire_edit_components_callbacks(
             if let Some((inst, _)) = find_instance_by_id(&svc, &id) {
                 let p = screenshots_dir(&svc.paths.instance_game_dir(&inst.dir_name))
                     .join(fname.as_str());
-                if let Ok(img) = image::open(&p) {
-                    let rgba = img.to_rgba8();
-                    let (width, height) = rgba.dimensions();
-                    if let Ok(mut cb) = arboard::Clipboard::new() {
-                        let _ = cb.set_image(arboard::ImageData {
-                            width: width as usize,
-                            height: height as usize,
-                            bytes: std::borrow::Cow::Owned(rgba.into_raw()),
-                        });
-                    }
+                if copy_image_to_clipboard(&p) {
+                    w.set_error_message(SharedString::new());
+                    w.set_status_message(SharedString::from(
+                        "Screenshot image copied to clipboard.",
+                    ));
+                } else {
+                    w.set_error_message(SharedString::from(
+                        "Could not copy screenshot image to clipboard.",
+                    ));
                 }
             }
         });
@@ -11864,8 +12425,15 @@ fn wire_edit_components_callbacks(
             if let Some((inst, _)) = find_instance_by_id(&svc, &id) {
                 let p = screenshots_dir(&svc.paths.instance_game_dir(&inst.dir_name))
                     .join(fname.as_str());
-                if let Ok(mut cb) = arboard::Clipboard::new() {
-                    let _ = cb.set_text(p.to_string_lossy().to_string());
+                if copy_file_to_clipboard(&p) {
+                    w.set_error_message(SharedString::new());
+                    w.set_status_message(SharedString::from(
+                        "Screenshot file copied to clipboard.",
+                    ));
+                } else {
+                    w.set_error_message(SharedString::from(
+                        "Could not copy screenshot file to clipboard.",
+                    ));
                 }
             }
         });
@@ -11879,7 +12447,14 @@ fn wire_edit_components_callbacks(
             if let Some((inst, _)) = find_instance_by_id(&svc, &id) {
                 let mc_dir = svc.paths.instance_game_dir(&inst.dir_name);
                 match rename_screenshot(&mc_dir, old_name.as_str(), new_stem.as_str()) {
-                    Ok(_) => w.invoke_refresh_screenshots_clicked(),
+                    Ok(new_path) => {
+                        w.set_error_message(SharedString::new());
+                        if let Some(new_fname) = new_path.file_name().and_then(|n| n.to_str()) {
+                            w.set_selected_screenshot_file(SharedString::from(new_fname));
+                        }
+                        w.set_status_message(SharedString::from("Screenshot renamed."));
+                        w.invoke_refresh_screenshots_clicked();
+                    }
                     Err(e) => w.set_error_message(SharedString::from(e.to_string())),
                 }
             }
@@ -12270,6 +12845,60 @@ fn sync_settings_icon_packs_ui(win: &SettingsWindow, svc: &Services) {
     ));
 }
 
+async fn publish_account_change(
+    svc: Services,
+    main: Weak<MainWindow>,
+    settings: Weak<SettingsWindow>,
+    result: crab_launcher::error::Result<String>,
+) {
+    let message = result.unwrap_or_else(|error| error.to_string());
+    reload_account_state(&svc).await;
+    let _ = slint::invoke_from_event_loop(move || {
+        if let Some(win) = settings.upgrade() {
+            win.set_accounts_error_message(message.into());
+            sync_settings_accounts_ui(&win, &svc);
+        }
+        if let Some(win) = main.upgrade() {
+            update_active_account_label(&win, &svc.state);
+        }
+    });
+}
+
+async fn reload_account_state(svc: &Services) {
+    svc.account_manager
+        .publish_snapshot(|accounts, avatars| {
+            if let Ok(mut state) = svc.state.lock() {
+                state.accounts = accounts;
+                state.account_avatars = avatars;
+            }
+        })
+        .await;
+}
+
+async fn resolve_launch_account(
+    svc: &Services,
+    main: &Weak<MainWindow>,
+    account_id: Option<&str>,
+) -> Result<LaunchCredentials> {
+    let result = svc
+        .account_manager
+        .resolve_account_credentials(account_id)
+        .await;
+    let feedback = result
+        .as_ref()
+        .err()
+        .map(ToString::to_string)
+        .unwrap_or_default();
+    publish_account_change(
+        svc.clone(),
+        main.clone(),
+        svc.settings_window.clone(),
+        Ok(feedback),
+    )
+    .await;
+    result
+}
+
 fn sync_settings_accounts_ui(win: &SettingsWindow, svc: &Services) {
     let Ok(guard) = svc.state.lock() else {
         return;
@@ -12281,11 +12910,37 @@ fn sync_settings_accounts_ui(win: &SettingsWindow, svc: &Services) {
             id: SharedString::from(&a.id),
             username: SharedString::from(&a.username),
             kind: SharedString::from(a.kind.label()),
-            status: SharedString::from(a.status.label()),
+            status: SharedString::from(
+                if a.status == crab_launcher::core::auth::account::AccountStatus::Authenticated
+                    && a.is_token_expired()
+                {
+                    "Refresh needed"
+                } else {
+                    a.status.label()
+                },
+            ),
             is_default: a.is_default,
+            avatar: guard
+                .account_avatars
+                .get(&a.id)
+                .map(|pixels| {
+                    Image::from_rgba8(
+                        slint::SharedPixelBuffer::<slint::Rgba8Pixel>::clone_from_slice(
+                            pixels, 8, 8,
+                        ),
+                    )
+                })
+                .unwrap_or_else(|| win.get_default_account_avatar()),
         })
         .collect();
     win.set_accounts(ModelRc::from(Rc::new(VecModel::from(items))));
+    if !guard
+        .accounts
+        .iter()
+        .any(|a| a.id == win.get_selected_account_id().as_str())
+    {
+        win.set_selected_account_id(SharedString::new());
+    }
 }
 
 fn populate_change_version_rows(
@@ -12423,20 +13078,9 @@ fn wire_rename_change_version_and_settings_accounts(
             let svc = svc.clone();
             let rt = svc.rt.clone();
             rt.spawn(async move {
-                if svc.account_manager.remove_account(&aid).await.is_ok() {
-                    let accounts = svc.account_manager.load_accounts().await;
-                    if let Ok(mut g) = svc.state.lock() {
-                        g.accounts = accounts;
-                    }
-                    let _ = slint::invoke_from_event_loop(move || {
-                        if let Some(main) = main_weak.upgrade() {
-                            refresh_main_ui(&main, &svc.state, None);
-                        }
-                        if let Some(sw) = sw_weak.upgrade() {
-                            sync_settings_accounts_ui(&sw, &svc);
-                        }
-                    });
-                }
+                let result = svc.account_manager.remove_account(&aid).await;
+                publish_account_change(svc, main_weak, sw_weak, result.map(|_| String::new()))
+                    .await;
             });
         });
     }
@@ -12573,12 +13217,35 @@ fn wire_rename_change_version_and_settings_accounts(
 
     // 2. Settings -> Accounts tab (reutiliza AccountManager e sincroniza com MainWindow & AccountsWindow)
     {
+        let main_weak = main_window.as_weak();
         let sw_weak = settings_window.as_weak();
         let svc = svc.clone();
         settings_window.on_refresh_accounts_clicked(move || {
-            if let Some(sw) = sw_weak.upgrade() {
-                sync_settings_accounts_ui(&sw, &svc);
-            }
+            let Some(sw) = sw_weak.upgrade() else { return };
+            let selected = sw.get_selected_account_id().to_string();
+            sw.set_accounts_error_message(SharedString::new());
+            sw.set_accounts_refreshing(true);
+            let (svc, main, settings) = (svc.clone(), main_weak.clone(), sw_weak.clone());
+            svc.rt.clone().spawn(async move {
+                let result =
+                    svc.account_manager.refresh_accounts(&selected).await.map(
+                        |errors| match errors.as_slice() {
+                            [] => String::new(),
+                            [error] => error.clone(),
+                            [first, rest @ ..] => format!(
+                                "{first} ({} other accounts could not be refreshed.)",
+                                rest.len()
+                            ),
+                        },
+                    );
+                let refresh_window = settings.clone();
+                publish_account_change(svc, main, settings, result).await;
+                let _ = slint::invoke_from_event_loop(move || {
+                    if let Some(window) = refresh_window.upgrade() {
+                        window.set_accounts_refreshing(false);
+                    }
+                });
+            });
         });
     }
     {
@@ -12594,10 +13261,7 @@ fn wire_rename_change_version_and_settings_accounts(
             rt.spawn(async move {
                 match svc.account_manager.create_offline_account(&uname).await {
                     Ok(_) => {
-                        let accounts = svc.account_manager.load_accounts().await;
-                        if let Ok(mut g) = svc.state.lock() {
-                            g.accounts = accounts;
-                        }
+                        reload_account_state(&svc).await;
                         let _ = slint::invoke_from_event_loop(move || {
                             if let Some(sw) = sw_weak.upgrade() {
                                 sw.set_accounts_error_message(SharedString::new());
@@ -12631,19 +13295,9 @@ fn wire_rename_change_version_and_settings_accounts(
             let svc = svc.clone();
             let rt = svc.rt.clone();
             rt.spawn(async move {
-                if let Ok(accounts) = svc.account_manager.set_default_account(&id).await {
-                    if let Ok(mut g) = svc.state.lock() {
-                        g.accounts = accounts;
-                    }
-                    let _ = slint::invoke_from_event_loop(move || {
-                        if let Some(sw) = sw_weak.upgrade() {
-                            sync_settings_accounts_ui(&sw, &svc);
-                        }
-                        if let Some(main) = main_weak.upgrade() {
-                            refresh_main_ui(&main, &svc.state, None);
-                        }
-                    });
-                }
+                let result = svc.account_manager.set_default_account(&id).await;
+                publish_account_change(svc, main_weak, sw_weak, result.map(|_| String::new()))
+                    .await;
             });
         });
     }
@@ -12652,17 +13306,11 @@ fn wire_rename_change_version_and_settings_accounts(
         let sw_weak = settings_window.as_weak();
         let svc = svc.clone();
         settings_window.on_no_default_account_clicked(move || {
-            if let Ok(mut g) = svc.state.lock() {
-                for a in &mut g.accounts {
-                    a.is_default = false;
-                }
-            }
-            if let Some(sw) = sw_weak.upgrade() {
-                sync_settings_accounts_ui(&sw, &svc);
-            }
-            if let Some(main) = main_weak.upgrade() {
-                refresh_main_ui(&main, &svc.state, None);
-            }
+            let (svc, main, settings) = (svc.clone(), main_weak.clone(), sw_weak.clone());
+            svc.rt.clone().spawn(async move {
+                let result = svc.account_manager.set_default_account("").await;
+                publish_account_change(svc, main, settings, result.map(|_| String::new())).await;
+            });
         });
     }
 
@@ -13051,10 +13699,7 @@ fn wire_native_dialog_windows(
                 match svc.account_manager.create_offline_account(&uname).await {
                     Ok(created) => {
                         let created_id = created.id;
-                        let accounts = svc.account_manager.load_accounts().await;
-                        if let Ok(mut g) = svc.state.lock() {
-                            g.accounts = accounts;
-                        }
+                        reload_account_state(&svc).await;
                         let _ = slint::invoke_from_event_loop(move || {
                             if let Some(w) = ow_weak.upgrade() {
                                 w.set_error_message(SharedString::new());
@@ -13346,9 +13991,13 @@ fn wire_native_dialog_windows(
             iw.set_window_title(SharedString::from("Rename Screenshot — Crab Launcher"));
             iw.set_heading(SharedString::from("Rename Screenshot"));
             iw.set_subtitle(SharedString::from(
-                "Enter a new filename for this screenshot.",
+                "Enter a new filename for this screenshot (extension is preserved).",
             ));
-            iw.set_input_text(file.clone());
+            let stem = std::path::Path::new(file.as_str())
+                .file_stem()
+                .and_then(|s| s.to_str())
+                .unwrap_or(file.as_str());
+            iw.set_input_text(SharedString::from(stem));
             iw.set_placeholder(SharedString::from("Screenshot name..."));
             iw.set_confirm_label(SharedString::from("Rename"));
             iw.set_error_message(SharedString::new());

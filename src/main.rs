@@ -1,6 +1,5 @@
 mod app;
 
-use std::path::PathBuf;
 use tracing::error;
 use tracing_subscriber::EnvFilter;
 
@@ -9,15 +8,13 @@ fn main() {
 
     // Modo supervisor headless: usado quando "Close Launcher" está ativo.
     // Monitora o processo do Minecraft sem iniciar a interface Slint.
-    if args.len() >= 3 && args[1] == "--supervise" {
-        let spec_path = PathBuf::from(&args[2]);
+    if args.len() == 2 && args[1] == "--supervise" {
         let runtime = tokio::runtime::Builder::new_multi_thread()
             .enable_all()
             .build()
             .expect("Failed to initialize Tokio runtime for supervisor");
-        let res = runtime.block_on(
-            crab_launcher::core::launch::supervisor::run_supervisor_from_file(&spec_path),
-        );
+        let res =
+            runtime.block_on(crab_launcher::core::launch::supervisor::run_supervisor_from_stdin());
         if res.is_err() {
             std::process::exit(1);
         }

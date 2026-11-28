@@ -4,7 +4,6 @@ schema_version = 1
 id = "vice"
 name = "Vice"
 version = "1.0.0"
-description = "Tropical sunset palette with translucent surfaces."
 
 [colors]
 background = "#191522"

@@ -11,7 +11,7 @@ export struct OfflineAccountEntry {
 /// Janela independente de seleção de conta offline para o modo Launch Offline (estilo nativo Crab Launcher).
 export component LaunchOfflineWindow inherits Window {
     title: "Launch Offline — Crab Launcher";
-    icon: @image-url("../../assets/app/logo-icon.svg");
+    icon: @image-url("../../assets/branding/logo-icon.svg");
     default-font-family: Theme.font-family;
     forward-focus: key-scope;
     preferred-width: 400px;
@@ -175,7 +175,7 @@ export component LaunchOfflineWindow inherits Window {
                         VerticalLayout {
                             alignment: center;
                             Image {
-                                source: @image-url("../../assets/icons/steve-head.svg");
+                                source: @image-url("../../assets/icons/misc/steve-head.svg");
                                 width: 20px;
                                 height: 20px;
                                 image-rendering: pixelated;

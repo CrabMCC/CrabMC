@@ -1,3 +1,4 @@
+use super::microsoft::{decode, send};
 use crate::error::{LauncherError, Result};
 use reqwest::Client;
 use serde::{Deserialize, Serialize};
@@ -5,7 +6,7 @@ use serde::{Deserialize, Serialize};
 const XBL_AUTH_URL: &str = "https://user.auth.xboxlive.com/user/authenticate";
 const XSTS_AUTH_URL: &str = "https://xsts.auth.xboxlive.com/xsts/authorize";
 
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub struct XstsToken {
     pub token: String,
     pub user_hash: String,
@@ -73,7 +74,10 @@ struct XstsErrorResponse {
 pub async fn authenticate_xbox_and_xsts(
     client: &Client,
     ms_access_token: &str,
+    progress: &impl Fn(&'static str),
+    endpoint: impl Fn(&'static str) -> reqwest::Url,
 ) -> Result<XstsToken> {
+    progress("Signing in to Xbox Live...");
     let xbl_req = XblRequest {
         properties: XblProperties {
             auth_method: "RPS",
@@ -84,12 +88,14 @@ pub async fn authenticate_xbox_and_xsts(
         token_type: "JWT",
     };
 
-    let xbl_resp = client
-        .post(XBL_AUTH_URL)
-        .header("Accept", "application/json")
-        .json(&xbl_req)
-        .send()
-        .await?;
+    let xbl_resp = send(
+        client
+            .post(endpoint(XBL_AUTH_URL))
+            .header("Accept", "application/json")
+            .json(&xbl_req),
+        "Xbox Live authentication",
+    )
+    .await?;
 
     if !xbl_resp.status().is_success() {
         return Err(LauncherError::Auth(format!(
@@ -98,8 +104,9 @@ pub async fn authenticate_xbox_and_xsts(
         )));
     }
 
-    let xbl: XboxAuthResponse = xbl_resp.json().await?;
+    let xbl: XboxAuthResponse = decode(xbl_resp, "Xbox Live authentication").await?;
 
+    progress("Authorizing Minecraft with Xbox XSTS...");
     let xsts_req = XstsRequest {
         properties: XstsProperties {
             sandbox_id: "RETAIL",
@@ -109,12 +116,14 @@ pub async fn authenticate_xbox_and_xsts(
         token_type: "JWT",
     };
 
-    let xsts_resp = client
-        .post(XSTS_AUTH_URL)
-        .header("Accept", "application/json")
-        .json(&xsts_req)
-        .send()
-        .await?;
+    let xsts_resp = send(
+        client
+            .post(endpoint(XSTS_AUTH_URL))
+            .header("Accept", "application/json")
+            .json(&xsts_req),
+        "Xbox XSTS authorization",
+    )
+    .await?;
 
     if !xsts_resp.status().is_success() {
         let err_code = xsts_resp
@@ -132,7 +141,7 @@ pub async fn authenticate_xbox_and_xsts(
         return Err(LauncherError::Auth(msg.to_string()));
     }
 
-    let xsts: XboxAuthResponse = xsts_resp.json().await?;
+    let xsts: XboxAuthResponse = decode(xsts_resp, "Xbox XSTS authorization").await?;
     let claim =
         xsts.display_claims.xui.into_iter().next().ok_or_else(|| {
             LauncherError::Auth("Missing user hash in XSTS response.".to_string())

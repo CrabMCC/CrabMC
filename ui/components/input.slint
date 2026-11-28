@@ -48,6 +48,7 @@ export component CrabTextInput inherits Rectangle {
 
         Rectangle {
             horizontal-stretch: 1;
+            min-width: 0px;
             clip: true;
 
             if root.text == "" && root.placeholder != "": Text {

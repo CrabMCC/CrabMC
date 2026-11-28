@@ -10,7 +10,6 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use tokio::fs::{self, OpenOptions};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::process::Command;
-use uuid::Uuid;
 
 /// Classificação do encerramento do processo do Minecraft.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -79,8 +78,8 @@ impl ProcessExitKind {
     }
 }
 
-/// Especificação serializada enviada ao processo supervisor headless (`crab-launcher --supervise <path>`).
-#[derive(Debug, Clone, Serialize, Deserialize)]
+/// Especificação enviada por pipe ao processo supervisor headless.
+#[derive(Clone, Serialize, Deserialize)]
 pub struct SupervisorLaunchSpec {
     pub instance_id: String,
     pub instance_name: String,
@@ -105,29 +104,12 @@ pub struct SupervisorHandshake {
 
 /// Inicia o processo supervisor headless em um grupo de processos independente e aguarda
 /// a confirmação (handshake) de que o Minecraft realmente iniciou antes de permitir o fechamento da GUI.
-pub async fn spawn_supervised_launch(spec: &SupervisorLaunchSpec, cache_dir: &Path) -> Result<u32> {
-    let sup_dir = cache_dir.join("supervisor");
-    fs::create_dir_all(&sup_dir)
-        .await
-        .map_err(|source| LauncherError::Io {
-            path: sup_dir.clone(),
-            source,
-        })?;
-
-    let spec_path = sup_dir.join(format!("launch-{}.json", Uuid::new_v4()));
-    let bytes = serde_json::to_vec_pretty(spec)?;
-    fs::write(&spec_path, bytes)
-        .await
-        .map_err(|source| LauncherError::Io {
-            path: spec_path.clone(),
-            source,
-        })?;
-
+pub async fn spawn_supervised_launch(spec: &SupervisorLaunchSpec) -> Result<u32> {
+    let bytes = serde_json::to_vec(spec)?;
     let mut sup_cmd = Command::new(&spec.launcher_executable);
     sup_cmd
         .arg("--supervise")
-        .arg(&spec_path)
-        .stdin(Stdio::null())
+        .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::null());
 
@@ -138,17 +120,24 @@ pub async fn spawn_supervised_launch(spec: &SupervisorLaunchSpec, cache_dir: &Pa
     }
 
     let mut sup_child = sup_cmd.spawn().map_err(|err| {
-        let _ = std::fs::remove_file(&spec_path);
         LauncherError::Launch(format!("Failed to spawn process supervisor: {err}"))
     })?;
 
+    let mut stdin = sup_child.stdin.take().ok_or_else(|| {
+        LauncherError::Launch("Supervisor did not provide an input channel.".into())
+    })?;
     let stdout = sup_child.stdout.take().ok_or_else(|| {
         LauncherError::Launch("Supervisor did not provide a handshake channel.".to_string())
     })?;
     let mut reader = BufReader::new(stdout);
     let mut line = String::new();
 
-    let read_res = tokio::time::timeout(Duration::from_secs(15), reader.read_line(&mut line)).await;
+    let read_res = tokio::time::timeout(Duration::from_secs(15), async {
+        stdin.write_all(&bytes).await?;
+        drop(stdin);
+        reader.read_line(&mut line).await
+    })
+    .await;
     match read_res {
         Ok(Ok(n)) if n > 0 => {
             let handshake: SupervisorHandshake =
@@ -178,7 +167,6 @@ pub async fn spawn_supervised_launch(spec: &SupervisorLaunchSpec, cache_dir: &Pa
         }
         Err(_) => {
             let _ = sup_child.kill().await;
-            let _ = std::fs::remove_file(&spec_path);
             Err(LauncherError::Launch(
                 "Timed out waiting for process supervisor to start Minecraft.".to_string(),
             ))
@@ -186,24 +174,17 @@ pub async fn spawn_supervised_launch(spec: &SupervisorLaunchSpec, cache_dir: &Pa
     }
 }
 
-/// Ponto de entrada headless executado quando `crab-launcher --supervise <spec_path>` é invocado.
+/// Ponto de entrada headless executado quando `crab-launcher --supervise` é invocado.
 /// Monitora o processo do Minecraft, preserva logs completos redatados e reabre o Crab se configurado.
-pub async fn run_supervisor_from_file(spec_path: &Path) -> Result<()> {
-    let raw = fs::read(spec_path)
-        .await
-        .map_err(|source| LauncherError::Io {
-            path: spec_path.to_path_buf(),
-            source,
-        })?;
-    let spec: SupervisorLaunchSpec =
-        serde_json::from_slice(&raw).map_err(|source| LauncherError::JsonParse {
-            path: spec_path.to_path_buf(),
-            source,
-        })?;
-
-    let result = run_supervisor(&spec, true).await;
-    let _ = fs::remove_file(spec_path).await;
-    result.map(|_| ())
+pub async fn run_supervisor_from_stdin() -> Result<()> {
+    let spec = tokio::task::spawn_blocking(|| {
+        serde_json::from_reader::<_, SupervisorLaunchSpec>(std::io::stdin().lock())
+    })
+    .await
+    .ok()
+    .and_then(std::result::Result::ok)
+    .ok_or_else(|| LauncherError::Launch("Could not read supervisor launch settings.".into()))?;
+    run_supervisor(&spec, true).await.map(|_| ())
 }
 
 /// Executa a supervisão completa de um `SupervisorLaunchSpec` e retorna o `ProcessExitKind` observado.

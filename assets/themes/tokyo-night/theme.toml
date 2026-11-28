@@ -1,0 +1,31 @@
+schema_version = 1
+
+[metadata]
+id = "tokyo-night"
+name = "Tokyo Night"
+version = "1.0.0"
+
+[colors]
+background = "#1a1b26"
+surface = "#16161e"
+surface_elevated = "#24283b"
+border = "#414868"
+border_subtle = "#292e42"
+accent = "#7aa2f7"
+accent_hover = "#bb9af7"
+accent_pressed = "#7dcfff"
+accent_muted = "#7aa2f733"
+accent_foreground = "#16161e"
+text_primary = "#c0caf5"
+text_secondary = "#a9b1d6"
+text_disabled = "#737aa2"
+hover = "#33467c"
+pressed = "#292e42"
+danger = "#f7768e"
+success = "#9ece6a"
+warning = "#e0af68"
+console_bg = "#16161e"
+adaptive_status_colors = true
+
+[geometry]
+border_radius = 4

@@ -9,7 +9,7 @@ use crate::core::modloaders::processors::{run_install_processors, InstallProfile
 use crate::core::modloaders::quilt::fetch_quilt_profile;
 use crate::error::{LauncherError, Result};
 use crate::platform::paths::AppPaths;
-use crate::services::download::{DownloadManager, DownloadRequest};
+use crate::services::download::{wait_while_download_paused, DownloadManager, DownloadRequest};
 use crate::services::instance_manager::InstanceManager;
 use crate::services::storage::write_json_atomic;
 use futures_util::stream::{self, StreamExt};
@@ -84,6 +84,7 @@ where
 
     let loader_profile = match kind {
         ModloaderKind::Fabric | ModloaderKind::Quilt | ModloaderKind::LiteLoader => {
+            wait_while_download_paused(cancel).await?;
             on_progress(ModloaderInstallProgress {
                 step: 1,
                 total_steps: 2,
@@ -92,17 +93,22 @@ where
                 total_files: 0,
                 indeterminate: true,
             });
-            let profile = match kind {
-                ModloaderKind::Fabric => {
-                    fetch_fabric_profile(client, mc_version, loader_version).await?
-                }
-                ModloaderKind::Quilt => {
-                    fetch_quilt_profile(client, mc_version, loader_version).await?
-                }
-                ModloaderKind::LiteLoader => {
-                    fetch_liteloader_profile(client, mc_version, loader_version).await?
-                }
-                _ => unreachable!(),
+            let profile = tokio::select! {
+                _ = cancel.cancelled() => return Err(LauncherError::Cancelled),
+                res = async {
+                    match kind {
+                        ModloaderKind::Fabric => {
+                            fetch_fabric_profile(client, mc_version, loader_version).await
+                        }
+                        ModloaderKind::Quilt => {
+                            fetch_quilt_profile(client, mc_version, loader_version).await
+                        }
+                        ModloaderKind::LiteLoader => {
+                            fetch_liteloader_profile(client, mc_version, loader_version).await
+                        }
+                        _ => unreachable!(),
+                    }
+                } => res?,
             };
             download_loader_libraries(
                 &profile.libraries,
@@ -112,7 +118,10 @@ where
                 Arc::clone(&on_progress),
                 2,
                 2,
-                format!("Downloading Fabric {loader_version} libraries..."),
+                format!(
+                    "Downloading {} {loader_version} libraries...",
+                    kind.short_name()
+                ),
             )
             .await?;
             profile
@@ -419,7 +428,7 @@ async fn download_loader_libraries(
         indeterminate: total_files == 0,
     });
 
-    let results: Vec<Result<()>> = stream::iter(resolved)
+    let mut lib_stream = stream::iter(resolved)
         .map(|lib| {
             let dm = download_manager.clone();
             let cancel = cancel.clone();
@@ -428,6 +437,7 @@ async fn download_loader_libraries(
             let done = Arc::clone(&completed);
             let stage_c = stage.clone();
             async move {
+                wait_while_download_paused(&cancel).await?;
                 // Bibliotecas sem URL são artefatos locais gerados pelos processors ou
                 // extraídos diretamente do installer.jar.
                 if lib.url.is_empty() {
@@ -458,14 +468,12 @@ async fn download_loader_libraries(
                     total_files,
                     indeterminate: false,
                 });
-                Ok(())
+                Ok::<(), LauncherError>(())
             }
         })
-        .buffer_unordered(12)
-        .collect()
-        .await;
+        .buffer_unordered(12);
 
-    for res in results {
+    while let Some(res) = lib_stream.next().await {
         res?;
     }
     Ok(())

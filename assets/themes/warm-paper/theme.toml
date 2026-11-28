@@ -4,7 +4,6 @@ schema_version = 1
 id = "warm-paper"
 name = "Warm Paper"
 version = "1.0.0"
-description = "Soft linen light surfaces with terracotta accents."
 base = "crab-light"
 
 [colors]

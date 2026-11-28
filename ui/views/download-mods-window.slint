@@ -41,10 +41,10 @@ export struct DescriptionBlockItem {
 }
 
 /// Janela independente "Download Mods" redesenhada fielmente à estrutura do Prism Launcher,
-/// preservando a paleta, tipografia Inter e componentes do Crab.
+/// preservando a paleta, tipografia e componentes do Crab.
 export component DownloadModsWindow inherits Window {
     title: root.content-title + " — " + root.instance-name;
-    icon: @image-url("../../assets/app/logo-icon.svg");
+    icon: @image-url("../../assets/branding/logo-icon.svg");
     default-font-family: Theme.font-family;
     preferred-width: 1020px;
     preferred-height: 680px;
@@ -144,7 +144,7 @@ export component DownloadModsWindow inherits Window {
 
                     NavigationItem {
                         label: "Modrinth";
-                        icon: @image-url("../../assets/providers/modrinth.svg");
+                        icon: @image-url("../../assets/icons/providers/modrinth.svg");
                         preserve-icon-colors: true;
                         selected: root.active-provider == 0;
                         clicked => {

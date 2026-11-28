@@ -8,12 +8,14 @@ import { CrabRadioButton } from "../components/radio.slint";
 import { CrabDropdown, DropdownOption } from "../components/dropdown.slint";
 import { NavigationItem } from "../components/navigation-item.slint";
 import { SettingsSection } from "../components/settings-section.slint";
+import { CrabStatusBanner } from "../components/status-banner.slint";
 import { AccountItem } from "accounts-window.slint";
 
 export struct JavaRuntimeItem {
     path: string,
     label: string,
     major: int,
+    provider-key: string, // "adoptium" | "azul" | "ibm" | "mojang" | "other"
 }
 
 export struct ThemeItem {
@@ -32,6 +34,11 @@ export struct ThemeItem {
     swatch-text-sec: color,
 }
 
+export struct InterfaceFontOption {
+    label: string,
+    family: string,
+}
+
 export struct IconPackItem {
     id: string,
     name: string,
@@ -44,7 +51,7 @@ export struct IconPackItem {
 
 export component SettingsWindow inherits Window {
     title: "Settings — Crab Launcher";
-    icon: @image-url("../../assets/app/logo-icon.svg");
+    icon: @image-url("../../assets/branding/logo-icon.svg");
     default-font-family: Theme.font-family;
     preferred-width: 820px;
     preferred-height: 720px;
@@ -55,7 +62,15 @@ export component SettingsWindow inherits Window {
     in-out property <int> active-tab: 0; // 0=General, 1=Java, 2=Minecraft, 3=Downloads, 4=About, 5=Appearance
     in-out property <int> mc-subtab: 0; // 0=General, 2=Console, 3=Tweaks
     in-out property <bool> has-unsaved-changes: false;
-    in-out property <int> appearance-subtab: 0; // 0=Themes, 1=Instance Grid
+    in-out property <int> appearance-subtab: 0;
+    in property <[InterfaceFontOption]> interface-font-options;
+    in property <int> selected-interface-font: 0;
+    private property <int> hovered-interface-font: -1;
+    private property <int> preview-interface-font: root.hovered-interface-font >= 0
+        ? root.hovered-interface-font : root.selected-interface-font;
+    changed appearance-subtab => { root.hovered-interface-font = -1; }
+    callback interface-font-selected(int);
+    callback reset-interface-font-clicked();
 
     // General & Language
     in-out property <string> language: "en";
@@ -95,7 +110,7 @@ export component SettingsWindow inherits Window {
     in-out property <string> java-manual-path: "";
     in property <string> java-selected-summary: "Automatic (compatible with Minecraft version)";
     in-out property <string> java-add-path: "";
-    in property <string> java-status-message: "";
+    in-out property <string> java-status-message: "";
     in property <bool> java-busy: false;
 
     // System RAM & Diagnostics
@@ -210,7 +225,8 @@ export component SettingsWindow inherits Window {
     // About / Status
     in property <string> app-version: "v0.1.0";
     in property <string> system-info-text: "";
-    in property <string> error-message: "";
+    in-out property <string> error-message: "";
+    in-out property <string> status-message: "";
 
     // Callbacks
     callback language-selected(string);
@@ -258,10 +274,12 @@ export component SettingsWindow inherits Window {
 
     // Accounts tab (reutiliza AccountManager)
     in property <[AccountItem]> accounts: [];
+    out property <image> default-account-avatar: @image-url("../../assets/icons/misc/steve-head.svg");
     in-out property <string> selected-account-id: "";
     in-out property <string> offline-account-input: "";
     private property <bool> show-add-offline-dialog: false;
     in property <string> accounts-error-message: "";
+    in property <bool> accounts-refreshing: false;
 
     callback add-microsoft-account-clicked();
     callback add-offline-account-clicked(string);
@@ -667,17 +685,17 @@ export component SettingsWindow inherits Window {
                             width: 240px;
                             has-selected-icon: true;
                             selected-icon: root.java-provider-id == "adoptium"
-                                ? @image-url("../../assets/java-providers/adoptium.png")
+                                ? @image-url("../../assets/icons/java-providers/adoptium.png")
                                 : root.java-provider-id == "azul"
-                                    ? @image-url("../../assets/java-providers/azul-zulu.png")
+                                    ? @image-url("../../assets/icons/java-providers/azul-zulu.png")
                                     : root.java-provider-id == "semeru"
-                                        ? @image-url("../../assets/java-providers/ibm-semeru.jpg")
-                                        : @image-url("../../assets/java-providers/mojang.png");
+                                        ? @image-url("../../assets/icons/java-providers/ibm-semeru.jpg")
+                                        : @image-url("../../assets/icons/java-providers/mojang.png");
                             options: [
-                                { id: "mojang", label: "Mojang", detail: "Official", enabled: true, icon: @image-url("../../assets/java-providers/mojang.png"), has-icon: true },
-                                { id: "adoptium", label: "Eclipse Adoptium", detail: "Temurin", enabled: true, icon: @image-url("../../assets/java-providers/adoptium.png"), has-icon: true },
-                                { id: "azul", label: "Azul Zulu", detail: "OpenJDK", enabled: true, icon: @image-url("../../assets/java-providers/azul-zulu.png"), has-icon: true },
-                                { id: "semeru", label: "IBM Semeru", detail: "OpenJ9", enabled: true, icon: @image-url("../../assets/java-providers/ibm-semeru.jpg"), has-icon: true },
+                                { id: "mojang", label: "Mojang", detail: "Official", enabled: true, icon: @image-url("../../assets/icons/java-providers/mojang.png"), has-icon: true },
+                                { id: "adoptium", label: "Eclipse Adoptium", detail: "Temurin", enabled: true, icon: @image-url("../../assets/icons/java-providers/adoptium.png"), has-icon: true },
+                                { id: "azul", label: "Azul Zulu", detail: "OpenJDK", enabled: true, icon: @image-url("../../assets/icons/java-providers/azul-zulu.png"), has-icon: true },
+                                { id: "semeru", label: "IBM Semeru", detail: "OpenJ9", enabled: true, icon: @image-url("../../assets/icons/java-providers/ibm-semeru.jpg"), has-icon: true },
                             ];
                             selected-id <=> root.java-provider-id;
                             selected-label: root.java-provider-label;
@@ -721,10 +739,49 @@ export component SettingsWindow inherits Window {
                                 HorizontalLayout {
                                     padding-left: Theme.space-sm;
                                     padding-right: Theme.space-sm;
+                                    spacing: 8px;
+
+                                    VerticalLayout {
+                                        alignment: center;
+                                        Rectangle {
+                                            width: 22px;
+                                            height: 22px;
+                                            border-radius: 4px;
+                                            background: rt.provider-key == "ibm" ? #ffffff : Theme.bg-primary;
+                                            border-width: 1px;
+                                            border-color: Theme.border-subtle;
+                                            clip: true;
+
+                                            if rt.provider-key == "mojang" || rt.provider-key == "adoptium" || rt.provider-key == "azul" || rt.provider-key == "ibm": Image {
+                                                x: 2px;
+                                                y: 2px;
+                                                width: 18px;
+                                                height: 18px;
+                                                image-fit: contain;
+                                                source: rt.provider-key == "mojang"
+                                                    ? @image-url("../../assets/icons/java-providers/mojang.png")
+                                                    : rt.provider-key == "adoptium"
+                                                        ? @image-url("../../assets/icons/java-providers/adoptium.png")
+                                                        : rt.provider-key == "azul"
+                                                            ? @image-url("../../assets/icons/java-providers/azul-zulu.png")
+                                                            : @image-url("../../assets/icons/java-providers/ibm-semeru.jpg");
+                                            }
+                                            if rt.provider-key != "mojang" && rt.provider-key != "adoptium" && rt.provider-key != "azul" && rt.provider-key != "ibm": Image {
+                                                x: 4px;
+                                                y: 4px;
+                                                width: 14px;
+                                                height: 14px;
+                                                source: Theme.icon-coffee;
+                                                colorize: rt.path == root.java-manual-path ? Theme.accent : Theme.icon-secondary;
+                                            }
+                                        }
+                                    }
+
                                     Text {
                                         text: rt.label;
                                         font-size: Theme.font-sm;
                                         color: rt.path == root.java-manual-path ? Theme.accent : Theme.text-primary;
+                                        horizontal-stretch: 1;
                                         vertical-alignment: center;
                                         overflow: elide;
                                     }
@@ -761,11 +818,13 @@ export component SettingsWindow inherits Window {
                         }
                     }
 
-                    if root.java-status-message != "": Text {
-                        text: root.java-status-message;
-                        font-size: Theme.font-xs;
-                        color: Theme.text-secondary;
-                        wrap: word-wrap;
+                    if root.java-status-message != "": HorizontalLayout {
+                        alignment: start;
+                        CrabStatusBanner {
+                            text: root.java-status-message;
+                            is-error: false;
+                            dismissed => { root.java-status-message = ""; }
+                        }
                     }
 
                     SettingsSection {
@@ -801,6 +860,8 @@ export component SettingsWindow inherits Window {
                             Text { text: "Java Executable Path"; font-size: Theme.font-xs; color: Theme.text-secondary; }
                             CrabTextInput {
                                 text <=> root.java-manual-path;
+                                min-width: 0px;
+                                clip: true;
                                 enabled: !root.java-auto-select;
                                 placeholder: "/usr/lib/jvm/.../bin/java";
                                 edited => { root.has-unsaved-changes = true; }
@@ -1711,7 +1772,7 @@ export component SettingsWindow inherits Window {
                                     if (root.appearance-subtab == 1) { root.refresh-icon-packs-clicked(); }
                                     return accept;
                                 } else if (ev.delta-y < 0px) {
-                                    root.appearance-subtab = min(2, root.appearance-subtab + 1);
+                                    root.appearance-subtab = min(3, root.appearance-subtab + 1);
                                     if (root.appearance-subtab == 1) { root.refresh-icon-packs-clicked(); }
                                     return accept;
                                 }
@@ -1741,11 +1802,18 @@ export component SettingsWindow inherits Window {
                                 }
                             }
                             CrabButton {
-                                text: "Other";
-                                icon: Theme.icon-sliders-horizontal;
+                                text: "Fonts";
+                                icon: Theme.icon-file-text;
                                 has-icon: true;
                                 variant: root.appearance-subtab == 2 ? "primary" : "secondary";
                                 clicked => { root.appearance-subtab = 2; }
+                            }
+                            CrabButton {
+                                text: "Other";
+                                icon: Theme.icon-sliders-horizontal;
+                                has-icon: true;
+                                variant: root.appearance-subtab == 3 ? "primary" : "secondary";
+                                clicked => { root.appearance-subtab = 3; }
                             }
                         }
                     }
@@ -1828,7 +1896,7 @@ export component SettingsWindow inherits Window {
                                             spacing: 2px;
 
                                             HorizontalLayout {
-                                                spacing: 6px;
+                                        spacing: 6px;
                                                 alignment: start;
 
                                                 Text {
@@ -1848,10 +1916,10 @@ export component SettingsWindow inherits Window {
                                                     }
                                                 }
                                             }
-                                            Text {
-                                                text: th.author != ""
-                                                    ? th.description + " — " + th.author + " v" + th.version
-                                                    : th.description;
+                                            if th.description != "" || th.author != "": Text {
+                                                text: th.description == ""
+                                                    ? th.author + " v" + th.version
+                                                    : th.author != "" ? th.description + " — " + th.author + " v" + th.version : th.description;
                                                 font-size: Theme.font-xs;
                                                 color: Theme.text-secondary;
                                                 overflow: elide;
@@ -2093,8 +2161,100 @@ export component SettingsWindow inherits Window {
                         }
                     }
 
-                    // Sub-aba 2: Instance Grid
-                    if root.appearance-subtab == 2: Flickable {
+                    if root.appearance-subtab == 2: VerticalLayout {
+                        vertical-stretch: 1;
+                        horizontal-stretch: 1;
+                        spacing: Theme.space-sm;
+
+                        HorizontalLayout {
+                            alignment: start;
+                            CrabButton {
+                                text: "Reset to Default";
+                                icon: Theme.icon-refresh;
+                                has-icon: true;
+                                clicked => { root.reset-interface-font-clicked(); }
+                            }
+                        }
+
+                        Rectangle {
+                            vertical-stretch: 1;
+                            border-radius: Theme.radius-sm;
+                            background: Theme.bg-secondary;
+                            border-width: 1px;
+                            border-color: Theme.border;
+                            clip: true;
+
+                            ListView {
+                                for font[index] in root.interface-font-options: Rectangle {
+                                    height: 52px;
+
+                                    CrabButton {
+                                        width: parent.width;
+                                        height: parent.height;
+                                        text: font.label;
+                                        label-font-family: font.family;
+                                        align-left: true;
+                                        variant: "ghost";
+                                        border-radius: 0px;
+                                        background: root.selected-interface-font == index
+                                            ? Theme.accent-muted
+                                            : self.hovered ? Theme.bg-interactive : transparent;
+                                        clicked => { root.interface-font-selected(index); }
+                                        changed hovered => {
+                                            if (self.hovered) {
+                                                root.hovered-interface-font = index;
+                                            } else if (root.hovered-interface-font == index) {
+                                                root.hovered-interface-font = -1;
+                                            }
+                                        }
+                                    }
+
+                                    if root.selected-interface-font == index: Image {
+                                        source: Theme.icon-check;
+                                        colorize: Theme.accent;
+                                        width: 14px;
+                                        height: 14px;
+                                        x: parent.width - self.width - Theme.space-md;
+                                        y: (parent.height - self.height) / 2;
+                                    }
+
+                                    Rectangle {
+                                        y: parent.height - 1px;
+                                        height: 1px;
+                                        width: parent.width;
+                                        background: Theme.border-subtle;
+                                    }
+                                }
+                            }
+                        }
+                        if root.preview-interface-font < root.interface-font-options.length: Rectangle {
+                            border-radius: Theme.radius-sm;
+                            border-width: 1px;
+                            border-color: Theme.border;
+                            background: Theme.bg-secondary;
+
+                            VerticalLayout {
+                                padding: Theme.space-md;
+                                spacing: Theme.space-sm;
+                                Text {
+                                    text: "Font Preview — " + root.interface-font-options[root.preview-interface-font].label;
+                                    font-size: Theme.font-xs;
+                                    font-weight: 600;
+                                    color: Theme.text-secondary;
+                                }
+                                Text {
+                                    text: "Lorem ipsum dolor sit amet, consectetur adipiscing elit. 0123456789";
+                                    font-family: root.interface-font-options[root.preview-interface-font].family;
+                                    font-size: Theme.font-md;
+                                    color: Theme.text-primary;
+                                    wrap: word-wrap;
+                                }
+                            }
+                        }
+                    }
+
+                    // Sub-aba 3: Outras preferências de aparência
+                    if root.appearance-subtab == 3: Flickable {
                         vertical-stretch: 1;
                         horizontal-stretch: 1;
                         content-width: self.width;
@@ -2287,20 +2447,19 @@ export component SettingsWindow inherits Window {
                     }
 
                     if root.accounts-error-message != "": Rectangle {
-                        height: 30px;
+                        min-height: 30px;
                         border-radius: Theme.radius-sm;
                         background: Theme.error-bg;
                         border-width: 1px;
                         border-color: Theme.error-border;
-                        HorizontalLayout {
-                            padding-left: Theme.space-sm;
-                            padding-right: Theme.space-sm;
+                        VerticalLayout {
+                            padding: Theme.space-sm;
                             Text {
                                 text: root.accounts-error-message;
                                 font-size: Theme.font-xs;
                                 color: Theme.error-text;
                                 vertical-alignment: center;
-                                overflow: elide;
+                                wrap: word-wrap;
                             }
                         }
                     }
@@ -2364,7 +2523,7 @@ export component SettingsWindow inherits Window {
                                             VerticalLayout {
                                                 alignment: center;
                                                 Image {
-                                                    source: @image-url("../../assets/icons/steve-head.svg");
+                                                    source: acc.avatar;
                                                     width: 20px;
                                                     height: 20px;
                                                     image-rendering: pixelated;
@@ -2382,7 +2541,7 @@ export component SettingsWindow inherits Window {
                                             }
 
                                             Text {
-                                                text: acc.kind == "Microsoft" ? "MSA" : acc.kind;
+                                                text: acc.kind;
                                                 font-size: Theme.font-xs;
                                                 color: Theme.text-secondary;
                                                 width: 72px;
@@ -2390,13 +2549,14 @@ export component SettingsWindow inherits Window {
                                             }
 
                                             Text {
-                                                text: acc.is-default ? "Default" : "Ready";
+                                                text: acc.is-default && acc.status == "Ready" ? "Default" : acc.status;
                                                 font-size: Theme.font-xs;
                                                 font-weight: acc.is-default ? 600 : 400;
-                                                color: acc.is-default ? Theme.accent : Theme.success;
+                                                color: acc.status != "Ready" ? Theme.error-text : acc.is-default ? Theme.accent : Theme.success;
                                                 width: 76px;
                                                 horizontal-alignment: right;
                                                 vertical-alignment: center;
+                                                overflow: elide;
                                             }
                                         }
                                     }
@@ -2412,7 +2572,7 @@ export component SettingsWindow inherits Window {
 
                             CrabButton {
                                 text: "Add Microsoft";
-                                icon: @image-url("../../assets/icons/microsoft.svg");
+                                icon: @image-url("../../assets/icons/providers/microsoft.svg");
                                 has-icon: true;
                                 variant: "ghost";
                                 align-left: true;
@@ -2433,11 +2593,12 @@ export component SettingsWindow inherits Window {
                             Rectangle { height: 1px; background: Theme.border; }
 
                             CrabButton {
-                                text: "Refresh";
+                                text: root.accounts-refreshing ? "Refreshing..." : "Refresh";
                                 icon: Theme.icon-refresh;
                                 has-icon: true;
                                 variant: "ghost";
                                 align-left: true;
+                                enabled: !root.accounts-refreshing;
                                 clicked => { root.refresh-accounts-clicked(); }
                             }
 
@@ -2484,7 +2645,7 @@ export component SettingsWindow inherits Window {
                     alignment: start;
 
                     Image {
-                        source: @image-url("../../assets/app/logo-full.svg");
+                        source: @image-url("../../assets/branding/logo-full.svg");
                         height: 56px;
                         horizontal-alignment: left;
                         image-fit: contain;
@@ -2548,13 +2709,18 @@ export component SettingsWindow inherits Window {
                 padding-right: Theme.space-lg;
                 spacing: Theme.space-sm;
 
-                Text {
-                    text: root.error-message;
-                    font-size: Theme.font-xs;
-                    color: Theme.error-text;
+                HorizontalLayout {
                     horizontal-stretch: 1;
-                    vertical-alignment: center;
-                    overflow: elide;
+                    alignment: start;
+                    CrabStatusBanner {
+                        y: (parent.height - self.height) / 2;
+                        text: root.error-message != "" ? root.error-message : root.status-message;
+                        is-error: root.error-message != "";
+                        dismissed => {
+                            root.error-message = "";
+                            root.status-message = "";
+                        }
+                    }
                 }
 
                 CrabButton {

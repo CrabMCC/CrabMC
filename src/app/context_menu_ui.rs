@@ -147,7 +147,9 @@ pub(super) fn wire(main_window: &MainWindow, menu_window: &Rc<ContextMenuWindow>
                     let (gid, gname) = group_ctx.borrow().clone();
                     main.invoke_request_delete_group_dialog(gid.into(), gname.into());
                 }
-                "empty:create_inst" => main.invoke_add_instance_clicked(),
+                "empty:create_inst" => {
+                    main.invoke_add_instance_clicked(main.get_empty_context_group_id())
+                }
                 "empty:create_group" => {
                     main.invoke_request_group_dialog("Create Group".into(), "".into(), "".into())
                 }
@@ -284,8 +286,13 @@ pub(super) fn wire(main_window: &MainWindow, menu_window: &Rc<ContextMenuWindow>
             let (Some(main), Some(menu)) = (main_weak.upgrade(), menu_weak.upgrade()) else {
                 return;
             };
+            let group_name = main.get_empty_context_group_name();
             let entries = vec![
-                header("Crab Launcher"),
+                header(if group_name.is_empty() {
+                    "Crab Launcher"
+                } else {
+                    group_name.as_str()
+                }),
                 divider(),
                 item(
                     "empty:create_inst",

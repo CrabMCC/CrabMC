@@ -301,12 +301,40 @@ impl Default for GeneralSettings {
     }
 }
 
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum InterfaceFont {
+    #[default]
+    Geist,
+    Inter,
+}
+
+impl InterfaceFont {
+    pub const ALL: [Self; 2] = [Self::Geist, Self::Inter];
+
+    pub fn family(self) -> &'static str {
+        match self {
+            Self::Geist => "Geist",
+            Self::Inter => "Inter",
+        }
+    }
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Geist => "Geist Sans",
+            Self::Inter => "Inter",
+        }
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AppearanceSettings {
     #[serde(default = "default_theme_id")]
     pub theme_id: String,
     #[serde(default = "default_icon_pack_id")]
     pub icon_pack_id: String,
+    #[serde(default)]
+    pub interface_font: InterfaceFont,
     #[serde(default = "default_accent")]
     pub accent_color: String,
     #[serde(default = "default_true")]
@@ -356,6 +384,7 @@ impl Default for AppearanceSettings {
         Self {
             theme_id: default_theme_id(),
             icon_pack_id: default_icon_pack_id(),
+            interface_font: InterfaceFont::default(),
             accent_color: default_accent(),
             compact_density: true,
             icon_size: InstanceIconSize::Medium,
