@@ -227,7 +227,7 @@ fn search(
         win.set_pack_searching(true);
         win.set_pack_loading_more(false);
         win.set_pack_can_load_more(false);
-        win.set_pack_message("Searching Modrinth...".into());
+        win.set_pack_message(localization::message("Searching Modrinth..."));
         win.set_pack_results(ModelRc::default());
     }
 
@@ -276,7 +276,7 @@ fn search(
                     win.set_pack_loading_more(false);
                     win.set_pack_can_load_more(can_more);
                     win.set_pack_message(if all_results.is_empty() {
-                        "No modpacks found.".into()
+                        localization::message("No modpacks found.")
                     } else {
                         "".into()
                     });
@@ -330,7 +330,7 @@ fn search(
                     win.set_pack_searching(false);
                     win.set_pack_loading_more(false);
                     win.set_pack_message("".into());
-                    win.set_error_message(msg.into());
+                    win.set_error_message(localization::message(&msg));
                 });
             }
         }
@@ -343,7 +343,7 @@ fn inspect(win: &AddInstanceWindow, svc: &Services, browse: bool) {
     }
     let request = begin(win);
     win.set_pack_loading(true);
-    win.set_pack_message("Reading modpack...".into());
+    win.set_pack_message(localization::message("Reading modpack..."));
     let current_path = win.get_pack_path().to_string();
     let weak = win.as_weak();
     svc.rt.spawn(async move {
@@ -392,7 +392,7 @@ fn inspect(win: &AddInstanceWindow, svc: &Services, browse: bool) {
                     win.set_pack_ready(true);
                 }
                 Ok(None) => {}
-                Err(err) => win.set_error_message(err.to_string().into()),
+                Err(err) => win.set_error_message(localization::message(&err.to_string())),
             }
         });
     });
@@ -1015,12 +1015,16 @@ pub(super) fn wire(main: &MainWindow, add: &AddInstanceWindow, svc: &Services) {
                             win.set_pack_ready(true);
                         }
                         Ok(_) => {
-                            win.set_pack_release_label("No installable versions".into());
-                            win.set_pack_message("No installable releases found.".into());
+                            win.set_pack_release_label(localization::message(
+                                "No installable versions",
+                            ));
+                            win.set_pack_message(localization::message(
+                                "No installable releases found.",
+                            ));
                         }
                         Err(err) => {
                             win.set_pack_release_label("Failed to load versions".into());
-                            win.set_error_message(err.to_string().into());
+                            win.set_error_message(localization::message(&err.to_string()));
                         }
                     }
                 });
@@ -1050,7 +1054,7 @@ pub(super) fn wire(main: &MainWindow, add: &AddInstanceWindow, svc: &Services) {
             let name = match validate_instance_name(&win.get_instance_name()) {
                 Ok(name) => name,
                 Err(err) => {
-                    win.set_error_message(err.to_string().into());
+                    win.set_error_message(localization::message(&err.to_string()));
                     return;
                 }
             };
@@ -1068,7 +1072,7 @@ pub(super) fn wire(main: &MainWindow, add: &AddInstanceWindow, svc: &Services) {
 
             let title_display = name.clone();
             let op_id = task_progress_ui::begin_session(
-                format!("Installing Modpack: {title_display}"),
+                localization::template("Installing Modpack: {0}", &[&title_display]).to_string(),
                 "modpack",
                 true,
                 vec![
@@ -1145,13 +1149,13 @@ pub(super) fn wire(main: &MainWindow, add: &AddInstanceWindow, svc: &Services) {
                         let _ = slint::invoke_from_event_loop(move || {
                             with_task_progress_op(op_id, |tp| {
                                 tp.set_task_state("Failed".into());
-                                tp.set_error_message(msg.as_str().into());
+                                tp.set_error_message(localization::message(&msg));
                                 tp.set_indeterminate(false);
                                 tp.set_is_finished(true);
                             });
                             if let Some(win) = weak.upgrade() {
                                 win.set_is_creating(false);
-                                win.set_error_message(msg.into());
+                                win.set_error_message(localization::message(&msg));
                             }
                         });
                     }
@@ -1206,7 +1210,10 @@ pub(super) fn populate_edit_modpack_tab(win: &EditInstanceWindow, inst: &Instanc
         };
         win.set_modpack_homepage_url(homepage.into());
         win.set_modpack_selected_version_id(mp.version_id.as_str().into());
-        win.set_modpack_selected_version_label(format!("{} (Current)", mp.version_name).into());
+        win.set_modpack_selected_version_label(localization::template(
+            "{0} (Current)",
+            &[&mp.version_name],
+        ));
         win.set_modpack_version_options(ModelRc::default());
         win.set_modpack_changelog_plain("".into());
         win.set_modpack_changelog_blocks(ModelRc::default());
@@ -1468,7 +1475,9 @@ fn load_modpack_releases_for_edit(
                     win.set_modpack_changelog_blocks(ModelRc::default());
                 }
                 Err(err) => {
-                    win.set_error_message(format!("Failed to load modpack versions: {err}").into());
+                    win.set_error_message(localization::message(&format!(
+                        "Failed to load modpack versions: {err}"
+                    )));
                 }
             }
         });
@@ -1554,11 +1563,11 @@ pub(super) fn wire_edit_modpack(main: &MainWindow, edit: &EditInstanceWindow, sv
 
             win.set_modpack_updating(true);
             win.set_error_message("".into());
-            win.set_status_message("Updating modpack...".into());
+            win.set_status_message(localization::message("Updating modpack..."));
 
             let pack_name = existing_mp.pack_name.clone();
             let op_id = task_progress_ui::begin_session(
-                format!("Updating Modpack: {pack_name}"),
+                localization::template("Updating Modpack: {0}", &[&pack_name]).to_string(),
                 "modpack",
                 true,
                 vec![
@@ -1613,7 +1622,9 @@ pub(super) fn wire_edit_modpack(main: &MainWindow, edit: &EditInstanceWindow, sv
                             if let Some(w) = edit_ui.upgrade() {
                                 populate_edit_instance_window(&w, &svc_ui, &updated_id);
                                 w.set_active_page(9);
-                                w.set_status_message("Modpack updated successfully.".into());
+                                w.set_status_message(localization::message(
+                                    "Modpack updated successfully.",
+                                ));
                                 load_modpack_releases_for_edit(&w, &svc_ui, &edit_state_ui);
                             }
                             if let Some(m) = main_ui.upgrade() {
@@ -1632,14 +1643,14 @@ pub(super) fn wire_edit_modpack(main: &MainWindow, edit: &EditInstanceWindow, sv
                         let _ = slint::invoke_from_event_loop(move || {
                             with_task_progress_op(op_id, |tp| {
                                 tp.set_task_state("Failed".into());
-                                tp.set_error_message(msg.as_str().into());
+                                tp.set_error_message(localization::message(&msg));
                                 tp.set_indeterminate(false);
                                 tp.set_is_finished(true);
                             });
                             if let Some(w) = edit_weak_c.upgrade() {
                                 w.set_modpack_updating(false);
                                 w.set_status_message("".into());
-                                w.set_error_message(msg.into());
+                                w.set_error_message(localization::message(&msg));
                             }
                         });
                     }
@@ -1700,7 +1711,7 @@ pub(super) fn wire_edit_modpack(main: &MainWindow, edit: &EditInstanceWindow, sv
                         let msg = err.to_string();
                         let _ = slint::invoke_from_event_loop(move || {
                             if let Some(w) = edit_weak_c.upgrade() {
-                                w.set_error_message(msg.into());
+                                w.set_error_message(localization::message(&msg));
                             }
                         });
                         return;
@@ -1713,11 +1724,13 @@ pub(super) fn wire_edit_modpack(main: &MainWindow, edit: &EditInstanceWindow, sv
                     if let Some(w) = edit_ui_start.upgrade() {
                         w.set_modpack_updating(true);
                         w.set_error_message("".into());
-                        w.set_status_message("Updating modpack from file...".into());
+                        w.set_status_message(localization::message(
+                            "Updating modpack from file...",
+                        ));
                     }
                 });
                 let op_id = task_progress_ui::begin_session(
-                    format!("Updating Modpack: {pack_name}"),
+                    localization::template("Updating Modpack: {0}", &[&pack_name]).to_string(),
                     "modpack",
                     true,
                     vec![
@@ -1774,7 +1787,9 @@ pub(super) fn wire_edit_modpack(main: &MainWindow, edit: &EditInstanceWindow, sv
                             if let Some(w) = edit_ui.upgrade() {
                                 populate_edit_instance_window(&w, &svc_ui, &updated_id);
                                 w.set_active_page(9);
-                                w.set_status_message("Modpack updated from file.".into());
+                                w.set_status_message(localization::message(
+                                    "Modpack updated from file.",
+                                ));
                                 load_modpack_releases_for_edit(&w, &svc_ui, &edit_state_ui);
                             }
                             if let Some(m) = main_ui.upgrade() {
@@ -1793,14 +1808,14 @@ pub(super) fn wire_edit_modpack(main: &MainWindow, edit: &EditInstanceWindow, sv
                         let _ = slint::invoke_from_event_loop(move || {
                             with_task_progress_op(op_id, |tp| {
                                 tp.set_task_state("Failed".into());
-                                tp.set_error_message(msg.as_str().into());
+                                tp.set_error_message(localization::message(&msg));
                                 tp.set_indeterminate(false);
                                 tp.set_is_finished(true);
                             });
                             if let Some(w) = edit_weak_c.upgrade() {
                                 w.set_modpack_updating(false);
                                 w.set_status_message("".into());
-                                w.set_error_message(msg.into());
+                                w.set_error_message(localization::message(&msg));
                             }
                         });
                     }

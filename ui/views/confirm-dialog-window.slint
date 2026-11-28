@@ -13,10 +13,10 @@ export component ConfirmDialogWindow inherits Window {
     min-height: 164px;
     background: Theme.bg-secondary;
 
-    in-out property <string> window-title: "Confirm — Crab Launcher";
-    in-out property <string> heading: "Confirm Action";
+    in-out property <string> window-title: @tr("Confirm — Crab Launcher");
+    in-out property <string> heading: @tr("Confirm Action");
     in-out property <string> message: "";
-    in-out property <string> confirm-label: "Confirm";
+    in-out property <string> confirm-label: @tr("Confirm");
     in-out property <string> confirm-variant: "danger"; // "danger" | "primary"
 
     callback confirmed();
@@ -60,7 +60,7 @@ export component ConfirmDialogWindow inherits Window {
                 Rectangle { horizontal-stretch: 1; }
 
                 CrabButton {
-                    text: "Cancel";
+                    text: @tr("Cancel");
                     icon: Theme.icon-x;
                     has-icon: true;
                     variant: "secondary";

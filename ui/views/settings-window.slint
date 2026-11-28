@@ -1,3 +1,4 @@
+import { Strings } from "../strings.slint";
 import { ListView, ScrollView, TextEdit } from "std-widgets.slint";
 import { Theme } from "../theme.slint";
 import { CrabButton } from "../components/button.slint";
@@ -43,14 +44,11 @@ export struct IconPackItem {
     id: string,
     name: string,
     author: string,
-    version: string,
-    description: string,
-    is-builtin: bool,
     is-active: bool,
 }
 
 export component SettingsWindow inherits Window {
-    title: "Settings — Crab Launcher";
+    title: @tr("Settings — Crab Launcher");
     icon: @image-url("../../assets/branding/logo-icon.svg");
     default-font-family: Theme.font-family;
     preferred-width: 820px;
@@ -174,11 +172,11 @@ export component SettingsWindow inherits Window {
     in property <bool> is-linux: true;
     in-out property <bool> enable-gamemode: false;
     in property <bool> gamemode-available: false;
-    in property <string> gamemode-status: "Not Installed";
+    in property <string> gamemode-status: @tr("Not Installed");
 
     in-out property <bool> enable-mangohud: false;
     in property <bool> mangohud-available: false;
-    in property <string> mangohud-status: "Not Installed";
+    in property <string> mangohud-status: @tr("Not Installed");
     in property <bool> mangohud-has-config: false;
 
     in-out property <bool> use-discrete-gpu: false;
@@ -230,6 +228,7 @@ export component SettingsWindow inherits Window {
 
     // Callbacks
     callback language-selected(string);
+    callback run-setup-again-clicked();
     callback java-provider-selected(string);
     callback auto-detect-java();
     callback detect-java-selector-clicked();
@@ -346,14 +345,14 @@ export component SettingsWindow inherits Window {
                     spacing: Theme.space-xs;
 
                     NavigationItem {
-                        label: "General";
+                        label: @tr("General");
                         icon: Theme.icon-settings;
                         selected: root.active-tab == 0;
                         clicked => { root.active-tab = 0; }
                     }
 
                     NavigationItem {
-                        label: "Appearance";
+                        label: @tr("Appearance");
                         icon: Theme.icon-layers;
                         selected: root.active-tab == 5;
                         clicked => { root.active-tab = 5; }
@@ -374,14 +373,14 @@ export component SettingsWindow inherits Window {
                     }
 
                     NavigationItem {
-                        label: "Downloads";
+                        label: @tr("Downloads");
                         icon: Theme.icon-download;
                         selected: root.active-tab == 3;
                         clicked => { root.active-tab = 3; }
                     }
 
                     NavigationItem {
-                        label: "Accounts";
+                        label: @tr("Accounts");
                         icon: Theme.icon-user;
                         selected: root.active-tab == 6;
                         clicked => {
@@ -391,7 +390,7 @@ export component SettingsWindow inherits Window {
                     }
 
                     NavigationItem {
-                        label: "About";
+                        label: @tr("About");
                         icon: Theme.icon-info;
                         selected: root.active-tab == 4;
                         clicked => { root.active-tab = 4; }
@@ -419,14 +418,14 @@ export component SettingsWindow inherits Window {
                         alignment: start;
 
                         Text {
-                            text: "General";
+                            text: @tr("General");
                             font-size: Theme.font-xl;
                             font-weight: 600;
                             color: Theme.text-primary;
                         }
 
                         SettingsSection {
-                            title: "Language";
+                            title: @tr("Language");
                             CrabDropdown {
                                 width: 240px;
                                 options: root.language-options;
@@ -440,88 +439,88 @@ export component SettingsWindow inherits Window {
                         }
 
                         SettingsSection {
-                            title: "Confirmations & Interaction";
+                            title: @tr("Confirmations & Interaction");
                             CrabCheckbox {
-                                label: "Confirm before deleting an instance";
+                                label: @tr("Confirm before deleting an instance");
                                 checked <=> root.confirm-instance-delete;
                                 toggled => { root.has-unsaved-changes = true; }
                             }
 
                             CrabCheckbox {
-                                label: "Confirm before deleting a group";
+                                label: @tr("Confirm before deleting a group");
                                 checked <=> root.confirm-group-delete;
                                 toggled => { root.has-unsaved-changes = true; }
                             }
 
                             CrabCheckbox {
-                                label: "Launch instance on double-click";
+                                label: @tr("Launch instance on double-click");
                                 checked <=> root.launch-on-double-click;
                                 toggled => { root.has-unsaved-changes = true; }
                             }
                         }
 
                         SettingsSection {
-                            title: "Instance Renaming";
+                            title: @tr("Instance Renaming");
                             CrabRadioButton {
-                                label: "Ask what to do";
+                                label: @tr("Ask what to do");
                                 selected: root.rename-folder-policy == 0;
                                 clicked => { root.rename-folder-policy = 0; root.has-unsaved-changes = true; }
                             }
                             CrabRadioButton {
-                                label: "Always rename the folder";
+                                label: @tr("Always rename the folder");
                                 selected: root.rename-folder-policy == 1;
                                 clicked => { root.rename-folder-policy = 1; root.has-unsaved-changes = true; }
                             }
                             CrabRadioButton {
-                                label: "Never rename the folder";
+                                label: @tr("Never rename the folder");
                                 selected: root.rename-folder-policy == 2;
                                 clicked => { root.rename-folder-policy = 2; root.has-unsaved-changes = true; }
                             }
                         }
 
                         SettingsSection {
-                            title: "Folders";
+                            title: @tr("Folders");
 
                             HorizontalLayout {
                                 spacing: Theme.space-sm;
-                                Text { text: "Instances"; width: 112px; font-size: Theme.font-sm; color: Theme.text-secondary; vertical-alignment: center; }
-                                CrabTextInput { horizontal-stretch: 1; text <=> root.folder-instances; placeholder: "Default instances directory"; edited => { root.has-unsaved-changes = true; } accepted => { root.has-unsaved-changes = true; } }
-                                CrabButton { text: "Browse"; variant: "secondary"; clicked => { root.browse-folder-clicked("instances"); } }
+                                Text { text: @tr("Instances"); width: 112px; font-size: Theme.font-sm; color: Theme.text-secondary; vertical-alignment: center; }
+                                CrabTextInput { horizontal-stretch: 1; text <=> root.folder-instances; placeholder: @tr("Default instances directory"); edited => { root.has-unsaved-changes = true; } accepted => { root.has-unsaved-changes = true; } }
+                                CrabButton { text: @tr("Browse"); variant: "secondary"; clicked => { root.browse-folder-clicked("instances"); } }
                             }
                             HorizontalLayout {
                                 spacing: Theme.space-sm;
                                 Text { text: "Mods"; width: 112px; font-size: Theme.font-sm; color: Theme.text-secondary; vertical-alignment: center; }
-                                CrabTextInput { horizontal-stretch: 1; text <=> root.folder-mods; placeholder: "Default shared mods directory"; edited => { root.has-unsaved-changes = true; } accepted => { root.has-unsaved-changes = true; } }
-                                CrabButton { text: "Browse"; variant: "secondary"; clicked => { root.browse-folder-clicked("mods"); } }
+                                CrabTextInput { horizontal-stretch: 1; text <=> root.folder-mods; placeholder: @tr("Default shared mods directory"); edited => { root.has-unsaved-changes = true; } accepted => { root.has-unsaved-changes = true; } }
+                                CrabButton { text: @tr("Browse"); variant: "secondary"; clicked => { root.browse-folder-clicked("mods"); } }
                             }
                             HorizontalLayout {
                                 spacing: Theme.space-sm;
-                                Text { text: "Icons"; width: 112px; font-size: Theme.font-sm; color: Theme.text-secondary; vertical-alignment: center; }
-                                CrabTextInput { horizontal-stretch: 1; text <=> root.folder-icons; placeholder: "Default icons directory"; edited => { root.has-unsaved-changes = true; } accepted => { root.has-unsaved-changes = true; } }
-                                CrabButton { text: "Browse"; variant: "secondary"; clicked => { root.browse-folder-clicked("icons"); } }
+                                Text { text: @tr("Icons"); width: 112px; font-size: Theme.font-sm; color: Theme.text-secondary; vertical-alignment: center; }
+                                CrabTextInput { horizontal-stretch: 1; text <=> root.folder-icons; placeholder: @tr("Default icons directory"); edited => { root.has-unsaved-changes = true; } accepted => { root.has-unsaved-changes = true; } }
+                                CrabButton { text: @tr("Browse"); variant: "secondary"; clicked => { root.browse-folder-clicked("icons"); } }
                             }
                             HorizontalLayout {
                                 spacing: Theme.space-sm;
-                                Text { text: "Java Runtimes"; width: 112px; font-size: Theme.font-sm; color: Theme.text-secondary; vertical-alignment: center; }
-                                CrabTextInput { horizontal-stretch: 1; text <=> root.folder-java-runtimes; placeholder: "Default Java runtimes directory"; edited => { root.has-unsaved-changes = true; } accepted => { root.has-unsaved-changes = true; } }
-                                CrabButton { text: "Browse"; variant: "secondary"; clicked => { root.browse-folder-clicked("runtimes"); } }
+                                Text { text: @tr("Java Runtimes"); width: 112px; font-size: Theme.font-sm; color: Theme.text-secondary; vertical-alignment: center; }
+                                CrabTextInput { horizontal-stretch: 1; text <=> root.folder-java-runtimes; placeholder: @tr("Default Java runtimes directory"); edited => { root.has-unsaved-changes = true; } accepted => { root.has-unsaved-changes = true; } }
+                                CrabButton { text: @tr("Browse"); variant: "secondary"; clicked => { root.browse-folder-clicked("runtimes"); } }
                             }
                             HorizontalLayout {
                                 spacing: Theme.space-sm;
                                 Text { text: "Skins"; width: 112px; font-size: Theme.font-sm; color: Theme.text-secondary; vertical-alignment: center; }
-                                CrabTextInput { horizontal-stretch: 1; text <=> root.folder-skins; placeholder: "Default skins directory"; edited => { root.has-unsaved-changes = true; } accepted => { root.has-unsaved-changes = true; } }
-                                CrabButton { text: "Browse"; variant: "secondary"; clicked => { root.browse-folder-clicked("skins"); } }
+                                CrabTextInput { horizontal-stretch: 1; text <=> root.folder-skins; placeholder: @tr("Default skins directory"); edited => { root.has-unsaved-changes = true; } accepted => { root.has-unsaved-changes = true; } }
+                                CrabButton { text: @tr("Browse"); variant: "secondary"; clicked => { root.browse-folder-clicked("skins"); } }
                             }
                             HorizontalLayout {
                                 spacing: Theme.space-sm;
-                                Text { text: "Downloads"; width: 112px; font-size: Theme.font-sm; color: Theme.text-secondary; vertical-alignment: center; }
-                                CrabTextInput { horizontal-stretch: 1; text <=> root.folder-downloads; placeholder: "Default downloads directory"; edited => { root.has-unsaved-changes = true; } accepted => { root.has-unsaved-changes = true; } }
-                                CrabButton { text: "Browse"; variant: "secondary"; clicked => { root.browse-folder-clicked("downloads"); } }
+                                Text { text: @tr("Downloads"); width: 112px; font-size: Theme.font-sm; color: Theme.text-secondary; vertical-alignment: center; }
+                                CrabTextInput { horizontal-stretch: 1; text <=> root.folder-downloads; placeholder: @tr("Default downloads directory"); edited => { root.has-unsaved-changes = true; } accepted => { root.has-unsaved-changes = true; } }
+                                CrabButton { text: @tr("Browse"); variant: "secondary"; clicked => { root.browse-folder-clicked("downloads"); } }
                             }
                             HorizontalLayout {
                                 alignment: start;
                                 CrabButton {
-                                    text: "Reset Folder Paths";
+                                    text: @tr("Reset Folder Paths");
                                     variant: "secondary";
                                     clicked => { root.reset-folder-paths-clicked(); }
                                 }
@@ -534,7 +533,7 @@ export component SettingsWindow inherits Window {
                             HorizontalLayout {
                                 spacing: Theme.space-sm;
                                 alignment: start;
-                                Text { text: "Log History Limit"; width: 196px; font-size: Theme.font-sm; color: Theme.text-secondary; vertical-alignment: center; }
+                                Text { text: @tr("Log History Limit"); width: 196px; font-size: Theme.font-sm; color: Theme.text-secondary; vertical-alignment: center; }
                                 CrabNumberInput {
                                     width: 136px;
                                     text <=> root.console-history-limit;
@@ -545,23 +544,23 @@ export component SettingsWindow inherits Window {
                                     edited => { root.has-unsaved-changes = true; }
                                     accepted => { root.has-unsaved-changes = true; }
                                 }
-                                Text { text: "lines"; font-size: Theme.font-xs; color: Theme.text-secondary; vertical-alignment: center; }
+                                Text { text: @tr("lines"); font-size: Theme.font-xs; color: Theme.text-secondary; vertical-alignment: center; }
                             }
 
                             CrabCheckbox {
-                                label: "Stop logging when log overflows";
+                                label: @tr("Stop logging when log overflows");
                                 checked <=> root.console-stop-on-overflow;
                                 toggled => { root.has-unsaved-changes = true; }
                             }
                         }
 
                         SettingsSection {
-                            title: "Tasks";
+                            title: @tr("Tasks");
 
                             HorizontalLayout {
                                 spacing: Theme.space-sm;
                                 alignment: start;
-                                Text { text: "Concurrent Task Limit"; width: 196px; font-size: Theme.font-sm; color: Theme.text-secondary; vertical-alignment: center; }
+                                Text { text: @tr("Concurrent Task Limit"); width: 196px; font-size: Theme.font-sm; color: Theme.text-secondary; vertical-alignment: center; }
                                 CrabNumberInput {
                                     width: 136px;
                                     text <=> root.concurrent-task-limit;
@@ -576,7 +575,7 @@ export component SettingsWindow inherits Window {
                             HorizontalLayout {
                                 spacing: Theme.space-sm;
                                 alignment: start;
-                                Text { text: "Concurrent Download Limit"; width: 196px; font-size: Theme.font-sm; color: Theme.text-secondary; vertical-alignment: center; }
+                                Text { text: @tr("Concurrent Download Limit"); width: 196px; font-size: Theme.font-sm; color: Theme.text-secondary; vertical-alignment: center; }
                                 CrabNumberInput {
                                     width: 136px;
                                     text <=> root.concurrent-download-limit;
@@ -591,7 +590,7 @@ export component SettingsWindow inherits Window {
                             HorizontalLayout {
                                 spacing: Theme.space-sm;
                                 alignment: start;
-                                Text { text: "Retry Limit"; width: 196px; font-size: Theme.font-sm; color: Theme.text-secondary; vertical-alignment: center; }
+                                Text { text: @tr("Retry Limit"); width: 196px; font-size: Theme.font-sm; color: Theme.text-secondary; vertical-alignment: center; }
                                 CrabNumberInput {
                                     width: 136px;
                                     text <=> root.retry-limit;
@@ -606,7 +605,7 @@ export component SettingsWindow inherits Window {
                             HorizontalLayout {
                                 spacing: Theme.space-sm;
                                 alignment: start;
-                                Text { text: "HTTP Timeout"; width: 196px; font-size: Theme.font-sm; color: Theme.text-secondary; vertical-alignment: center; }
+                                Text { text: @tr("HTTP Timeout"); width: 196px; font-size: Theme.font-sm; color: Theme.text-secondary; vertical-alignment: center; }
                                 CrabNumberInput {
                                     width: 136px;
                                     text <=> root.http-timeout-secs;
@@ -617,7 +616,23 @@ export component SettingsWindow inherits Window {
                                     edited => { root.has-unsaved-changes = true; }
                                     accepted => { root.has-unsaved-changes = true; }
                                 }
-                                Text { text: "seconds"; font-size: Theme.font-xs; color: Theme.text-secondary; vertical-alignment: center; }
+                                Text { text: @tr("seconds"); font-size: Theme.font-xs; color: Theme.text-secondary; vertical-alignment: center; }
+                            }
+                        }
+
+                        SettingsSection {
+                            title: @tr("Setup");
+
+                            HorizontalLayout {
+                                alignment: start;
+
+                                CrabButton {
+                                    text: @tr("Run Setup Again");
+                                    icon: Theme.icon-refresh;
+                                    has-icon: true;
+                                    variant: "secondary";
+                                    clicked => { root.run-setup-again-clicked(); }
+                                }
                             }
                         }
                     }
@@ -645,7 +660,7 @@ export component SettingsWindow inherits Window {
                         alignment: start;
 
                         CrabButton {
-                            text: "Auto-detect";
+                            text: @tr("Auto-detect");
                             icon: Theme.icon-scan-search;
                             has-icon: true;
                             variant: "secondary";
@@ -654,7 +669,7 @@ export component SettingsWindow inherits Window {
                         }
 
                         CrabButton {
-                            text: "Install Java...";
+                            text: @tr("Install Java...");
                             icon: Theme.icon-download;
                             has-icon: true;
                             variant: "primary";
@@ -663,7 +678,8 @@ export component SettingsWindow inherits Window {
                         }
 
                         CrabButton {
-                            text: "Remove Selected Managed";
+                            text: @tr("Remove Managed Java");
+                            tooltip: @tr("Remove Selected Managed");
                             icon: Theme.icon-trash;
                             has-icon: true;
                             variant: "flat-danger";
@@ -676,7 +692,7 @@ export component SettingsWindow inherits Window {
                         spacing: Theme.space-sm;
                         alignment: start;
                         Text {
-                            text: "Preferred Provider:";
+                            text: @tr("Preferred Provider:");
                             font-size: Theme.font-xs;
                             color: Theme.text-secondary;
                             vertical-alignment: center;
@@ -692,7 +708,7 @@ export component SettingsWindow inherits Window {
                                         ? @image-url("../../assets/icons/java-providers/ibm-semeru.jpg")
                                         : @image-url("../../assets/icons/java-providers/mojang.png");
                             options: [
-                                { id: "mojang", label: "Mojang", detail: "Official", enabled: true, icon: @image-url("../../assets/icons/java-providers/mojang.png"), has-icon: true },
+                                { id: "mojang", label: "Mojang", detail: @tr("Official"), enabled: true, icon: @image-url("../../assets/icons/java-providers/mojang.png"), has-icon: true },
                                 { id: "adoptium", label: "Eclipse Adoptium", detail: "Temurin", enabled: true, icon: @image-url("../../assets/icons/java-providers/adoptium.png"), has-icon: true },
                                 { id: "azul", label: "Azul Zulu", detail: "OpenJDK", enabled: true, icon: @image-url("../../assets/icons/java-providers/azul-zulu.png"), has-icon: true },
                                 { id: "semeru", label: "IBM Semeru", detail: "OpenJ9", enabled: true, icon: @image-url("../../assets/icons/java-providers/ibm-semeru.jpg"), has-icon: true },
@@ -715,7 +731,7 @@ export component SettingsWindow inherits Window {
                         clip: true;
 
                         if root.java-runtimes.length == 0: Text {
-                            text: "No Java runtimes detected. Click Auto-detect or Install Java.";
+                            text: @tr("No Java runtimes detected. Click Auto-detect or Install Java.");
                             font-size: Theme.font-sm;
                             color: Theme.text-secondary;
                             horizontal-alignment: center;
@@ -802,11 +818,11 @@ export component SettingsWindow inherits Window {
                         CrabTextInput {
                             horizontal-stretch: 1;
                             text <=> root.java-add-path;
-                            placeholder: "Add custom Java executable path...";
+                            placeholder: @tr("Add custom Java executable path...");
                             edited => { root.has-unsaved-changes = true; }
                         }
                         CrabButton {
-                            text: "Add Java";
+                            text: @tr("Add Java");
                             icon: Theme.icon-plus;
                             has-icon: true;
                             variant: "secondary";
@@ -828,28 +844,28 @@ export component SettingsWindow inherits Window {
                     }
 
                     SettingsSection {
-                        title: "Java Installation";
+                        title: @tr("Java Installation");
 
                         CrabCheckbox {
-                            label: "Automatically select compatible Java";
+                            label: @tr("Automatically select compatible Java");
                             checked <=> root.java-auto-select;
                             toggled => { root.has-unsaved-changes = true; }
                         }
 
                         CrabCheckbox {
-                            label: "Automatically download required Java when missing";
+                            label: @tr("Automatically download required Java when missing");
                             checked <=> root.java-auto-download;
                             toggled => { root.has-unsaved-changes = true; }
                         }
 
                         CrabCheckbox {
-                            label: "Check Java compatibility before launching";
+                            label: @tr("Check Java compatibility before launching");
                             checked <=> root.check-java-compatibility;
                             toggled => { root.has-unsaved-changes = true; }
                         }
 
                         Text {
-                            text: "Selected Runtime: " + root.java-selected-summary;
+                            text: @tr("Selected Runtime: ") + root.java-selected-summary;
                             font-size: Theme.font-xs;
                             color: Theme.text-secondary;
                             wrap: word-wrap;
@@ -857,7 +873,7 @@ export component SettingsWindow inherits Window {
 
                         VerticalLayout {
                             spacing: 4px;
-                            Text { text: "Java Executable Path"; font-size: Theme.font-xs; color: Theme.text-secondary; }
+                            Text { text: @tr("Java Executable Path"); font-size: Theme.font-xs; color: Theme.text-secondary; }
                             CrabTextInput {
                                 text <=> root.java-manual-path;
                                 min-width: 0px;
@@ -873,21 +889,21 @@ export component SettingsWindow inherits Window {
                             alignment: start;
 
                             CrabButton {
-                                text: "Detect";
+                                text: @tr("Detect");
                                 icon: Theme.icon-scan-search;
                                 has-icon: true;
                                 variant: "secondary";
                                 clicked => { root.detect-java-selector-clicked(); }
                             }
                             CrabButton {
-                                text: "Browse";
+                                text: @tr("Browse");
                                 icon: Theme.icon-folder;
                                 has-icon: true;
                                 variant: "secondary";
                                 clicked => { root.browse-java-clicked(); }
                             }
                             CrabButton {
-                                text: "Test Settings";
+                                text: @tr("Test Settings");
                                 icon: Theme.icon-flask-conical;
                                 has-icon: true;
                                 variant: "secondary";
@@ -895,7 +911,7 @@ export component SettingsWindow inherits Window {
                                 clicked => { root.test-java-clicked(root.java-manual-path); }
                             }
                             CrabButton {
-                                text: "Open Java Downloader";
+                                text: @tr("Open Java Downloader");
                                 icon: Theme.icon-download;
                                 has-icon: true;
                                 variant: "secondary";
@@ -905,11 +921,11 @@ export component SettingsWindow inherits Window {
                     }
 
                     SettingsSection {
-                        title: "Memory";
+                        title: @tr("Memory");
 
                         VerticalLayout {
                             spacing: 4px;
-                            Text { text: "Memory Preset"; font-size: Theme.font-xs; color: Theme.text-secondary; }
+                            Text { text: @tr("Memory Preset"); font-size: Theme.font-xs; color: Theme.text-secondary; }
                             CrabDropdown {
                                 width: 260px;
                                 options: root.memory-preset-options;
@@ -929,7 +945,7 @@ export component SettingsWindow inherits Window {
                             VerticalLayout {
                                 width: 170px;
                                 spacing: 4px;
-                                Text { text: "Minimum Memory (MiB)"; font-size: Theme.font-xs; color: Theme.text-secondary; }
+                                Text { text: @tr("Minimum Memory (MiB)"); font-size: Theme.font-xs; color: Theme.text-secondary; }
                                 CrabNumberInput {
                                     text <=> root.min-memory-mb;
                                     placeholder: "512";
@@ -945,7 +961,7 @@ export component SettingsWindow inherits Window {
                             VerticalLayout {
                                 width: 170px;
                                 spacing: 4px;
-                                Text { text: "Maximum Memory (MiB)"; font-size: Theme.font-xs; color: Theme.text-secondary; }
+                                Text { text: @tr("Maximum Memory (MiB)"); font-size: Theme.font-xs; color: Theme.text-secondary; }
                                 CrabNumberInput {
                                     text <=> root.max-memory-mb;
                                     placeholder: "2048";
@@ -961,7 +977,7 @@ export component SettingsWindow inherits Window {
                         }
 
                         Text {
-                            text: "JVM flags: -Xms" + root.min-memory-mb + "M  -Xmx" + root.max-memory-mb + "M";
+                            text: @tr("JVM flags: -Xms") + root.min-memory-mb + "M  -Xmx" + root.max-memory-mb + "M";
                             font-family: Theme.console-font-family;
                             font-size: Theme.font-xs;
                             color: Theme.text-secondary;
@@ -975,21 +991,21 @@ export component SettingsWindow inherits Window {
                         }
 
                         if root.system-ram-display != "": Text {
-                            text: "Total System Memory: " + root.system-ram-display
+                            text: @tr("Total System Memory: ") + root.system-ram-display
                                 + (root.system-avail-ram-display != "" ? "  •  Available: " + root.system-avail-ram-display : "");
                             font-size: Theme.font-xs;
                             color: Theme.text-secondary;
                         }
 
                         CrabCheckbox {
-                            label: "Warn when available memory is insufficient";
+                            label: @tr("Warn when available memory is insufficient");
                             checked <=> root.warn-insufficient-memory;
                             toggled => { root.has-unsaved-changes = true; }
                         }
                     }
 
                     SettingsSection {
-                        title: "Java Arguments";
+                        title: @tr("Java Arguments");
 
                         TextEdit {
                             height: 84px;
@@ -1013,7 +1029,7 @@ export component SettingsWindow inherits Window {
                             alignment: start;
 
                             CrabButton {
-                                text: "Reset to Default";
+                                text: @tr("Reset to Default");
                                 icon: Theme.icon-refresh;
                                 has-icon: true;
                                 variant: "secondary";
@@ -1022,7 +1038,7 @@ export component SettingsWindow inherits Window {
                                 }
                             }
                             CrabButton {
-                                text: "Test Arguments";
+                                text: @tr("Test Arguments");
                                 icon: Theme.icon-flask-conical;
                                 has-icon: true;
                                 variant: "secondary";
@@ -1036,7 +1052,7 @@ export component SettingsWindow inherits Window {
                                 }
                             }
                             CrabButton {
-                                text: "Copy Arguments";
+                                text: @tr("Copy Arguments");
                                 icon: Theme.icon-copy;
                                 has-icon: true;
                                 variant: "secondary";
@@ -1094,7 +1110,7 @@ export component SettingsWindow inherits Window {
                             alignment: start;
 
                             CrabButton {
-                                text: "General";
+                                text: @tr("General");
                                 icon: Theme.icon-settings;
                                 has-icon: true;
                                 variant: root.mc-subtab == 0 ? "primary" : "secondary";
@@ -1108,7 +1124,7 @@ export component SettingsWindow inherits Window {
                                 clicked => { root.mc-subtab = 1; }
                             }
                             CrabButton {
-                                text: "Tweaks";
+                                text: @tr("Tweaks");
                                 icon: Theme.icon-sliders-horizontal;
                                 has-icon: true;
                                 variant: root.mc-subtab == 2 ? "primary" : "secondary";
@@ -1135,16 +1151,16 @@ export component SettingsWindow inherits Window {
                                 spacing: 12px;
 
                                 SettingsSection {
-                                    title: "Game Window";
+                                    title: @tr("Game Window");
 
                                     CrabCheckbox {
-                                        label: "Start Minecraft in Fullscreen";
+                                        label: @tr("Start Minecraft in Fullscreen");
                                         checked <=> root.start-fullscreen;
                                         toggled => { root.has-unsaved-changes = true; }
                                     }
 
                                     CrabCheckbox {
-                                        label: "Use Custom Window Resolution";
+                                        label: @tr("Use Custom Window Resolution");
                                         checked <=> root.use-custom-resolution;
                                         enabled: !root.start-fullscreen;
                                         toggled => { root.has-unsaved-changes = true; }
@@ -1152,7 +1168,7 @@ export component SettingsWindow inherits Window {
 
                                     VerticalLayout {
                                         spacing: 4px;
-                                        Text { text: "Resolution Preset"; font-size: Theme.font-xs; color: Theme.text-secondary; }
+                                        Text { text: @tr("Resolution Preset"); font-size: Theme.font-xs; color: Theme.text-secondary; }
                                         CrabDropdown {
                                             width: 260px;
                                             options: root.resolution-preset-options;
@@ -1173,7 +1189,7 @@ export component SettingsWindow inherits Window {
                                         VerticalLayout {
                                             width: 150px;
                                             spacing: 4px;
-                                            Text { text: "Window Width (px)"; font-size: Theme.font-xs; color: Theme.text-secondary; }
+                                            Text { text: @tr("Window Width (px)"); font-size: Theme.font-xs; color: Theme.text-secondary; }
                                             CrabNumberInput {
                                                 text <=> root.window-width;
                                                 enabled: root.use-custom-resolution && !root.start-fullscreen;
@@ -1187,7 +1203,7 @@ export component SettingsWindow inherits Window {
                                         VerticalLayout {
                                             width: 150px;
                                             spacing: 4px;
-                                            Text { text: "Window Height (px)"; font-size: Theme.font-xs; color: Theme.text-secondary; }
+                                            Text { text: @tr("Window Height (px)"); font-size: Theme.font-xs; color: Theme.text-secondary; }
                                             CrabNumberInput {
                                                 text <=> root.window-height;
                                                 enabled: root.use-custom-resolution && !root.start-fullscreen;
@@ -1202,10 +1218,10 @@ export component SettingsWindow inherits Window {
                                 }
 
                                 SettingsSection {
-                                    title: "Launcher Behavior";
+                                    title: @tr("Launcher Behavior");
 
                                     Text {
-                                        text: "When Minecraft Starts";
+                                        text: @tr("When Minecraft Starts");
                                         font-size: Theme.font-xs;
                                         font-weight: 600;
                                         color: Theme.text-secondary;
@@ -1214,23 +1230,23 @@ export component SettingsWindow inherits Window {
                                     VerticalLayout {
                                         spacing: 2px;
                                         CrabRadioButton {
-                                            label: "Keep Launcher Open";
+                                            label: @tr("Keep Launcher Open");
                                             selected: root.on-launch-behavior == 0;
                                             clicked => { root.on-launch-behavior = 0; }
                                         }
                                         CrabRadioButton {
-                                            label: "Minimize Launcher";
+                                            label: @tr("Minimize Launcher");
                                             selected: root.on-launch-behavior == 1;
                                             clicked => { root.on-launch-behavior = 1; }
                                         }
                                         CrabRadioButton {
-                                            label: "Hide Launcher";
-                                            description: "Hides the window while keeping the launcher process active in the background.";
+                                            label: @tr("Hide Launcher");
+                                            description: @tr("Hides the window while keeping the launcher process active in the background.");
                                             selected: root.on-launch-behavior == 2;
                                             clicked => { root.on-launch-behavior = 2; }
                                         }
                                         CrabRadioButton {
-                                            label: "Close Launcher";
+                                            label: @tr("Close Launcher");
                                             description: "Exits the GUI process; a lightweight headless supervisor monitors Minecraft and preserves logs.";
                                             selected: root.on-launch-behavior == 3;
                                             clicked => { root.on-launch-behavior = 3; }
@@ -1240,26 +1256,26 @@ export component SettingsWindow inherits Window {
                                     Rectangle { height: 1px; background: Theme.border-subtle; }
 
                                     Text {
-                                        text: "When Minecraft Exits";
+                                        text: @tr("When Minecraft Exits");
                                         font-size: Theme.font-xs;
                                         font-weight: 600;
                                         color: Theme.text-secondary;
                                     }
 
                                     CrabCheckbox {
-                                        label: "Reopen Launcher After Game Exit";
+                                        label: @tr("Reopen Launcher After Game Exit");
                                         checked <=> root.reopen-on-exit;
                                         enabled: root.on-launch-behavior != 0;
                                         toggled => { root.has-unsaved-changes = true; }
                                     }
                                     CrabCheckbox {
-                                        label: "Reopen Launcher After Game Crash";
+                                        label: @tr("Reopen Launcher After Game Crash");
                                         checked <=> root.reopen-on-crash;
                                         enabled: root.on-launch-behavior != 0;
                                         toggled => { root.has-unsaved-changes = true; }
                                     }
                                     CrabCheckbox {
-                                        label: "Reopen Launcher After Game Is Killed";
+                                        label: @tr("Reopen Launcher After Game Is Killed");
                                         checked <=> root.reopen-on-kill;
                                         enabled: root.on-launch-behavior != 0;
                                         toggled => { root.has-unsaved-changes = true; }
@@ -1267,32 +1283,32 @@ export component SettingsWindow inherits Window {
                                 }
 
                                 SettingsSection {
-                                    title: "Launch Preferences";
+                                    title: @tr("Launch Preferences");
 
                                     CrabCheckbox {
-                                        label: "Verify required game files before launch";
+                                        label: @tr("Verify required game files before launch");
                                         checked <=> root.verify-before-launch;
                                         toggled => { root.has-unsaved-changes = true; }
                                     }
                                     CrabCheckbox {
-                                        label: "Automatically repair missing game files";
+                                        label: @tr("Automatically repair missing game files");
                                         checked <=> root.auto-repair-missing;
                                         enabled: root.verify-before-launch;
                                         toggled => { root.has-unsaved-changes = true; }
                                     }
                                     CrabCheckbox {
-                                        label: "Allow multiple different instances to run simultaneously";
+                                        label: @tr("Allow multiple different instances to run simultaneously");
                                         checked <=> root.allow-multiple-instances;
                                         toggled => { root.has-unsaved-changes = true; }
                                     }
                                     Text {
-                                        text: "Running the same instance twice at the same time is always blocked to protect worlds and saves.";
+                                        text: @tr("Running the same instance twice at the same time is always blocked to protect worlds and saves.");
                                         font-size: Theme.font-xs;
                                         color: Theme.text-secondary;
                                         wrap: word-wrap;
                                     }
                                     CrabCheckbox {
-                                        label: "Confirm before stopping Minecraft";
+                                        label: @tr("Confirm before stopping Minecraft");
                                         checked <=> root.confirm-before-stopping;
                                         toggled => { root.has-unsaved-changes = true; }
                                     }
@@ -1306,45 +1322,45 @@ export component SettingsWindow inherits Window {
                                 spacing: 12px;
 
                                 SettingsSection {
-                                    title: "Console Behavior";
+                                    title: @tr("Console Behavior");
 
                                     CrabCheckbox {
-                                        label: "Show console automatically on launch";
+                                        label: @tr("Show console automatically on launch");
                                         checked <=> root.show-console-on-launch;
                                         toggled => { root.has-unsaved-changes = true; }
                                     }
                                     CrabCheckbox {
-                                        label: "Show console when Minecraft crashes";
+                                        label: @tr("Show console when Minecraft crashes");
                                         checked <=> root.show-console-on-crash;
                                         toggled => { root.has-unsaved-changes = true; }
                                     }
                                     CrabCheckbox {
-                                        label: "Close console on successful exit";
+                                        label: @tr("Close console on successful exit");
                                         checked <=> root.close-console-on-exit;
                                         toggled => { root.has-unsaved-changes = true; }
                                     }
                                     CrabCheckbox {
-                                        label: "Automatically scroll to latest log";
+                                        label: @tr("Automatically scroll to latest log");
                                         checked <=> root.console-autoscroll;
                                         toggled => { root.has-unsaved-changes = true; }
                                     }
                                     CrabCheckbox {
-                                        label: "Enable word wrap";
+                                        label: @tr("Enable word wrap");
                                         checked <=> root.console-word-wrap;
                                         toggled => { root.has-unsaved-changes = true; }
                                     }
                                     CrabCheckbox {
-                                        label: "Confirm before clearing console";
+                                        label: @tr("Confirm before clearing console");
                                         checked <=> root.confirm-before-clearing-console;
                                         toggled => { root.has-unsaved-changes = true; }
                                     }
                                 }
 
                                 SettingsSection {
-                                    title: "Console Appearance";
+                                    title: @tr("Console Appearance");
 
                                     CrabCheckbox {
-                                        label: "Use theme default font (JetBrains Mono fallback)";
+                                        label: @tr("Use theme default font (JetBrains Mono fallback)");
                                         checked <=> root.console-use-theme-font;
                                         toggled => { root.has-unsaved-changes = true; }
                                     }
@@ -1356,7 +1372,7 @@ export component SettingsWindow inherits Window {
                                         VerticalLayout {
                                             width: 224px;
                                             spacing: 4px;
-                                            Text { text: "Font Family"; font-size: Theme.font-xs; color: Theme.text-secondary; }
+                                            Text { text: @tr("Font Family"); font-size: Theme.font-xs; color: Theme.text-secondary; }
                                             CrabDropdown {
                                                 width: 224px;
                                                 enabled: !root.console-use-theme-font;
@@ -1369,7 +1385,7 @@ export component SettingsWindow inherits Window {
                                                     : root.console-font-family == "Source Code Pro" ? 3
                                                     : 0;
                                                 options: [
-                                                    { id: "JetBrains Mono", label: "JetBrains Mono", detail: "Default", enabled: true, has-icon: false },
+                                                    { id: "JetBrains Mono", label: "JetBrains Mono", detail: @tr("Default"), enabled: true, has-icon: false },
                                                     { id: "Fira Code", label: "Fira Code", detail: "", enabled: true, has-icon: false },
                                                     { id: "IBM Plex Mono", label: "IBM Plex Mono", detail: "", enabled: true, has-icon: false },
                                                     { id: "Source Code Pro", label: "Source Code Pro", detail: "", enabled: true, has-icon: false },
@@ -1383,7 +1399,7 @@ export component SettingsWindow inherits Window {
                                         VerticalLayout {
                                             width: 118px;
                                             spacing: 4px;
-                                            Text { text: "Font Size (px)"; font-size: Theme.font-xs; color: Theme.text-secondary; }
+                                            Text { text: @tr("Font Size (px)"); font-size: Theme.font-xs; color: Theme.text-secondary; }
                                             CrabNumberInput {
                                                 width: 118px;
                                                 text <=> root.console-font-size;
@@ -1397,7 +1413,7 @@ export component SettingsWindow inherits Window {
                                         VerticalLayout {
                                             width: 126px;
                                             spacing: 4px;
-                                            Text { text: "Line Spacing (px)"; font-size: Theme.font-xs; color: Theme.text-secondary; }
+                                            Text { text: @tr("Line Spacing (px)"); font-size: Theme.font-xs; color: Theme.text-secondary; }
                                             CrabNumberInput {
                                                 width: 126px;
                                                 text <=> root.console-line-spacing;
@@ -1411,12 +1427,12 @@ export component SettingsWindow inherits Window {
                                     }
 
                                     CrabCheckbox {
-                                        label: "Colorize log levels";
+                                        label: @tr("Colorize log levels");
                                         checked <=> root.console-colorize-levels;
                                         toggled => { root.has-unsaved-changes = true; }
                                     }
                                     CrabCheckbox {
-                                        label: "Show timestamps";
+                                        label: @tr("Show timestamps");
                                         checked <=> root.console-show-timestamps;
                                         toggled => { root.has-unsaved-changes = true; }
                                     }
@@ -1424,7 +1440,7 @@ export component SettingsWindow inherits Window {
                                     HorizontalLayout {
                                         alignment: start;
                                         CrabButton {
-                                            text: "Reset Console Appearance";
+                                            text: @tr("Reset Console Appearance");
                                             icon: Theme.icon-refresh;
                                             has-icon: true;
                                             variant: "secondary";
@@ -1442,7 +1458,7 @@ export component SettingsWindow inherits Window {
                                 }
 
                                 SettingsSection {
-                                    title: "Logging";
+                                    title: @tr("Logging");
 
                                     HorizontalLayout {
                                         spacing: Theme.space-md;
@@ -1450,7 +1466,7 @@ export component SettingsWindow inherits Window {
                                         VerticalLayout {
                                             width: 180px;
                                             spacing: 4px;
-                                            Text { text: "Maximum Visible Log Lines"; font-size: Theme.font-xs; color: Theme.text-secondary; }
+                                            Text { text: @tr("Maximum Visible Log Lines"); font-size: Theme.font-xs; color: Theme.text-secondary; }
                                             CrabNumberInput {
                                                 width: 140px;
                                                 text <=> root.console-max-lines;
@@ -1464,13 +1480,13 @@ export component SettingsWindow inherits Window {
                                     }
 
                                     CrabCheckbox {
-                                        label: "Preserve complete log files on disk";
+                                        label: @tr("Preserve complete log files on disk");
                                         checked <=> root.preserve-complete-logs;
                                         toggled => { root.has-unsaved-changes = true; }
                                     }
 
                                     Text {
-                                        text: "Limiting visible console lines never truncates log files or Minecraft crash reports on disk.";
+                                        text: @tr("Limiting visible console lines never truncates log files or Minecraft crash reports on disk.");
                                         font-size: Theme.font-xs;
                                         color: Theme.text-secondary;
                                         wrap: word-wrap;
@@ -1480,14 +1496,14 @@ export component SettingsWindow inherits Window {
                                         spacing: Theme.space-xs;
                                         alignment: start;
                                         CrabButton {
-                                            text: "Open Logs Folder";
+                                            text: @tr("Open Logs Folder");
                                             icon: Theme.icon-folder;
                                             has-icon: true;
                                             variant: "secondary";
                                             clicked => { root.open-logs-folder-clicked(); }
                                         }
                                         CrabButton {
-                                            text: "Copy Latest Log";
+                                            text: @tr("Copy Latest Log");
                                             icon: Theme.icon-copy;
                                             has-icon: true;
                                             variant: "secondary";
@@ -1504,10 +1520,10 @@ export component SettingsWindow inherits Window {
                                 spacing: 12px;
 
                                 SettingsSection {
-                                    title: "Performance";
+                                    title: @tr("Performance");
 
                                     if !root.is-linux: Text {
-                                        text: "Linux performance tweaks (GameMode, MangoHud, PRIME offload, Mesa Zink) are only available on Linux.";
+                                        text: @tr("Linux performance tweaks (GameMode, MangoHud, PRIME offload, Mesa Zink) are only available on Linux.");
                                         font-size: Theme.font-xs;
                                         color: Theme.text-secondary;
                                         wrap: word-wrap;
@@ -1520,14 +1536,14 @@ export component SettingsWindow inherits Window {
                                             spacing: Theme.space-sm;
                                             CrabCheckbox {
                                                 horizontal-stretch: 1;
-                                                label: "Enable Feral GameMode";
+                                                label: @tr("Enable Feral GameMode");
                                                 checked <=> root.enable-gamemode;
                                                 enabled: root.is-linux && root.gamemode-available;
                                                 toggled => { root.has-unsaved-changes = true; }
                                             }
                                             Text {
                                                 text: root.gamemode-available
-                                                    ? (root.enable-gamemode ? "Enabled" : "Available")
+                                                    ? (root.enable-gamemode ? @tr("Enabled") : @tr("Available"))
                                                     : root.gamemode-status;
                                                 font-size: Theme.font-xs;
                                                 color: root.gamemode-available ? Theme.success : Theme.text-secondary;
@@ -1535,7 +1551,7 @@ export component SettingsWindow inherits Window {
                                             }
                                         }
                                         Text {
-                                            text: "Runs Minecraft through gamemoderun to request OS performance optimizations without affecting the Crab Launcher GUI.";
+                                            text: @tr("Runs Minecraft through gamemoderun to request OS performance optimizations without affecting the Crab Launcher GUI.");
                                             font-size: Theme.font-xs;
                                             color: Theme.text-secondary;
                                             wrap: word-wrap;
@@ -1551,14 +1567,14 @@ export component SettingsWindow inherits Window {
                                             spacing: Theme.space-sm;
                                             CrabCheckbox {
                                                 horizontal-stretch: 1;
-                                                label: "Enable MangoHud";
+                                                label: @tr("Enable MangoHud");
                                                 checked <=> root.enable-mangohud;
                                                 enabled: root.is-linux && root.mangohud-available;
                                                 toggled => { root.has-unsaved-changes = true; }
                                             }
                                             Text {
                                                 text: root.mangohud-available
-                                                    ? (root.enable-mangohud ? "Enabled" : "Available")
+                                                    ? (root.enable-mangohud ? @tr("Enabled") : @tr("Available"))
                                                     : root.mangohud-status;
                                                 font-size: Theme.font-xs;
                                                 color: root.mangohud-available ? Theme.success : Theme.text-secondary;
@@ -1566,7 +1582,7 @@ export component SettingsWindow inherits Window {
                                             }
                                         }
                                         Text {
-                                            text: "Displays performance overlay using mangohud --dlsym. Compatibility with legacy LWJGL 2 versions may vary.";
+                                            text: @tr("Displays performance overlay using mangohud --dlsym. Compatibility with legacy LWJGL 2 versions may vary.");
                                             font-size: Theme.font-xs;
                                             color: Theme.text-secondary;
                                             wrap: word-wrap;
@@ -1574,7 +1590,7 @@ export component SettingsWindow inherits Window {
                                         HorizontalLayout {
                                             alignment: start;
                                             CrabButton {
-                                                text: "Open MangoHud Configuration";
+                                                text: @tr("Open MangoHud Configuration");
                                                 icon: Theme.icon-external-link;
                                                 has-icon: true;
                                                 variant: "secondary";
@@ -1590,7 +1606,7 @@ export component SettingsWindow inherits Window {
                                     VerticalLayout {
                                         spacing: 2px;
                                         CrabCheckbox {
-                                            label: "Use Discrete GPU";
+                                            label: @tr("Use Discrete GPU");
                                             checked <=> root.use-discrete-gpu;
                                             enabled: root.is-linux && root.discrete-gpu-available;
                                             toggled => { root.has-unsaved-changes = true; }
@@ -1612,14 +1628,14 @@ export component SettingsWindow inherits Window {
                                             spacing: Theme.space-sm;
                                             CrabCheckbox {
                                                 horizontal-stretch: 1;
-                                                label: "Use Zink";
+                                                label: @tr("Use Zink");
                                                 checked <=> root.use-zink;
                                                 enabled: root.is-linux;
                                                 toggled => { root.has-unsaved-changes = true; }
                                             }
                                             Text {
                                                 text: root.zink-available
-                                                    ? (root.use-zink ? "Enabled" : "Available")
+                                                    ? (root.use-zink ? @tr("Enabled") : @tr("Available"))
                                                     : root.zink-status;
                                                 font-size: Theme.font-xs;
                                                 color: root.zink-available ? Theme.success : Theme.warning-text;
@@ -1627,13 +1643,13 @@ export component SettingsWindow inherits Window {
                                             }
                                         }
                                         Text {
-                                            text: "Runs OpenGL through Vulkan using Mesa Zink. Compatibility and performance may vary.";
+                                            text: @tr("Runs OpenGL through Vulkan using Mesa Zink. Compatibility and performance may vary.");
                                             font-size: Theme.font-xs;
                                             color: Theme.text-secondary;
                                             wrap: word-wrap;
                                         }
                                         if !root.zink-available && root.use-zink: Text {
-                                            text: "Warning: Mesa Zink / Vulkan support could not be confirmed on this system.";
+                                            text: @tr("Warning: Mesa Zink / Vulkan support could not be confirmed on this system.");
                                             font-size: Theme.font-xs;
                                             color: Theme.warning-text;
                                             wrap: word-wrap;
@@ -1649,15 +1665,15 @@ export component SettingsWindow inherits Window {
                                 }
 
                                 SettingsSection {
-                                    title: "System Information";
+                                    title: @tr("System Information");
 
                                     VerticalLayout {
                                         spacing: 3px;
-                                        Text { text: "Operating System: " + root.sys-os; font-size: Theme.font-xs; color: Theme.text-secondary; }
-                                        Text { text: "CPU Architecture: " + root.sys-arch; font-size: Theme.font-xs; color: Theme.text-secondary; }
-                                        Text { text: "Physical Memory: " + root.sys-ram; font-size: Theme.font-xs; color: Theme.text-secondary; }
-                                        Text { text: "Graphics Adapter: " + root.sys-gpu; font-size: Theme.font-xs; color: Theme.text-secondary; wrap: word-wrap; }
-                                        Text { text: "Display Session: " + root.sys-session; font-size: Theme.font-xs; color: Theme.text-secondary; }
+                                        Text { text: @tr("Operating System: ") + root.sys-os; font-size: Theme.font-xs; color: Theme.text-secondary; }
+                                        Text { text: @tr("CPU Architecture: ") + root.sys-arch; font-size: Theme.font-xs; color: Theme.text-secondary; }
+                                        Text { text: @tr("Physical Memory: ") + root.sys-ram; font-size: Theme.font-xs; color: Theme.text-secondary; }
+                                        Text { text: @tr("Graphics Adapter: ") + root.sys-gpu; font-size: Theme.font-xs; color: Theme.text-secondary; wrap: word-wrap; }
+                                        Text { text: @tr("Display Session: ") + root.sys-session; font-size: Theme.font-xs; color: Theme.text-secondary; }
                                         Text { text: "GameMode: " + root.sys-gamemode; font-size: Theme.font-xs; color: Theme.text-secondary; }
                                         Text { text: "MangoHud: " + root.sys-mangohud; font-size: Theme.font-xs; color: Theme.text-secondary; }
                                         Text { text: "Vulkan: " + root.sys-vulkan; font-size: Theme.font-xs; color: Theme.text-secondary; wrap: word-wrap; }
@@ -1668,14 +1684,14 @@ export component SettingsWindow inherits Window {
                                         alignment: start;
 
                                         CrabButton {
-                                            text: "Refresh System Information";
+                                            text: @tr("Refresh System Information");
                                             icon: Theme.icon-refresh;
                                             has-icon: true;
                                             variant: "secondary";
                                             clicked => { root.refresh-system-info-clicked(); }
                                         }
                                         CrabButton {
-                                            text: "Copy System Information";
+                                            text: @tr("Copy System Information");
                                             icon: Theme.icon-copy;
                                             has-icon: true;
                                             variant: "secondary";
@@ -1697,18 +1713,18 @@ export component SettingsWindow inherits Window {
                     alignment: start;
 
                     Text {
-                        text: "Downloads";
+                        text: @tr("Downloads");
                         font-size: Theme.font-xl;
                         font-weight: 600;
                         color: Theme.text-primary;
                     }
 
                     SettingsSection {
-                        title: "Transfer Concurrency";
+                        title: @tr("Transfer Concurrency");
                         VerticalLayout {
                             spacing: Theme.space-xs;
                             Text {
-                                text: "Max Concurrent Downloads (1 - 64)";
+                                text: @tr("Max Concurrent Downloads (1 - 64)");
                                 font-size: Theme.font-sm;
                                 color: Theme.text-secondary;
                             }
@@ -1725,21 +1741,21 @@ export component SettingsWindow inherits Window {
                     }
 
                     SettingsSection {
-                        title: "Storage Directories";
+                        title: @tr("Storage Directories");
                         Text {
-                            text: "Data: " + root.data-dir-display;
+                            text: @tr("Data: ") + root.data-dir-display;
                             font-size: Theme.font-xs;
                             color: Theme.text-secondary;
                             overflow: elide;
                         }
                         Text {
-                            text: "Config: " + root.config-dir-display;
+                            text: @tr("Config: ") + root.config-dir-display;
                             font-size: Theme.font-xs;
                             color: Theme.text-secondary;
                             overflow: elide;
                         }
                         Text {
-                            text: "Cache: " + root.cache-dir-display;
+                            text: @tr("Cache: ") + root.cache-dir-display;
                             font-size: Theme.font-xs;
                             color: Theme.text-secondary;
                             overflow: elide;
@@ -1755,7 +1771,7 @@ export component SettingsWindow inherits Window {
                     spacing: Theme.space-md;
 
                     Text {
-                        text: "Appearance";
+                        text: @tr("Appearance");
                         font-size: Theme.font-xl;
                         font-weight: 600;
                         color: Theme.text-primary;
@@ -1785,14 +1801,14 @@ export component SettingsWindow inherits Window {
                             alignment: start;
 
                             CrabButton {
-                                text: "Themes";
+                                text: @tr("Themes");
                                 icon: Theme.icon-palette;
                                 has-icon: true;
                                 variant: root.appearance-subtab == 0 ? "primary" : "secondary";
                                 clicked => { root.appearance-subtab = 0; }
                             }
                             CrabButton {
-                                text: "Icons";
+                                text: @tr("Icons");
                                 icon: Theme.icon-cube;
                                 has-icon: true;
                                 variant: root.appearance-subtab == 1 ? "primary" : "secondary";
@@ -1802,14 +1818,14 @@ export component SettingsWindow inherits Window {
                                 }
                             }
                             CrabButton {
-                                text: "Fonts";
+                                text: @tr("Fonts");
                                 icon: Theme.icon-file-text;
                                 has-icon: true;
                                 variant: root.appearance-subtab == 2 ? "primary" : "secondary";
                                 clicked => { root.appearance-subtab = 2; }
                             }
                             CrabButton {
-                                text: "Other";
+                                text: @tr("Other");
                                 icon: Theme.icon-sliders-horizontal;
                                 has-icon: true;
                                 variant: root.appearance-subtab == 3 ? "primary" : "secondary";
@@ -1829,28 +1845,28 @@ export component SettingsWindow inherits Window {
                             alignment: start;
 
                             CrabButton {
-                                text: "Import Theme";
+                                text: @tr("Import Theme");
                                 icon: Theme.icon-plus;
                                 has-icon: true;
                                 variant: "secondary";
-                                tooltip: "Import a community theme ZIP";
+                                tooltip: @tr("Import a community theme ZIP");
                                 tooltip-align: "start";
                                 clicked => { root.import-theme-clicked(); }
                             }
                             CrabButton {
-                                text: "Refresh";
+                                text: @tr("Refresh");
                                 icon: Theme.icon-refresh;
                                 has-icon: true;
                                 variant: "secondary";
-                                tooltip: "Reload installed themes";
+                                tooltip: @tr("Reload installed themes");
                                 clicked => { root.refresh-themes-clicked(); }
                             }
                             CrabButton {
-                                text: "Reset to Default";
+                                text: @tr("Reset to Default");
                                 icon: Theme.icon-refresh;
                                 has-icon: true;
                                 variant: "secondary";
-                                tooltip: "Restore Crab Dark theme";
+                                tooltip: @tr("Restore Crab Dark theme");
                                 clicked => {
                                     root.selected-theme-id = "crab-dark";
                                     root.apply-theme-clicked("crab-dark");
@@ -1861,7 +1877,7 @@ export component SettingsWindow inherits Window {
                         Rectangle {
                             vertical-stretch: 1;
                             horizontal-stretch: 1;
-                            border-radius: Theme.radius-sm;
+                            border-radius: Theme.radius-md + 2px;
                             background: Theme.bg-secondary;
                             border-width: 1px;
                             border-color: Theme.border;
@@ -1872,7 +1888,7 @@ export component SettingsWindow inherits Window {
                                 height: parent.height;
 
                                 for th in root.themes: Rectangle {
-                                    height: 54px;
+                                    height: 48px;
                                     background: th.is-active
                                         ? Theme.accent-muted
                                         : th-touch.has-hover ? Theme.bg-interactive : transparent;
@@ -1885,9 +1901,18 @@ export component SettingsWindow inherits Window {
                                         }
                                     }
 
+                                    if th.is-active: Rectangle {
+                                        x: 0px;
+                                        y: (parent.height - 22px) / 2;
+                                        width: 3px;
+                                        height: 22px;
+                                        border-radius: 2px;
+                                        background: Theme.accent;
+                                    }
+
                                     HorizontalLayout {
-                                        padding-left: Theme.space-md;
-                                        padding-right: Theme.space-md;
+                                        padding-left: 16px;
+                                        padding-right: 16px;
                                         spacing: Theme.space-sm;
 
                                         VerticalLayout {
@@ -1896,11 +1921,12 @@ export component SettingsWindow inherits Window {
                                             spacing: 2px;
 
                                             HorizontalLayout {
-                                        spacing: 6px;
+                                                spacing: 6px;
                                                 alignment: start;
 
                                                 Text {
                                                     text: th.name;
+                                                    overflow: elide;
                                                     font-size: Theme.font-md;
                                                     font-weight: th.is-active ? 600 : 500;
                                                     color: th.is-active ? Theme.accent : Theme.text-primary;
@@ -1929,6 +1955,7 @@ export component SettingsWindow inherits Window {
                                         // Paleta visual de 6 amostras obtidas dos tokens resolvidos do tema
                                         HorizontalLayout {
                                             spacing: 4px;
+                                            horizontal-stretch: 0;
                                             alignment: center;
 
                                             for swatch in [
@@ -1941,8 +1968,8 @@ export component SettingsWindow inherits Window {
                                             ]: VerticalLayout {
                                                 alignment: center;
                                                 Rectangle {
-                                                    width: 16px;
-                                                    height: 16px;
+                                                    width: 15px;
+                                                    height: 15px;
                                                     border-radius: 3px;
                                                     background: swatch;
                                                     border-width: 1px;
@@ -1952,10 +1979,11 @@ export component SettingsWindow inherits Window {
                                         }
 
                                         Text {
-                                            text: th.is-builtin ? "Official" : "Custom";
+                                            text: th.is-builtin ? @tr("Official") : @tr("Custom");
                                             font-size: Theme.font-xs;
                                             color: Theme.text-secondary;
-                                            width: 56px;
+                                            width: 68px;
+                                            overflow: elide;
                                             horizontal-alignment: right;
                                             vertical-alignment: center;
                                         }
@@ -1984,28 +2012,28 @@ export component SettingsWindow inherits Window {
                             alignment: start;
 
                             CrabButton {
-                                text: "Import Pack";
+                                text: @tr("Import Pack");
                                 icon: Theme.icon-plus;
                                 has-icon: true;
                                 variant: "secondary";
-                                tooltip: "Import a custom icon pack ZIP";
+                                tooltip: @tr("Import a custom icon pack ZIP");
                                 tooltip-align: "start";
                                 clicked => { root.import-icon-pack-clicked(); }
                             }
                             CrabButton {
-                                text: "Refresh";
+                                text: @tr("Refresh");
                                 icon: Theme.icon-refresh;
                                 has-icon: true;
                                 variant: "secondary";
-                                tooltip: "Reload available icon packs";
+                                tooltip: @tr("Reload available icon packs");
                                 clicked => { root.refresh-icon-packs-clicked(); }
                             }
                             CrabButton {
-                                text: "Reset to Default";
+                                text: @tr("Reset to Default");
                                 icon: Theme.icon-refresh;
                                 has-icon: true;
                                 variant: "secondary";
-                                tooltip: "Restore default Lucide icon pack";
+                                tooltip: @tr("Restore default Lucide icon pack");
                                 clicked => { root.reset-icon-pack-clicked(); }
                             }
                         }
@@ -2013,7 +2041,7 @@ export component SettingsWindow inherits Window {
                         // Lista de pacotes de ícones (clique aplica imediatamente; hover apenas atualiza o preview)
                         Rectangle {
                             vertical-stretch: 1;
-                            border-radius: Theme.radius-sm;
+                            border-radius: Theme.radius-md + 2px;
                             background: Theme.bg-secondary;
                             border-width: 1px;
                             border-color: Theme.border;
@@ -2021,7 +2049,7 @@ export component SettingsWindow inherits Window {
 
                             ListView {
                                 for pk in root.icon-packs: Rectangle {
-                                    height: 52px;
+                                    height: 48px;
                                     background: pk.is-active
                                         ? Theme.accent-muted
                                         : pk-touch.has-hover ? Theme.bg-interactive : transparent;
@@ -2044,9 +2072,18 @@ export component SettingsWindow inherits Window {
                                         }
                                     }
 
+                                    if pk.is-active: Rectangle {
+                                        x: 0px;
+                                        y: (parent.height - 22px) / 2;
+                                        width: 3px;
+                                        height: 22px;
+                                        border-radius: 2px;
+                                        background: Theme.accent;
+                                    }
+
                                     HorizontalLayout {
-                                        padding-left: Theme.space-md;
-                                        padding-right: Theme.space-md;
+                                        padding-left: 16px;
+                                        padding-right: 16px;
                                         spacing: Theme.space-sm;
 
                                         VerticalLayout {
@@ -2058,8 +2095,9 @@ export component SettingsWindow inherits Window {
 
                                                 Text {
                                                     text: pk.name;
+                                                    overflow: elide;
                                                     font-size: Theme.font-md;
-                                                    font-weight: 600;
+                                                    font-weight: pk.is-active ? 600 : 500;
                                                     color: pk.is-active ? Theme.accent : Theme.text-primary;
                                                     vertical-alignment: center;
                                                 }
@@ -2073,18 +2111,15 @@ export component SettingsWindow inherits Window {
                                                     }
                                                 }
                                             }
-                                            Text {
-                                                text: pk.description + (pk.author != "" ? " — " + pk.author : "");
-                                                font-size: Theme.font-xs;
-                                                color: Theme.text-secondary;
-                                                overflow: elide;
-                                            }
                                         }
 
                                         Text {
-                                            text: pk.is-builtin ? "Official" : "Custom";
+                                            text: pk.author;
                                             font-size: Theme.font-xs;
                                             color: Theme.text-secondary;
+                                            max-width: parent.width * 0.45;
+                                            overflow: elide;
+                                            horizontal-alignment: right;
                                             vertical-alignment: center;
                                         }
                                     }
@@ -2102,7 +2137,8 @@ export component SettingsWindow inherits Window {
                         // Painel de Preview abaixo da lista (exibe amostra do pacote sob o mouse ou do ativo)
                         Rectangle {
                             height: 92px;
-                            border-radius: Theme.radius-sm;
+                            vertical-stretch: 0;
+                            border-radius: Theme.radius-md + 2px;
                             background: Theme.bg-secondary;
                             border-width: 1px;
                             border-color: Theme.border;
@@ -2114,7 +2150,7 @@ export component SettingsWindow inherits Window {
                                 HorizontalLayout {
                                     alignment: space-between;
                                     Text {
-                                        text: "Icon Preview — " + (
+                                        text: @tr("Icon Preview — ") + (
                                             root.preview-pack-id == "lucide-dark" ? "Lucide Dark"
                                             : root.preview-pack-id == "lucide" ? "Lucide"
                                             : root.preview-pack-id == "phosphor-fill" ? "Phosphor (Fill)"
@@ -2127,7 +2163,7 @@ export component SettingsWindow inherits Window {
                                         color: Theme.text-secondary;
                                     }
                                     if root.hovered-icon-pack-id != "" && root.hovered-icon-pack-id != root.active-icon-pack-id: Text {
-                                        text: "Hover preview (click to apply)";
+                                        text: @tr("Hover preview (click to apply)");
                                         font-size: Theme.font-xs;
                                         color: Theme.accent;
                                     }
@@ -2169,7 +2205,7 @@ export component SettingsWindow inherits Window {
                         HorizontalLayout {
                             alignment: start;
                             CrabButton {
-                                text: "Reset to Default";
+                                text: @tr("Reset to Default");
                                 icon: Theme.icon-refresh;
                                 has-icon: true;
                                 clicked => { root.reset-interface-font-clicked(); }
@@ -2178,7 +2214,7 @@ export component SettingsWindow inherits Window {
 
                         Rectangle {
                             vertical-stretch: 1;
-                            border-radius: Theme.radius-sm;
+                            border-radius: Theme.radius-md + 2px;
                             background: Theme.bg-secondary;
                             border-width: 1px;
                             border-color: Theme.border;
@@ -2186,22 +2222,16 @@ export component SettingsWindow inherits Window {
 
                             ListView {
                                 for font[index] in root.interface-font-options: Rectangle {
-                                    height: 52px;
+                                    height: 48px;
+                                    background: root.selected-interface-font == index
+                                        ? Theme.accent-muted
+                                        : font-touch.has-hover ? Theme.bg-interactive : transparent;
 
-                                    CrabButton {
-                                        width: parent.width;
-                                        height: parent.height;
-                                        text: font.label;
-                                        label-font-family: font.family;
-                                        align-left: true;
-                                        variant: "ghost";
-                                        border-radius: 0px;
-                                        background: root.selected-interface-font == index
-                                            ? Theme.accent-muted
-                                            : self.hovered ? Theme.bg-interactive : transparent;
+                                    font-touch := TouchArea {
+                                        mouse-cursor: pointer;
                                         clicked => { root.interface-font-selected(index); }
-                                        changed hovered => {
-                                            if (self.hovered) {
+                                        changed has-hover => {
+                                            if (self.has-hover) {
                                                 root.hovered-interface-font = index;
                                             } else if (root.hovered-interface-font == index) {
                                                 root.hovered-interface-font = -1;
@@ -2209,13 +2239,54 @@ export component SettingsWindow inherits Window {
                                         }
                                     }
 
-                                    if root.selected-interface-font == index: Image {
-                                        source: Theme.icon-check;
-                                        colorize: Theme.accent;
-                                        width: 14px;
-                                        height: 14px;
-                                        x: parent.width - self.width - Theme.space-md;
-                                        y: (parent.height - self.height) / 2;
+                                    if root.selected-interface-font == index: Rectangle {
+                                        x: 0px;
+                                        y: (parent.height - 22px) / 2;
+                                        width: 3px;
+                                        height: 22px;
+                                        border-radius: 2px;
+                                        background: Theme.accent;
+                                    }
+
+                                    HorizontalLayout {
+                                        padding-left: 16px;
+                                        padding-right: 16px;
+                                        spacing: Theme.space-sm;
+
+                                        HorizontalLayout {
+                                            horizontal-stretch: 1;
+                                            spacing: 6px;
+                                            alignment: start;
+
+                                            Text {
+                                                text: font.label;
+                                                font-family: font.family;
+                                                font-size: Theme.font-md;
+                                                font-weight: root.selected-interface-font == index ? 600 : 500;
+                                                color: root.selected-interface-font == index ? Theme.accent : Theme.text-primary;
+                                                overflow: elide;
+                                                vertical-alignment: center;
+                                            }
+
+                                            if root.selected-interface-font == index: VerticalLayout {
+                                                alignment: center;
+                                                Image {
+                                                    source: Theme.icon-check;
+                                                    width: 14px;
+                                                    height: 14px;
+                                                    colorize: Theme.accent;
+                                                }
+                                            }
+                                        }
+
+                                        Text {
+                                            text: "Aa Bb 123";
+                                            font-family: font.family;
+                                            font-size: Theme.font-xs;
+                                            color: Theme.text-secondary;
+                                            horizontal-alignment: right;
+                                            vertical-alignment: center;
+                                        }
                                     }
 
                                     Rectangle {
@@ -2227,8 +2298,10 @@ export component SettingsWindow inherits Window {
                                 }
                             }
                         }
+
                         if root.preview-interface-font < root.interface-font-options.length: Rectangle {
-                            border-radius: Theme.radius-sm;
+                            vertical-stretch: 0;
+                            border-radius: Theme.radius-md + 2px;
                             border-width: 1px;
                             border-color: Theme.border;
                             background: Theme.bg-secondary;
@@ -2236,12 +2309,24 @@ export component SettingsWindow inherits Window {
                             VerticalLayout {
                                 padding: Theme.space-md;
                                 spacing: Theme.space-sm;
-                                Text {
-                                    text: "Font Preview — " + root.interface-font-options[root.preview-interface-font].label;
-                                    font-size: Theme.font-xs;
-                                    font-weight: 600;
-                                    color: Theme.text-secondary;
+
+                                HorizontalLayout {
+                                    alignment: space-between;
+
+                                    Text {
+                                        text: @tr("Font Preview — ") + root.interface-font-options[root.preview-interface-font].label;
+                                        font-size: Theme.font-xs;
+                                        font-weight: 600;
+                                        color: Theme.text-secondary;
+                                    }
+
+                                    if root.hovered-interface-font >= 0 && root.hovered-interface-font != root.selected-interface-font: Text {
+                                        text: @tr("Hover preview (click to apply)");
+                                        font-size: Theme.font-xs;
+                                        color: Theme.accent;
+                                    }
                                 }
+
                                 Text {
                                     text: "Lorem ipsum dolor sit amet, consectetur adipiscing elit. 0123456789";
                                     font-family: root.interface-font-options[root.preview-interface-font].family;
@@ -2266,12 +2351,12 @@ export component SettingsWindow inherits Window {
                             alignment: start;
 
                             SettingsSection {
-                                title: "Instance Grid";
+                                title: @tr("Instance Grid");
 
                                 VerticalLayout {
                                     spacing: 6px;
                                     Text {
-                                        text: "Icon Size";
+                                        text: @tr("Icon Size");
                                         font-size: Theme.font-xs;
                                         font-weight: 600;
                                         color: Theme.text-secondary;
@@ -2281,12 +2366,12 @@ export component SettingsWindow inherits Window {
                                         show-scroll-arrows: true;
                                         current-index: root.grid-icon-size;
                                         options: [
-                                            { id: "0", label: "Small", detail: "", enabled: true, has-icon: false },
-                                            { id: "1", label: "Medium", detail: "", enabled: true, has-icon: false },
-                                            { id: "2", label: "Large", detail: "", enabled: true, has-icon: false },
+                                            { id: "0", label: @tr("Small"), detail: "", enabled: true, has-icon: false },
+                                            { id: "1", label: @tr("Medium"), detail: "", enabled: true, has-icon: false },
+                                            { id: "2", label: @tr("Large"), detail: "", enabled: true, has-icon: false },
                                         ];
                                         selected-id: root.grid-icon-size == 0 ? "0" : root.grid-icon-size == 2 ? "2" : "1";
-                                        selected-label: root.grid-icon-size == 0 ? "Small" : root.grid-icon-size == 2 ? "Large" : "Medium";
+                                        selected-label: root.grid-icon-size == 0 ? @tr("Small") : root.grid-icon-size == 2 ? @tr("Large") : @tr("Medium");
                                         selected(id) => {
                                             root.grid-icon-size = id == "0" ? 0 : id == "2" ? 2 : 1;
                                             root.has-unsaved-changes = true;
@@ -2297,7 +2382,7 @@ export component SettingsWindow inherits Window {
                                 VerticalLayout {
                                     spacing: 6px;
                                     Text {
-                                        text: "Grid Spacing";
+                                        text: @tr("Grid Spacing");
                                         font-size: Theme.font-xs;
                                         font-weight: 600;
                                         color: Theme.text-secondary;
@@ -2307,12 +2392,12 @@ export component SettingsWindow inherits Window {
                                         show-scroll-arrows: true;
                                         current-index: root.grid-spacing;
                                         options: [
-                                            { id: "0", label: "Compact", detail: "", enabled: true, has-icon: false },
+                                            { id: "0", label: @tr("Compact"), detail: "", enabled: true, has-icon: false },
                                             { id: "1", label: "Normal", detail: "", enabled: true, has-icon: false },
-                                            { id: "2", label: "Spacious", detail: "", enabled: true, has-icon: false },
+                                            { id: "2", label: @tr("Spacious"), detail: "", enabled: true, has-icon: false },
                                         ];
                                         selected-id: root.grid-spacing == 0 ? "0" : root.grid-spacing == 2 ? "2" : "1";
-                                        selected-label: root.grid-spacing == 0 ? "Compact" : root.grid-spacing == 2 ? "Spacious" : "Normal";
+                                        selected-label: root.grid-spacing == 0 ? @tr("Compact") : root.grid-spacing == 2 ? @tr("Spacious") : "Normal";
                                         selected(id) => {
                                             root.grid-spacing = id == "0" ? 0 : id == "2" ? 2 : 1;
                                             root.has-unsaved-changes = true;
@@ -2323,7 +2408,7 @@ export component SettingsWindow inherits Window {
                                 VerticalLayout {
                                     spacing: 6px;
                                     Text {
-                                        text: "Sort By";
+                                        text: @tr("Sort By");
                                         font-size: Theme.font-xs;
                                         font-weight: 600;
                                         color: Theme.text-secondary;
@@ -2333,17 +2418,17 @@ export component SettingsWindow inherits Window {
                                         show-scroll-arrows: true;
                                         current-index: root.grid-sort-by;
                                         options: [
-                                            { id: "0", label: "Name", detail: "", enabled: true, has-icon: false },
-                                            { id: "1", label: "Creation Date", detail: "", enabled: true, has-icon: false },
-                                            { id: "2", label: "Last Played", detail: "", enabled: true, has-icon: false },
-                                            { id: "3", label: "Manual Order", detail: "", enabled: true, has-icon: false },
+                                            { id: "0", label: @tr("Name"), detail: "", enabled: true, has-icon: false },
+                                            { id: "1", label: @tr("Creation Date"), detail: "", enabled: true, has-icon: false },
+                                            { id: "2", label: @tr("Last Played"), detail: "", enabled: true, has-icon: false },
+                                            { id: "3", label: @tr("Manual Order"), detail: "", enabled: true, has-icon: false },
                                         ];
                                         selected-id: root.grid-sort-by == 0 ? "0"
                                             : root.grid-sort-by == 1 ? "1"
                                             : root.grid-sort-by == 2 ? "2" : "3";
-                                        selected-label: root.grid-sort-by == 0 ? "Name"
-                                            : root.grid-sort-by == 1 ? "Creation Date"
-                                            : root.grid-sort-by == 2 ? "Last Played" : "Manual Order";
+                                        selected-label: root.grid-sort-by == 0 ? @tr("Name")
+                                            : root.grid-sort-by == 1 ? @tr("Creation Date")
+                                            : root.grid-sort-by == 2 ? @tr("Last Played") : @tr("Manual Order");
                                         selected(id) => {
                                             root.grid-sort-by = id == "0" ? 0 : id == "1" ? 1 : id == "2" ? 2 : 3;
                                             root.has-unsaved-changes = true;
@@ -2354,20 +2439,20 @@ export component SettingsWindow inherits Window {
                                 VerticalLayout {
                                     spacing: 4px;
                                     Text {
-                                        text: "Display Options";
+                                        text: @tr("Display Options");
                                         font-size: Theme.font-xs;
                                         font-weight: 600;
                                         color: Theme.text-secondary;
                                     }
-                                    CrabCheckbox { label: "Show Instance Name"; checked <=> root.grid-show-name; toggled => { root.has-unsaved-changes = true; } }
-                                    CrabCheckbox { label: "Show Minecraft Version"; checked <=> root.grid-show-version; toggled => { root.has-unsaved-changes = true; } }
-                                    CrabCheckbox { label: "Show Modloader Badge"; checked <=> root.grid-show-modloader; toggled => { root.has-unsaved-changes = true; } }
+                                    CrabCheckbox { label: @tr("Show Instance Name"); checked <=> root.grid-show-name; toggled => { root.has-unsaved-changes = true; } }
+                                    CrabCheckbox { label: @tr("Show Minecraft Version"); checked <=> root.grid-show-version; toggled => { root.has-unsaved-changes = true; } }
+                                    CrabCheckbox { label: @tr("Show Modloader Badge"); checked <=> root.grid-show-modloader; toggled => { root.has-unsaved-changes = true; } }
                                 }
 
                                 HorizontalLayout {
                                     alignment: start;
                                     CrabButton {
-                                        text: "Reset Grid Appearance";
+                                        text: @tr("Reset Grid Appearance");
                                         icon: Theme.icon-refresh;
                                         has-icon: true;
                                         variant: "secondary";
@@ -2385,10 +2470,10 @@ export component SettingsWindow inherits Window {
                             }
 
                             SettingsSection {
-                                title: "Visual Effects & Wallpaper";
+                                title: @tr("Visual Effects & Wallpaper");
 
                                 CrabCheckbox {
-                                    label: "Disable special visual effects (theme blur, glass overlays, etc.)";
+                                    label: @tr("Disable special visual effects (theme blur, glass overlays, etc.)");
                                     checked <=> root.disable-special-effects;
                                     toggled => {
                                         root.has-unsaved-changes = true;
@@ -2399,7 +2484,7 @@ export component SettingsWindow inherits Window {
                                 VerticalLayout {
                                     spacing: 4px;
                                     Text {
-                                        text: "Theme Wallpaper Opacity (%)";
+                                        text: @tr("Theme Wallpaper Opacity (%)");
                                         font-size: Theme.font-xs;
                                         font-weight: 600;
                                         color: Theme.text-secondary;
@@ -2422,7 +2507,7 @@ export component SettingsWindow inherits Window {
                                         }
 
                                         Text {
-                                            text: "%  (0% hides theme wallpapers, 100% full visibility)";
+                                            text: @tr("%  (0% hides theme wallpapers, 100% full visibility)");
                                             font-size: Theme.font-xs;
                                             color: Theme.text-secondary;
                                             vertical-alignment: center;
@@ -2440,7 +2525,7 @@ export component SettingsWindow inherits Window {
                     spacing: Theme.space-md;
 
                     Text {
-                        text: "Accounts";
+                        text: @tr("Accounts");
                         font-size: Theme.font-xl;
                         font-weight: 700;
                         color: Theme.text-primary;
@@ -2485,8 +2570,8 @@ export component SettingsWindow inherits Window {
                                         padding-left: Theme.space-md;
                                         padding-right: Theme.space-md;
                                         spacing: Theme.space-sm;
-                                        Text { text: "Username"; font-size: Theme.font-xs; font-weight: 600; color: Theme.text-secondary; horizontal-stretch: 1; vertical-alignment: center; }
-                                        Text { text: "Type"; font-size: Theme.font-xs; font-weight: 600; color: Theme.text-secondary; width: 72px; vertical-alignment: center; }
+                                        Text { text: @tr("Username"); font-size: Theme.font-xs; font-weight: 600; color: Theme.text-secondary; horizontal-stretch: 1; vertical-alignment: center; }
+                                        Text { text: @tr("Type"); font-size: Theme.font-xs; font-weight: 600; color: Theme.text-secondary; width: 72px; vertical-alignment: center; }
                                         Text { text: "Status"; font-size: Theme.font-xs; font-weight: 600; color: Theme.text-secondary; width: 76px; horizontal-alignment: right; vertical-alignment: center; }
                                     }
                                 }
@@ -2494,7 +2579,7 @@ export component SettingsWindow inherits Window {
                                 if root.accounts.length == 0: Rectangle {
                                     vertical-stretch: 1;
                                     Text {
-                                        text: "No accounts configured. Add a Microsoft or Offline account.";
+                                        text: @tr("No accounts configured. Add a Microsoft or Offline account.");
                                         font-size: Theme.font-sm;
                                         color: Theme.text-secondary;
                                         horizontal-alignment: center;
@@ -2549,7 +2634,7 @@ export component SettingsWindow inherits Window {
                                             }
 
                                             Text {
-                                                text: acc.is-default && acc.status == "Ready" ? "Default" : acc.status;
+                                                text: acc.is-default && acc.status == "Ready" ? @tr("Default") : Strings.status(acc.status);
                                                 font-size: Theme.font-xs;
                                                 font-weight: acc.is-default ? 600 : 400;
                                                 color: acc.status != "Ready" ? Theme.error-text : acc.is-default ? Theme.accent : Theme.success;
@@ -2571,7 +2656,7 @@ export component SettingsWindow inherits Window {
                             alignment: start;
 
                             CrabButton {
-                                text: "Add Microsoft";
+                                text: @tr("Add Microsoft");
                                 icon: @image-url("../../assets/icons/providers/microsoft.svg");
                                 has-icon: true;
                                 variant: "ghost";
@@ -2580,7 +2665,7 @@ export component SettingsWindow inherits Window {
                             }
 
                             CrabButton {
-                                text: "Add Offline";
+                                text: @tr("Add Offline");
                                 icon: Theme.icon-user-plus;
                                 has-icon: true;
                                 variant: "ghost";
@@ -2593,7 +2678,7 @@ export component SettingsWindow inherits Window {
                             Rectangle { height: 1px; background: Theme.border; }
 
                             CrabButton {
-                                text: root.accounts-refreshing ? "Refreshing..." : "Refresh";
+                                text: root.accounts-refreshing ? @tr("Refreshing...") : @tr("Refresh");
                                 icon: Theme.icon-refresh;
                                 has-icon: true;
                                 variant: "ghost";
@@ -2603,7 +2688,7 @@ export component SettingsWindow inherits Window {
                             }
 
                             CrabButton {
-                                text: "Remove";
+                                text: @tr("Remove");
                                 icon: Theme.icon-trash;
                                 has-icon: true;
                                 variant: "flat-danger";
@@ -2615,7 +2700,7 @@ export component SettingsWindow inherits Window {
                             Rectangle { height: 1px; background: Theme.border; }
 
                             CrabButton {
-                                text: "Set Default";
+                                text: @tr("Set Default");
                                 icon: Theme.icon-check;
                                 has-icon: true;
                                 variant: "ghost";
@@ -2625,7 +2710,7 @@ export component SettingsWindow inherits Window {
                             }
 
                             CrabButton {
-                                text: "No Default";
+                                text: @tr("No Default");
                                 icon: Theme.icon-x;
                                 has-icon: true;
                                 variant: "ghost";
@@ -2659,14 +2744,14 @@ export component SettingsWindow inherits Window {
                     }
 
                     Text {
-                        text: "A fast, minimalist, native Minecraft launcher built from scratch in Rust and Slint.";
+                        text: @tr("A fast, minimalist, native Minecraft launcher built from scratch in Rust and Slint.");
                         font-size: Theme.font-md;
                         color: Theme.text-primary;
                         wrap: word-wrap;
                     }
 
                     if root.system-info-text != "": SettingsSection {
-                        title: "System Information";
+                        title: @tr("System Information");
                         Text {
                             text: root.system-info-text;
                             font-family: Theme.console-font-family;
@@ -2679,7 +2764,7 @@ export component SettingsWindow inherits Window {
                     HorizontalLayout {
                         alignment: start;
                         CrabButton {
-                            text: "Copy System Information";
+                            text: @tr("Copy System Information");
                             icon: Theme.icon-copy;
                             has-icon: true;
                             variant: "secondary";
@@ -2724,7 +2809,7 @@ export component SettingsWindow inherits Window {
                 }
 
                 CrabButton {
-                    text: "Close";
+                    text: @tr("Close");
                     icon: Theme.icon-x;
                     has-icon: true;
                     variant: "secondary";

@@ -5,7 +5,7 @@ import { CrabDialogFrame } from "../components/dialog-window.slint";
 
 /// Janela nativa dedicada para renomear instâncias (acionada via F2 ou menu de contexto).
 export component RenameInstanceWindow inherits Window {
-    title: "Rename Instance — Crab Launcher";
+    title: @tr("Rename Instance — Crab Launcher");
     icon: @image-url("../../assets/branding/logo-icon.svg");
     default-font-family: Theme.font-family;
     preferred-width: 380px;
@@ -28,13 +28,13 @@ export component RenameInstanceWindow inherits Window {
     CrabDialogFrame {
         width: parent.width;
         height: parent.height;
-        heading: "Rename Instance";
-        subtitle: "Enter a new display name for this instance.";
+        heading: @tr("Rename Instance");
+        subtitle: @tr("Enter a new display name for this instance.");
         escape-pressed => { root.cancel-clicked(); }
 
         name-field := CrabTextInput {
             text <=> root.name-input;
-            placeholder: "Instance name...";
+            placeholder: @tr("Instance name...");
             accepted => {
                 if (root.name-input != "") {
                     root.confirm-rename(root.instance-id, root.name-input);
@@ -59,7 +59,7 @@ export component RenameInstanceWindow inherits Window {
             alignment: end;
 
             CrabButton {
-                text: "Cancel";
+                text: @tr("Cancel");
                 icon: Theme.icon-x;
                 has-icon: true;
                 variant: "secondary";
@@ -67,7 +67,7 @@ export component RenameInstanceWindow inherits Window {
             }
 
             CrabButton {
-                text: "Rename";
+                text: @tr("Rename");
                 icon: Theme.icon-check;
                 has-icon: true;
                 variant: "primary";

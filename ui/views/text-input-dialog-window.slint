@@ -14,12 +14,12 @@ export component TextInputDialogWindow inherits Window {
     min-height: 156px;
     background: Theme.bg-secondary;
 
-    in-out property <string> window-title: "Input — Crab Launcher";
+    in-out property <string> window-title: @tr("Input — Crab Launcher");
     in-out property <string> heading: "";
     in-out property <string> subtitle: "";
     in-out property <string> input-text: "";
     in-out property <string> placeholder: "";
-    in-out property <string> confirm-label: "Save";
+    in-out property <string> confirm-label: @tr("Save");
     in-out property <string> error-message: "";
 
     callback confirmed(string);
@@ -63,7 +63,7 @@ export component TextInputDialogWindow inherits Window {
             alignment: end;
 
             CrabButton {
-                text: "Cancel";
+                text: @tr("Cancel");
                 icon: Theme.icon-x;
                 has-icon: true;
                 variant: "secondary";

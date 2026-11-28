@@ -3,7 +3,7 @@ import { CrabButton } from "../components/button.slint";
 import { CrabDialogFrame } from "../components/dialog-window.slint";
 
 export component UnsavedSettingsWindow inherits Window {
-    title: "Unsaved Changes — Crab Launcher";
+    title: @tr("Unsaved Changes — Crab Launcher");
     icon: @image-url("../../assets/branding/logo-icon.svg");
     default-font-family: Theme.font-family;
     preferred-width: 440px;
@@ -18,11 +18,11 @@ export component UnsavedSettingsWindow inherits Window {
     CrabDialogFrame {
         width: parent.width;
         height: parent.height;
-        heading: "Unsaved changes";
-        subtitle: "Save your changes before closing settings?";
+        heading: @tr("Unsaved changes");
+        subtitle: @tr("Save your changes before closing settings?");
         escape-pressed => { root.cancel(); }
         Text {
-            text: "Your settings have pending changes. Closing without saving will discard them.";
+            text: @tr("Your settings have pending changes. Closing without saving will discard them.");
             font-size: Theme.font-sm;
             color: Theme.text-secondary;
             wrap: word-wrap;
@@ -32,17 +32,17 @@ export component UnsavedSettingsWindow inherits Window {
             spacing: Theme.space-sm;
             alignment: end;
             CrabButton {
-                text: "Cancel";
+                text: @tr("Cancel");
                 variant: "ghost";
                 clicked => { root.cancel(); }
             }
             CrabButton {
-                text: "Don't Save";
+                text: @tr("Don't Save");
                 variant: "secondary";
                 clicked => { root.discard(); }
             }
             CrabButton {
-                text: "Save";
+                text: @tr("Save");
                 icon: Theme.icon-save;
                 has-icon: true;
                 variant: "primary";

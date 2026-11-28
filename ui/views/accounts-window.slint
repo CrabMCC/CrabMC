@@ -12,7 +12,7 @@ export struct AccountItem {
 }
 
 export component AccountsWindow inherits Window {
-    title: "Accounts — Crab Launcher";
+    title: @tr("Accounts — Crab Launcher");
     icon: @image-url("../../assets/branding/logo-icon.svg");
     default-font-family: Theme.font-family;
     preferred-width: 540px;
@@ -42,7 +42,7 @@ export component AccountsWindow inherits Window {
             spacing: Theme.space-sm;
 
             Text {
-                text: "Accounts";
+                text: @tr("Accounts");
                 font-size: Theme.font-lg;
                 font-weight: 600;
                 color: Theme.text-primary;
@@ -51,7 +51,7 @@ export component AccountsWindow inherits Window {
             }
 
             CrabButton {
-                text: "Add Offline";
+                text: @tr("Add Offline");
                 icon: Theme.icon-user-plus;
                 has-icon: true;
                 variant: "primary";
@@ -61,7 +61,7 @@ export component AccountsWindow inherits Window {
             }
 
             CrabButton {
-                text: "Add Microsoft";
+                text: @tr("Add Microsoft");
                 icon: @image-url("../../assets/icons/providers/microsoft.svg");
                 has-icon: true;
                 variant: "secondary";
@@ -101,7 +101,7 @@ export component AccountsWindow inherits Window {
             clip: true;
 
             if root.accounts.length == 0: Text {
-                text: "No accounts added yet. Add an Offline or Microsoft account to play.";
+                text: @tr("No accounts added yet. Add an Offline or Microsoft account to play.");
                 font-size: Theme.font-sm;
                 color: Theme.text-secondary;
                 horizontal-alignment: center;
@@ -138,7 +138,7 @@ export component AccountsWindow inherits Window {
                         }
 
                         Text {
-                            text: acc.is-default ? acc.username + " (Active)" : acc.username;
+                            text: acc.is-default ? acc.username + @tr(" (Active)") : acc.username;
                             font-size: Theme.font-sm;
                             font-weight: acc.is-default ? 600 : 400;
                             color: acc.id == root.selected-account-id ? Theme.accent : Theme.text-primary;
@@ -185,7 +185,7 @@ export component AccountsWindow inherits Window {
             spacing: Theme.space-sm;
 
             CrabButton {
-                text: "Set Default";
+                text: @tr("Set Default");
                 icon: Theme.icon-check;
                 has-icon: true;
                 variant: "secondary";
@@ -196,7 +196,7 @@ export component AccountsWindow inherits Window {
             }
 
             CrabButton {
-                text: "Refresh";
+                text: @tr("Refresh");
                 icon: Theme.icon-refresh;
                 has-icon: true;
                 variant: "secondary";
@@ -207,7 +207,7 @@ export component AccountsWindow inherits Window {
             }
 
             CrabButton {
-                text: "Remove";
+                text: @tr("Remove");
                 icon: Theme.icon-trash;
                 has-icon: true;
                 variant: "flat-danger";
@@ -222,7 +222,7 @@ export component AccountsWindow inherits Window {
             }
 
             CrabButton {
-                text: "Close";
+                text: @tr("Close");
                 icon: Theme.icon-x;
                 has-icon: true;
                 variant: "secondary";

@@ -6,12 +6,15 @@ export component CrabButton inherits Rectangle {
     in property <string> label-font-family: Theme.font-family;
     in property <image> icon;
     in property <bool> has-icon: false;
+    in property <image> trailing-icon;
+    in property <bool> has-trailing-icon: false;
     in property <bool> show-chevron: false;
     in property <string> variant: "secondary"; // "primary" | "secondary" | "danger" | "ghost" | "flat-danger"
     in property <bool> enabled: true;
     in property <bool> full-width: false;
     in property <bool> align-left: false;
     in property <length> icon-size: 16px;
+    in property <length> horizontal-padding: Theme.space-md;
     in property <string> tooltip: "";
     in property <string> tooltip-align: "center"; // "start" | "center" | "end"
     in property <bool> tooltip-above: false;
@@ -120,8 +123,8 @@ export component CrabButton inherits Rectangle {
     }
 
     HorizontalLayout {
-        padding-left: Theme.space-md;
-        padding-right: Theme.space-md;
+        padding-left: root.horizontal-padding;
+        padding-right: root.horizontal-padding;
         spacing: 8px;
         alignment: root.align-left ? start : center;
 
@@ -159,7 +162,27 @@ export component CrabButton inherits Rectangle {
                             ? (touch.has-hover ? Theme.error-text : Theme.text-secondary)
                             : Theme.text-primary;
             horizontal-stretch: 0;
+            overflow: elide;
             vertical-alignment: center;
+        }
+
+        if root.has-trailing-icon: VerticalLayout {
+            alignment: center;
+
+            Image {
+                source: root.trailing-icon;
+                width: root.icon-size;
+                height: root.icon-size;
+                colorize: !root.enabled
+                    ? Theme.text-disabled
+                    : root.is-primary
+                        ? Theme.text-on-accent
+                        : root.is-danger
+                            ? Theme.text-on-danger
+                            : root.is-flat-danger
+                                ? (touch.has-hover ? Theme.error-text : Theme.icon-secondary)
+                                : Theme.icon-primary;
+            }
         }
 
         if root.show-chevron: ChevronIcon {

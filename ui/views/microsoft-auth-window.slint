@@ -3,20 +3,20 @@ import { CrabButton } from "../components/button.slint";
 
 /// Janela dedicada de autenticação Microsoft via OAuth 2.0 Device Code Flow com QR Code local.
 export component MicrosoftAuthWindow inherits Window {
-    title: "Sign in with Microsoft — Crab Launcher";
+    title: @tr("Sign in with Microsoft — Crab Launcher");
     icon: @image-url("../../assets/branding/logo-icon.svg");
     default-font-family: Theme.font-family;
-    preferred-width: 440px;
-    preferred-height: 490px;
-    min-width: 400px;
-    min-height: 450px;
+    preferred-width: 580px;
+    preferred-height: 420px;
+    min-width: 530px;
+    min-height: 400px;
     background: Theme.bg-primary;
 
     in property <string> user-code: "";
     in property <string> verification-url: "";
     in property <image> qr-image;
     in property <bool> has-qr: false;
-    in property <string> status-message: "Requesting sign-in code...";
+    in property <string> status-message: @tr("Requesting sign-in code...");
     in property <string> error-message: "";
     in property <bool> copied-feedback: false;
 
@@ -24,166 +24,362 @@ export component MicrosoftAuthWindow inherits Window {
     callback open-browser-clicked(string);
     callback cancel-clicked();
 
+    private property <bool> is-in-progress: root.error-message == "" && root.status-message != "";
+
     VerticalLayout {
-        padding: Theme.space-xl;
-        spacing: Theme.space-md;
-        alignment: start;
+        padding: 0px;
+        spacing: 0px;
 
-        // Cabeçalho com ícone Microsoft + título
-        HorizontalLayout {
-            spacing: Theme.space-sm;
-            alignment: center;
+        // Cabeçalho minimalista fixo
+        Rectangle {
+            height: 54px;
+            vertical-stretch: 0;
+            background: Theme.bg-secondary;
 
-            VerticalLayout {
-                alignment: center;
-                Image {
-                    source: @image-url("../../assets/icons/providers/microsoft.svg");
-                    width: 22px;
-                    height: 22px;
+            HorizontalLayout {
+                padding-left: 22px;
+                padding-right: 22px;
+                spacing: 10px;
+
+                HorizontalLayout {
+                    spacing: 10px;
+                    alignment: start;
+
+                    VerticalLayout {
+                        alignment: center;
+                        Image {
+                            source: @image-url("../../assets/icons/providers/microsoft.svg");
+                            width: 18px;
+                            height: 18px;
+                        }
+                    }
+
+                    Text {
+                        text: @tr("Sign in with Microsoft");
+                        font-size: 15px;
+                        font-weight: 600;
+                        color: Theme.text-primary;
+                        vertical-alignment: center;
+                    }
+                }
+
+                Rectangle { horizontal-stretch: 1; }
+
+                Text {
+                    text: "microsoft.com/link";
+                    font-size: Theme.font-xs;
+                    color: Theme.text-secondary;
+                    vertical-alignment: center;
                 }
             }
-
-            Text {
-                text: "Sign in with Microsoft";
-                font-size: Theme.font-xl;
-                font-weight: 700;
-                color: Theme.text-primary;
-                vertical-alignment: center;
-            }
-        }
-
-        Text {
-            text: "Scan the QR code or open the link below in your browser and enter the code to sign in with your Minecraft account.";
-            font-size: Theme.font-sm;
-            color: Theme.text-secondary;
-            horizontal-alignment: center;
-            wrap: word-wrap;
-        }
-
-        // QR Code local
-        if root.has-qr: HorizontalLayout {
-            alignment: center;
 
             Rectangle {
-                width: 176px;
-                height: 176px;
-                border-radius: Theme.radius-md;
-                background: #ffffff;
-                border-width: 1px;
-                border-color: Theme.border;
-
-                Image {
-                    source: root.qr-image;
-                    width: 160px;
-                    height: 160px;
-                    x: 8px;
-                    y: 8px;
-                    image-rendering: pixelated;
-                }
+                y: parent.height - 1px;
+                width: parent.width;
+                height: 1px;
+                background: Theme.border-subtle;
             }
         }
 
-        // Código de autenticação
-        if root.user-code != "": Rectangle {
-            height: 46px;
-            border-radius: Theme.radius-sm;
-            background: Theme.bg-secondary;
-            border-width: 1px;
-            border-color: Theme.border;
-
-            Text {
-                text: root.user-code;
-                font-family: "monospace";
-                font-size: 20px;
-                font-weight: 700;
-                letter-spacing: 3px;
-                color: Theme.accent;
-                horizontal-alignment: center;
-                vertical-alignment: center;
-            }
-        }
-
-        // Ações principais: Copy Code e Open Browser
-        if root.user-code != "": HorizontalLayout {
-            spacing: Theme.space-sm;
-            alignment: center;
-
-            CrabButton {
-                text: root.copied-feedback ? "Copied!" : "Copy Code";
-                icon: root.copied-feedback
-                    ? Theme.icon-check
-                    : Theme.icon-copy;
-                has-icon: true;
-                variant: "secondary";
-                clicked => {
-                    root.copy-code-clicked(root.user-code);
-                }
-            }
-
-            CrabButton {
-                text: "Open Browser";
-                icon: Theme.icon-external-link;
-                has-icon: true;
-                variant: "primary";
-                enabled: root.verification-url != "";
-                clicked => {
-                    root.open-browser-clicked(root.verification-url);
-                }
-            }
-        }
-
-        if root.error-message != "": Rectangle {
-            border-radius: Theme.radius-sm;
-            background: Theme.error-bg;
-            border-width: 1px;
-            border-color: Theme.error-border;
-
-            VerticalLayout {
-                padding: Theme.space-sm;
-                Text {
-                    text: root.error-message;
-                    font-size: Theme.font-xs;
-                    color: Theme.error-text;
-                    horizontal-alignment: center;
-                    wrap: word-wrap;
-                }
-            }
-        }
-
+        // Corpo central protegido por Flickable para nunca empurrar o rodapé mesmo com mensagens de erro longas
         Rectangle {
             vertical-stretch: 1;
-        }
-
-        if root.error-message == "" && root.user-code == "": Rectangle {
-            height: 3px;
             clip: true;
-            background: Theme.bg-secondary;
-            Rectangle {
-                width: parent.width / 3;
+
+            Flickable {
+                width: parent.width;
                 height: parent.height;
-                x: (parent.width - self.width) * (mod(animation-tick() / 1ms, 1200) / 1200.0);
-                background: Theme.accent;
+                content-width: parent.width;
+                content-height: max(parent.height, body-layout.preferred-height);
+
+                body-layout := VerticalLayout {
+                    width: parent.width;
+                    min-height: parent.height;
+                    padding-left: 24px;
+                    padding-right: 24px;
+                    padding-top: 18px;
+                    padding-bottom: 18px;
+                    spacing: 16px;
+                    alignment: center;
+
+                    HorizontalLayout {
+                        vertical-stretch: 0;
+                        spacing: 24px;
+
+                        // Coluna esquerda: QR Code
+                        VerticalLayout {
+                            horizontal-stretch: 0;
+                            alignment: center;
+                            spacing: 8px;
+
+                            if root.has-qr: Rectangle {
+                                width: 168px;
+                                height: 168px;
+                                border-radius: 10px;
+                                background: #ffffff;
+                                border-width: 1px;
+                                border-color: Theme.border;
+
+                                Image {
+                                    source: root.qr-image;
+                                    width: 152px;
+                                    height: 152px;
+                                    x: 8px;
+                                    y: 8px;
+                                    image-rendering: pixelated;
+                                }
+                            }
+
+                            if !root.has-qr: Rectangle {
+                                width: 168px;
+                                height: 168px;
+                                border-radius: 10px;
+                                background: Theme.bg-secondary;
+                                border-width: 1px;
+                                border-color: Theme.border-subtle;
+
+                                VerticalLayout {
+                                    alignment: center;
+                                    padding: 14px;
+                                    spacing: 10px;
+
+                                    HorizontalLayout {
+                                        alignment: center;
+                                        Image {
+                                            source: @image-url("../../assets/icons/providers/microsoft.svg");
+                                            width: 26px;
+                                            height: 26px;
+                                            opacity: 0.75;
+                                        }
+                                    }
+
+                                    Text {
+                                        text: root.error-message != ""
+                                            ? @tr("Unable to load code")
+                                            : @tr("Requesting sign-in code...");
+                                        font-size: Theme.font-xs;
+                                        color: Theme.text-secondary;
+                                        horizontal-alignment: center;
+                                        wrap: word-wrap;
+                                    }
+                                }
+                            }
+
+                            Text {
+                                text: @tr("Scan with your phone");
+                                font-size: Theme.font-xs;
+                                color: Theme.text-secondary;
+                                horizontal-alignment: center;
+                            }
+                        }
+
+                        // Coluna direita: instruções, código e botões de ação
+                        VerticalLayout {
+                            horizontal-stretch: 1;
+                            alignment: center;
+                            spacing: 14px;
+
+                            VerticalLayout {
+                                spacing: 4px;
+
+                                Text {
+                                    text: @tr("Enter this code in your browser");
+                                    font-size: 16px;
+                                    font-weight: 700;
+                                    color: Theme.text-primary;
+                                    wrap: word-wrap;
+                                }
+
+                                Text {
+                                    text: @tr("Open the Microsoft login page and enter the code below to connect your Minecraft account.");
+                                    font-size: Theme.font-xs;
+                                    color: Theme.text-secondary;
+                                    wrap: word-wrap;
+                                }
+                            }
+
+                            // Caixa do código clicável para copiar rapidamente
+                            Rectangle {
+                                height: 50px;
+                                border-radius: 8px;
+                                background: code-touch.has-hover && root.user-code != ""
+                                    ? Theme.bg-interactive
+                                    : Theme.bg-secondary;
+                                border-width: 1px;
+                                border-color: root.copied-feedback
+                                    ? Theme.accent
+                                    : code-touch.has-hover && root.user-code != ""
+                                        ? Theme.border
+                                        : Theme.border-subtle;
+
+                                code-touch := TouchArea {
+                                    enabled: root.user-code != "";
+                                    mouse-cursor: root.user-code != "" ? pointer : default;
+                                    clicked => { root.copy-code-clicked(root.user-code); }
+                                }
+
+                                HorizontalLayout {
+                                    padding-left: 12px;
+                                    padding-right: 12px;
+
+                                    Text {
+                                        text: root.user-code != "" ? root.user-code : "— — — —";
+                                        font-family: "monospace";
+                                        font-size: 20px;
+                                        font-weight: 700;
+                                        letter-spacing: 3px;
+                                        color: root.user-code != "" ? Theme.accent : Theme.text-disabled;
+                                        horizontal-stretch: 1;
+                                        horizontal-alignment: center;
+                                        vertical-alignment: center;
+                                        overflow: elide;
+                                    }
+                                }
+                            }
+
+                            // Botões Copy Code e Open Browser
+                            HorizontalLayout {
+                                spacing: 8px;
+
+                                CrabButton {
+                                    horizontal-stretch: 1;
+                                    height: 34px;
+                                    horizontal-padding: 12px;
+                                    text: root.copied-feedback ? @tr("Copied!") : @tr("Copy Code");
+                                    icon: root.copied-feedback ? Theme.icon-check : Theme.icon-copy;
+                                    has-icon: true;
+                                    icon-size: 15px;
+                                    variant: "secondary";
+                                    enabled: root.user-code != "";
+                                    clicked => { root.copy-code-clicked(root.user-code); }
+                                }
+
+                                CrabButton {
+                                    horizontal-stretch: 1;
+                                    height: 34px;
+                                    horizontal-padding: 12px;
+                                    text: @tr("Open Browser");
+                                    icon: Theme.icon-external-link;
+                                    has-icon: true;
+                                    icon-size: 15px;
+                                    variant: "primary";
+                                    enabled: root.verification-url != "";
+                                    clicked => { root.open-browser-clicked(root.verification-url); }
+                                }
+                            }
+                        }
+                    }
+
+                    // Banner de erro em largura total abaixo das colunas para manter o layout alinhado
+                    if root.error-message != "": Rectangle {
+                        vertical-stretch: 0;
+                        border-radius: 8px;
+                        background: Theme.error-bg;
+                        border-width: 1px;
+                        border-color: Theme.error-border;
+
+                        HorizontalLayout {
+                            padding-left: 12px;
+                            padding-right: 12px;
+                            padding-top: 10px;
+                            padding-bottom: 10px;
+                            spacing: 10px;
+
+                            VerticalLayout {
+                                alignment: center;
+                                Image {
+                                    source: Theme.icon-x;
+                                    width: 14px;
+                                    height: 14px;
+                                    colorize: Theme.error-text;
+                                }
+                            }
+
+                            Text {
+                                text: root.error-message;
+                                font-size: Theme.font-xs;
+                                color: Theme.error-text;
+                                horizontal-stretch: 1;
+                                wrap: word-wrap;
+                            }
+                        }
+                    }
+                }
             }
         }
 
-        // Indicador de espera
-        if root.error-message == "" && root.status-message != "": Text {
-            text: root.status-message;
-            font-size: Theme.font-xs;
-            color: Theme.text-secondary;
-            horizontal-alignment: center;
-        }
+        // Rodapé fixo com barra de progresso contínua integrada na borda superior
+        Rectangle {
+            height: 56px;
+            vertical-stretch: 0;
+            background: Theme.bg-secondary;
 
-        HorizontalLayout {
-            alignment: center;
+            Rectangle {
+                x: 0px;
+                y: 0px;
+                width: parent.width;
+                height: root.is-in-progress ? 3px : 1px;
+                background: Theme.border-subtle;
+                clip: true;
 
-            CrabButton {
-                text: "Cancel";
-                icon: Theme.icon-x;
-                has-icon: true;
-                variant: "secondary";
-                clicked => {
-                    root.cancel-clicked();
+                if root.is-in-progress: Rectangle {
+                    y: 0px;
+                    height: parent.height;
+                    width: Theme.disable-special-effects ? parent.width * 0.35 : parent.width * 0.28;
+                    border-radius: 2px;
+                    x: Theme.disable-special-effects
+                        ? (parent.width - self.width) / 2
+                        : -self.width + (parent.width + self.width) * (mod(animation-tick() / 1ms, 1600) / 1600.0);
+                    background: Theme.accent;
+                }
+            }
+
+            HorizontalLayout {
+                x: 0px;
+                y: 3px;
+                width: parent.width;
+                height: parent.height - 3px;
+                padding-left: 22px;
+                padding-right: 22px;
+                spacing: 12px;
+
+                HorizontalLayout {
+                    horizontal-stretch: 1;
+                    spacing: 8px;
+                    alignment: start;
+
+                    if root.is-in-progress: VerticalLayout {
+                        alignment: center;
+                        Rectangle {
+                            width: 7px;
+                            height: 7px;
+                            border-radius: 4px;
+                            background: Theme.accent;
+                        }
+                    }
+
+                    Text {
+                        text: root.error-message != ""
+                            ? @tr("Authentication interrupted.")
+                            : root.status-message;
+                        font-size: Theme.font-xs;
+                        color: root.error-message != "" ? Theme.error-text : Theme.text-secondary;
+                        horizontal-stretch: 1;
+                        overflow: elide;
+                        vertical-alignment: center;
+                    }
+                }
+
+                CrabButton {
+                    text: @tr("Cancel");
+                    icon: Theme.icon-x;
+                    has-icon: true;
+                    icon-size: 14px;
+                    height: 32px;
+                    horizontal-padding: 14px;
+                    variant: "secondary";
+                    y: (parent.height - self.height) / 2;
+                    clicked => { root.cancel-clicked(); }
                 }
             }
         }

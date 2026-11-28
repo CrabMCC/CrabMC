@@ -11,7 +11,7 @@ export struct ConsoleLogLine {
 }
 
 export component ConsoleWindow inherits Window {
-    title: "Minecraft Console — Crab Launcher";
+    title: @tr("Minecraft Console — Crab Launcher");
     icon: @image-url("../../assets/branding/logo-icon.svg");
     default-font-family: Theme.font-family;
     forward-focus: console-key-scope;
@@ -144,11 +144,11 @@ export component ConsoleWindow inherits Window {
                 }
 
                 CrabButton {
-                    text: root.copied-feedback ? "Copied!" : "Copy Log";
+                    text: root.copied-feedback ? @tr("Copied!") : @tr("Copy Log");
                     icon: root.copied-feedback ? Theme.icon-check : Theme.icon-copy;
                     has-icon: true;
                     variant: "secondary";
-                    tooltip: "Copy all console lines to clipboard";
+                    tooltip: @tr("Copy all console lines to clipboard");
                     y: (parent.height - self.height) / 2;
                     clicked => {
                         root.copy-log-clicked();
@@ -156,11 +156,11 @@ export component ConsoleWindow inherits Window {
                 }
 
                 CrabButton {
-                    text: "Clear";
+                    text: @tr("Clear");
                     icon: Theme.icon-trash;
                     has-icon: true;
                     variant: "secondary";
-                    tooltip: "Clear visible console output";
+                    tooltip: @tr("Clear visible console output");
                     y: (parent.height - self.height) / 2;
                     clicked => {
                         if (root.confirm-before-clear) {
@@ -172,11 +172,11 @@ export component ConsoleWindow inherits Window {
                 }
 
                 CrabButton {
-                    text: "Logs Folder";
+                    text: @tr("Logs Folder");
                     icon: Theme.icon-folder;
                     has-icon: true;
                     variant: "secondary";
-                    tooltip: "Open Minecraft logs directory";
+                    tooltip: @tr("Open Minecraft logs directory");
                     y: (parent.height - self.height) / 2;
                     clicked => {
                         root.open-log-folder-clicked();
@@ -184,12 +184,12 @@ export component ConsoleWindow inherits Window {
                 }
 
                 CrabButton {
-                    text: "Stop Game";
+                    text: @tr("Stop Game");
                     icon: Theme.icon-square;
                     has-icon: true;
                     variant: "danger";
                     enabled: root.is-running;
-                    tooltip: "Terminate running Minecraft process";
+                    tooltip: @tr("Terminate running Minecraft process");
                     tooltip-align: "end";
                     y: (parent.height - self.height) / 2;
                     clicked => {
@@ -217,7 +217,7 @@ export component ConsoleWindow inherits Window {
                 spacing: Theme.space-sm;
 
                 Text {
-                    text: "Clear visible console output? Log files on disk are preserved.";
+                    text: @tr("Clear visible console output? Log files on disk are preserved.");
                     font-size: Theme.font-xs;
                     color: Theme.warning-text;
                     horizontal-stretch: 1;
@@ -225,14 +225,14 @@ export component ConsoleWindow inherits Window {
                 }
 
                 CrabButton {
-                    text: "Cancel";
+                    text: @tr("Cancel");
                     variant: "secondary";
                     y: (parent.height - self.height) / 2;
                     clicked => { root.show-clear-confirm = false; }
                 }
 
                 CrabButton {
-                    text: "Confirm Clear";
+                    text: @tr("Confirm Clear");
                     variant: "danger";
                     y: (parent.height - self.height) / 2;
                     clicked => {
@@ -257,7 +257,7 @@ export component ConsoleWindow inherits Window {
                     horizontal-stretch: 1;
                     y: (parent.height - self.height) / 2;
                     text <=> root.search-query;
-                    placeholder: "Filter logs...";
+                    placeholder: @tr("Filter logs...");
                     leading-icon: Theme.icon-search;
                     has-leading-icon: true;
                     edited(q) => {
@@ -266,7 +266,7 @@ export component ConsoleWindow inherits Window {
                 }
 
                 Text {
-                    text: root.lines.length == 1 ? "1 line" : root.lines.length + " lines";
+                    text: root.lines.length == 1 ? @tr("1 line") : root.lines.length + @tr(" lines");
                     font-size: Theme.font-xs;
                     color: Theme.text-disabled;
                     vertical-alignment: center;
@@ -281,13 +281,13 @@ export component ConsoleWindow inherits Window {
 
                 CrabCheckbox {
                     y: (parent.height - self.height) / 2;
-                    label: "Word Wrap";
+                    label: @tr("Word Wrap");
                     checked <=> root.word-wrap;
                 }
 
                 CrabCheckbox {
                     y: (parent.height - self.height) / 2;
-                    label: "Autoscroll";
+                    label: @tr("Autoscroll");
                     checked <=> root.autoscroll;
                 }
             }

@@ -5,7 +5,7 @@ import { CrabDialogFrame } from "../components/dialog-window.slint";
 
 /// Janela nativa para adicionar ou editar um servidor na aba Servers.
 export component ServerDialogWindow inherits Window {
-    title: "Add Server — Crab Launcher";
+    title: @tr("Add Server — Crab Launcher");
     icon: @image-url("../../assets/branding/logo-icon.svg");
     default-font-family: Theme.font-family;
     preferred-width: 390px;
@@ -28,13 +28,13 @@ export component ServerDialogWindow inherits Window {
     CrabDialogFrame {
         width: parent.width;
         height: parent.height;
-        heading: "Add Server";
-        subtitle: "Add a multiplayer server to servers.dat.";
+        heading: @tr("Add Server");
+        subtitle: @tr("Add a multiplayer server to servers.dat.");
         escape-pressed => { root.cancelled(); }
 
         name-field := CrabTextInput {
             text <=> root.server-name;
-            placeholder: "Server Name";
+            placeholder: @tr("Server Name");
             accepted => {
                 if (root.server-name != "" && root.server-address != "") {
                     root.confirmed(root.server-name, root.server-address);
@@ -44,7 +44,7 @@ export component ServerDialogWindow inherits Window {
 
         CrabTextInput {
             text <=> root.server-address;
-            placeholder: "Server Address (e.g. play.example.net)";
+            placeholder: @tr("Server Address (e.g. play.example.net)");
             accepted => {
                 if (root.server-name != "" && root.server-address != "") {
                     root.confirmed(root.server-name, root.server-address);
@@ -69,7 +69,7 @@ export component ServerDialogWindow inherits Window {
             alignment: end;
 
             CrabButton {
-                text: "Cancel";
+                text: @tr("Cancel");
                 icon: Theme.icon-x;
                 has-icon: true;
                 variant: "secondary";
@@ -77,7 +77,7 @@ export component ServerDialogWindow inherits Window {
             }
 
             CrabButton {
-                text: "Add Server";
+                text: @tr("Add Server");
                 icon: Theme.icon-check;
                 has-icon: true;
                 variant: "primary";

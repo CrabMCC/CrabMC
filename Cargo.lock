@@ -811,6 +811,7 @@ dependencies = [
  "qrcode",
  "regex",
  "reqwest",
+ "rspolib",
  "serde",
  "serde_json",
  "sha1",

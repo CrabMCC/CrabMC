@@ -1,3 +1,4 @@
+import { Strings } from "../strings.slint";
 import { ListView, TextEdit } from "std-widgets.slint";
 import { Theme } from "../theme.slint";
 import { CrabButton } from "../components/button.slint";
@@ -9,6 +10,7 @@ import { CrabDropdown, DropdownOption } from "../components/dropdown.slint";
 import { NavigationItem } from "../components/navigation-item.slint";
 import { SettingsSection } from "../components/settings-section.slint";
 import { CrabStatusBanner } from "../components/status-banner.slint";
+import { CrabContextMenu, ContextMenuItem } from "../components/context-menu.slint";
 import { DescriptionBlockItem } from "download-mods-window.slint";
 
 export struct GroupOption {
@@ -97,7 +99,7 @@ export struct SessionLogLine {
 
 /// Janela Edit Instance reformulada em 4 regiões (referência: Prism Launcher).
 export component EditInstanceWindow inherits Window {
-    title: "Edit Instance — " + root.instance-name;
+    title: @tr("Edit Instance — ") + root.instance-name;
     icon: @image-url("../../assets/branding/logo-icon.svg");
     default-font-family: Theme.font-family;
     preferred-width: 980px;
@@ -207,7 +209,6 @@ export component EditInstanceWindow inherits Window {
     callback download-mods-clicked();
     callback check-mod-updates-clicked();
     callback verify-dependencies-clicked();
-    private property <bool> show-updates-menu: false;
     callback change-mod-version-clicked(string);
     callback add-mod-file-clicked();
     callback view-mod-homepage-clicked(string);
@@ -336,10 +337,10 @@ export component EditInstanceWindow inherits Window {
     in-out property <bool> override-tweaks: false;
     in-out property <bool> enable-gamemode: false;
     in property <bool> gamemode-available: false;
-    in property <string> gamemode-status: "Not Installed";
+    in property <string> gamemode-status: @tr("Not Installed");
     in-out property <bool> enable-mangohud: false;
     in property <bool> mangohud-available: false;
-    in property <string> mangohud-status: "Not Installed";
+    in property <string> mangohud-status: @tr("Not Installed");
     in-out property <bool> use-discrete-gpu: false;
     in property <bool> discrete-gpu-available: false;
     in property <string> gpu-detail: "";
@@ -472,7 +473,7 @@ export component EditInstanceWindow inherits Window {
                     spacing: Theme.space-xs;
 
                     NavigationItem {
-                        label: "Version";
+                        label: @tr("Version");
                         icon: root.has-instance-icon
                             ? root.instance-icon
                             : Theme.icon-cube;
@@ -500,7 +501,7 @@ export component EditInstanceWindow inherits Window {
                     }
 
                     NavigationItem {
-                        label: "Texture Packs";
+                        label: @tr("Texture Packs");
                         icon: Theme.icon-palette;
                         selected: root.active-page == 2;
                         clicked => {
@@ -510,7 +511,7 @@ export component EditInstanceWindow inherits Window {
                     }
 
                     NavigationItem {
-                        label: "Shader Packs";
+                        label: @tr("Shader Packs");
                         icon: Theme.icon-layers;
                         selected: root.active-page == 3;
                         clicked => {
@@ -520,7 +521,7 @@ export component EditInstanceWindow inherits Window {
                     }
 
                     NavigationItem {
-                        label: "Worlds";
+                        label: @tr("Worlds");
                         icon: Theme.icon-folder;
                         selected: root.active-page == 4;
                         clicked => {
@@ -530,7 +531,7 @@ export component EditInstanceWindow inherits Window {
                     }
 
                     NavigationItem {
-                        label: "Servers";
+                        label: @tr("Servers");
                         icon: Theme.icon-terminal;
                         selected: root.active-page == 5;
                         clicked => {
@@ -540,7 +541,7 @@ export component EditInstanceWindow inherits Window {
                     }
 
                     NavigationItem {
-                        label: "Screenshots";
+                        label: @tr("Screenshots");
                         icon: Theme.icon-palette;
                         selected: root.active-page == 6;
                         clicked => {
@@ -560,7 +561,7 @@ export component EditInstanceWindow inherits Window {
                     }
 
                     NavigationItem {
-                        label: "Settings";
+                        label: @tr("Settings");
                         icon: Theme.icon-settings;
                         selected: root.active-page == 8;
                         clicked => { root.active-page = 8; }
@@ -581,7 +582,7 @@ export component EditInstanceWindow inherits Window {
                     spacing: Theme.space-sm;
 
                     Text {
-                        text: "Components";
+                        text: @tr("Components");
                         font-size: Theme.font-lg;
                         font-weight: 600;
                         color: Theme.text-primary;
@@ -605,8 +606,8 @@ export component EditInstanceWindow inherits Window {
                                     padding-right: Theme.space-md;
                                     spacing: Theme.space-sm;
 
-                                    Text { text: "Name"; font-size: Theme.font-xs; font-weight: 600; color: Theme.text-secondary; horizontal-stretch: 1; min-width: 0px; vertical-alignment: center; }
-                                    Text { text: "Version"; font-size: Theme.font-xs; font-weight: 600; color: Theme.text-secondary; width: 130px; vertical-alignment: center; }
+                                    Text { text: @tr("Name"); font-size: Theme.font-xs; font-weight: 600; color: Theme.text-secondary; horizontal-stretch: 1; min-width: 0px; vertical-alignment: center; }
+                                    Text { text: @tr("Version"); font-size: Theme.font-xs; font-weight: 600; color: Theme.text-secondary; width: 130px; vertical-alignment: center; }
                                     Text { text: "Status"; font-size: Theme.font-xs; font-weight: 600; color: Theme.text-secondary; width: 100px; horizontal-alignment: right; vertical-alignment: center; }
                                 }
                             }
@@ -704,7 +705,7 @@ export component EditInstanceWindow inherits Window {
                                             overflow: elide;
                                         }
                                         Text {
-                                            text: comp.status;
+                                            text: Strings.status(comp.status);
                                             font-size: Theme.font-xs;
                                             color: Theme.text-secondary;
                                             width: 100px;
@@ -741,7 +742,7 @@ export component EditInstanceWindow inherits Window {
                             padding-right: Theme.space-sm;
                             spacing: Theme.space-sm;
                             Text {
-                                text: "This instance has no modloader (Fabric, Forge or NeoForge). Install a loader to use conventional mods.";
+                                text: @tr("This instance has no modloader (Fabric, Forge or NeoForge). Install a loader to use conventional mods.");
                                 font-size: Theme.font-xs;
                                 color: Theme.warning-text;
                                 horizontal-stretch: 1;
@@ -749,7 +750,7 @@ export component EditInstanceWindow inherits Window {
                                 overflow: elide;
                             }
                             CrabButton {
-                                text: "Install Loader";
+                                text: @tr("Install Loader");
                                 icon: Theme.icon-download;
                                 has-icon: true;
                                 variant: "secondary";
@@ -789,19 +790,19 @@ export component EditInstanceWindow inherits Window {
                                     padding-right: Theme.space-md;
                                     spacing: Theme.space-sm;
 
-                                    Text { text: "Enable"; font-size: Theme.font-xs; font-weight: 600; color: Theme.text-secondary; width: 46px; vertical-alignment: center; }
-                                    Text { text: "Icon"; font-size: Theme.font-xs; font-weight: 600; color: Theme.text-secondary; width: 28px; vertical-alignment: center; }
-                                    Text { text: "Name"; font-size: Theme.font-xs; font-weight: 600; color: Theme.text-secondary; horizontal-stretch: 2; vertical-alignment: center; }
-                                    Text { text: "Version"; font-size: Theme.font-xs; font-weight: 600; color: Theme.text-secondary; width: 84px; vertical-alignment: center; }
-                                    Text { text: "Last Modified"; font-size: Theme.font-xs; font-weight: 600; color: Theme.text-secondary; width: 88px; vertical-alignment: center; }
-                                    Text { text: "Provider"; font-size: Theme.font-xs; font-weight: 600; color: Theme.text-secondary; width: 76px; vertical-alignment: center; }
+                                    Text { text: @tr("Enable"); font-size: Theme.font-xs; font-weight: 600; color: Theme.text-secondary; width: 46px; vertical-alignment: center; }
+                                    Text { text: @tr("Icon"); font-size: Theme.font-xs; font-weight: 600; color: Theme.text-secondary; width: 28px; vertical-alignment: center; }
+                                    Text { text: @tr("Name"); font-size: Theme.font-xs; font-weight: 600; color: Theme.text-secondary; horizontal-stretch: 2; vertical-alignment: center; }
+                                    Text { text: @tr("Version"); font-size: Theme.font-xs; font-weight: 600; color: Theme.text-secondary; width: 84px; vertical-alignment: center; }
+                                    Text { text: @tr("Last Modified"); font-size: Theme.font-xs; font-weight: 600; color: Theme.text-secondary; width: 88px; vertical-alignment: center; }
+                                    Text { text: @tr("Provider"); font-size: Theme.font-xs; font-weight: 600; color: Theme.text-secondary; width: 76px; vertical-alignment: center; }
                                 }
                             }
 
                             if root.mods.length == 0: Rectangle {
                                 vertical-stretch: 1;
                                 Text {
-                                    text: "No mods installed in .minecraft/mods/.";
+                                    text: @tr("No mods installed in .minecraft/mods/.");
                                     font-size: Theme.font-sm;
                                     color: Theme.text-secondary;
                                     horizontal-alignment: center;
@@ -1042,7 +1043,7 @@ export component EditInstanceWindow inherits Window {
                                     }
 
                                     if root.selected-mod-author != "": Text {
-                                        text: "by " + root.selected-mod-author;
+                                        text: @tr("by ") + root.selected-mod-author;
                                         font-size: Theme.font-sm;
                                         color: Theme.text-secondary;
                                         vertical-alignment: center;
@@ -1053,7 +1054,7 @@ export component EditInstanceWindow inherits Window {
                                 Text {
                                     text: root.selected-mod-description != ""
                                         ? root.selected-mod-description
-                                        : "Local mod file (" + root.selected-mod-file + ")";
+                                        : @tr("Local mod file (") + root.selected-mod-file + ")";
                                     font-size: Theme.font-xs;
                                     color: Theme.text-secondary;
                                     wrap: word-wrap;
@@ -1066,7 +1067,7 @@ export component EditInstanceWindow inherits Window {
                     // Barra de pesquisa abaixo da tabela de mods
                     CrabTextInput {
                         text <=> root.mod-search-query;
-                        placeholder: "Search installed mods...";
+                        placeholder: @tr("Search installed mods...");
                         leading-icon: Theme.icon-search;
                         has-leading-icon: true;
                         edited => { root.refresh-mods-clicked(); }
@@ -1097,18 +1098,18 @@ export component EditInstanceWindow inherits Window {
                                     padding-right: Theme.space-md;
                                     spacing: Theme.space-sm;
 
-                                    Text { text: "Icon"; font-size: Theme.font-xs; font-weight: 600; color: Theme.text-secondary; width: 32px; vertical-alignment: center; }
-                                    Text { text: "Name"; font-size: Theme.font-xs; font-weight: 600; color: Theme.text-secondary; horizontal-stretch: 2; vertical-alignment: center; }
-                                    Text { text: "Version / Format"; font-size: Theme.font-xs; font-weight: 600; color: Theme.text-secondary; width: 108px; vertical-alignment: center; }
-                                    Text { text: "Last Modified"; font-size: Theme.font-xs; font-weight: 600; color: Theme.text-secondary; width: 104px; vertical-alignment: center; }
-                                    Text { text: "Provider"; font-size: Theme.font-xs; font-weight: 600; color: Theme.text-secondary; width: 76px; vertical-alignment: center; }
+                                    Text { text: @tr("Icon"); font-size: Theme.font-xs; font-weight: 600; color: Theme.text-secondary; width: 32px; vertical-alignment: center; }
+                                    Text { text: @tr("Name"); font-size: Theme.font-xs; font-weight: 600; color: Theme.text-secondary; horizontal-stretch: 2; vertical-alignment: center; }
+                                    Text { text: @tr("Version / Format"); font-size: Theme.font-xs; font-weight: 600; color: Theme.text-secondary; width: 108px; vertical-alignment: center; }
+                                    Text { text: @tr("Last Modified"); font-size: Theme.font-xs; font-weight: 600; color: Theme.text-secondary; width: 104px; vertical-alignment: center; }
+                                    Text { text: @tr("Provider"); font-size: Theme.font-xs; font-weight: 600; color: Theme.text-secondary; width: 76px; vertical-alignment: center; }
                                 }
                             }
 
                             if root.texture-packs.length == 0: Rectangle {
                                 vertical-stretch: 1;
                                 Text {
-                                    text: "No texture or resource packs installed.";
+                                    text: @tr("No texture or resource packs installed.");
                                     font-size: Theme.font-sm;
                                     color: Theme.text-secondary;
                                     horizontal-alignment: center;
@@ -1381,7 +1382,7 @@ export component EditInstanceWindow inherits Window {
                                     }
 
                                     if root.selected-texture-pack-author != "": Text {
-                                        text: "by " + root.selected-texture-pack-author;
+                                        text: @tr("by ") + root.selected-texture-pack-author;
                                         font-size: Theme.font-sm;
                                         color: Theme.text-secondary;
                                         vertical-alignment: center;
@@ -1392,7 +1393,7 @@ export component EditInstanceWindow inherits Window {
                                 Text {
                                     text: root.selected-texture-pack-description != ""
                                         ? root.selected-texture-pack-description
-                                        : "Local resource pack (" + root.selected-texture-pack + ")";
+                                        : @tr("Local resource pack (") + root.selected-texture-pack + ")";
                                     font-size: Theme.font-xs;
                                     color: Theme.text-secondary;
                                     wrap: word-wrap;
@@ -1405,7 +1406,7 @@ export component EditInstanceWindow inherits Window {
                     // Barra de pesquisa abaixo da lista
                     CrabTextInput {
                         text <=> root.texture-pack-search;
-                        placeholder: "Search installed resource packs...";
+                        placeholder: @tr("Search installed resource packs...");
                         leading-icon: Theme.icon-search;
                         has-leading-icon: true;
                         edited => { root.refresh-texture-packs-clicked(); }
@@ -1427,7 +1428,7 @@ export component EditInstanceWindow inherits Window {
                             padding-left: Theme.space-sm;
                             padding-right: Theme.space-sm;
                             Text {
-                                text: "No known shader mod (Iris / Oculus) detected in this instance. You can still download or add shaders.";
+                                text: @tr("No known shader mod (Iris / Oculus) detected in this instance. You can still download or add shaders.");
                                 font-size: Theme.font-xs;
                                 color: Theme.warning-text;
                                 vertical-alignment: center;
@@ -1455,18 +1456,18 @@ export component EditInstanceWindow inherits Window {
                                     padding-right: Theme.space-md;
                                     spacing: Theme.space-sm;
 
-                                    Text { text: "Icon"; font-size: Theme.font-xs; font-weight: 600; color: Theme.text-secondary; width: 32px; vertical-alignment: center; }
-                                    Text { text: "Name"; font-size: Theme.font-xs; font-weight: 600; color: Theme.text-secondary; horizontal-stretch: 2; vertical-alignment: center; }
-                                    Text { text: "Version"; font-size: Theme.font-xs; font-weight: 600; color: Theme.text-secondary; width: 108px; vertical-alignment: center; }
-                                    Text { text: "Last Modified"; font-size: Theme.font-xs; font-weight: 600; color: Theme.text-secondary; width: 104px; vertical-alignment: center; }
-                                    Text { text: "Provider"; font-size: Theme.font-xs; font-weight: 600; color: Theme.text-secondary; width: 76px; vertical-alignment: center; }
+                                    Text { text: @tr("Icon"); font-size: Theme.font-xs; font-weight: 600; color: Theme.text-secondary; width: 32px; vertical-alignment: center; }
+                                    Text { text: @tr("Name"); font-size: Theme.font-xs; font-weight: 600; color: Theme.text-secondary; horizontal-stretch: 2; vertical-alignment: center; }
+                                    Text { text: @tr("Version"); font-size: Theme.font-xs; font-weight: 600; color: Theme.text-secondary; width: 108px; vertical-alignment: center; }
+                                    Text { text: @tr("Last Modified"); font-size: Theme.font-xs; font-weight: 600; color: Theme.text-secondary; width: 104px; vertical-alignment: center; }
+                                    Text { text: @tr("Provider"); font-size: Theme.font-xs; font-weight: 600; color: Theme.text-secondary; width: 76px; vertical-alignment: center; }
                                 }
                             }
 
                             if root.shader-packs.length == 0: Rectangle {
                                 vertical-stretch: 1;
                                 Text {
-                                    text: "No shader packs installed in .minecraft/shaderpacks/.";
+                                    text: @tr("No shader packs installed in .minecraft/shaderpacks/.");
                                     font-size: Theme.font-sm;
                                     color: Theme.text-secondary;
                                     horizontal-alignment: center;
@@ -1695,7 +1696,7 @@ export component EditInstanceWindow inherits Window {
                                     }
 
                                     if root.selected-shader-pack-author != "": Text {
-                                        text: "by " + root.selected-shader-pack-author;
+                                        text: @tr("by ") + root.selected-shader-pack-author;
                                         font-size: Theme.font-sm;
                                         color: Theme.text-secondary;
                                         vertical-alignment: center;
@@ -1706,7 +1707,7 @@ export component EditInstanceWindow inherits Window {
                                 Text {
                                     text: root.selected-shader-pack-description != ""
                                         ? root.selected-shader-pack-description
-                                        : "Local shader pack (" + root.selected-shader-pack + ")";
+                                        : @tr("Local shader pack (") + root.selected-shader-pack + ")";
                                     font-size: Theme.font-xs;
                                     color: Theme.text-secondary;
                                     wrap: word-wrap;
@@ -1719,7 +1720,7 @@ export component EditInstanceWindow inherits Window {
                     // Barra de pesquisa abaixo da lista
                     CrabTextInput {
                         text <=> root.shader-pack-search;
-                        placeholder: "Search installed shader packs...";
+                        placeholder: @tr("Search installed shader packs...");
                         leading-icon: Theme.icon-search;
                         has-leading-icon: true;
                         edited => { root.refresh-shader-packs-clicked(); }
@@ -1740,7 +1741,7 @@ export component EditInstanceWindow inherits Window {
                         clip: true;
 
                         if root.worlds.length == 0: Text {
-                            text: "No worlds found in saves/.";
+                            text: @tr("No worlds found in saves/.");
                             font-size: Theme.font-sm;
                             color: Theme.text-secondary;
                             horizontal-alignment: center;
@@ -1813,7 +1814,7 @@ export component EditInstanceWindow inherits Window {
 
                     CrabTextInput {
                         text <=> root.world-search;
-                        placeholder: "Search worlds...";
+                        placeholder: @tr("Search worlds...");
                         leading-icon: Theme.icon-search;
                         has-leading-icon: true;
                         edited => { root.refresh-worlds-clicked(); }
@@ -1834,7 +1835,7 @@ export component EditInstanceWindow inherits Window {
                         clip: true;
 
                         if root.servers.length == 0: Text {
-                            text: "No multiplayer servers registered in servers.dat.";
+                            text: @tr("No multiplayer servers registered in servers.dat.");
                             font-size: Theme.font-sm;
                             color: Theme.text-secondary;
                             horizontal-alignment: center;
@@ -1916,7 +1917,7 @@ export component EditInstanceWindow inherits Window {
                     spacing: Theme.space-sm;
 
                     Text {
-                        text: "Screenshots";
+                        text: @tr("Screenshots");
                         font-size: Theme.font-lg;
                         font-weight: 600;
                         color: Theme.text-primary;
@@ -1931,7 +1932,7 @@ export component EditInstanceWindow inherits Window {
                         clip: true;
 
                         if root.screenshots.length == 0: Text {
-                            text: "No screenshots found in screenshots/.";
+                            text: @tr("No screenshots found in screenshots/.");
                             font-size: Theme.font-sm;
                             color: Theme.text-secondary;
                             horizontal-alignment: center;
@@ -2012,7 +2013,7 @@ export component EditInstanceWindow inherits Window {
                             vertical-alignment: center;
                         }
                         CrabButton {
-                            text: "Copy";
+                            text: @tr("Copy");
                             icon: Theme.icon-copy;
                             has-icon: true;
                             variant: "secondary";
@@ -2020,7 +2021,7 @@ export component EditInstanceWindow inherits Window {
                             clicked => { root.copy-log-clicked(root.selected-log-file); }
                         }
                         CrabButton {
-                            text: "Export";
+                            text: @tr("Export");
                             icon: Theme.icon-download;
                             has-icon: true;
                             variant: "secondary";
@@ -2028,7 +2029,7 @@ export component EditInstanceWindow inherits Window {
                             clicked => { root.export-log-clicked(root.selected-log-file); }
                         }
                         CrabButton {
-                            text: "Delete";
+                            text: @tr("Delete");
                             icon: Theme.icon-trash;
                             has-icon: true;
                             variant: "danger";
@@ -2036,7 +2037,7 @@ export component EditInstanceWindow inherits Window {
                             clicked => { root.delete-log-clicked(root.selected-log-file); }
                         }
                         CrabButton {
-                            text: "Open Folder";
+                            text: @tr("Open Folder");
                             icon: Theme.icon-folder;
                             has-icon: true;
                             variant: "secondary";
@@ -2053,7 +2054,7 @@ export component EditInstanceWindow inherits Window {
 
                     CrabTextInput {
                         text <=> root.log-search-query;
-                        placeholder: "Search log lines...";
+                        placeholder: @tr("Search log lines...");
                         leading-icon: Theme.icon-search;
                         has-leading-icon: true;
                         edited => { root.select-log-file(root.selected-log-file); }
@@ -2073,7 +2074,7 @@ export component EditInstanceWindow inherits Window {
                             clip: true;
 
                             if root.session-logs.length == 0: Text {
-                                text: "No logs found.";
+                                text: @tr("No logs found.");
                                 font-size: Theme.font-sm;
                                 color: Theme.text-secondary;
                                 horizontal-alignment: center;
@@ -2127,7 +2128,7 @@ export component EditInstanceWindow inherits Window {
                             clip: true;
 
                             if root.session-log-lines.length == 0: Text {
-                                text: "Select a log session to inspect output.";
+                                text: @tr("Select a log session to inspect output.");
                                 font-size: Theme.font-sm;
                                 color: Theme.text-secondary;
                                 horizontal-alignment: center;
@@ -2174,13 +2175,13 @@ export component EditInstanceWindow inherits Window {
                             horizontal-stretch: 1;
                             spacing: 2px;
                             Text {
-                                text: "Instance Settings";
+                                text: @tr("Instance Settings");
                                 font-size: Theme.font-xl;
                                 font-weight: 600;
                                 color: Theme.text-primary;
                             }
                             Text {
-                                text: "Unchecked sections inherit effective global launcher settings automatically.";
+                                text: @tr("Unchecked sections inherit effective global launcher settings automatically.");
                                 font-size: Theme.font-xs;
                                 color: Theme.text-secondary;
                             }
@@ -2191,7 +2192,7 @@ export component EditInstanceWindow inherits Window {
                             HorizontalLayout {
                                 spacing: Theme.space-xs;
                                 CrabButton {
-                                    text: "Reset to Global";
+                                    text: @tr("Reset to Global");
                                     icon: Theme.icon-refresh;
                                     has-icon: true;
                                     variant: "secondary";
@@ -2205,7 +2206,7 @@ export component EditInstanceWindow inherits Window {
                                     }
                                 }
                                 CrabButton {
-                                    text: "Open Global Settings";
+                                    text: @tr("Open Global Settings");
                                     icon: Theme.icon-settings;
                                     has-icon: true;
                                     variant: "secondary";
@@ -2227,7 +2228,7 @@ export component EditInstanceWindow inherits Window {
                             spacing: Theme.space-sm;
 
                             Text {
-                                text: "Reset all " + root.active-override-count + " custom instance overrides back to global defaults?";
+                                text: @tr("Reset all ") + root.active-override-count + @tr(" custom instance overrides back to global defaults?");
                                 font-size: Theme.font-xs;
                                 color: Theme.warning-text;
                                 horizontal-stretch: 1;
@@ -2235,12 +2236,12 @@ export component EditInstanceWindow inherits Window {
                             }
 
                             CrabButton {
-                                text: "Cancel";
+                                text: @tr("Cancel");
                                 variant: "secondary";
                                 clicked => { root.show-reset-confirm = false; }
                             }
                             CrabButton {
-                                text: "Reset All";
+                                text: @tr("Reset All");
                                 variant: "danger";
                                 clicked => {
                                     root.show-reset-confirm = false;
@@ -2273,7 +2274,7 @@ export component EditInstanceWindow inherits Window {
                             alignment: start;
 
                             CrabButton {
-                                text: "General";
+                                text: @tr("General");
                                 icon: Theme.icon-settings;
                                 has-icon: true;
                                 variant: root.settings-subtab == 0 ? "primary" : "secondary";
@@ -2297,7 +2298,7 @@ export component EditInstanceWindow inherits Window {
                             }
 
                             CrabButton {
-                                text: "Tweaks";
+                                text: @tr("Tweaks");
                                 icon: Theme.icon-sliders-horizontal;
                                 has-icon: true;
                                 variant: root.settings-subtab == 3 ? "primary" : "secondary";
@@ -2325,20 +2326,20 @@ export component EditInstanceWindow inherits Window {
                                 spacing: 12px;
 
                                 SettingsSection {
-                                    title: "Instance Information";
+                                    title: @tr("Instance Information");
 
                                     HorizontalLayout {
                                         spacing: Theme.space-md;
                                         VerticalLayout {
                                             horizontal-stretch: 1;
                                             spacing: 4px;
-                                            Text { text: "Instance Name"; font-size: Theme.font-xs; color: Theme.text-secondary; }
-                                            CrabTextInput { text <=> root.instance-name; placeholder: "Instance name"; edited => { root.has-unsaved-changes = true; } }
+                                            Text { text: @tr("Instance Name"); font-size: Theme.font-xs; color: Theme.text-secondary; }
+                                            CrabTextInput { text <=> root.instance-name; placeholder: @tr("Instance name"); edited => { root.has-unsaved-changes = true; } }
                                         }
                                         VerticalLayout {
                                             width: 220px;
                                             spacing: 4px;
-                                            Text { text: "Group"; font-size: Theme.font-xs; color: Theme.text-secondary; }
+                                            Text { text: @tr("Group"); font-size: Theme.font-xs; color: Theme.text-secondary; }
                                             CrabDropdown {
                                                 height: Theme.button-height;
                                                 options: root.group-dropdown-options;
@@ -2351,23 +2352,23 @@ export component EditInstanceWindow inherits Window {
                                 }
 
                                 SettingsSection {
-                                    title: "Game Window";
+                                    title: @tr("Game Window");
 
                                     CrabCheckbox {
-                                        label: "Override global window settings";
+                                        label: @tr("Override global window settings");
                                         checked <=> root.override-window;
                                         toggled => { root.has-unsaved-changes = true; }
                                     }
 
                                     CrabCheckbox {
-                                        label: "Start Minecraft in Fullscreen";
+                                        label: @tr("Start Minecraft in Fullscreen");
                                         checked <=> root.start-fullscreen;
                                         enabled: root.override-window;
                                         toggled => { root.has-unsaved-changes = true; }
                                     }
 
                                     CrabCheckbox {
-                                        label: "Use Custom Window Resolution";
+                                        label: @tr("Use Custom Window Resolution");
                                         checked <=> root.use-custom-resolution;
                                         enabled: root.override-window && !root.start-fullscreen;
                                         toggled => { root.has-unsaved-changes = true; }
@@ -2375,7 +2376,7 @@ export component EditInstanceWindow inherits Window {
 
                                     VerticalLayout {
                                         spacing: 4px;
-                                        Text { text: "Resolution Preset"; font-size: Theme.font-xs; color: Theme.text-secondary; }
+                                        Text { text: @tr("Resolution Preset"); font-size: Theme.font-xs; color: Theme.text-secondary; }
                                         CrabDropdown {
                                             width: 260px;
                                             options: root.resolution-preset-options;
@@ -2392,7 +2393,7 @@ export component EditInstanceWindow inherits Window {
                                         VerticalLayout {
                                             width: 148px;
                                             spacing: 4px;
-                                            Text { text: "Width (px)"; font-size: Theme.font-xs; color: Theme.text-secondary; }
+                                            Text { text: @tr("Width (px)"); font-size: Theme.font-xs; color: Theme.text-secondary; }
                                             CrabNumberInput {
                                                 text <=> root.window-width;
                                                 enabled: root.override-window && root.use-custom-resolution && !root.start-fullscreen;
@@ -2406,7 +2407,7 @@ export component EditInstanceWindow inherits Window {
                                         VerticalLayout {
                                             width: 148px;
                                             spacing: 4px;
-                                            Text { text: "Height (px)"; font-size: Theme.font-xs; color: Theme.text-secondary; }
+                                            Text { text: @tr("Height (px)"); font-size: Theme.font-xs; color: Theme.text-secondary; }
                                             CrabNumberInput {
                                                 text <=> root.window-height;
                                                 enabled: root.override-window && root.use-custom-resolution && !root.start-fullscreen;
@@ -2421,16 +2422,16 @@ export component EditInstanceWindow inherits Window {
                                 }
 
                                 SettingsSection {
-                                    title: "Launcher Behavior";
+                                    title: @tr("Launcher Behavior");
 
                                     CrabCheckbox {
-                                        label: "Override Global Launcher Behavior";
+                                        label: @tr("Override Global Launcher Behavior");
                                         checked <=> root.override-launcher-behavior;
                                         toggled => { root.has-unsaved-changes = true; }
                                     }
 
                                     Text {
-                                        text: "When Minecraft Starts";
+                                        text: @tr("When Minecraft Starts");
                                         font-size: Theme.font-xs;
                                         font-weight: 600;
                                         color: Theme.text-secondary;
@@ -2439,25 +2440,25 @@ export component EditInstanceWindow inherits Window {
                                     VerticalLayout {
                                         spacing: 2px;
                                         CrabRadioButton {
-                                            label: "Keep Launcher Open";
+                                            label: @tr("Keep Launcher Open");
                                             selected: root.on-launch-behavior == 0;
                                             enabled: root.override-launcher-behavior;
                                             clicked => { root.on-launch-behavior = 0; root.has-unsaved-changes = true; }
                                         }
                                         CrabRadioButton {
-                                            label: "Minimize Launcher";
+                                            label: @tr("Minimize Launcher");
                                             selected: root.on-launch-behavior == 1;
                                             enabled: root.override-launcher-behavior;
                                             clicked => { root.on-launch-behavior = 1; root.has-unsaved-changes = true; }
                                         }
                                         CrabRadioButton {
-                                            label: "Hide Launcher";
+                                            label: @tr("Hide Launcher");
                                             selected: root.on-launch-behavior == 2;
                                             enabled: root.override-launcher-behavior;
                                             clicked => { root.on-launch-behavior = 2; root.has-unsaved-changes = true; }
                                         }
                                         CrabRadioButton {
-                                            label: "Close Launcher";
+                                            label: @tr("Close Launcher");
                                             selected: root.on-launch-behavior == 3;
                                             enabled: root.override-launcher-behavior;
                                             clicked => { root.on-launch-behavior = 3; root.has-unsaved-changes = true; }
@@ -2467,19 +2468,19 @@ export component EditInstanceWindow inherits Window {
                                     Rectangle { height: 1px; background: Theme.border-subtle; }
 
                                     CrabCheckbox {
-                                        label: "Reopen Launcher After Game Exit";
+                                        label: @tr("Reopen Launcher After Game Exit");
                                         checked <=> root.reopen-on-exit;
                                         enabled: root.override-launcher-behavior && root.on-launch-behavior != 0;
                                         toggled => { root.has-unsaved-changes = true; }
                                     }
                                     CrabCheckbox {
-                                        label: "Reopen Launcher After Game Crash";
+                                        label: @tr("Reopen Launcher After Game Crash");
                                         checked <=> root.reopen-on-crash;
                                         enabled: root.override-launcher-behavior && root.on-launch-behavior != 0;
                                         toggled => { root.has-unsaved-changes = true; }
                                     }
                                     CrabCheckbox {
-                                        label: "Reopen Launcher After Game Is Killed";
+                                        label: @tr("Reopen Launcher After Game Is Killed");
                                         checked <=> root.reopen-on-kill;
                                         enabled: root.override-launcher-behavior && root.on-launch-behavior != 0;
                                         toggled => { root.has-unsaved-changes = true; }
@@ -2494,21 +2495,21 @@ export component EditInstanceWindow inherits Window {
                                 spacing: 12px;
 
                                 SettingsSection {
-                                    title: "Java Installation";
+                                    title: @tr("Java Installation");
 
                                     CrabCheckbox {
-                                        label: "Override global Java installation";
+                                        label: @tr("Override global Java installation");
                                         checked <=> root.override-java;
                                         toggled => { root.has-unsaved-changes = true; }
                                     }
 
                                     VerticalLayout {
                                         spacing: 4px;
-                                        Text { text: "Java Executable"; font-size: Theme.font-xs; color: Theme.text-secondary; }
+                                        Text { text: @tr("Java Executable"); font-size: Theme.font-xs; color: Theme.text-secondary; }
                                         CrabTextInput {
                                             text <=> root.java-path;
                                             enabled: root.override-java;
-                                            placeholder: "Select or enter path to java executable...";
+                                            placeholder: @tr("Select or enter path to java executable...");
                                             edited => { root.has-unsaved-changes = true; }
                                         }
                                     }
@@ -2518,7 +2519,7 @@ export component EditInstanceWindow inherits Window {
                                         alignment: start;
 
                                         CrabButton {
-                                            text: "Detect";
+                                            text: @tr("Detect");
                                             icon: Theme.icon-scan-search;
                                             has-icon: true;
                                             variant: "secondary";
@@ -2527,7 +2528,7 @@ export component EditInstanceWindow inherits Window {
                                         }
 
                                         CrabButton {
-                                            text: "Browse";
+                                            text: @tr("Browse");
                                             icon: Theme.icon-folder;
                                             has-icon: true;
                                             variant: "secondary";
@@ -2536,7 +2537,7 @@ export component EditInstanceWindow inherits Window {
                                         }
 
                                         CrabButton {
-                                            text: "Test Settings";
+                                            text: @tr("Test Settings");
                                             icon: Theme.icon-flask-conical;
                                             has-icon: true;
                                             variant: "secondary";
@@ -2545,7 +2546,7 @@ export component EditInstanceWindow inherits Window {
                                         }
 
                                         CrabButton {
-                                            text: "Open Java Downloader";
+                                            text: @tr("Open Java Downloader");
                                             icon: Theme.icon-download;
                                             has-icon: true;
                                             variant: "secondary";
@@ -2562,17 +2563,17 @@ export component EditInstanceWindow inherits Window {
                                 }
 
                                 SettingsSection {
-                                    title: "Memory";
+                                    title: @tr("Memory");
 
                                     CrabCheckbox {
-                                        label: "Override global memory settings";
+                                        label: @tr("Override global memory settings");
                                         checked <=> root.override-memory;
                                         toggled => { root.has-unsaved-changes = true; }
                                     }
 
                                     VerticalLayout {
                                         spacing: 4px;
-                                        Text { text: "Memory Preset"; font-size: Theme.font-xs; color: Theme.text-secondary; }
+                                        Text { text: @tr("Memory Preset"); font-size: Theme.font-xs; color: Theme.text-secondary; }
                                         CrabDropdown {
                                             width: 260px;
                                             options: root.memory-preset-options;
@@ -2590,7 +2591,7 @@ export component EditInstanceWindow inherits Window {
                                         VerticalLayout {
                                             width: 170px;
                                             spacing: 4px;
-                                            Text { text: "Minimum Memory (MiB)"; font-size: Theme.font-xs; color: Theme.text-secondary; }
+                                            Text { text: @tr("Minimum Memory (MiB)"); font-size: Theme.font-xs; color: Theme.text-secondary; }
                                             CrabNumberInput {
                                                 text <=> root.min-memory-mb;
                                                 enabled: root.override-memory;
@@ -2605,7 +2606,7 @@ export component EditInstanceWindow inherits Window {
                                         VerticalLayout {
                                             width: 170px;
                                             spacing: 4px;
-                                            Text { text: "Maximum Memory (MiB)"; font-size: Theme.font-xs; color: Theme.text-secondary; }
+                                            Text { text: @tr("Maximum Memory (MiB)"); font-size: Theme.font-xs; color: Theme.text-secondary; }
                                             CrabNumberInput {
                                                 text <=> root.max-memory-mb;
                                                 enabled: root.override-memory;
@@ -2619,7 +2620,7 @@ export component EditInstanceWindow inherits Window {
                                     }
 
                                     Text {
-                                        text: "JVM flags: -Xms" + root.min-memory-mb + "M  -Xmx" + root.max-memory-mb + "M";
+                                        text: @tr("JVM flags: -Xms") + root.min-memory-mb + "M  -Xmx" + root.max-memory-mb + "M";
                                         font-family: Theme.console-font-family;
                                         font-size: Theme.font-xs;
                                         color: Theme.text-secondary;
@@ -2633,7 +2634,7 @@ export component EditInstanceWindow inherits Window {
                                     }
 
                                     if root.system-ram-display != "": Text {
-                                        text: "Total System Memory: " + root.system-ram-display
+                                        text: @tr("Total System Memory: ") + root.system-ram-display
                                             + (root.system-avail-ram-display != "" ? "  •  Available: " + root.system-avail-ram-display : "");
                                         font-size: Theme.font-xs;
                                         color: Theme.text-secondary;
@@ -2641,10 +2642,10 @@ export component EditInstanceWindow inherits Window {
                                 }
 
                                 SettingsSection {
-                                    title: "Java Arguments";
+                                    title: @tr("Java Arguments");
 
                                     CrabCheckbox {
-                                        label: "Override global JVM arguments";
+                                        label: @tr("Override global JVM arguments");
                                         checked <=> root.override-jvm-args;
                                         toggled => { root.has-unsaved-changes = true; }
                                     }
@@ -2661,14 +2662,14 @@ export component EditInstanceWindow inherits Window {
                                         spacing: Theme.space-xs;
                                         alignment: start;
                                         CrabButton {
-                                            text: "Reset to Default";
+                                            text: @tr("Reset to Default");
                                             icon: Theme.icon-refresh;
                                             has-icon: true;
                                             variant: "secondary";
                                             enabled: root.override-jvm-args;
                                         }
                                         CrabButton {
-                                            text: "Test Arguments";
+                                            text: @tr("Test Arguments");
                                             icon: Theme.icon-flask-conical;
                                             has-icon: true;
                                             variant: "secondary";
@@ -2683,7 +2684,7 @@ export component EditInstanceWindow inherits Window {
                                             }
                                         }
                                         CrabButton {
-                                            text: "Copy Arguments";
+                                            text: @tr("Copy Arguments");
                                             icon: Theme.icon-copy;
                                             has-icon: true;
                                             variant: "secondary";
@@ -2706,37 +2707,37 @@ export component EditInstanceWindow inherits Window {
 
                             // Sub-aba 2: Console
                             if root.settings-subtab == 2: SettingsSection {
-                                title: "Console Behavior";
+                                title: @tr("Console Behavior");
 
                                 CrabCheckbox {
-                                    label: "Override global console settings";
+                                    label: @tr("Override global console settings");
                                     checked <=> root.override-console;
                                     toggled => { root.has-unsaved-changes = true; }
                                 }
 
                                 CrabCheckbox {
-                                    label: "Show console automatically on launch";
+                                    label: @tr("Show console automatically on launch");
                                     checked <=> root.show-console-on-launch;
                                     enabled: root.override-console;
                                     toggled => { root.has-unsaved-changes = true; }
                                 }
 
                                 CrabCheckbox {
-                                    label: "Show console when Minecraft crashes";
+                                    label: @tr("Show console when Minecraft crashes");
                                     checked <=> root.show-console-on-crash;
                                     enabled: root.override-console;
                                     toggled => { root.has-unsaved-changes = true; }
                                 }
 
                                 CrabCheckbox {
-                                    label: "Close console on successful exit";
+                                    label: @tr("Close console on successful exit");
                                     checked <=> root.close-console-on-exit;
                                     enabled: root.override-console;
                                     toggled => { root.has-unsaved-changes = true; }
                                 }
 
                                 Text {
-                                    text: "Console typography, timestamps, log level colors and retention are inherited from Global Settings → Minecraft → Console.";
+                                    text: @tr("Console typography, timestamps, log level colors and retention are inherited from Global Settings → Minecraft → Console.");
                                     font-size: Theme.font-xs;
                                     color: Theme.text-secondary;
                                     wrap: word-wrap;
@@ -2745,16 +2746,16 @@ export component EditInstanceWindow inherits Window {
 
                             // Sub-aba 3: Tweaks (Instance Overrides)
                             if root.settings-subtab == 3: SettingsSection {
-                                title: "Performance";
+                                title: @tr("Performance");
 
                                 CrabCheckbox {
-                                    label: "Override Global Performance Tweaks";
+                                    label: @tr("Override Global Performance Tweaks");
                                     checked <=> root.override-tweaks;
                                     toggled => { root.has-unsaved-changes = true; }
                                 }
 
                                 if !root.is-linux: Text {
-                                    text: "Linux performance tweaks are only available on Linux.";
+                                    text: @tr("Linux performance tweaks are only available on Linux.");
                                     font-size: Theme.font-xs;
                                     color: Theme.text-secondary;
                                 }
@@ -2763,14 +2764,14 @@ export component EditInstanceWindow inherits Window {
                                     spacing: Theme.space-sm;
                                     CrabCheckbox {
                                         horizontal-stretch: 1;
-                                        label: "Enable Feral GameMode";
+                                        label: @tr("Enable Feral GameMode");
                                         checked <=> root.enable-gamemode;
                                         enabled: root.override-tweaks && root.is-linux && root.gamemode-available;
                                         toggled => { root.has-unsaved-changes = true; }
                                     }
                                     Text {
                                         text: root.gamemode-available
-                                            ? (root.enable-gamemode ? "Enabled" : "Available")
+                                            ? (root.enable-gamemode ? @tr("Enabled") : @tr("Available"))
                                             : root.gamemode-status;
                                         font-size: Theme.font-xs;
                                         color: root.gamemode-available ? Theme.success : Theme.text-secondary;
@@ -2782,14 +2783,14 @@ export component EditInstanceWindow inherits Window {
                                     spacing: Theme.space-sm;
                                     CrabCheckbox {
                                         horizontal-stretch: 1;
-                                        label: "Enable MangoHud";
+                                        label: @tr("Enable MangoHud");
                                         checked <=> root.enable-mangohud;
                                         enabled: root.override-tweaks && root.is-linux && root.mangohud-available;
                                         toggled => { root.has-unsaved-changes = true; }
                                     }
                                     Text {
                                         text: root.mangohud-available
-                                            ? (root.enable-mangohud ? "Enabled" : "Available")
+                                            ? (root.enable-mangohud ? @tr("Enabled") : @tr("Available"))
                                             : root.mangohud-status;
                                         font-size: Theme.font-xs;
                                         color: root.mangohud-available ? Theme.success : Theme.text-secondary;
@@ -2800,7 +2801,7 @@ export component EditInstanceWindow inherits Window {
                                 HorizontalLayout {
                                     alignment: start;
                                     CrabButton {
-                                        text: "Open MangoHud Configuration";
+                                        text: @tr("Open MangoHud Configuration");
                                         icon: Theme.icon-external-link;
                                         has-icon: true;
                                         variant: "secondary";
@@ -2812,7 +2813,7 @@ export component EditInstanceWindow inherits Window {
                                 VerticalLayout {
                                     spacing: 2px;
                                     CrabCheckbox {
-                                        label: "Use Discrete GPU";
+                                        label: @tr("Use Discrete GPU");
                                         checked <=> root.use-discrete-gpu;
                                         enabled: root.override-tweaks && root.is-linux && root.discrete-gpu-available;
                                         toggled => { root.has-unsaved-changes = true; }
@@ -2831,14 +2832,14 @@ export component EditInstanceWindow inherits Window {
                                         spacing: Theme.space-sm;
                                         CrabCheckbox {
                                             horizontal-stretch: 1;
-                                            label: "Use Zink";
+                                            label: @tr("Use Zink");
                                             checked <=> root.use-zink;
                                             enabled: root.override-tweaks && root.is-linux;
                                             toggled => { root.has-unsaved-changes = true; }
                                         }
                                         Text {
                                             text: root.zink-available
-                                                ? (root.use-zink ? "Enabled" : "Available")
+                                                ? (root.use-zink ? @tr("Enabled") : @tr("Available"))
                                                 : root.zink-status;
                                             font-size: Theme.font-xs;
                                             color: root.zink-available ? Theme.success : Theme.warning-text;
@@ -2846,7 +2847,7 @@ export component EditInstanceWindow inherits Window {
                                         }
                                     }
                                     Text {
-                                        text: "Runs OpenGL through Vulkan using Mesa Zink. Compatibility and performance may vary.";
+                                        text: @tr("Runs OpenGL through Vulkan using Mesa Zink. Compatibility and performance may vary.");
                                         font-size: Theme.font-xs;
                                         color: Theme.text-secondary;
                                         wrap: word-wrap;
@@ -2881,7 +2882,7 @@ export component EditInstanceWindow inherits Window {
                     }
 
                     Text {
-                        text: "Pack Information";
+                        text: @tr("Pack Information");
                         font-size: Theme.font-sm;
                         font-weight: 600;
                         color: Theme.text-secondary;
@@ -2901,7 +2902,7 @@ export component EditInstanceWindow inherits Window {
                                 spacing: 6px;
                                 alignment: start;
                                 Text {
-                                    text: "Pack Name:";
+                                    text: @tr("Pack Name:");
                                     font-size: Theme.font-sm;
                                     font-weight: 600;
                                     color: Theme.text-secondary;
@@ -2918,7 +2919,7 @@ export component EditInstanceWindow inherits Window {
                                 spacing: 6px;
                                 alignment: start;
                                 Text {
-                                    text: "Current version:";
+                                    text: @tr("Current version:");
                                     font-size: Theme.font-sm;
                                     font-weight: 600;
                                     color: Theme.text-secondary;
@@ -2935,7 +2936,7 @@ export component EditInstanceWindow inherits Window {
                                 spacing: 6px;
                                 alignment: start;
                                 Text {
-                                    text: "Provider information: Website:";
+                                    text: @tr("Provider information: Website:");
                                     font-size: Theme.font-sm;
                                     font-weight: 600;
                                     color: Theme.text-secondary;
@@ -2962,7 +2963,7 @@ export component EditInstanceWindow inherits Window {
                                     }
                                 }
                                 Text {
-                                    text: "|  Pack ID: " + root.modpack-id + "  |  Version ID: " + root.modpack-version-id;
+                                    text: @tr("|  Pack ID: ") + root.modpack-id + @tr("  |  Version ID: ") + root.modpack-version-id;
                                     font-size: Theme.font-sm;
                                     color: Theme.text-secondary;
                                     vertical-alignment: center;
@@ -2976,7 +2977,7 @@ export component EditInstanceWindow inherits Window {
                         spacing: Theme.space-sm;
 
                         Text {
-                            text: "Update to version:";
+                            text: @tr("Update to version:");
                             font-size: Theme.font-sm;
                             color: Theme.text-secondary;
                             vertical-alignment: center;
@@ -2989,13 +2990,13 @@ export component EditInstanceWindow inherits Window {
                             selected-id <=> root.modpack-selected-version-id;
                             selected-label: root.modpack-selected-version-label != ""
                                 ? root.modpack-selected-version-label
-                                : (root.modpack-loading-versions ? "Loading versions..." : "No versions available");
+                                : (root.modpack-loading-versions ? @tr("Loading versions...") : @tr("No versions available"));
                             enabled: !root.modpack-loading-versions && !root.modpack-updating && root.modpack-version-options.length > 0;
                             selected(vid) => { root.modpack-version-selected(vid); }
                         }
 
                         CrabButton {
-                            text: root.modpack-updating ? "Updating..." : "Update Pack";
+                            text: root.modpack-updating ? @tr("Updating...") : @tr("Update Pack");
                             icon: Theme.icon-refresh;
                             has-icon: true;
                             variant: "primary";
@@ -3008,7 +3009,7 @@ export component EditInstanceWindow inherits Window {
                         }
 
                         CrabButton {
-                            text: "Update From File";
+                            text: @tr("Update From File");
                             icon: Theme.icon-folder;
                             has-icon: true;
                             variant: "secondary";
@@ -3020,14 +3021,14 @@ export component EditInstanceWindow inherits Window {
                     HorizontalLayout {
                         spacing: Theme.space-sm;
                         Text {
-                            text: "Changelog";
+                            text: @tr("Changelog");
                             font-size: Theme.font-sm;
                             font-weight: 600;
                             color: Theme.text-secondary;
                             horizontal-stretch: 1;
                         }
                         if root.modpack-loading-versions: Text {
-                            text: "Checking Modrinth releases...";
+                            text: @tr("Checking Modrinth releases...");
                             font-size: Theme.font-xs;
                             color: Theme.text-secondary;
                         }
@@ -3042,7 +3043,7 @@ export component EditInstanceWindow inherits Window {
                         clip: true;
 
                         if root.modpack-changelog-blocks.length == 0 && root.modpack-changelog-plain == "": Text {
-                            text: "No changelog available for this version!";
+                            text: @tr("No changelog available for this version!");
                             font-size: Theme.font-sm;
                             color: Theme.text-secondary;
                             x: Theme.space-md;
@@ -3151,7 +3152,7 @@ export component EditInstanceWindow inherits Window {
                         alignment: start;
 
                         CrabButton {
-                            text: "Change Version";
+                            text: @tr("Change Version");
                             icon: Theme.icon-layers;
                             has-icon: true;
                             variant: "ghost";
@@ -3166,7 +3167,7 @@ export component EditInstanceWindow inherits Window {
                         }
 
                         CrabButton {
-                            text: "Move Up";
+                            text: @tr("Move Up");
                             icon: Theme.icon-arrow-up;
                             has-icon: true;
                             variant: "ghost";
@@ -3176,7 +3177,7 @@ export component EditInstanceWindow inherits Window {
                         }
 
                         CrabButton {
-                            text: "Move Down";
+                            text: @tr("Move Down");
                             icon: Theme.icon-arrow-down;
                             has-icon: true;
                             variant: "ghost";
@@ -3186,7 +3187,7 @@ export component EditInstanceWindow inherits Window {
                         }
 
                         CrabButton {
-                            text: "Remove";
+                            text: @tr("Remove");
                             icon: Theme.icon-trash;
                             has-icon: true;
                             variant: "flat-danger";
@@ -3198,7 +3199,7 @@ export component EditInstanceWindow inherits Window {
                         Rectangle { height: 1px; background: Theme.border; }
 
                         CrabButton {
-                            text: "Customize";
+                            text: @tr("Customize");
                             icon: Theme.icon-sliders-horizontal;
                             has-icon: true;
                             variant: "ghost";
@@ -3208,7 +3209,7 @@ export component EditInstanceWindow inherits Window {
                         }
 
                         CrabButton {
-                            text: "Edit";
+                            text: @tr("Edit");
                             icon: Theme.icon-edit;
                             has-icon: true;
                             variant: "ghost";
@@ -3218,7 +3219,7 @@ export component EditInstanceWindow inherits Window {
                         }
 
                         CrabButton {
-                            text: "Revert";
+                            text: @tr("Revert");
                             icon: Theme.icon-refresh;
                             has-icon: true;
                             variant: "ghost";
@@ -3230,7 +3231,7 @@ export component EditInstanceWindow inherits Window {
                         Rectangle { height: 1px; background: Theme.border; }
 
                         CrabButton {
-                            text: "Install Loader";
+                            text: @tr("Install Loader");
                             icon: Theme.icon-download;
                             has-icon: true;
                             variant: "ghost";
@@ -3240,7 +3241,7 @@ export component EditInstanceWindow inherits Window {
                         }
 
                         CrabButton {
-                            text: "Add to Minecraft.jar";
+                            text: @tr("Add to Minecraft.jar");
                             icon: Theme.icon-plus;
                             has-icon: true;
                             variant: "ghost";
@@ -3250,7 +3251,7 @@ export component EditInstanceWindow inherits Window {
                         }
 
                         CrabButton {
-                            text: "Replace Minecraft.jar";
+                            text: @tr("Replace Minecraft.jar");
                             icon: Theme.icon-copy;
                             has-icon: true;
                             variant: "ghost";
@@ -3260,7 +3261,7 @@ export component EditInstanceWindow inherits Window {
                         }
 
                         CrabButton {
-                            text: "Add Agents";
+                            text: @tr("Add Agents");
                             icon: Theme.icon-wrench;
                             has-icon: true;
                             variant: "ghost";
@@ -3270,7 +3271,7 @@ export component EditInstanceWindow inherits Window {
                         }
 
                         CrabButton {
-                            text: "Add Empty";
+                            text: @tr("Add Empty");
                             icon: Theme.icon-plus;
                             has-icon: true;
                             variant: "ghost";
@@ -3280,7 +3281,7 @@ export component EditInstanceWindow inherits Window {
                         }
 
                         CrabButton {
-                            text: "Import Components";
+                            text: @tr("Import Components");
                             icon: Theme.icon-download;
                             has-icon: true;
                             variant: "ghost";
@@ -3301,7 +3302,7 @@ export component EditInstanceWindow inherits Window {
                         }
 
                         CrabButton {
-                            text: "Open Libraries";
+                            text: @tr("Open Libraries");
                             icon: Theme.icon-folder;
                             has-icon: true;
                             variant: "ghost";
@@ -3312,7 +3313,7 @@ export component EditInstanceWindow inherits Window {
                         Rectangle { height: 1px; background: Theme.border; }
 
                         CrabButton {
-                            text: "Reload";
+                            text: @tr("Reload");
                             icon: Theme.icon-refresh;
                             has-icon: true;
                             variant: "ghost";
@@ -3321,7 +3322,7 @@ export component EditInstanceWindow inherits Window {
                         }
 
                         CrabButton {
-                            text: "Download All";
+                            text: @tr("Download All");
                             icon: Theme.icon-download;
                             has-icon: true;
                             variant: "ghost";
@@ -3338,7 +3339,7 @@ export component EditInstanceWindow inherits Window {
                     alignment: start;
 
                     CrabButton {
-                        text: "Download Mods";
+                        text: @tr("Download Mods");
                         icon: Theme.icon-download;
                         has-icon: true;
                         variant: "ghost";
@@ -3348,12 +3349,12 @@ export component EditInstanceWindow inherits Window {
                     }
 
                     // Split button: área principal executa Check for Updates; chevron abre dropdown
-                    Rectangle {
+                    updates-button := Rectangle {
                         height: Theme.button-height;
                         border-radius: Theme.radius-sm;
                         background: !root.has-modloader
                             ? transparent
-                            : (upd-main-touch.has-hover || upd-chev-touch.has-hover || root.show-updates-menu)
+                            : (upd-main-touch.has-hover || upd-chev-touch.has-hover)
                                 ? Theme.bg-interactive
                                 : transparent;
                         opacity: root.has-modloader ? 1.0 : 0.45;
@@ -3370,7 +3371,7 @@ export component EditInstanceWindow inherits Window {
                                     enabled: root.has-modloader;
                                     mouse-cursor: root.has-modloader ? pointer : default;
                                     clicked => {
-                                        root.show-updates-menu = false;
+                                        updates-menu.close();
                                         root.check-mod-updates-clicked();
                                     }
                                 }
@@ -3390,7 +3391,7 @@ export component EditInstanceWindow inherits Window {
                                         }
                                     }
                                     Text {
-                                        text: "Check for Updates";
+                                        text: @tr("Check for Updates");
                                         font-size: Theme.font-sm;
                                         font-weight: 500;
                                         color: Theme.text-primary;
@@ -3416,7 +3417,7 @@ export component EditInstanceWindow inherits Window {
                                 upd-chev-touch := TouchArea {
                                     enabled: root.has-modloader;
                                     mouse-cursor: root.has-modloader ? pointer : default;
-                                    clicked => { root.show-updates-menu = !root.show-updates-menu; }
+                                    clicked => { updates-menu.show(); }
                                 }
 
                                 Image {
@@ -3429,48 +3430,41 @@ export component EditInstanceWindow inherits Window {
                                 }
                             }
                         }
-                    }
+                        updates-menu := PopupWindow {
+                            x: 0px;
+                            y: updates-button.height + 2px;
+                            width: updates-menu-content.width;
+                            height: updates-menu-content.height;
+                            close-policy: close-on-click-outside;
 
-                    if root.show-updates-menu && root.has-modloader: Rectangle {
-                        border-radius: Theme.radius-sm;
-                        background: Theme.bg-primary;
-                        border-width: 1px;
-                        border-color: Theme.border;
+                            updates-menu-content := CrabContextMenu {
+                                menu-width: updates-button.width;
 
-                        VerticalLayout {
-                            padding: 4px;
-                            spacing: 2px;
-
-                            CrabButton {
-                                text: "Check for Updates";
-                                icon: Theme.icon-refresh;
-                                has-icon: true;
-                                variant: "ghost";
-                                align-left: true;
-                                enabled: root.has-modloader;
-                                clicked => {
-                                    root.show-updates-menu = false;
-                                    root.check-mod-updates-clicked();
+                                ContextMenuItem {
+                                    text: @tr("Check for Updates");
+                                    icon: Theme.icon-refresh;
+                                    enabled: root.has-modloader;
+                                    clicked => {
+                                        updates-menu.close();
+                                        root.check-mod-updates-clicked();
+                                    }
                                 }
-                            }
 
-                            CrabButton {
-                                text: "Verify Dependencies";
-                                icon: Theme.icon-puzzle;
-                                has-icon: true;
-                                variant: "ghost";
-                                align-left: true;
-                                enabled: root.has-modloader;
-                                clicked => {
-                                    root.show-updates-menu = false;
-                                    root.verify-dependencies-clicked();
+                                ContextMenuItem {
+                                    text: @tr("Verify Dependencies");
+                                    icon: Theme.icon-puzzle;
+                                    enabled: root.has-modloader;
+                                    clicked => {
+                                        updates-menu.close();
+                                        root.verify-dependencies-clicked();
+                                    }
                                 }
                             }
                         }
                     }
 
                     CrabButton {
-                        text: "Change Version";
+                        text: @tr("Change Version");
                         icon: Theme.icon-layers;
                         has-icon: true;
                         variant: "ghost";
@@ -3482,7 +3476,7 @@ export component EditInstanceWindow inherits Window {
                     Rectangle { height: 1px; background: Theme.border; }
 
                     CrabButton {
-                        text: "Add File";
+                        text: @tr("Add File");
                         icon: Theme.icon-plus;
                         has-icon: true;
                         variant: "ghost";
@@ -3492,7 +3486,7 @@ export component EditInstanceWindow inherits Window {
                     }
 
                     CrabButton {
-                        text: "Remove";
+                        text: @tr("Remove");
                         icon: Theme.icon-trash;
                         has-icon: true;
                         variant: "flat-danger";
@@ -3502,7 +3496,7 @@ export component EditInstanceWindow inherits Window {
                     }
 
                     CrabButton {
-                        text: "Enable / Disable";
+                        text: @tr("Enable / Disable");
                         icon: Theme.icon-check;
                         has-icon: true;
                         variant: "ghost";
@@ -3514,7 +3508,7 @@ export component EditInstanceWindow inherits Window {
                     Rectangle { height: 1px; background: Theme.border; }
 
                     CrabButton {
-                        text: "View Homepage";
+                        text: @tr("View Homepage");
                         icon: Theme.icon-external-link;
                         has-icon: true;
                         variant: "ghost";
@@ -3524,7 +3518,7 @@ export component EditInstanceWindow inherits Window {
                     }
 
                     CrabButton {
-                        text: "Export List";
+                        text: @tr("Export List");
                         icon: Theme.icon-copy;
                         has-icon: true;
                         variant: "ghost";
@@ -3535,7 +3529,7 @@ export component EditInstanceWindow inherits Window {
                     Rectangle { height: 1px; background: Theme.border; }
 
                     CrabButton {
-                        text: "Open Mods Folder";
+                        text: @tr("Open Mods Folder");
                         icon: Theme.icon-folder;
                         has-icon: true;
                         variant: "ghost";
@@ -3544,7 +3538,7 @@ export component EditInstanceWindow inherits Window {
                     }
 
                     CrabButton {
-                        text: "Open Configs Folder";
+                        text: @tr("Open Configs Folder");
                         icon: Theme.icon-folder;
                         has-icon: true;
                         variant: "ghost";
@@ -3559,7 +3553,7 @@ export component EditInstanceWindow inherits Window {
                     alignment: start;
 
                     CrabButton {
-                        text: "Download";
+                        text: @tr("Download");
                         icon: Theme.icon-download;
                         has-icon: true;
                         variant: "ghost";
@@ -3568,7 +3562,7 @@ export component EditInstanceWindow inherits Window {
                     }
 
                     CrabButton {
-                        text: "Check for Updates";
+                        text: @tr("Check for Updates");
                         icon: Theme.icon-refresh;
                         has-icon: true;
                         variant: "ghost";
@@ -3577,7 +3571,7 @@ export component EditInstanceWindow inherits Window {
                     }
 
                     CrabButton {
-                        text: "Change Version";
+                        text: @tr("Change Version");
                         icon: Theme.icon-layers;
                         has-icon: true;
                         variant: "ghost";
@@ -3589,7 +3583,7 @@ export component EditInstanceWindow inherits Window {
                     Rectangle { height: 1px; background: Theme.border; }
 
                     CrabButton {
-                        text: "Add File";
+                        text: @tr("Add File");
                         icon: Theme.icon-plus;
                         has-icon: true;
                         variant: "ghost";
@@ -3598,7 +3592,7 @@ export component EditInstanceWindow inherits Window {
                     }
 
                     CrabButton {
-                        text: "Remove";
+                        text: @tr("Remove");
                         icon: Theme.icon-trash;
                         has-icon: true;
                         variant: "flat-danger";
@@ -3610,7 +3604,7 @@ export component EditInstanceWindow inherits Window {
                     Rectangle { height: 1px; background: Theme.border; }
 
                     CrabButton {
-                        text: "View Homepage";
+                        text: @tr("View Homepage");
                         icon: Theme.icon-external-link;
                         has-icon: true;
                         variant: "ghost";
@@ -3622,7 +3616,7 @@ export component EditInstanceWindow inherits Window {
                     Rectangle { height: 1px; background: Theme.border; }
 
                     CrabButton {
-                        text: "Open Folder";
+                        text: @tr("Open Folder");
                         icon: Theme.icon-folder;
                         has-icon: true;
                         variant: "ghost";
@@ -3637,7 +3631,7 @@ export component EditInstanceWindow inherits Window {
                     alignment: start;
 
                     CrabButton {
-                        text: "Download";
+                        text: @tr("Download");
                         icon: Theme.icon-download;
                         has-icon: true;
                         variant: "ghost";
@@ -3646,7 +3640,7 @@ export component EditInstanceWindow inherits Window {
                     }
 
                     CrabButton {
-                        text: "Check for Updates";
+                        text: @tr("Check for Updates");
                         icon: Theme.icon-refresh;
                         has-icon: true;
                         variant: "ghost";
@@ -3655,7 +3649,7 @@ export component EditInstanceWindow inherits Window {
                     }
 
                     CrabButton {
-                        text: "Change Version";
+                        text: @tr("Change Version");
                         icon: Theme.icon-layers;
                         has-icon: true;
                         variant: "ghost";
@@ -3667,7 +3661,7 @@ export component EditInstanceWindow inherits Window {
                     Rectangle { height: 1px; background: Theme.border; }
 
                     CrabButton {
-                        text: "Add File";
+                        text: @tr("Add File");
                         icon: Theme.icon-plus;
                         has-icon: true;
                         variant: "ghost";
@@ -3676,7 +3670,7 @@ export component EditInstanceWindow inherits Window {
                     }
 
                     CrabButton {
-                        text: "Remove";
+                        text: @tr("Remove");
                         icon: Theme.icon-trash;
                         has-icon: true;
                         variant: "flat-danger";
@@ -3688,7 +3682,7 @@ export component EditInstanceWindow inherits Window {
                     Rectangle { height: 1px; background: Theme.border; }
 
                     CrabButton {
-                        text: "View Homepage";
+                        text: @tr("View Homepage");
                         icon: Theme.icon-external-link;
                         has-icon: true;
                         variant: "ghost";
@@ -3700,7 +3694,7 @@ export component EditInstanceWindow inherits Window {
                     Rectangle { height: 1px; background: Theme.border; }
 
                     CrabButton {
-                        text: "Open Folder";
+                        text: @tr("Open Folder");
                         icon: Theme.icon-folder;
                         has-icon: true;
                         variant: "ghost";
@@ -3715,7 +3709,7 @@ export component EditInstanceWindow inherits Window {
                     alignment: start;
 
                     CrabButton {
-                        text: "Add";
+                        text: @tr("Add");
                         icon: Theme.icon-plus;
                         has-icon: true;
                         variant: "ghost";
@@ -3725,7 +3719,7 @@ export component EditInstanceWindow inherits Window {
                     }
 
                     CrabButton {
-                        text: "Rename";
+                        text: @tr("Rename");
                         icon: Theme.icon-edit;
                         has-icon: true;
                         variant: "ghost";
@@ -3735,7 +3729,7 @@ export component EditInstanceWindow inherits Window {
                     }
 
                     CrabButton {
-                        text: "Backup";
+                        text: @tr("Backup");
                         icon: Theme.icon-copy;
                         has-icon: true;
                         variant: "ghost";
@@ -3745,7 +3739,7 @@ export component EditInstanceWindow inherits Window {
                     }
 
                     CrabButton {
-                        text: "Delete";
+                        text: @tr("Delete");
                         icon: Theme.icon-trash;
                         has-icon: true;
                         variant: "flat-danger";
@@ -3757,7 +3751,7 @@ export component EditInstanceWindow inherits Window {
                     Rectangle { height: 1px; background: Theme.border; }
 
                     CrabButton {
-                        text: "Data Packs";
+                        text: @tr("Data Packs");
                         icon: Theme.icon-layers;
                         has-icon: true;
                         variant: "ghost";
@@ -3767,7 +3761,7 @@ export component EditInstanceWindow inherits Window {
                     }
 
                     CrabButton {
-                        text: "Reset Icon";
+                        text: @tr("Reset Icon");
                         icon: Theme.icon-x;
                         has-icon: true;
                         variant: "ghost";
@@ -3777,7 +3771,7 @@ export component EditInstanceWindow inherits Window {
                     }
 
                     CrabButton {
-                        text: "Copy Seed";
+                        text: @tr("Copy Seed");
                         icon: Theme.icon-copy;
                         has-icon: true;
                         variant: "ghost";
@@ -3789,7 +3783,7 @@ export component EditInstanceWindow inherits Window {
                     Rectangle { height: 1px; background: Theme.border; }
 
                     CrabButton {
-                        text: "Refresh";
+                        text: @tr("Refresh");
                         icon: Theme.icon-refresh;
                         has-icon: true;
                         variant: "ghost";
@@ -3798,7 +3792,7 @@ export component EditInstanceWindow inherits Window {
                     }
 
                     CrabButton {
-                        text: "View Folder";
+                        text: @tr("View Folder");
                         icon: Theme.icon-folder;
                         has-icon: true;
                         variant: "ghost";
@@ -3813,7 +3807,7 @@ export component EditInstanceWindow inherits Window {
                     alignment: start;
 
                     CrabButton {
-                        text: "Add";
+                        text: @tr("Add");
                         icon: Theme.icon-plus;
                         has-icon: true;
                         variant: "ghost";
@@ -3823,7 +3817,7 @@ export component EditInstanceWindow inherits Window {
                     }
 
                     CrabButton {
-                        text: "Rename";
+                        text: @tr("Rename");
                         icon: Theme.icon-edit;
                         has-icon: true;
                         variant: "ghost";
@@ -3835,7 +3829,7 @@ export component EditInstanceWindow inherits Window {
                     }
 
                     CrabButton {
-                        text: "Delete";
+                        text: @tr("Delete");
                         icon: Theme.icon-trash;
                         has-icon: true;
                         variant: "flat-danger";
@@ -3849,7 +3843,7 @@ export component EditInstanceWindow inherits Window {
                     Rectangle { height: 1px; background: Theme.border; }
 
                     CrabButton {
-                        text: "Move Up";
+                        text: @tr("Move Up");
                         icon: Theme.icon-arrow-up;
                         has-icon: true;
                         variant: "ghost";
@@ -3859,7 +3853,7 @@ export component EditInstanceWindow inherits Window {
                     }
 
                     CrabButton {
-                        text: "Move Down";
+                        text: @tr("Move Down");
                         icon: Theme.icon-arrow-down;
                         has-icon: true;
                         variant: "ghost";
@@ -3871,7 +3865,7 @@ export component EditInstanceWindow inherits Window {
                     Rectangle { height: 1px; background: Theme.border; }
 
                     CrabButton {
-                        text: "Join";
+                        text: @tr("Join");
                         icon: Theme.icon-play;
                         has-icon: true;
                         variant: "ghost";
@@ -3881,7 +3875,7 @@ export component EditInstanceWindow inherits Window {
                     }
 
                     CrabButton {
-                        text: "Refresh";
+                        text: @tr("Refresh");
                         icon: Theme.icon-refresh;
                         has-icon: true;
                         variant: "ghost";
@@ -3896,7 +3890,7 @@ export component EditInstanceWindow inherits Window {
                     alignment: start;
 
                     CrabButton {
-                        text: "Copy Image";
+                        text: @tr("Copy Image");
                         icon: Theme.icon-copy;
                         has-icon: true;
                         variant: "ghost";
@@ -3906,7 +3900,7 @@ export component EditInstanceWindow inherits Window {
                     }
 
                     CrabButton {
-                        text: "Copy File(s)";
+                        text: @tr("Copy File(s)");
                         icon: Theme.icon-copy;
                         has-icon: true;
                         variant: "ghost";
@@ -3916,7 +3910,7 @@ export component EditInstanceWindow inherits Window {
                     }
 
                     CrabButton {
-                        text: "Delete";
+                        text: @tr("Delete");
                         icon: Theme.icon-trash;
                         has-icon: true;
                         variant: "flat-danger";
@@ -3926,7 +3920,7 @@ export component EditInstanceWindow inherits Window {
                     }
 
                     CrabButton {
-                        text: "Rename";
+                        text: @tr("Rename");
                         icon: Theme.icon-edit;
                         has-icon: true;
                         variant: "ghost";
@@ -3940,7 +3934,7 @@ export component EditInstanceWindow inherits Window {
                     Rectangle { vertical-stretch: 1; }
 
                     CrabButton {
-                        text: "Open Folder";
+                        text: @tr("Open Folder");
                         icon: Theme.icon-folder;
                         has-icon: true;
                         variant: "ghost";
@@ -3969,7 +3963,7 @@ export component EditInstanceWindow inherits Window {
                 spacing: Theme.space-sm;
 
                 CrabButton {
-                    text: root.is-running ? "Running" : "Launch";
+                    text: root.is-running ? @tr("Running") : @tr("Launch");
                     icon: Theme.icon-play;
                     has-icon: true;
                     variant: "primary";
@@ -3995,7 +3989,7 @@ export component EditInstanceWindow inherits Window {
                 }
 
                 CrabButton {
-                    text: "Close";
+                    text: @tr("Close");
                     icon: Theme.icon-x;
                     has-icon: true;
                     variant: "secondary";

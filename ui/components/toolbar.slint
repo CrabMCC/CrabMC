@@ -115,7 +115,7 @@ export component CrabToolbar inherits Rectangle {
             variant: "ghost";
             height: root.btn-height;
             y: (parent.height - self.height) / 2;
-            tooltip: "Create a new Minecraft instance";
+            tooltip: @tr("Create a new Minecraft instance");
             tooltip-align: "start";
             tooltip-above: root.toolbar-position == "bottom";
             clicked => {
@@ -127,14 +127,14 @@ export component CrabToolbar inherits Rectangle {
         }
 
         folders-btn := CrabButton {
-            text: root.show-toolbar-labels ? "Folders" : "";
+            text: root.show-toolbar-labels ? @tr("Folders") : "";
             icon: Theme.icon-folder;
             has-icon: true;
             show-chevron: root.show-toolbar-labels;
             variant: "ghost";
             height: root.btn-height;
             y: (parent.height - self.height) / 2;
-            tooltip: "Open launcher directories";
+            tooltip: @tr("Open launcher directories");
             tooltip-above: root.toolbar-position == "bottom";
             clicked => {
                 if (!root.customize-layout-mode) {
@@ -150,14 +150,14 @@ export component CrabToolbar inherits Rectangle {
         }
 
         groups-button := CrabButton {
-            text: root.show-toolbar-labels ? "Groups" : "";
+            text: root.show-toolbar-labels ? @tr("Groups") : "";
             icon: Theme.icon-folder-plus;
             has-icon: true;
             show-chevron: root.show-toolbar-labels;
             variant: "ghost";
             height: root.btn-height;
             y: (parent.height - self.height) / 2;
-            tooltip: "Create or manage instance groups";
+            tooltip: @tr("Create or manage instance groups");
             tooltip-above: root.toolbar-position == "bottom";
             clicked => {
                 if (!root.customize-layout-mode) {
@@ -179,7 +179,7 @@ export component CrabToolbar inherits Rectangle {
             variant: "ghost";
             height: root.btn-height;
             y: (parent.height - self.height) / 2;
-            tooltip: "Open launcher settings";
+            tooltip: @tr("Open launcher settings");
             tooltip-above: root.toolbar-position == "bottom";
             clicked => {
                 if (!root.customize-layout-mode) {
@@ -200,7 +200,7 @@ export component CrabToolbar inherits Rectangle {
             height: root.compact-toolbar ? 24px : 28px;
             y: (parent.height - self.height) / 2;
             text <=> root.instance-search-query;
-            placeholder: "Search instances...";
+            placeholder: @tr("Search instances...");
             leading-icon: Theme.icon-search;
             has-leading-icon: true;
             edited(q) => { root.search-changed(q); }
@@ -213,7 +213,7 @@ export component CrabToolbar inherits Rectangle {
             variant: "ghost";
             height: root.btn-height;
             y: (parent.height - self.height) / 2;
-            tooltip: "Clear search";
+            tooltip: @tr("Clear search");
             tooltip-above: root.toolbar-position == "bottom";
             clicked => { root.clear-search-clicked(); }
         }
@@ -227,7 +227,7 @@ export component CrabToolbar inherits Rectangle {
             variant: "ghost";
             height: root.btn-height;
             y: (parent.height - self.height) / 2;
-            tooltip: "Switch or manage Minecraft accounts";
+            tooltip: @tr("Switch or manage Minecraft accounts");
             tooltip-align: "end";
             tooltip-above: root.toolbar-position == "bottom";
             clicked => {

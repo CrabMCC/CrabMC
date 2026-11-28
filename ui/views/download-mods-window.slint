@@ -54,7 +54,7 @@ export component DownloadModsWindow inherits Window {
 
     in property <string> instance-id: "";
     in property <string> instance-name: "";
-    in property <string> content-title: "Download Mods";
+    in property <string> content-title: @tr("Download Mods");
     in property <string> content-kind: "mods"; // "mods" | "resourcepacks" | "shaderpacks"
     in property <string> filter-summary: ""; // Ex: "Minecraft 1.21.4 • Fabric"
 
@@ -62,7 +62,7 @@ export component DownloadModsWindow inherits Window {
     in-out property <int> active-provider: 0;
     in-out property <string> search-query: "";
     in-out property <string> sort-id: "relevance";
-    in-out property <string> sort-label: "Sort by Relevance";
+    in-out property <string> sort-label: @tr("Sort by Relevance");
 
     in property <[RemoteModListItem]> results: [];
     in-out property <string> selected-project-id: "";
@@ -81,7 +81,7 @@ export component DownloadModsWindow inherits Window {
 
     in property <[DropdownOption]> version-options: [];
     in-out property <string> selected-version-id: "";
-    in-out property <string> selected-version-label: "Latest compatible";
+    in-out property <string> selected-version-label: @tr("Latest compatible");
 
     in property <int> queued-count: 0;
     in property <[ReviewModItem]> review-items: [];
@@ -177,7 +177,7 @@ export component DownloadModsWindow inherits Window {
 
                     CrabButton {
                         height: Theme.button-height;
-                        text: "Filter";
+                        text: @tr("Filter");
                         icon: Theme.icon-sliders-horizontal;
                         has-icon: true;
                         variant: root.show-filters-panel ? "primary" : "secondary";
@@ -190,7 +190,7 @@ export component DownloadModsWindow inherits Window {
                     search-input := CrabTextInput {
                         horizontal-stretch: 1;
                         text <=> root.search-query;
-                        placeholder: "Search...";
+                        placeholder: @tr("Search...");
                         leading-icon: Theme.icon-search;
                         has-leading-icon: true;
                         edited => { root.search-edited(); }
@@ -237,7 +237,7 @@ export component DownloadModsWindow inherits Window {
                             HorizontalLayout {
                                 spacing: Theme.space-xs;
                                 Text {
-                                    text: "Filters";
+                                    text: @tr("Filters");
                                     font-size: Theme.font-sm;
                                     font-weight: 600;
                                     color: Theme.text-primary;
@@ -245,7 +245,7 @@ export component DownloadModsWindow inherits Window {
                                     vertical-alignment: center;
                                 }
                                 CrabButton {
-                                    text: "Reset";
+                                    text: @tr("Reset");
                                     variant: "ghost";
                                     clicked => { root.reset-filters-clicked(); }
                                 }
@@ -267,14 +267,14 @@ export component DownloadModsWindow inherits Window {
                                         alignment: start;
                                         spacing: 4px;
                                         Text {
-                                            text: "Minecraft Version";
+                                            text: @tr("Minecraft Version");
                                             font-size: Theme.font-xs;
                                             font-weight: 600;
                                             color: Theme.text-secondary;
                                         }
                                         CrabTextInput {
                                             text <=> root.mc-version-filter;
-                                            placeholder: "All versions";
+                                            placeholder: @tr("All versions");
                                             accepted => { root.filters-changed(); }
                                             edited => { root.filters-changed(); }
                                         }
@@ -300,18 +300,18 @@ export component DownloadModsWindow inherits Window {
                                         alignment: start;
                                         spacing: 4px;
                                         Text {
-                                            text: "Environments";
+                                            text: @tr("Environments");
                                             font-size: Theme.font-xs;
                                             font-weight: 600;
                                             color: Theme.text-secondary;
                                         }
                                         CrabCheckbox {
-                                            label: "Client";
+                                            label: @tr("Client");
                                             checked <=> root.filter-client-side;
                                             toggled => { root.filters-changed(); }
                                         }
                                         CrabCheckbox {
-                                            label: "Server";
+                                            label: @tr("Server");
                                             checked <=> root.filter-server-side;
                                             toggled => { root.filters-changed(); }
                                         }
@@ -321,13 +321,13 @@ export component DownloadModsWindow inherits Window {
                                         alignment: start;
                                         spacing: 4px;
                                         Text {
-                                            text: "Options";
+                                            text: @tr("Options");
                                             font-size: Theme.font-xs;
                                             font-weight: 600;
                                             color: Theme.text-secondary;
                                         }
                                         CrabCheckbox {
-                                            label: "Hide Installed";
+                                            label: @tr("Hide Installed");
                                             checked <=> root.hide-installed;
                                             toggled => { root.filters-changed(); }
                                         }
@@ -337,7 +337,7 @@ export component DownloadModsWindow inherits Window {
                                         alignment: start;
                                         spacing: 4px;
                                         Text {
-                                            text: "Categories";
+                                            text: @tr("Categories");
                                             font-size: Theme.font-xs;
                                             font-weight: 600;
                                             color: Theme.text-secondary;
@@ -391,7 +391,7 @@ export component DownloadModsWindow inherits Window {
                             }
 
                             if !root.is-searching && root.results.length == 0 && root.error-message != "": Text {
-                                text: "Failed to load results. Check your connection and try again.";
+                                text: @tr("Failed to load results. Check your connection and try again.");
                                 font-size: Theme.font-sm;
                                 color: Theme.error-text;
                                 horizontal-alignment: center;
@@ -400,10 +400,10 @@ export component DownloadModsWindow inherits Window {
 
                             if !root.is-searching && root.results.length == 0 && root.error-message == "": Text {
                                 text: root.content-kind == "resourcepacks"
-                                    ? "No compatible resource packs found."
+                                    ? @tr("No compatible resource packs found.")
                                     : root.content-kind == "shaderpacks"
-                                        ? "No compatible shader packs found."
-                                        : "No compatible mods found.";
+                                        ? @tr("No compatible shader packs found.")
+                                        : @tr("No compatible mods found.");
                                 font-size: Theme.font-sm;
                                 color: Theme.text-secondary;
                                 horizontal-alignment: center;
@@ -548,7 +548,7 @@ export component DownloadModsWindow inherits Window {
                                                 spacing: 2px;
 
                                                 Text {
-                                                    text: item.installed ? item.title + " [installed]" : item.title;
+                                                    text: item.installed ? item.title + @tr(" [installed]") : item.title;
                                                     font-size: Theme.font-sm;
                                                     font-weight: 600;
                                                     color: item.project-id == root.selected-project-id
@@ -584,10 +584,10 @@ export component DownloadModsWindow inherits Window {
                                 width: 210px;
                                 open-upward: true;
                                 options: [
-                                    { id: "relevance", label: "Sort by Relevance", detail: "", enabled: true, has-icon: false },
-                                    { id: "downloads", label: "Sort by Downloads", detail: "", enabled: true, has-icon: false },
-                                    { id: "updated", label: "Sort by Updated", detail: "", enabled: true, has-icon: false },
-                                    { id: "newest", label: "Sort by Newest", detail: "", enabled: true, has-icon: false },
+                                    { id: "relevance", label: @tr("Sort by Relevance"), detail: "", enabled: true, has-icon: false },
+                                    { id: "downloads", label: @tr("Sort by Downloads"), detail: "", enabled: true, has-icon: false },
+                                    { id: "updated", label: @tr("Sort by Updated"), detail: "", enabled: true, has-icon: false },
+                                    { id: "newest", label: @tr("Sort by Newest"), detail: "", enabled: true, has-icon: false },
                                 ];
                                 selected-id <=> root.sort-id;
                                 selected-label: root.sort-label;
@@ -610,7 +610,7 @@ export component DownloadModsWindow inherits Window {
                             clip: true;
 
                             if root.selected-project-id == "": Text {
-                                text: "Select a mod to view its description, links and versions.";
+                                text: @tr("Select a mod to view its description, links and versions.");
                                 font-size: Theme.font-sm;
                                 color: Theme.text-secondary;
                                 horizontal-alignment: center;
@@ -641,7 +641,7 @@ export component DownloadModsWindow inherits Window {
                                             wrap: word-wrap;
                                         }
                                         if root.detail-homepage != "": CrabButton {
-                                            text: "Homepage";
+                                            text: @tr("Homepage");
                                             icon: Theme.icon-external-link;
                                             has-icon: true;
                                             variant: "ghost";
@@ -650,7 +650,7 @@ export component DownloadModsWindow inherits Window {
                                     }
 
                                     if root.detail-author != "": Text {
-                                        text: "by " + root.detail-author;
+                                        text: @tr("by ") + root.detail-author;
                                         font-size: Theme.font-xs;
                                         color: Theme.text-secondary;
                                     }
@@ -661,14 +661,14 @@ export component DownloadModsWindow inherits Window {
                                         alignment: start;
 
                                         if root.detail-issues-url != "": CrabButton {
-                                            text: "Issues";
+                                            text: @tr("Issues");
                                             icon: Theme.icon-external-link;
                                             has-icon: true;
                                             variant: "secondary";
                                             clicked => { root.open-homepage-clicked(root.detail-issues-url); }
                                         }
                                         if root.detail-source-url != "": CrabButton {
-                                            text: "Source";
+                                            text: @tr("Source");
                                             icon: Theme.icon-external-link;
                                             has-icon: true;
                                             variant: "secondary";
@@ -782,7 +782,7 @@ export component DownloadModsWindow inherits Window {
                             spacing: Theme.space-sm;
 
                             Text {
-                                text: "Version selected:";
+                                text: @tr("Version selected:");
                                 font-size: Theme.font-xs;
                                 color: Theme.text-secondary;
                                 vertical-alignment: center;
@@ -800,7 +800,7 @@ export component DownloadModsWindow inherits Window {
                         }
 
                         CrabButton {
-                            text: root.detail-queued ? "Remove mod from download" : "Select mod for download";
+                            text: root.detail-queued ? @tr("Remove mod from download") : @tr("Select mod for download");
                             icon: root.detail-queued
                                 ? Theme.icon-check
                                 : Theme.icon-plus;
@@ -835,7 +835,7 @@ export component DownloadModsWindow inherits Window {
                     text: root.status-message != ""
                         ? root.status-message
                         : (root.queued-count > 0
-                            ? root.queued-count + " selected for download"
+                            ? root.queued-count + @tr(" selected for download")
                             : "");
                     font-size: Theme.font-xs;
                     color: Theme.text-secondary;
@@ -845,7 +845,7 @@ export component DownloadModsWindow inherits Window {
                 }
 
                 CrabButton {
-                    text: "Cancel";
+                    text: @tr("Cancel");
                     icon: Theme.icon-x;
                     has-icon: true;
                     variant: "secondary";
@@ -855,7 +855,7 @@ export component DownloadModsWindow inherits Window {
                 }
 
                 CrabButton {
-                    text: "Review and confirm (" + root.queued-count + ")";
+                    text: @tr("Review and confirm (") + root.queued-count + ")";
                     icon: Theme.icon-check;
                     has-icon: true;
                     variant: "primary";

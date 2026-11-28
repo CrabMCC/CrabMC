@@ -81,7 +81,7 @@ component ProviderRow inherits Rectangle {
 
 /// Janela independente de instalação de runtimes Java em 3 painéis organizados.
 export component InstallJavaWindow inherits Window {
-    title: "Install Java — Crab Launcher";
+    title: @tr("Install Java — Crab Launcher");
     icon: @image-url("../../assets/branding/logo-icon.svg");
     default-font-family: Theme.font-family;
     forward-focus: key-scope;
@@ -114,7 +114,6 @@ export component InstallJavaWindow inherits Window {
     callback major-selected(int);
     callback filters-changed();
     callback refresh-clicked();
-    callback recommended-clicked();
     callback download-clicked(int);
     callback cancel-clicked();
 
@@ -156,13 +155,13 @@ export component InstallJavaWindow inherits Window {
                         spacing: 1px;
 
                         Text {
-                            text: "Install Java Runtime";
+                            text: @tr("Install Java Runtime");
                             font-size: Theme.font-md;
                             font-weight: 600;
                             color: Theme.text-primary;
                         }
                         Text {
-                            text: "Download an isolated Java runtime managed by Crab Launcher.";
+                            text: @tr("Download an isolated Java runtime managed by Crab Launcher.");
                             font-size: Theme.font-xs;
                             color: Theme.text-secondary;
                         }
@@ -205,7 +204,7 @@ export component InstallJavaWindow inherits Window {
                         spacing: 6px;
 
                         Text {
-                            text: "PROVIDERS";
+                            text: @tr("PROVIDERS");
                             font-size: 11px;
                             font-weight: 600;
                             color: Theme.text-secondary;
@@ -213,7 +212,7 @@ export component InstallJavaWindow inherits Window {
 
                         ProviderRow {
                             label: "Mojang";
-                            detail: "Official JRE";
+                            detail: @tr("Official JRE");
                             icon: @image-url("../../assets/icons/java-providers/mojang.png");
                             selected: root.selected-provider == 0;
                             clicked => {
@@ -276,7 +275,7 @@ export component InstallJavaWindow inherits Window {
                         spacing: Theme.space-sm;
 
                         Text {
-                            text: "VERSIONS";
+                            text: @tr("VERSIONS");
                             font-size: 11px;
                             font-weight: 600;
                             color: Theme.text-secondary;
@@ -284,7 +283,7 @@ export component InstallJavaWindow inherits Window {
 
                         CrabTextInput {
                             text <=> root.major-search;
-                            placeholder: "Filter...";
+                            placeholder: @tr("Filter...");
                             leading-icon: Theme.icon-search;
                             has-leading-icon: true;
                             edited => { root.filters-changed(); }
@@ -361,7 +360,7 @@ export component InstallJavaWindow inherits Window {
                             spacing: Theme.space-sm;
 
                             Text {
-                                text: "AVAILABLE BUILDS";
+                                text: @tr("AVAILABLE BUILDS");
                                 font-size: 11px;
                                 font-weight: 600;
                                 color: Theme.text-secondary;
@@ -370,7 +369,7 @@ export component InstallJavaWindow inherits Window {
                             }
 
                             CrabCheckbox {
-                                label: "Recommended only";
+                                label: @tr("Recommended only");
                                 checked <=> root.filter-recommended;
                                 toggled => { root.filters-changed(); }
                             }
@@ -378,7 +377,7 @@ export component InstallJavaWindow inherits Window {
 
                         CrabTextInput {
                             text <=> root.build-search;
-                            placeholder: "Search builds by version, component, or architecture...";
+                            placeholder: @tr("Search builds by version, component, or architecture...");
                             leading-icon: Theme.icon-search;
                             has-leading-icon: true;
                             edited => { root.filters-changed(); }
@@ -403,11 +402,11 @@ export component InstallJavaWindow inherits Window {
                                         padding-right: Theme.space-md;
                                         spacing: Theme.space-sm;
 
-                                        Text { text: "Version"; font-size: Theme.font-xs; font-weight: 600; color: Theme.text-secondary; horizontal-stretch: 2; vertical-alignment: center; }
-                                        Text { text: "Build / Component"; font-size: Theme.font-xs; font-weight: 600; color: Theme.text-secondary; horizontal-stretch: 2; vertical-alignment: center; }
-                                        Text { text: "Released"; font-size: Theme.font-xs; font-weight: 600; color: Theme.text-secondary; width: 82px; vertical-alignment: center; }
-                                        Text { text: "Type"; font-size: Theme.font-xs; font-weight: 600; color: Theme.text-secondary; width: 44px; vertical-alignment: center; }
-                                        Text { text: "Arch"; font-size: Theme.font-xs; font-weight: 600; color: Theme.text-secondary; width: 58px; horizontal-alignment: right; vertical-alignment: center; }
+                                        Text { text: @tr("Version"); font-size: Theme.font-xs; font-weight: 600; color: Theme.text-secondary; horizontal-stretch: 2; vertical-alignment: center; }
+                                        Text { text: @tr("Build / Component"); font-size: Theme.font-xs; font-weight: 600; color: Theme.text-secondary; horizontal-stretch: 2; vertical-alignment: center; }
+                                        Text { text: @tr("Released"); font-size: Theme.font-xs; font-weight: 600; color: Theme.text-secondary; width: 82px; vertical-alignment: center; }
+                                        Text { text: @tr("Type"); font-size: Theme.font-xs; font-weight: 600; color: Theme.text-secondary; width: 44px; vertical-alignment: center; }
+                                        Text { text: @tr("Arch"); font-size: Theme.font-xs; font-weight: 600; color: Theme.text-secondary; width: 58px; horizontal-alignment: right; vertical-alignment: center; }
                                     }
 
                                     Rectangle {
@@ -421,7 +420,7 @@ export component InstallJavaWindow inherits Window {
                                 if root.is-loading: Rectangle {
                                     vertical-stretch: 1;
                                     Text {
-                                        text: "Fetching available Java builds...";
+                                        text: @tr("Fetching available Java builds...");
                                         font-size: Theme.font-md;
                                         color: Theme.text-secondary;
                                         horizontal-alignment: center;
@@ -432,7 +431,7 @@ export component InstallJavaWindow inherits Window {
                                 if !root.is-loading && root.builds.length == 0: Rectangle {
                                     vertical-stretch: 1;
                                     Text {
-                                        text: root.error-message != "" ? root.error-message : "No builds match the current filters.";
+                                        text: root.error-message != "" ? root.error-message : @tr("No builds match the current filters.");
                                         font-size: Theme.font-sm;
                                         color: root.error-message != "" ? Theme.error-text : Theme.text-secondary;
                                         horizontal-alignment: center;
@@ -555,11 +554,11 @@ export component InstallJavaWindow inherits Window {
                     spacing: Theme.space-sm;
 
                     CrabButton {
-                        text: "Refresh";
+                        text: @tr("Refresh");
                         icon: Theme.icon-refresh;
                         has-icon: true;
                         variant: "secondary";
-                        tooltip: "Reload available builds from provider";
+                        tooltip: @tr("Reload available builds from provider");
                         tooltip-align: "start";
                         tooltip-above: true;
                         enabled: !root.is-loading && !root.is-installing;
@@ -567,22 +566,10 @@ export component InstallJavaWindow inherits Window {
                         clicked => { root.refresh-clicked(); }
                     }
 
-                    CrabButton {
-                        text: "Select Recommended";
-                        icon: Theme.icon-star;
-                        has-icon: true;
-                        variant: "secondary";
-                        tooltip: "Select the recommended LTS build for Minecraft";
-                        tooltip-above: true;
-                        enabled: !root.is-loading && !root.is-installing;
-                        y: (parent.height - self.height) / 2;
-                        clicked => { root.recommended-clicked(); }
-                    }
-
                     Rectangle { horizontal-stretch: 1; }
 
                     CrabButton {
-                        text: "Cancel";
+                        text: @tr("Cancel");
                         icon: Theme.icon-x;
                         has-icon: true;
                         variant: "secondary";
@@ -591,11 +578,11 @@ export component InstallJavaWindow inherits Window {
                     }
 
                     CrabButton {
-                        text: root.is-installing ? "Installing..." : "Download";
+                        text: root.is-installing ? @tr("Installing...") : @tr("Download");
                         icon: Theme.icon-download;
                         has-icon: true;
                         variant: "primary";
-                        tooltip: "Download and install the selected Java runtime";
+                        tooltip: @tr("Download and install the selected Java runtime");
                         tooltip-align: "end";
                         tooltip-above: true;
                         enabled: root.selected-build-index >= 0 && !root.is-installing && !root.is-loading;

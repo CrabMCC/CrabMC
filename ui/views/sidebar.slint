@@ -15,7 +15,7 @@ export component InstanceSidebar inherits Rectangle {
     in property <bool> has-custom-icon: false;
     in property <string> group-name: "Ungrouped";
     in property <string> install-status-code: "not_installed";
-    in property <string> install-status-label: "Not installed";
+    in property <string> install-status-label: @tr("Not installed");
     in property <string> install-error: "";
     in property <bool> is-running: false;
     in property <length> window-width: 1100px;
@@ -80,6 +80,7 @@ export component InstanceSidebar inherits Rectangle {
             font-weight: 600;
             color: Theme.text-secondary;
             horizontal-alignment: center;
+            wrap: word-wrap;
         }
 
         Text {
@@ -152,7 +153,7 @@ export component InstanceSidebar inherits Rectangle {
             }
 
             if root.is-running || root.install-status-code != "installed": Text {
-                text: root.is-running ? "Running" : root.install-status-label;
+                text: root.is-running ? @tr("Running") : root.install-status-label;
                 font-size: Theme.font-xs;
                 font-weight: 600;
                 horizontal-alignment: center;
@@ -377,7 +378,7 @@ export component InstanceSidebar inherits Rectangle {
                             padding-top: 4px;
                             padding-bottom: 4px;
                             Text {
-                                text: "Launch instance (Ctrl+O)";
+                                text: @tr("Launch instance (Ctrl+O)");
                                 font-size: 11px;
                                 color: Theme.text-primary;
                             }
@@ -402,7 +403,7 @@ export component InstanceSidebar inherits Rectangle {
                             padding-top: 4px;
                             padding-bottom: 4px;
                             Text {
-                                text: "Launch options (Offline / Demo)";
+                                text: @tr("Launch options (Offline / Demo)");
                                 font-size: 11px;
                                 color: Theme.text-primary;
                             }
@@ -412,12 +413,12 @@ export component InstanceSidebar inherits Rectangle {
             }
 
             if root.is-running: CrabButton {
-                text: "Stop Game";
+                text: @tr("Stop Game");
                 icon: Theme.icon-square;
                 has-icon: true;
                 variant: "danger";
                 align-left: true;
-                tooltip: "Stop running Minecraft process (Ctrl+K)";
+                tooltip: @tr("Stop running Minecraft process (Ctrl+K)");
                 tooltip-align: "end";
                 clicked => {
                     root.stop-clicked();
@@ -425,12 +426,12 @@ export component InstanceSidebar inherits Rectangle {
             }
 
             if root.is-running: CrabButton {
-                text: "View Console";
+                text: @tr("View Console");
                 icon: Theme.icon-terminal;
                 has-icon: true;
                 variant: "ghost";
                 align-left: true;
-                tooltip: "Open live Minecraft console output";
+                tooltip: @tr("Open live Minecraft console output");
                 tooltip-align: "end";
                 clicked => {
                     root.console-clicked();
@@ -446,7 +447,7 @@ export component InstanceSidebar inherits Rectangle {
                 variant: "ghost";
                 enabled: !root.is-installing;
                 align-left: true;
-                tooltip: "Download and install game files";
+                tooltip: @tr("Download and install game files");
                 tooltip-align: "end";
                 clicked => {
                     root.install-clicked();
@@ -469,7 +470,7 @@ export component InstanceSidebar inherits Rectangle {
                 has-icon: true;
                 variant: "ghost";
                 align-left: true;
-                tooltip: "Edit mods, worlds, and settings (Ctrl+I)";
+                tooltip: @tr("Edit mods, worlds, and settings (Ctrl+I)");
                 tooltip-align: "end";
                 clicked => {
                     root.edit-clicked();
@@ -477,12 +478,12 @@ export component InstanceSidebar inherits Rectangle {
             }
 
             CrabButton {
-                text: "Change Group";
+                text: @tr("Change Group");
                 icon: Theme.icon-folder-plus;
                 has-icon: true;
                 variant: "ghost";
                 align-left: true;
-                tooltip: "Move instance to another group (Ctrl+G)";
+                tooltip: @tr("Move instance to another group (Ctrl+G)");
                 tooltip-align: "end";
                 clicked => {
                     root.change-group-clicked();
@@ -495,7 +496,7 @@ export component InstanceSidebar inherits Rectangle {
                 has-icon: true;
                 variant: "ghost";
                 align-left: true;
-                tooltip: "Open instance folder in file manager";
+                tooltip: @tr("Open instance folder in file manager");
                 tooltip-align: "end";
                 clicked => {
                     root.open-folder-clicked();
@@ -511,7 +512,7 @@ export component InstanceSidebar inherits Rectangle {
                 variant: "ghost";
                 enabled: !root.is-installing && !root.is-running;
                 align-left: true;
-                tooltip: "Re-verify libraries and repair game files";
+                tooltip: @tr("Re-verify libraries and repair game files");
                 tooltip-align: "end";
                 clicked => {
                     root.repair-clicked();
@@ -532,7 +533,7 @@ export component InstanceSidebar inherits Rectangle {
             variant: "flat-danger";
             enabled: !root.is-running;
             align-left: true;
-            tooltip: "Permanently delete this instance (Del)";
+            tooltip: @tr("Permanently delete this instance (Del)");
             tooltip-align: "end";
             tooltip-above: true;
             clicked => {

@@ -14,7 +14,7 @@ export struct ChangeVersionRow {
 /// Seletor universal de versões de componentes (Minecraft, LWJGL, Fabric, Forge, NeoForge).
 /// Selecionar uma linha nunca aplica automaticamente — exige confirmação explícita em Apply.
 export component ChangeVersionWindow inherits Window {
-    title: "Change Version — " + root.component-name;
+    title: @tr("Change Version — ") + root.component-name;
     icon: @image-url("../../assets/branding/logo-icon.svg");
     default-font-family: Theme.font-family;
     preferred-width: 560px;
@@ -63,13 +63,13 @@ export component ChangeVersionWindow inherits Window {
             HorizontalLayout {
                 alignment: space-between;
                 Text {
-                    text: "Change " + root.component-name + " Version";
+                    text: @tr("Change ") + root.component-name + @tr(" Version");
                     font-size: Theme.font-lg;
                     font-weight: 600;
                     color: Theme.text-primary;
                 }
                 if root.installed-version != "": Text {
-                    text: "Installed: " + root.installed-version;
+                    text: @tr("Installed: ") + root.installed-version;
                     font-size: Theme.font-xs;
                     font-weight: 600;
                     color: Theme.accent;
@@ -84,7 +84,7 @@ export component ChangeVersionWindow inherits Window {
                 CrabTextInput {
                     horizontal-stretch: 1;
                     text <=> root.search-query;
-                    placeholder: "Search versions...";
+                    placeholder: @tr("Search versions...");
                     leading-icon: Theme.icon-search;
                     has-leading-icon: true;
                     edited => { root.filters-changed(); }
@@ -95,7 +95,7 @@ export component ChangeVersionWindow inherits Window {
                     VerticalLayout {
                         alignment: center;
                         CrabCheckbox {
-                            label: "Releases";
+                            label: @tr("Releases");
                             checked <=> root.filter-releases;
                             toggled => { root.filters-changed(); }
                         }
@@ -113,7 +113,7 @@ export component ChangeVersionWindow inherits Window {
                 if root.show-loader-filter: VerticalLayout {
                     alignment: center;
                     CrabCheckbox {
-                        label: "Experimental";
+                        label: @tr("Experimental");
                         checked <=> root.filter-experimental;
                         toggled => { root.filters-changed(); }
                     }
@@ -169,16 +169,16 @@ export component ChangeVersionWindow inherits Window {
                             padding-left: Theme.space-md;
                             padding-right: Theme.space-md;
                             spacing: Theme.space-sm;
-                            Text { text: "Version"; font-size: Theme.font-xs; font-weight: 600; color: Theme.text-secondary; horizontal-stretch: 1; vertical-alignment: center; }
-                            Text { text: "Type"; font-size: Theme.font-xs; font-weight: 600; color: Theme.text-secondary; width: 100px; vertical-alignment: center; }
-                            Text { text: "Released"; font-size: Theme.font-xs; font-weight: 600; color: Theme.text-secondary; width: 92px; horizontal-alignment: right; vertical-alignment: center; }
+                            Text { text: @tr("Version"); font-size: Theme.font-xs; font-weight: 600; color: Theme.text-secondary; horizontal-stretch: 1; vertical-alignment: center; }
+                            Text { text: @tr("Type"); font-size: Theme.font-xs; font-weight: 600; color: Theme.text-secondary; width: 100px; vertical-alignment: center; }
+                            Text { text: @tr("Released"); font-size: Theme.font-xs; font-weight: 600; color: Theme.text-secondary; width: 92px; horizontal-alignment: right; vertical-alignment: center; }
                         }
                     }
 
                     if root.is-loading: Rectangle {
                         vertical-stretch: 1;
                         Text {
-                            text: "Loading compatible versions...";
+                            text: @tr("Loading compatible versions...");
                             font-size: Theme.font-sm;
                             color: Theme.text-secondary;
                             horizontal-alignment: center;
@@ -189,7 +189,7 @@ export component ChangeVersionWindow inherits Window {
                     if !root.is-loading && root.rows.length == 0: Rectangle {
                         vertical-stretch: 1;
                         Text {
-                            text: "No compatible versions available.";
+                            text: @tr("No compatible versions available.");
                             font-size: Theme.font-sm;
                             color: Theme.text-secondary;
                             horizontal-alignment: center;
@@ -216,7 +216,7 @@ export component ChangeVersionWindow inherits Window {
                                 spacing: Theme.space-sm;
 
                                 Text {
-                                    text: r.is-installed ? r.version + " (Installed)" : r.version;
+                                    text: r.is-installed ? r.version + @tr(" (Installed)") : r.version;
                                     font-size: Theme.font-sm;
                                     font-weight: r.version == root.selected-version || r.is-installed ? 600 : 400;
                                     color: r.version == root.selected-version ? Theme.accent : Theme.text-primary;
@@ -250,7 +250,7 @@ export component ChangeVersionWindow inherits Window {
                 spacing: Theme.space-sm;
 
                 CrabButton {
-                    text: "Refresh";
+                    text: @tr("Refresh");
                     icon: Theme.icon-refresh;
                     has-icon: true;
                     variant: "secondary";
@@ -261,7 +261,7 @@ export component ChangeVersionWindow inherits Window {
                 Rectangle { horizontal-stretch: 1; }
 
                 CrabButton {
-                    text: "Cancel";
+                    text: @tr("Cancel");
                     icon: Theme.icon-x;
                     has-icon: true;
                     variant: "secondary";
@@ -269,7 +269,7 @@ export component ChangeVersionWindow inherits Window {
                 }
 
                 CrabButton {
-                    text: "Apply";
+                    text: @tr("Apply");
                     icon: Theme.icon-check;
                     has-icon: true;
                     variant: "primary";

@@ -7,7 +7,7 @@ import { GroupOption } from "edit-instance-window.slint";
 
 /// Janela independente "Change Group" reutilizada por toda a interface.
 export component ChangeGroupWindow inherits Window {
-    title: root.manage-mode ? "Manage Groups — Crab Launcher" : "Change Group — Crab Launcher";
+    title: root.manage-mode ? @tr("Manage Groups — Crab Launcher") : @tr("Change Group — Crab Launcher");
     in-out property <bool> manage-mode: false;
     icon: @image-url("../../assets/branding/logo-icon.svg");
     default-font-family: Theme.font-family;
@@ -59,13 +59,13 @@ export component ChangeGroupWindow inherits Window {
             VerticalLayout {
                 alignment: center;
                 Text {
-                    text: root.manage-mode ? "Manage Groups" : root.instance-name;
+                    text: root.manage-mode ? @tr("Manage Groups") : root.instance-name;
                     font-size: Theme.font-lg;
                     font-weight: 600;
                     color: Theme.text-primary;
                 }
                 Text {
-                    text: "Select a group for this instance";
+                    text: @tr("Select a group for this instance");
                     font-size: Theme.font-xs;
                     color: Theme.text-secondary;
                 }
@@ -74,7 +74,7 @@ export component ChangeGroupWindow inherits Window {
 
         CrabTextInput {
             text <=> root.search-query;
-            placeholder: "Search groups...";
+            placeholder: @tr("Search groups...");
             leading-icon: Theme.icon-search;
             has-leading-icon: true;
             edited(q) => { root.search-changed(q); }
@@ -158,7 +158,7 @@ export component ChangeGroupWindow inherits Window {
             CrabTextInput {
                 horizontal-stretch: 1;
                 text <=> root.new-group-name;
-                placeholder: "New group name...";
+                placeholder: @tr("New group name...");
                 accepted(val) => {
                     if (val != "") {
                         root.create-group-clicked(val);
@@ -168,7 +168,7 @@ export component ChangeGroupWindow inherits Window {
             }
 
             CrabButton {
-                text: "Create Group";
+                text: @tr("Create Group");
                 icon: Theme.icon-folder-plus;
                 has-icon: true;
                 variant: "secondary";
@@ -191,7 +191,7 @@ export component ChangeGroupWindow inherits Window {
             alignment: end;
 
             CrabButton {
-                text: root.manage-mode ? "Close" : "Cancel";
+                text: root.manage-mode ? @tr("Close") : @tr("Cancel");
                 icon: Theme.icon-x;
                 has-icon: true;
                 variant: "secondary";
@@ -199,7 +199,7 @@ export component ChangeGroupWindow inherits Window {
             }
 
             if !root.manage-mode: CrabButton {
-                text: "Apply";
+                text: @tr("Apply");
                 icon: Theme.icon-check;
                 has-icon: true;
                 variant: "primary";
@@ -226,7 +226,7 @@ export component ChangeGroupWindow inherits Window {
             menu-width: 172px;
 
             ContextMenuItem {
-                text: "Rename Group";
+                text: @tr("Rename Group");
                 icon: Theme.icon-edit;
                 clicked => {
                     root.show-group-context-menu = false;
@@ -235,7 +235,7 @@ export component ChangeGroupWindow inherits Window {
             }
 
             ContextMenuItem {
-                text: "Delete Group";
+                text: @tr("Delete Group");
                 icon: Theme.icon-trash;
                 danger: true;
                 clicked => {

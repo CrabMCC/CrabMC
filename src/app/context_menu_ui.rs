@@ -35,7 +35,7 @@ fn item(
     FloatingMenuEntry {
         kind: "item".into(),
         id: id.into(),
-        text: text.into(),
+        text: localization::message(text),
         shortcut: shortcut.into(),
         icon_key: icon_key.into(),
         enabled,
@@ -118,7 +118,7 @@ pub(super) fn wire(main_window: &MainWindow, menu_window: &Rc<ContextMenuWindow>
                 "inst:group" => main.invoke_change_group_clicked(inst_id),
                 "inst:folder" => main.invoke_open_folder_clicked(inst_id),
                 "inst:copy" => {
-                    main.set_copy_new_name(SharedString::from(format!("{} Copy", inst_name)));
+                    main.set_copy_new_name(localization::template("{0} Copy", &[&inst_name]));
                     main.set_show_copy_dialog(true);
                 }
                 "inst:repair" => main.invoke_repair_instance_clicked(inst_id),

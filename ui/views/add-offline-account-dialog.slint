@@ -5,7 +5,7 @@ import { CrabDialogFrame } from "../components/dialog-window.slint";
 
 /// Janela nativa dedicada para criação de contas Offline (usada pela Toolbar e por Settings -> Accounts).
 export component AddOfflineAccountWindow inherits Window {
-    title: "Add Offline Account — Crab Launcher";
+    title: @tr("Add Offline Account — Crab Launcher");
     icon: @image-url("../../assets/branding/logo-icon.svg");
     default-font-family: Theme.font-family;
     preferred-width: 390px;
@@ -27,8 +27,8 @@ export component AddOfflineAccountWindow inherits Window {
     CrabDialogFrame {
         width: parent.width;
         height: parent.height;
-        heading: "Add Offline Account";
-        subtitle: "Play locally without a Microsoft account.";
+        heading: @tr("Add Offline Account");
+        subtitle: @tr("Play locally without a Microsoft account.");
         escape-pressed => { root.cancel-clicked(); }
 
         HorizontalLayout {
@@ -58,7 +58,7 @@ export component AddOfflineAccountWindow inherits Window {
 
                 username-field := CrabTextInput {
                     text <=> root.username;
-                    placeholder: "Username (3–16 chars, A-Z, 0-9, _)";
+                    placeholder: @tr("Username (3–16 chars, A-Z, 0-9, _)");
                     accepted(val) => {
                         if (val != "") {
                             root.create-clicked(val);
@@ -85,7 +85,7 @@ export component AddOfflineAccountWindow inherits Window {
             alignment: end;
 
             CrabButton {
-                text: "Cancel";
+                text: @tr("Cancel");
                 icon: Theme.icon-x;
                 has-icon: true;
                 variant: "secondary";
@@ -93,7 +93,7 @@ export component AddOfflineAccountWindow inherits Window {
             }
 
             CrabButton {
-                text: "Add Account";
+                text: @tr("Add Account");
                 icon: Theme.icon-check;
                 has-icon: true;
                 variant: "primary";

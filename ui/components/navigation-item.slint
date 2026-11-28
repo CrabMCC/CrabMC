@@ -52,6 +52,7 @@ export component NavigationItem inherits Rectangle {
             font-size: Theme.font-md;
             font-weight: root.selected ? 600 : 400;
             color: root.selected ? Theme.accent : Theme.text-primary;
+            overflow: elide;
             vertical-alignment: center;
         }
     }

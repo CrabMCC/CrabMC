@@ -3,7 +3,7 @@ import { CrabButton } from "../components/button.slint";
 
 /// Janela dedicada de confirmação para remoção de contas (Offline ou Microsoft).
 export component RemoveAccountWindow inherits Window {
-    title: "Remove Account — Crab Launcher";
+    title: @tr("Remove Account — Crab Launcher");
     icon: @image-url("../../assets/branding/logo-icon.svg");
     default-font-family: Theme.font-family;
     preferred-width: 420px;
@@ -33,7 +33,7 @@ export component RemoveAccountWindow inherits Window {
             spacing: Theme.space-md;
 
             Text {
-                text: "Remove Account";
+                text: @tr("Remove Account");
                 font-size: Theme.font-lg;
                 font-weight: 600;
                 color: Theme.text-primary;
@@ -75,7 +75,7 @@ export component RemoveAccountWindow inherits Window {
                             overflow: elide;
                         }
                         Text {
-                            text: root.account-type + " Account";
+                            text: root.account-type + @tr(" Account");
                             font-size: Theme.font-xs;
                             color: Theme.text-secondary;
                         }
@@ -84,7 +84,7 @@ export component RemoveAccountWindow inherits Window {
             }
 
             Text {
-                text: "Are you sure you want to remove this account? Only the account and its local credentials will be removed from Crab Launcher. Your instances and Microsoft account will not be affected.";
+                text: @tr("Are you sure you want to remove this account? Only the account and its local credentials will be removed from Crab Launcher. Your instances and Microsoft account will not be affected.");
                 font-size: Theme.font-sm;
                 color: Theme.text-secondary;
                 wrap: word-wrap;
@@ -96,7 +96,7 @@ export component RemoveAccountWindow inherits Window {
                 alignment: end;
 
                 CrabButton {
-                    text: "Cancel";
+                    text: @tr("Cancel");
                     icon: Theme.icon-x;
                     has-icon: true;
                     variant: "secondary";
@@ -104,7 +104,7 @@ export component RemoveAccountWindow inherits Window {
                 }
 
                 CrabButton {
-                    text: "Remove Account";
+                    text: @tr("Remove Account");
                     icon: Theme.icon-trash;
                     has-icon: true;
                     variant: "danger";

@@ -1,3 +1,4 @@
+import { Strings } from "../strings.slint";
 import { ListView } from "std-widgets.slint";
 import { Theme } from "../theme.slint";
 import { CrabButton } from "../components/button.slint";
@@ -15,7 +16,7 @@ export struct LoaderVersionItem {
 
 /// Janela independente "Install Loader — {instance_name}" para Fabric, Forge e NeoForge.
 export component InstallLoaderWindow inherits Window {
-    title: "Install Loader — " + root.instance-name;
+    title: @tr("Install Loader — ") + root.instance-name;
     icon: @image-url("../../assets/branding/logo-icon.svg");
     default-font-family: Theme.font-family;
     preferred-width: 760px;
@@ -148,7 +149,7 @@ export component InstallLoaderWindow inherits Window {
                         CrabTextInput {
                             horizontal-stretch: 1;
                             text <=> root.search-query;
-                            placeholder: "Search loader versions for Minecraft " + root.minecraft-version + "...";
+                            placeholder: @tr("Search loader versions for Minecraft ") + root.minecraft-version + "...";
                             leading-icon: Theme.icon-search;
                             has-leading-icon: true;
                             edited => { root.filters-changed(); }
@@ -157,7 +158,7 @@ export component InstallLoaderWindow inherits Window {
                         VerticalLayout {
                             alignment: center;
                             CrabCheckbox {
-                                label: "Show Experimental";
+                                label: @tr("Show Experimental");
                                 checked <=> root.show-experimental;
                                 toggled => { root.filters-changed(); }
                             }
@@ -182,8 +183,8 @@ export component InstallLoaderWindow inherits Window {
                                     padding-right: Theme.space-md;
                                     spacing: Theme.space-sm;
 
-                                    Text { text: "Version"; font-size: Theme.font-xs; font-weight: 600; color: Theme.text-secondary; horizontal-stretch: 2; vertical-alignment: center; }
-                                    Text { text: "Release Type"; font-size: Theme.font-xs; font-weight: 600; color: Theme.text-secondary; width: 100px; vertical-alignment: center; }
+                                    Text { text: @tr("Version"); font-size: Theme.font-xs; font-weight: 600; color: Theme.text-secondary; horizontal-stretch: 2; vertical-alignment: center; }
+                                    Text { text: @tr("Release Type"); font-size: Theme.font-xs; font-weight: 600; color: Theme.text-secondary; width: 100px; vertical-alignment: center; }
                                     Text { text: "Status"; font-size: Theme.font-xs; font-weight: 600; color: Theme.text-secondary; width: 110px; horizontal-alignment: right; vertical-alignment: center; }
                                 }
                             }
@@ -191,7 +192,7 @@ export component InstallLoaderWindow inherits Window {
                             if root.is-loading: Rectangle {
                                 vertical-stretch: 1;
                                 Text {
-                                    text: "Fetching compatible versions...";
+                                    text: @tr("Fetching compatible versions...");
                                     font-size: Theme.font-md;
                                     color: Theme.text-secondary;
                                     horizontal-alignment: center;
@@ -204,7 +205,7 @@ export component InstallLoaderWindow inherits Window {
                                 Text {
                                     text: root.error-message != ""
                                         ? root.error-message
-                                        : "No compatible versions found for Minecraft " + root.minecraft-version + ".";
+                                        : @tr("No compatible versions found for Minecraft ") + root.minecraft-version + ".";
                                     font-size: Theme.font-sm;
                                     color: root.error-message != "" ? Theme.error-text : Theme.text-secondary;
                                     horizontal-alignment: center;
@@ -242,14 +243,14 @@ export component InstallLoaderWindow inherits Window {
                                             overflow: elide;
                                         }
                                         Text {
-                                            text: ver.release-type;
+                                            text: Strings.status(ver.release-type);
                                             font-size: Theme.font-xs;
                                             color: Theme.text-secondary;
                                             width: 100px;
                                             vertical-alignment: center;
                                         }
                                         Text {
-                                            text: ver.status;
+                                            text: Strings.status(ver.status);
                                             font-size: Theme.font-xs;
                                             font-weight: ver.recommended ? 600 : 400;
                                             color: ver.recommended ? Theme.accent : Theme.text-secondary;
@@ -291,7 +292,7 @@ export component InstallLoaderWindow inherits Window {
                 spacing: Theme.space-sm;
 
                 CrabButton {
-                    text: "Refresh";
+                    text: @tr("Refresh");
                     icon: Theme.icon-refresh;
                     has-icon: true;
                     variant: "secondary";
@@ -301,7 +302,7 @@ export component InstallLoaderWindow inherits Window {
                 }
 
                 CrabButton {
-                    text: "Recommended";
+                    text: @tr("Recommended");
                     icon: Theme.icon-check;
                     has-icon: true;
                     variant: "secondary";
@@ -320,7 +321,7 @@ export component InstallLoaderWindow inherits Window {
                 }
 
                 CrabButton {
-                    text: "Cancel";
+                    text: @tr("Cancel");
                     icon: Theme.icon-x;
                     has-icon: true;
                     variant: "secondary";
@@ -329,7 +330,7 @@ export component InstallLoaderWindow inherits Window {
                 }
 
                 CrabButton {
-                    text: root.is-installing ? "Installing..." : "Install";
+                    text: root.is-installing ? @tr("Installing...") : @tr("Install");
                     icon: Theme.icon-download;
                     has-icon: true;
                     variant: "primary";

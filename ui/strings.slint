@@ -1,58 +1,87 @@
 // Textos centralizados da interface com suporte a internacionalização (en / pt-BR).
 
 export global Strings {
-    in-out property <string> lang: "en";
-    private property <bool> pt: root.lang == "pt-BR";
-
     out property <string> app-name: "Crab Launcher";
 
+    pure public function status(value: string) -> string {
+        if (value == "Ready") { return @tr("Ready"); }
+        if (value == "Session expired") { return @tr("Session expired"); }
+        if (value == "Auth error") { return @tr("Auth error"); }
+        if (value == "Refresh needed") { return @tr("Refresh needed"); }
+        if (value == "Running") { return @tr("Running"); }
+        if (value == "Cancelled") { return @tr("Cancelled"); }
+        if (value == "Cancelling...") { return @tr("Cancelling..."); }
+        if (value == "Completed") { return @tr("Completed"); }
+        if (value == "Failed") { return @tr("Failed"); }
+        if (value == "Queued") { return @tr("Queued"); }
+        if (value == "Cached") { return @tr("Cached"); }
+        if (value == "Paused") { return @tr("Paused"); }
+        if (value == "Resolving...") { return @tr("Resolving..."); }
+        if (value == "Extracting...") { return @tr("Extracting..."); }
+        if (value == "Verifying...") { return @tr("Verifying..."); }
+        if (value == "Starting...") { return @tr("Starting..."); }
+        if (value == "Checking...") { return @tr("Checking..."); }
+        if (value == "Done") { return @tr("Done"); }
+        if (value == "Stable") { return @tr("Stable"); }
+        if (value == "Experimental") { return @tr("Experimental"); }
+        if (value == "Compatible") { return @tr("Compatible"); }
+        if (value == "Incompatible") { return @tr("Incompatible"); }
+        if (value == "Missing") { return @tr("Missing"); }
+        if (value == "Customized") { return @tr("Customized"); }
+        if (value == "Game") { return @tr("Game"); }
+        if (value == "Library") { return @tr("Library"); }
+        if (value == "Patch") { return @tr("Patch"); }
+        if (value == "Recommended") { return @tr("Recommended"); }
+        return value;
+    }
+
     // Toolbar
-    out property <string> add-instance: root.pt ? "Nova Instância" : "Add Instance";
-    out property <string> settings: root.pt ? "Configurações" : "Settings";
-    out property <string> accounts: root.pt ? "Contas" : "Accounts";
+    out property <string> add-instance: @tr("Add Instance");
+    out property <string> settings: @tr("Settings");
+    out property <string> accounts: @tr("Accounts");
 
     // Empty state
-    out property <string> empty-title: root.pt ? "Nenhuma instância ainda" : "No instances yet";
-    out property <string> empty-subtitle: root.pt ? "Crie sua primeira instância do Minecraft para começar." : "Create your first Minecraft instance to get started.";
+    out property <string> empty-title: @tr("No instances yet");
+    out property <string> empty-subtitle: @tr("Create your first Minecraft instance to get started.");
 
     // Sidebar
-    out property <string> no-selection-title: root.pt ? "Nenhuma instância selecionada" : "No instance selected";
-    out property <string> no-selection-hint: root.pt ? "Selecione uma instância na grade para gerenciar." : "Select an instance from the grid to inspect or manage it.";
-    out property <string> launch: root.pt ? "Jogar" : "Launch";
-    out property <string> install-instance: root.pt ? "Instalar" : "Install";
-    out property <string> retry-install: root.pt ? "Tentar Novamente" : "Retry Installation";
-    out property <string> repair-instance: root.pt ? "Reparar Instância" : "Repair Instance";
-    out property <string> edit-instance: root.pt ? "Editar Instância" : "Edit Instance";
-    out property <string> open-folder: root.pt ? "Abrir Pasta" : "Open Folder";
-    out property <string> delete-instance: root.pt ? "Excluir Instância" : "Delete Instance";
+    out property <string> no-selection-title: @tr("No instance selected");
+    out property <string> no-selection-hint: @tr("Select an instance from the grid to inspect or manage it.");
+    out property <string> launch: @tr("Launch");
+    out property <string> install-instance: @tr("Install");
+    out property <string> retry-install: @tr("Retry Installation");
+    out property <string> repair-instance: @tr("Repair Instance");
+    out property <string> edit-instance: @tr("Edit Instance");
+    out property <string> open-folder: @tr("Open Folder");
+    out property <string> delete-instance: @tr("Delete Instance");
     out property <string> version-label: "Minecraft";
-    out property <string> type-label: "Type";
+    out property <string> type-label: @tr("Type");
     out property <string> status-label: "Status";
 
     // Add Instance Window
-    out property <string> add-window-title: "Add Instance — Crab Launcher";
-    out property <string> instance-name-label: "Instance Name";
-    out property <string> instance-name-placeholder: "e.g. Survival";
-    out property <string> select-version-label: "Minecraft Version";
-    out property <string> search-placeholder: "Search versions...";
-    out property <string> filter-releases: "Releases";
+    out property <string> add-window-title: @tr("Add Instance — Crab Launcher");
+    out property <string> instance-name-label: @tr("Instance Name");
+    out property <string> instance-name-placeholder: @tr("e.g. Survival");
+    out property <string> select-version-label: @tr("Minecraft Version");
+    out property <string> search-placeholder: @tr("Search versions...");
+    out property <string> filter-releases: @tr("Releases");
     out property <string> filter-snapshots: "Snapshots";
-    out property <string> col-version: "Version";
-    out property <string> col-type: "Type";
-    out property <string> col-released: "Released";
-    out property <string> loading-versions: "Fetching Minecraft versions...";
-    out property <string> no-versions-match: "No versions match the current filters.";
-    out property <string> create: "Create";
-    out property <string> cancel: "Cancel";
-    out property <string> refresh: "Refresh";
+    out property <string> col-version: @tr("Version");
+    out property <string> col-type: @tr("Type");
+    out property <string> col-released: @tr("Released");
+    out property <string> loading-versions: @tr("Fetching Minecraft versions...");
+    out property <string> no-versions-match: @tr("No versions match the current filters.");
+    out property <string> create: @tr("Create");
+    out property <string> cancel: @tr("Cancel");
+    out property <string> refresh: @tr("Refresh");
 
     // Rename Dialog
-    out property <string> rename-title: "Rename Instance";
-    out property <string> save: "Save";
+    out property <string> rename-title: @tr("Rename Instance");
+    out property <string> save: @tr("Save");
 
     // Delete Dialog
-    out property <string> delete-title: "Delete Instance";
-    out property <string> delete-confirm-prefix: "Are you sure you want to permanently delete";
-    out property <string> delete-confirm-suffix: "All worlds, mods, configs, and private files in this instance will be permanently removed. Shared Minecraft files will be preserved.";
-    out property <string> delete: "Delete";
+    out property <string> delete-title: @tr("Delete Instance");
+    out property <string> delete-confirm-prefix: @tr("Are you sure you want to permanently delete");
+    out property <string> delete-confirm-suffix: @tr("All worlds, mods, configs, and private files in this instance will be permanently removed. Shared Minecraft files will be preserved.");
+    out property <string> delete: @tr("Delete");
 }

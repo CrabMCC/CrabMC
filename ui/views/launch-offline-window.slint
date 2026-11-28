@@ -10,7 +10,7 @@ export struct OfflineAccountEntry {
 
 /// Janela independente de seleção de conta offline para o modo Launch Offline (estilo nativo Crab Launcher).
 export component LaunchOfflineWindow inherits Window {
-    title: "Launch Offline — Crab Launcher";
+    title: @tr("Launch Offline — Crab Launcher");
     icon: @image-url("../../assets/branding/logo-icon.svg");
     default-font-family: Theme.font-family;
     forward-focus: key-scope;
@@ -68,7 +68,7 @@ export component LaunchOfflineWindow inherits Window {
                 spacing: 1px;
 
                 Text {
-                    text: root.instance-name != "" ? "Launch Offline — " + root.instance-name : "Launch Offline";
+                    text: root.instance-name != "" ? @tr("Launch Offline — ") + root.instance-name : @tr("Launch Offline");
                     font-size: Theme.font-lg;
                     font-weight: 600;
                     color: Theme.text-primary;
@@ -76,7 +76,7 @@ export component LaunchOfflineWindow inherits Window {
                 }
 
                 Text {
-                    text: "Select an offline account to play locally.";
+                    text: @tr("Select an offline account to play locally.");
                     font-size: Theme.font-xs;
                     color: Theme.text-secondary;
                     overflow: elide;
@@ -130,7 +130,7 @@ export component LaunchOfflineWindow inherits Window {
                 alignment: center;
 
                 Text {
-                    text: "No offline accounts yet";
+                    text: @tr("No offline accounts yet");
                     font-size: Theme.font-md;
                     font-weight: 600;
                     color: Theme.text-secondary;
@@ -138,7 +138,7 @@ export component LaunchOfflineWindow inherits Window {
                 }
 
                 Text {
-                    text: "Add an offline account below to launch without signing in.";
+                    text: @tr("Add an offline account below to launch without signing in.");
                     font-size: Theme.font-xs;
                     color: Theme.text-disabled;
                     horizontal-alignment: center;
@@ -193,7 +193,7 @@ export component LaunchOfflineWindow inherits Window {
                         }
 
                         if acc.is-default: Text {
-                            text: "Default";
+                            text: @tr("Default");
                             font-size: Theme.font-xs;
                             color: Theme.text-secondary;
                             vertical-alignment: center;
@@ -225,11 +225,11 @@ export component LaunchOfflineWindow inherits Window {
             spacing: Theme.space-sm;
 
             CrabButton {
-                text: "Add Offline";
+                text: @tr("Add Offline");
                 icon: Theme.icon-user-plus;
                 has-icon: true;
                 variant: "secondary";
-                tooltip: "Create a new offline account";
+                tooltip: @tr("Create a new offline account");
                 tooltip-align: "start";
                 tooltip-above: true;
                 clicked => { root.add-offline-account-clicked(); }
@@ -238,7 +238,7 @@ export component LaunchOfflineWindow inherits Window {
             Rectangle { horizontal-stretch: 1; }
 
             CrabButton {
-                text: "Cancel";
+                text: @tr("Cancel");
                 icon: Theme.icon-x;
                 has-icon: true;
                 variant: "secondary";
@@ -246,12 +246,12 @@ export component LaunchOfflineWindow inherits Window {
             }
 
             CrabButton {
-                text: "Launch";
+                text: @tr("Launch");
                 icon: Theme.icon-play;
                 has-icon: true;
                 variant: "primary";
                 enabled: root.selected-account-id != "";
-                tooltip: "Launch instance with selected offline account";
+                tooltip: @tr("Launch instance with selected offline account");
                 tooltip-align: "end";
                 tooltip-above: true;
                 clicked => {

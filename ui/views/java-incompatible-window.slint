@@ -3,7 +3,7 @@ import { CrabButton } from "../components/button.slint";
 
 /// Janela independente de aviso de incompatibilidade de Java antes do lançamento.
 export component JavaIncompatibleWindow inherits Window {
-    title: "Incompatible Java Version — Crab Launcher";
+    title: @tr("Incompatible Java Version — Crab Launcher");
     icon: @image-url("../../assets/branding/logo-icon.svg");
     default-font-family: Theme.font-family;
     forward-focus: key-scope;
@@ -62,7 +62,7 @@ export component JavaIncompatibleWindow inherits Window {
                     spacing: 2px;
 
                     Text {
-                        text: "Incompatible Java Runtime";
+                        text: @tr("Incompatible Java Runtime");
                         font-size: Theme.font-lg;
                         font-weight: 600;
                         color: Theme.text-primary;
@@ -70,7 +70,7 @@ export component JavaIncompatibleWindow inherits Window {
                     }
 
                     Text {
-                        text: "The selected Java runtime may not work properly with '" + root.instance-name + "'.";
+                        text: @tr("The selected Java runtime may not work properly with '") + root.instance-name + "'.";
                         font-size: Theme.font-xs;
                         color: Theme.text-secondary;
                         overflow: elide;
@@ -102,12 +102,12 @@ export component JavaIncompatibleWindow inherits Window {
                     }
                     HorizontalLayout {
                         spacing: Theme.space-md;
-                        Text { text: "Current Java"; width: 104px; font-size: Theme.font-xs; color: Theme.text-secondary; vertical-alignment: center; }
+                        Text { text: @tr("Current Java"); width: 104px; font-size: Theme.font-xs; color: Theme.text-secondary; vertical-alignment: center; }
                         Text { text: root.current-java; font-size: Theme.font-sm; font-weight: 600; color: Theme.error-text; horizontal-stretch: 1; overflow: elide; vertical-alignment: center; }
                     }
                     HorizontalLayout {
                         spacing: Theme.space-md;
-                        Text { text: "Required Java"; width: 104px; font-size: Theme.font-xs; color: Theme.text-secondary; vertical-alignment: center; }
+                        Text { text: @tr("Required Java"); width: 104px; font-size: Theme.font-xs; color: Theme.text-secondary; vertical-alignment: center; }
                         Text { text: root.recommended-java; font-size: Theme.font-sm; font-weight: 600; color: Theme.accent; horizontal-stretch: 1; overflow: elide; vertical-alignment: center; }
                     }
 
@@ -151,15 +151,15 @@ export component JavaIncompatibleWindow inherits Window {
                 spacing: Theme.space-sm;
 
                 CrabButton {
-                    text: "Cancel";
+                    text: @tr("Cancel");
                     variant: "ghost";
                     clicked => { root.cancel-clicked(); }
                 }
 
                 CrabButton {
-                    text: "Launch Anyway";
+                    text: @tr("Launch Anyway");
                     variant: "secondary";
-                    tooltip: "Ignore compatibility warning and launch with current Java";
+                    tooltip: @tr("Ignore compatibility warning and launch with current Java");
                     tooltip-above: true;
                     clicked => { root.launch-anyway-clicked(root.instance-id); }
                 }
@@ -167,21 +167,21 @@ export component JavaIncompatibleWindow inherits Window {
                 Rectangle { horizontal-stretch: 1; }
 
                 CrabButton {
-                    text: "Download Java";
+                    text: @tr("Download Java");
                     icon: Theme.icon-download;
                     has-icon: true;
                     variant: "secondary";
-                    tooltip: "Automatically download a compatible Java runtime";
+                    tooltip: @tr("Automatically download a compatible Java runtime");
                     tooltip-above: true;
                     clicked => { root.download-java-clicked(root.instance-id, root.recommended-major); }
                 }
 
                 CrabButton {
-                    text: "Select Java";
+                    text: @tr("Select Java");
                     icon: Theme.icon-coffee;
                     has-icon: true;
                     variant: "primary";
-                    tooltip: "Select another installed Java runtime";
+                    tooltip: @tr("Select another installed Java runtime");
                     tooltip-align: "end";
                     tooltip-above: true;
                     clicked => { root.select-compatible-java-clicked(root.instance-id); }

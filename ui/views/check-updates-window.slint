@@ -17,7 +17,7 @@ export struct UpdateCandidateItem {
 
 /// Janela independente de verificação e instalação de atualizações (Mods, Texture Packs, Shader Packs).
 export component CheckUpdatesWindow inherits Window {
-    title: "Check for Updates — Crab Launcher";
+    title: @tr("Check for Updates — Crab Launcher");
     icon: @image-url("../../assets/branding/logo-icon.svg");
     default-font-family: Theme.font-family;
     preferred-width: 600px;
@@ -26,7 +26,7 @@ export component CheckUpdatesWindow inherits Window {
     min-height: 360px;
     background: Theme.bg-secondary;
 
-    in property <string> heading-title: "Check for Updates";
+    in property <string> heading-title: @tr("Check for Updates");
     in property <bool> is-checking: false;
     in property <string> status-text: "";
     in property <[UpdateCandidateItem]> updates: [];
@@ -53,7 +53,7 @@ export component CheckUpdatesWindow inherits Window {
             clip: true;
 
             if root.is-checking: Text {
-                text: "Checking for updates...";
+                text: @tr("Checking for updates...");
                 font-size: Theme.font-sm;
                 color: Theme.text-secondary;
                 horizontal-alignment: center;
@@ -61,7 +61,7 @@ export component CheckUpdatesWindow inherits Window {
             }
 
             if !root.is-checking && root.updates.length == 0: Text {
-                text: root.status-text != "" ? root.status-text : "All tracked items are up to date.";
+                text: root.status-text != "" ? root.status-text : @tr("All tracked items are up to date.");
                 font-size: Theme.font-sm;
                 color: Theme.text-secondary;
                 horizontal-alignment: center;
@@ -157,7 +157,7 @@ export component CheckUpdatesWindow inherits Window {
             alignment: end;
 
             CrabButton {
-                text: "Close";
+                text: @tr("Close");
                 icon: Theme.icon-x;
                 has-icon: true;
                 variant: "secondary";
@@ -165,7 +165,7 @@ export component CheckUpdatesWindow inherits Window {
             }
 
             CrabButton {
-                text: "Install Selected";
+                text: @tr("Install Selected");
                 icon: Theme.icon-download;
                 has-icon: true;
                 variant: "primary";

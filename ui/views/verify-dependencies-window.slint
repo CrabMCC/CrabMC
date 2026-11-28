@@ -1,3 +1,4 @@
+import { Strings } from "../strings.slint";
 import { ListView } from "std-widgets.slint";
 import { Theme } from "../theme.slint";
 import { CrabButton } from "../components/button.slint";
@@ -18,7 +19,7 @@ export struct DependencyIssueItem {
 
 /// Janela independente de verificação e instalação de dependências obrigatórias ausentes/incompatíveis.
 export component VerifyDependenciesWindow inherits Window {
-    title: "Verify Dependencies — Crab Launcher";
+    title: @tr("Verify Dependencies — Crab Launcher");
     icon: @image-url("../../assets/branding/logo-icon.svg");
     default-font-family: Theme.font-family;
     preferred-width: 620px;
@@ -38,7 +39,7 @@ export component VerifyDependenciesWindow inherits Window {
     CrabDialogFrame {
         width: parent.width;
         height: parent.height;
-        heading: "Verify Dependencies";
+        heading: @tr("Verify Dependencies");
         subtitle: root.is-checking
             ? "Scanning installed mods for missing or incompatible required dependencies..."
             : root.status-text;
@@ -53,7 +54,7 @@ export component VerifyDependenciesWindow inherits Window {
             clip: true;
 
             if root.is-checking: Text {
-                text: "Verifying dependencies...";
+                text: @tr("Verifying dependencies...");
                 font-size: Theme.font-sm;
                 color: Theme.text-secondary;
                 horizontal-alignment: center;
@@ -61,7 +62,7 @@ export component VerifyDependenciesWindow inherits Window {
             }
 
             if !root.is-checking && root.issues.length == 0: Text {
-                text: root.status-text != "" ? root.status-text : "All required mod dependencies are satisfied.";
+                text: root.status-text != "" ? root.status-text : @tr("All required mod dependencies are satisfied.");
                 font-size: Theme.font-sm;
                 color: Theme.text-secondary;
                 horizontal-alignment: center;
@@ -132,7 +133,7 @@ export component VerifyDependenciesWindow inherits Window {
                                     background: item.status == "Missing" ? #ef444426 : Theme.warning-bg;
 
                                     st-txt := Text {
-                                        text: item.status;
+                                        text: Strings.status(item.status);
                                         font-size: 10px;
                                         font-weight: 600;
                                         color: item.status == "Missing" ? Theme.danger : Theme.warning-text;
@@ -143,7 +144,7 @@ export component VerifyDependenciesWindow inherits Window {
                             }
 
                             Text {
-                                text: item.version + "  •  Required by: " + item.required-by;
+                                text: item.version + @tr("  •  Required by: ") + item.required-by;
                                 font-size: Theme.font-xs;
                                 color: Theme.text-secondary;
                                 overflow: elide;
@@ -171,7 +172,7 @@ export component VerifyDependenciesWindow inherits Window {
             alignment: end;
 
             CrabButton {
-                text: "Close";
+                text: @tr("Close");
                 icon: Theme.icon-x;
                 has-icon: true;
                 variant: "secondary";
@@ -179,7 +180,7 @@ export component VerifyDependenciesWindow inherits Window {
             }
 
             CrabButton {
-                text: "Install Selected";
+                text: @tr("Install Selected");
                 icon: Theme.icon-download;
                 has-icon: true;
                 variant: "primary";

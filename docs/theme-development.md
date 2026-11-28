@@ -43,6 +43,7 @@ border_radius = 4
 - `nord` — Arctic north-bluish palette.
 - `legacy` — Nostalgic Alpha/Beta mossy earth palette.
 - `deep-dark` — Subterranean Ancient City teal palette.
+etc...
 
 ## Validation & Safety
 

@@ -285,6 +285,33 @@ pub struct GeneralSettings {
     pub manual_order: Vec<String>,
 }
 
+/// Estado do assistente inicial. Assume concluído por padrão para preservar usuários existentes.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SetupSettings {
+    #[serde(default = "default_true")]
+    pub completed: bool,
+    #[serde(default)]
+    pub last_step: u8,
+}
+
+impl Default for SetupSettings {
+    fn default() -> Self {
+        Self {
+            completed: true,
+            last_step: 0,
+        }
+    }
+}
+
+impl SetupSettings {
+    pub fn initial() -> Self {
+        Self {
+            completed: false,
+            last_step: 0,
+        }
+    }
+}
+
 impl Default for GeneralSettings {
     fn default() -> Self {
         Self {
@@ -738,6 +765,8 @@ fn default_http_timeout_secs() -> u32 {
 pub struct LauncherConfig {
     #[serde(default = "default_schema_version")]
     pub schema_version: u32,
+    #[serde(default)]
+    pub setup: SetupSettings,
     #[serde(default = "default_language")]
     pub language: String,
     #[serde(default)]
@@ -834,6 +863,7 @@ impl Default for LauncherConfig {
     fn default() -> Self {
         Self {
             schema_version: CONFIG_SCHEMA_VERSION,
+            setup: SetupSettings::default(),
             language: default_language(),
             last_selected_instance: None,
             general: GeneralSettings::default(),

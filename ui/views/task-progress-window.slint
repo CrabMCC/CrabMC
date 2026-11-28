@@ -1,3 +1,4 @@
+import { Strings } from "../strings.slint";
 import { ListView } from "std-widgets.slint";
 import { Theme } from "../theme.slint";
 import { CrabButton } from "../components/button.slint";
@@ -17,7 +18,7 @@ export struct DownloadTaskRow {
 /// Compartilhada por todas as operações: instalação/reparação/inicialização de instâncias,
 /// modloaders, runtimes Java, mods, resource packs, shaders e modpacks.
 export component TaskProgressWindow inherits Window {
-    title: "Please wait... — Crab Launcher";
+    title: @tr("Please wait... — Crab Launcher");
     icon: @image-url("../../assets/branding/logo-icon.svg");
     default-font-family: Theme.font-family;
     preferred-width: 580px;
@@ -26,9 +27,9 @@ export component TaskProgressWindow inherits Window {
     min-height: 300px;
     background: Theme.bg-primary;
 
-    in property <string> task-title: "Running Task";
+    in property <string> task-title: @tr("Running Task");
     in property <string> task-stage: "Preparing...";
-    in property <string> step-text: "Preparing...";
+    in property <string> step-text: @tr("Preparing...");
     in property <string> task-state: "Running";
     in property <string> task-kind: "minecraft"; // minecraft, modloader, java, launch, modpack, mods
     in property <float> overall-progress: 0.0; // 0.0..=1.0
@@ -107,7 +108,7 @@ export component TaskProgressWindow inherits Window {
 
                 Text {
                     text: root.total-count > 0
-                        ? root.completed-count + " / " + root.total-count + " completed"
+                        ? root.completed-count + " / " + root.total-count + @tr(" completed")
                         : root.task-title;
                     font-size: Theme.font-sm;
                     font-weight: 500;
@@ -153,9 +154,9 @@ export component TaskProgressWindow inherits Window {
                     width: parent.width;
                     height: parent.height;
                     text: root.is-paused
-                        ? "Paused  (" + root.overall-percent-text + ")"
+                        ? @tr("Paused  (") + root.overall-percent-text + ")"
                         : (root.indeterminate && root.overall-progress <= 0.0)
-                            ? root.task-state
+                            ? Strings.status(root.task-state)
                             : root.overall-percent-text;
                     font-size: Theme.font-xs;
                     font-weight: 600;
@@ -307,7 +308,7 @@ export component TaskProgressWindow inherits Window {
                                     }
                                     Text {
                                         text: item.status != ""
-                                            ? item.status
+                                            ? Strings.status(item.status)
                                             : Math.round(max(0.0, min(1.0, item.progress)) * 100) + "%";
                                         font-size: Theme.font-xs;
                                         font-weight: 600;
@@ -378,7 +379,7 @@ export component TaskProgressWindow inherits Window {
                 spacing: Theme.space-sm;
 
                 Text {
-                    text: "Elapsed: " + root.elapsed-text;
+                    text: @tr("Elapsed: ") + root.elapsed-text;
                     font-size: Theme.font-xs;
                     color: Theme.text-secondary;
                     horizontal-stretch: 1;
@@ -387,21 +388,21 @@ export component TaskProgressWindow inherits Window {
                 }
 
                 if !root.is-finished && root.can-pause && !root.is-paused: CrabButton {
-                    text: "Pause";
+                    text: @tr("Pause");
                     variant: "secondary";
                     enabled: !root.is-cancelling;
                     clicked => { root.pause-clicked(); }
                 }
 
                 if !root.is-finished && root.can-pause && root.is-paused: CrabButton {
-                    text: "Resume";
+                    text: @tr("Resume");
                     variant: "primary";
                     enabled: !root.is-cancelling;
                     clicked => { root.resume-clicked(); }
                 }
 
                 if !root.is-finished: CrabButton {
-                    text: root.is-cancelling ? "Aborting..." : "Abort";
+                    text: root.is-cancelling ? @tr("Aborting...") : @tr("Abort");
                     icon: Theme.icon-x;
                     has-icon: true;
                     variant: "danger";
@@ -410,7 +411,7 @@ export component TaskProgressWindow inherits Window {
                 }
 
                 if root.is-finished: CrabButton {
-                    text: "Close";
+                    text: @tr("Close");
                     icon: Theme.icon-check;
                     has-icon: true;
                     variant: "primary";

@@ -12,7 +12,7 @@ export struct SelectableIconItem {
 
 /// Janela "Select Instance Icon" para escolher, pesquisar, importar, renomear e excluir ícones gerenciados pelo Crab.
 export component SelectIconWindow inherits Window {
-    title: "Select Instance Icon — Crab Launcher";
+    title: @tr("Select Instance Icon — Crab Launcher");
     icon: @image-url("../../assets/branding/logo-icon.svg");
     default-font-family: Theme.font-family;
     preferred-width: 600px;
@@ -49,7 +49,7 @@ export component SelectIconWindow inherits Window {
 
     VerticalLayout {
         Text {
-            text: root.instance-name == "" ? "Instance Icons" : "Instance Icons · " + root.instance-name;
+            text: root.instance-name == "" ? @tr("Instance Icons") : @tr("Instance Icons · ") + root.instance-name;
             height: 36px;
             horizontal-alignment: center;
             vertical-alignment: center;
@@ -71,28 +71,28 @@ export component SelectIconWindow inherits Window {
                     horizontal-stretch: 1;
                     y: (parent.height - self.height) / 2;
                     text <=> root.search-query;
-                    placeholder: "Search icons...";
+                    placeholder: @tr("Search icons...");
                     leading-icon: Theme.icon-search;
                     has-leading-icon: true;
                     edited(q) => { root.search-changed(q); }
                 }
 
                 CrabButton {
-                    text: "Import Icon";
+                    text: @tr("Import Icon");
                     icon: Theme.icon-plus;
                     has-icon: true;
                     variant: "secondary";
-                    tooltip: "Import a custom PNG, SVG, or WebP icon";
+                    tooltip: @tr("Import a custom PNG, SVG, or WebP icon");
                     y: (parent.height - self.height) / 2;
                     clicked => { root.import-icon-clicked(); }
                 }
 
                 CrabButton {
-                    text: "Icons Folder";
+                    text: @tr("Icons Folder");
                     icon: Theme.icon-folder;
                     has-icon: true;
                     variant: "secondary";
-                    tooltip: "Open custom icons folder";
+                    tooltip: @tr("Open custom icons folder");
                     tooltip-align: "end";
                     y: (parent.height - self.height) / 2;
                     clicked => { root.open-icons-folder-clicked(); }
@@ -197,7 +197,7 @@ export component SelectIconWindow inherits Window {
                 spacing: Theme.space-sm;
 
                 CrabButton {
-                    text: "Reset to Default";
+                    text: @tr("Reset to Default");
                     icon: Theme.icon-refresh;
                     has-icon: true;
                     variant: "secondary";
@@ -218,14 +218,14 @@ export component SelectIconWindow inherits Window {
                 }
 
                 CrabButton {
-                    text: "Cancel";
+                    text: @tr("Cancel");
                     variant: "secondary";
                     y: (parent.height - self.height) / 2;
                     clicked => { root.cancel-clicked(); }
                 }
 
                 CrabButton {
-                    text: "Apply";
+                    text: @tr("Apply");
                     icon: Theme.icon-check;
                     has-icon: true;
                     variant: "primary";
@@ -252,7 +252,7 @@ export component SelectIconWindow inherits Window {
             menu-width: 168px;
 
             ContextMenuItem {
-                text: "Rename Icon";
+                text: @tr("Rename Icon");
                 icon: Theme.icon-edit;
                 clicked => {
                     root.show-icon-context-menu = false;
@@ -261,7 +261,7 @@ export component SelectIconWindow inherits Window {
             }
 
             ContextMenuItem {
-                text: "Delete Icon";
+                text: @tr("Delete Icon");
                 icon: Theme.icon-trash;
                 danger: true;
                 clicked => {

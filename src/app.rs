@@ -97,8 +97,11 @@ use crab_launcher::services::http::{build_auth_http_client, build_http_client};
 mod context_menu_ui;
 #[path = "app/icon_pack_ui.rs"]
 mod icon_pack_ui;
+mod localization;
 #[path = "app/modpack_ui.rs"]
 mod modpack_ui;
+#[path = "app/setup_ui.rs"]
+mod setup_ui;
 #[path = "app/task_progress_ui.rs"]
 mod task_progress_ui;
 use crab_launcher::services::instance_manager::InstanceManager;
@@ -120,6 +123,15 @@ use tokio_util::sync::CancellationToken;
 use tracing::{error, info};
 
 slint::include_modules!();
+
+fn apply_interface_language(language: &str) {
+    let language = if language == "pt-BR" { "pt-BR" } else { "en" };
+    if let Err(error) = slint::select_bundled_translation(language) {
+        error!("Could not select interface language {language}: {error:?}");
+    } else {
+        localization::select(language);
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum SelectJavaTarget {
@@ -210,6 +222,8 @@ thread_local! {
     static RENAME_FOLDER_WIN: std::cell::RefCell<Option<Weak<RenameFolderConfirmWindow>>> =
         const { std::cell::RefCell::new(None) };
     static LAUNCH_OFFLINE_WIN: std::cell::RefCell<Option<Weak<LaunchOfflineWindow>>> =
+        const { std::cell::RefCell::new(None) };
+    static SETUP_WIN: std::cell::RefCell<Option<Weak<FirstRunSetupWindow>>> =
         const { std::cell::RefCell::new(None) };
     static PERSISTENT_CLIPBOARD: std::cell::RefCell<Option<arboard::Clipboard>> =
         const { std::cell::RefCell::new(None) };
@@ -472,7 +486,7 @@ fn apply_main_status(win: &MainWindow, msg: impl Into<String>) {
     let text = msg.into();
     let kind = classify_status_kind(&text);
     win.set_status_kind(SharedString::from(kind));
-    win.set_status_text(SharedString::from(text));
+    win.set_status_text(localization::message(&text));
 }
 
 static ACTIVE_TASK_OP_ID: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
@@ -575,6 +589,7 @@ fn request_instance_settings_close(win: &EditInstanceWindow) {
 #[derive(Clone)]
 struct ThemeBroadcaster {
     icon_packs_dir: PathBuf,
+    setup: Weak<FirstRunSetupWindow>,
     unsaved_settings: Weak<UnsavedSettingsWindow>,
     context_menu: Weak<ContextMenuWindow>,
     main: Weak<MainWindow>,
@@ -627,6 +642,7 @@ impl ThemeBroadcaster {
             };
         }
         apply_to_windows!(
+            setup,
             unsaved_settings,
             context_menu,
             main,
@@ -753,6 +769,9 @@ impl ThemeBroadcaster {
         if let Some(w) = self.launch_offline.upgrade() {
             icon_pack_ui::apply_icon_pack_to_global(&w.global::<Theme>(), pack_id, dir);
         }
+        if let Some(w) = self.setup.upgrade() {
+            icon_pack_ui::apply_icon_pack_to_global(&w.global::<Theme>(), pack_id, dir);
+        }
     }
 
     /// Aplica imediatamente preferências de efeitos especiais (blur/glass) e opacidade do wallpaper.
@@ -764,6 +783,16 @@ impl ThemeBroadcaster {
             t.set_wallpaper_opacity(opacity);
         }
         if let Some(w) = self.settings.upgrade() {
+            let t = w.global::<Theme>();
+            t.set_disable_special_effects(disable_special_effects);
+            t.set_wallpaper_opacity(opacity);
+        }
+        if let Some(w) = self.setup.upgrade() {
+            let t = w.global::<Theme>();
+            t.set_disable_special_effects(disable_special_effects);
+            t.set_wallpaper_opacity(opacity);
+        }
+        if let Some(w) = self.ms_auth.upgrade() {
             let t = w.global::<Theme>();
             t.set_disable_special_effects(disable_special_effects);
             t.set_wallpaper_opacity(opacity);
@@ -832,6 +861,9 @@ pub fn run(rt: Handle) -> Result<()> {
     ));
 
     let main_window = MainWindow::new().expect("Failed to create MainWindow");
+    let setup_window =
+        Rc::new(FirstRunSetupWindow::new().expect("Failed to create FirstRunSetupWindow"));
+    SETUP_WIN.with(|c| *c.borrow_mut() = Some(setup_window.as_weak()));
     let add_window = Rc::new(AddInstanceWindow::new().expect("Failed to create AddInstanceWindow"));
     let ms_auth_window =
         Rc::new(MicrosoftAuthWindow::new().expect("Failed to create MicrosoftAuthWindow"));
@@ -905,7 +937,7 @@ pub fn run(rt: Handle) -> Result<()> {
             crab_launcher::services::download::set_global_download_paused(true);
             if let Some(w) = tp_weak.upgrade() {
                 w.set_is_paused(true);
-                w.set_task_state(SharedString::from("Paused"));
+                w.set_task_state("Paused".into());
                 let items = w.get_download_items();
                 for i in 0..items.row_count() {
                     if let Some(mut row) = items.row_data(i) {
@@ -965,7 +997,7 @@ pub fn run(rt: Handle) -> Result<()> {
             if let Some(w) = tp_weak.upgrade() {
                 w.set_is_paused(false);
                 w.set_is_cancelling(true);
-                w.set_task_state(SharedString::from("Cancelling..."));
+                w.set_task_state("Cancelling...".into());
             }
         });
     }
@@ -996,6 +1028,7 @@ pub fn run(rt: Handle) -> Result<()> {
     context_menu_ui::wire(&main_window, &context_menu_window);
     let theme_broadcaster = ThemeBroadcaster {
         icon_packs_dir: paths.icon_packs_dir(),
+        setup: setup_window.as_weak(),
         unsaved_settings: unsaved_settings_window.as_weak(),
         context_menu: context_menu_window.as_weak(),
         main: main_window.as_weak(),
@@ -1043,7 +1076,7 @@ pub fn run(rt: Handle) -> Result<()> {
     apply_capabilities_to_settings(&settings_window, &initial_caps);
 
     if !services.account_manager.is_token_store_persistent() {
-        settings_window.set_accounts_error_message(SharedString::from(
+        settings_window.set_accounts_error_message(localization::message(
             "Microsoft accounts require a supported system credential vault.",
         ));
     }
@@ -1087,6 +1120,15 @@ pub fn run(rt: Handle) -> Result<()> {
         &settings_window,
         &edit_window,
         &select_java_window,
+        &services,
+    );
+    setup_ui::wire_setup_callbacks(
+        &main_window,
+        &setup_window,
+        &settings_window,
+        &install_java_window,
+        &add_offline_account_window,
+        &theme_broadcaster,
         &services,
     );
 
@@ -1332,7 +1374,7 @@ pub fn run(rt: Handle) -> Result<()> {
             });
             let Some(acc) = acc_opt else {
                 if let Some(w) = lo_weak.upgrade() {
-                    w.set_error_message(SharedString::from(
+                    w.set_error_message(localization::message(
                         "Selected offline account is no longer available.",
                     ));
                     sync_launch_offline_window(&w, &svc.state, None);
@@ -1515,17 +1557,27 @@ pub fn run(rt: Handle) -> Result<()> {
     // Carregamento inicial assíncrono
     {
         let main_weak = main_window.as_weak();
+        let setup_weak = setup_window.as_weak();
         let console_weak = console_window.as_weak();
         let broadcaster = theme_broadcaster.clone();
         let svc = services.clone();
         rt.spawn(async move {
             if let Err(err) = ensure_base_directories(&svc.paths).await {
                 error!("Failed to initialize base directories: {err}");
-                set_status(&main_weak, format!("Initialization error: {err}"));
+                let msg = format!("Initialization error: {err}");
+                let main_weak = main_weak.clone();
+                let _ = slint::invoke_from_event_loop(move || {
+                    if let Some(win) = main_weak.upgrade() {
+                        apply_main_status(&win, msg);
+                        let _ = win.show();
+                    }
+                });
                 return;
             }
 
             let config = load_config(&svc.paths).await;
+            let show_first_run_setup = !config.setup.completed;
+            let resume_step = (config.setup.last_step as i32).clamp(0, 5);
             let groups = svc.group_manager.load().await;
             reload_account_state(&svc).await;
             let instances = svc
@@ -1567,7 +1619,7 @@ pub fn run(rt: Handle) -> Result<()> {
                 guard.themes = themes;
             }
 
-            let state_clone = svc.state.clone();
+            let svc_ui = svc.clone();
             let _ = slint::invoke_from_event_loop(move || {
                 broadcaster.apply(&active_theme);
                 broadcaster.apply_font(cfg_for_console.appearance.interface_font);
@@ -1576,11 +1628,11 @@ pub fn run(rt: Handle) -> Result<()> {
                     cfg_for_console.appearance.disable_special_effects,
                     cfg_for_console.appearance.wallpaper_opacity,
                 );
+                apply_interface_language(&lang);
                 if let Some(cw) = console_weak.upgrade() {
                     apply_console_appearance(&cw, &cfg_for_console);
                 }
                 if let Some(win) = main_weak.upgrade() {
-                    win.global::<Strings>().set_lang(SharedString::from(lang));
                     win.set_hide_instance_search(hide_search);
                     win.set_show_status_bar(show_status);
                     win.set_show_toolbar_labels(show_labels);
@@ -1589,15 +1641,23 @@ pub fn run(rt: Handle) -> Result<()> {
                     win.set_sidebar_position(SharedString::from(sb_pos));
                     win.set_status_bar_position(SharedString::from(st_pos));
                     apply_grid_appearance(&win, &cfg_for_console);
-                    refresh_main_ui(&win, &state_clone, selected_id.as_deref());
+                    refresh_main_ui(&win, &svc_ui.state, selected_id.as_deref());
                     apply_main_status(&win, "Ready");
+                }
+                if show_first_run_setup {
+                    if let Some(setup) = setup_weak.upgrade() {
+                        setup.set_current_step(resume_step);
+                        setup_ui::sync_setup_window(&setup, &svc_ui);
+                        let _ = setup.show();
+                    }
+                } else if let Some(win) = main_weak.upgrade() {
+                    let _ = win.show();
                 }
             });
         });
     }
 
     info!("Starting Crab UI");
-    main_window.show().expect("Failed to show Crab MainWindow");
     slint::run_event_loop_until_quit().expect("Slint event loop exited with error");
     Ok(())
 }
@@ -1653,7 +1713,7 @@ fn wire_main_callbacks(
             }
             let mut group_opts = vec![DropdownOption {
                 id: SharedString::new(),
-                label: SharedString::from("Ungrouped"),
+                label: localization::message("Ungrouped"),
                 detail: SharedString::new(),
                 icon: Image::default(),
                 has_icon: false,
@@ -2301,7 +2361,7 @@ fn wire_main_callbacks(
                     let _ = slint::invoke_from_event_loop(move || {
                         if let Some(win) = main_weak.upgrade() {
                             refresh_main_ui(&win, &state, selected.as_deref());
-                            win.set_status_text(SharedString::from(
+                            win.set_status_text(localization::message(
                                 "Group deleted; instances moved to Ungrouped.",
                             ));
                         }
@@ -2383,7 +2443,9 @@ fn wire_add_window_callbacks(
             }
             let mc_ver = w.get_selected_version_id().to_string();
             if mc_ver.is_empty() {
-                w.set_loader_status_text(SharedString::from("Select a Minecraft version first."));
+                w.set_loader_status_text(localization::message(
+                    "Select a Minecraft version first.",
+                ));
                 return;
             }
             if let Some(kind) = modloader_kind_from_add_idx(ml_idx) {
@@ -2475,15 +2537,16 @@ fn wire_add_window_callbacks(
                 });
 
             if let Err(err) = validate_instance_name(&raw_name) {
-                add_win.set_error_message(SharedString::from(err.to_string()));
+                add_win.set_error_message(localization::message(&err.to_string()));
                 return;
             }
             if selected_version_id.trim().is_empty() {
-                add_win.set_error_message(SharedString::from("Please select a Minecraft version."));
+                add_win
+                    .set_error_message(localization::message("Please select a Minecraft version."));
                 return;
             }
             if add_win.get_selected_modloader() != 0 && selected_loader.is_none() {
-                add_win.set_error_message(SharedString::from(
+                add_win.set_error_message(localization::message(
                     "Please select a compatible modloader version.",
                 ));
                 return;
@@ -2572,7 +2635,7 @@ fn wire_add_window_callbacks(
                         let _ = slint::invoke_from_event_loop(move || {
                             if let Some(win) = add_weak.upgrade() {
                                 win.set_is_creating(false);
-                                win.set_error_message(SharedString::from(msg));
+                                win.set_error_message(localization::message(&msg));
                             }
                         });
                     }
@@ -2592,20 +2655,22 @@ fn wire_settings_callbacks(
     theme_broadcaster: &ThemeBroadcaster,
     svc: &Services,
 ) {
-    // Language dropdown (dinâmico + persistido ao salvar)
+    // A interface muda depois que a preferência é salva.
     {
-        let main_weak = main_window.as_weak();
         let sw = settings_window.as_weak();
+        let state = svc.state.clone();
         settings_window.on_language_selected(move |lang_id| {
-            let lid = lang_id.to_string();
-            let label = language_display_label(&lid);
             if let Some(win) = sw.upgrade() {
-                win.set_language(SharedString::from(&lid));
-                win.set_language_label(SharedString::from(label));
+                win.set_language(lang_id);
                 win.invoke_save_clicked();
-            }
-            if let Some(main) = main_weak.upgrade() {
-                main.global::<Strings>().set_lang(SharedString::from(lid));
+                if let Ok((language, capabilities)) = state
+                    .lock()
+                    .map(|state| (state.config.language.clone(), state.capabilities.clone()))
+                {
+                    win.set_language(language.as_str().into());
+                    win.set_language_label(language_display_label(&language).into());
+                    apply_capabilities_to_settings(&win, &capabilities);
+                }
             }
         });
     }
@@ -2694,7 +2759,7 @@ fn wire_settings_callbacks(
                 )));
             } else {
                 win.set_memory_preset_id(SharedString::from("custom"));
-                win.set_memory_preset_label(SharedString::from("Custom"));
+                win.set_memory_preset_label(localization::message("Custom"));
             }
         });
     }
@@ -2765,7 +2830,7 @@ fn wire_settings_callbacks(
                     let msg = err.to_string();
                     let _ = slint::invoke_from_event_loop(move || {
                         if let Some(w) = settings_weak.upgrade() {
-                            w.set_java_status_message(SharedString::from(msg));
+                            w.set_java_status_message(localization::message(&msg));
                         }
                     });
                 }
@@ -2782,7 +2847,7 @@ fn wire_settings_callbacks(
             let runtimes_root = svc.paths.runtimes_dir();
             if !p.starts_with(&runtimes_root) {
                 if let Some(w) = settings_weak.upgrade() {
-                    w.set_java_status_message(SharedString::from(
+                    w.set_java_status_message(localization::message(
                         "Only Crab-managed runtimes inside runtimes/ can be removed here.",
                     ));
                 }
@@ -2823,7 +2888,7 @@ fn wire_settings_callbacks(
                     if let Some(w) = settings_weak.upgrade() {
                         w.set_java_manual_path(SharedString::new());
                         populate_java_list(&w, &state);
-                        w.set_java_status_message(SharedString::from(msg));
+                        w.set_java_status_message(localization::message(&msg));
                     }
                 });
             });
@@ -2850,7 +2915,7 @@ fn wire_settings_callbacks(
                         conflicts.join(", ")
                     )));
                 }
-                w.set_jvm_test_result(SharedString::from("Testing JVM arguments..."));
+                w.set_jvm_test_result(localization::message("Testing JVM arguments..."));
             }
 
             let target_java = if !manual.is_empty() {
@@ -2864,7 +2929,7 @@ fn wire_settings_callbacks(
 
             let Some(exec) = target_java else {
                 if let Some(w) = settings_weak.upgrade() {
-                    w.set_jvm_test_result(SharedString::from(
+                    w.set_jvm_test_result(localization::message(
                         "No Java runtime available to test arguments.",
                     ));
                 }
@@ -2894,7 +2959,7 @@ fn wire_settings_callbacks(
                 let _ = cb.set_text(args.trim().to_string());
             }
             if let Some(w) = settings_weak.upgrade() {
-                w.set_jvm_test_result(SharedString::from("Copied JVM arguments to clipboard."));
+                w.set_jvm_test_result(localization::message("Copied JVM arguments to clipboard."));
             }
         });
     }
@@ -2982,7 +3047,9 @@ fn wire_settings_callbacks(
                 let _ = slint::invoke_from_event_loop(move || {
                     if let Some(w) = settings_weak.upgrade() {
                         apply_capabilities_to_settings(&w, &caps);
-                        w.set_tweaks_feedback(SharedString::from("System information refreshed."));
+                        w.set_tweaks_feedback(localization::message(
+                            "System information refreshed.",
+                        ));
                     }
                 });
             });
@@ -3155,7 +3222,9 @@ fn wire_settings_callbacks(
             let svc = svc.clone();
             if let Some(win) = settings_weak.upgrade() {
                 win.set_java_busy(true);
-                win.set_java_status_message(SharedString::from("Scanning Java installations..."));
+                win.set_java_status_message(localization::message(
+                    "Scanning Java installations...",
+                ));
             }
             svc.rt.spawn(async move {
                 let custom = svc
@@ -3173,9 +3242,10 @@ fn wire_settings_callbacks(
                     if let Some(win) = settings_weak.upgrade() {
                         win.set_java_busy(false);
                         populate_java_list(&win, &state);
-                        win.set_java_status_message(SharedString::from(format!(
-                            "Detected {count} Java runtime(s)."
-                        )));
+                        win.set_java_status_message(localization::template(
+                            "Detected {0} Java runtime(s).",
+                            &[&count],
+                        ));
                     }
                 });
             });
@@ -3212,9 +3282,10 @@ fn wire_settings_callbacks(
                         let _ = slint::invoke_from_event_loop(move || {
                             if let Some(win) = settings_weak.upgrade() {
                                 populate_java_list(&win, &state);
-                                win.set_java_status_message(SharedString::from(format!(
-                                    "Added {label}"
-                                )));
+                                win.set_java_status_message(localization::template(
+                                    "Added {0}",
+                                    &[&label],
+                                ));
                             }
                         });
                     }
@@ -3222,7 +3293,7 @@ fn wire_settings_callbacks(
                         let msg = err.to_string();
                         let _ = slint::invoke_from_event_loop(move || {
                             if let Some(win) = settings_weak.upgrade() {
-                                win.set_java_status_message(SharedString::from(msg));
+                                win.set_java_status_message(localization::message(&msg));
                             }
                         });
                     }
@@ -3241,9 +3312,10 @@ fn wire_settings_callbacks(
             let svc = svc.clone();
             if let Some(win) = settings_weak.upgrade() {
                 win.set_java_busy(true);
-                win.set_java_status_message(SharedString::from(format!(
-                    "Downloading Eclipse Temurin Java {major}..."
-                )));
+                win.set_java_status_message(localization::template(
+                    "Downloading Eclipse Temurin Java {0}...",
+                    &[&major],
+                ));
             }
             svc.rt.spawn(async move {
                 let cancel = CancellationToken::new();
@@ -3261,9 +3333,10 @@ fn wire_settings_callbacks(
                             if let Some(win) = settings_weak.upgrade() {
                                 win.set_java_busy(false);
                                 populate_java_list(&win, &state);
-                                win.set_java_status_message(SharedString::from(format!(
-                                    "Installed {label}"
-                                )));
+                                win.set_java_status_message(localization::template(
+                                    "Installed {0}",
+                                    &[&label],
+                                ));
                             }
                         });
                     }
@@ -3272,7 +3345,7 @@ fn wire_settings_callbacks(
                         let _ = slint::invoke_from_event_loop(move || {
                             if let Some(win) = settings_weak.upgrade() {
                                 win.set_java_busy(false);
-                                win.set_java_status_message(SharedString::from(msg));
+                                win.set_java_status_message(localization::message(&msg));
                             }
                         });
                     }
@@ -3295,7 +3368,7 @@ fn wire_settings_callbacks(
                 };
                 let _ = slint::invoke_from_event_loop(move || {
                     if let Some(win) = settings_weak.upgrade() {
-                        win.set_java_status_message(SharedString::from(msg));
+                        win.set_java_status_message(localization::message(&msg));
                     }
                 });
             });
@@ -3365,56 +3438,58 @@ fn wire_settings_callbacks(
             let min_mem: u32 = match win.get_min_memory_mb().trim().parse() {
                 Ok(v) => v,
                 Err(_) => {
-                    win.set_error_message(SharedString::from("Invalid minimum RAM value."));
+                    win.set_error_message(localization::message("Invalid minimum RAM value."));
                     return;
                 }
             };
             let max_mem: u32 = match win.get_max_memory_mb().trim().parse() {
                 Ok(v) => v,
                 Err(_) => {
-                    win.set_error_message(SharedString::from("Invalid maximum RAM value."));
+                    win.set_error_message(localization::message("Invalid maximum RAM value."));
                     return;
                 }
             };
             let width: u32 = match win.get_window_width().trim().parse() {
                 Ok(v) => v,
                 Err(_) => {
-                    win.set_error_message(SharedString::from("Invalid window width."));
+                    win.set_error_message(localization::message("Invalid window width."));
                     return;
                 }
             };
             let height: u32 = match win.get_window_height().trim().parse() {
                 Ok(v) => v,
                 Err(_) => {
-                    win.set_error_message(SharedString::from("Invalid window height."));
+                    win.set_error_message(localization::message("Invalid window height."));
                     return;
                 }
             };
             let console_font_size: u32 = match win.get_console_font_size().trim().parse() {
                 Ok(v) => v,
                 Err(_) => {
-                    win.set_error_message(SharedString::from("Invalid console font size."));
+                    win.set_error_message(localization::message("Invalid console font size."));
                     return;
                 }
             };
             let console_line_spacing: u32 = match win.get_console_line_spacing().trim().parse() {
                 Ok(v) => v,
                 Err(_) => {
-                    win.set_error_message(SharedString::from("Invalid console line spacing."));
+                    win.set_error_message(localization::message("Invalid console line spacing."));
                     return;
                 }
             };
             let console_max_lines: usize = match win.get_console_max_lines().trim().parse() {
                 Ok(v) => v,
                 Err(_) => {
-                    win.set_error_message(SharedString::from("Invalid maximum visible log lines."));
+                    win.set_error_message(localization::message(
+                        "Invalid maximum visible log lines.",
+                    ));
                     return;
                 }
             };
             let max_dl: usize = match win.get_max_concurrent_downloads().trim().parse() {
                 Ok(v) => v,
                 Err(_) => {
-                    win.set_error_message(SharedString::from(
+                    win.set_error_message(localization::message(
                         "Invalid concurrent downloads value.",
                     ));
                     return;
@@ -3442,32 +3517,32 @@ fn wire_settings_callbacks(
             if let Ok(v) = win.get_console_history_limit().trim().parse::<u32>() {
                 updated.console.log_history_limit = v.clamp(100, 1_000_000);
             } else {
-                win.set_error_message(SharedString::from("Invalid console log history limit."));
+                win.set_error_message(localization::message("Invalid console log history limit."));
                 return;
             }
             updated.console.stop_logging_on_overflow = win.get_console_stop_on_overflow();
             if let Ok(v) = win.get_concurrent_task_limit().trim().parse::<u32>() {
                 updated.tasks.concurrent_task_limit = v.clamp(1, 64);
             } else {
-                win.set_error_message(SharedString::from("Invalid concurrent task limit."));
+                win.set_error_message(localization::message("Invalid concurrent task limit."));
                 return;
             }
             if let Ok(v) = win.get_concurrent_download_limit().trim().parse::<u32>() {
                 updated.tasks.concurrent_download_limit = v.clamp(1, 32);
             } else {
-                win.set_error_message(SharedString::from("Invalid concurrent download limit."));
+                win.set_error_message(localization::message("Invalid concurrent download limit."));
                 return;
             }
             if let Ok(v) = win.get_retry_limit().trim().parse::<u32>() {
                 updated.tasks.retry_limit = v.min(10);
             } else {
-                win.set_error_message(SharedString::from("Invalid retry limit."));
+                win.set_error_message(localization::message("Invalid retry limit."));
                 return;
             }
             if let Ok(v) = win.get_http_timeout_secs().trim().parse::<u32>() {
                 updated.tasks.http_timeout_secs = v.clamp(5, 600);
             } else {
-                win.set_error_message(SharedString::from("Invalid HTTP timeout value."));
+                win.set_error_message(localization::message("Invalid HTTP timeout value."));
                 return;
             }
             updated.general.confirm_group_delete = win.get_confirm_group_delete();
@@ -3556,7 +3631,7 @@ fn wire_settings_callbacks(
             updated.downloads.max_concurrent = max_dl;
 
             if let Err(err) = updated.validate() {
-                win.set_error_message(SharedString::from(err.to_string()));
+                win.set_error_message(localization::message(&err.to_string()));
                 return;
             }
 
@@ -3576,12 +3651,11 @@ fn wire_settings_callbacks(
 
             win.set_error_message(SharedString::new());
             win.set_has_unsaved_changes(false);
-            let lang = updated.language.clone();
             if let Ok(mut guard) = svc.state.lock() {
                 guard.config = updated.clone();
             }
+            apply_interface_language(&updated.language);
             if let Some(main) = main_weak.upgrade() {
-                main.global::<Strings>().set_lang(SharedString::from(lang));
                 apply_grid_appearance(&main, &updated);
                 let sel = updated.last_selected_instance.clone();
                 refresh_main_ui(&main, &svc.state, sel.as_deref());
@@ -3665,7 +3739,7 @@ fn wire_microsoft_auth_callbacks(
             if let Some(sw) = sw_weak.upgrade() {
                 sw.set_accounts_error_message(SharedString::new());
             }
-            auth_win.set_status_message(SharedString::from("Requesting sign-in code..."));
+            auth_win.set_status_message(localization::message("Requesting sign-in code..."));
             let _ = auth_win.show();
 
             let main_weak = main_weak.clone();
@@ -3690,9 +3764,9 @@ fn wire_microsoft_auth_callbacks(
                                     aw.set_qr_image(img);
                                     aw.set_has_qr(true);
                                 }
-                                aw.set_status_message(
-                                    "Waiting for authentication in your browser...".into(),
-                                );
+                                aw.set_status_message(localization::message(
+                                    "Waiting for authentication in your browser...",
+                                ));
                             }
                         }
                     });
@@ -3738,6 +3812,13 @@ fn wire_microsoft_auth_callbacks(
                             if let Some(main) = main_weak.upgrade() {
                                 update_active_account_label(&main, &state);
                             }
+                            SETUP_WIN.with(|cell| {
+                                if let Some(setup) =
+                                    cell.borrow().as_ref().and_then(|w| w.upgrade())
+                                {
+                                    setup_ui::sync_setup_window(&setup, &svc);
+                                }
+                            });
                         });
                     }
                     Err(LauncherError::Cancelled) => {}
@@ -3748,7 +3829,7 @@ fn wire_microsoft_auth_callbacks(
                                 if let Some(aw) = auth_weak.upgrade() {
                                     aw.set_status_message(SharedString::new());
                                     aw.set_verification_url(SharedString::new());
-                                    aw.set_error_message(SharedString::from(msg));
+                                    aw.set_error_message(localization::message(&msg));
                                 }
                             }
                         });
@@ -3780,7 +3861,7 @@ fn wire_microsoft_auth_callbacks(
                     let _ = slint::invoke_from_event_loop(move || {
                         if pending.is_some_and(|token| !token.is_cancelled()) {
                             if let Some(aw) = weak.upgrade() {
-                                aw.set_status_message("Could not open the browser. Scan the QR code or visit microsoft.com/link.".into());
+                                aw.set_status_message(localization::message("Could not open the browser. Scan the QR code or visit microsoft.com/link."));
                             }
                         }
                     });
@@ -3883,7 +3964,7 @@ fn wire_edit_instance_callbacks(
                 )));
             } else {
                 win.set_memory_preset_id(SharedString::from("custom"));
-                win.set_memory_preset_label(SharedString::from("Custom"));
+                win.set_memory_preset_label(localization::message("Custom"));
             }
         });
     }
@@ -3970,14 +4051,14 @@ fn wire_edit_instance_callbacks(
             };
             let Some(exec) = target_java else {
                 if let Some(w) = edit_weak.upgrade() {
-                    w.set_jvm_test_result(SharedString::from(
+                    w.set_jvm_test_result(localization::message(
                         "No Java runtime available to test arguments.",
                     ));
                 }
                 return;
             };
             if let Some(w) = edit_weak.upgrade() {
-                w.set_jvm_test_result(SharedString::from("Testing JVM arguments..."));
+                w.set_jvm_test_result(localization::message("Testing JVM arguments..."));
             }
             let edit_weak = edit_weak.clone();
             svc.rt.spawn(async move {
@@ -4002,7 +4083,7 @@ fn wire_edit_instance_callbacks(
                 let _ = cb.set_text(args.trim().to_string());
             }
             if let Some(w) = edit_weak.upgrade() {
-                w.set_jvm_test_result(SharedString::from("Copied JVM arguments to clipboard."));
+                w.set_jvm_test_result(localization::message("Copied JVM arguments to clipboard."));
             }
         });
     }
@@ -4018,7 +4099,7 @@ fn wire_edit_instance_callbacks(
                     let msg = err.to_string();
                     let _ = slint::invoke_from_event_loop(move || {
                         if let Some(w) = edit_weak.upgrade() {
-                            w.set_error_message(SharedString::from(msg));
+                            w.set_error_message(localization::message(&msg));
                         }
                     });
                 }
@@ -4102,9 +4183,9 @@ fn wire_edit_instance_callbacks(
                 return;
             };
             let Some((instance, _)) = find_instance_by_id(&svc, &edit.get_instance_id()) else {
-                edit.set_error_message(
-                    "Could not find the instance to resolve its Java requirements.".into(),
-                );
+                edit.set_error_message(localization::message(
+                    "Could not find the instance to resolve its Java requirements.",
+                ));
                 return;
             };
             open_java_catalog(
@@ -4189,7 +4270,7 @@ fn wire_edit_instance_callbacks(
                     let msg = err.to_string();
                     let _ = slint::invoke_from_event_loop(move || {
                         if let Some(w) = edit_weak.upgrade() {
-                            w.set_error_message(SharedString::from(msg));
+                            w.set_error_message(localization::message(&msg));
                         }
                     });
                     return;
@@ -4285,7 +4366,7 @@ fn wire_edit_instance_callbacks(
                         match res {
                             Ok(_) => populate_edit_instance_window(&w, &svc, &id),
                             Err(err) => {
-                                w.set_error_message(SharedString::from(err.to_string()));
+                                w.set_error_message(localization::message(&err.to_string()));
                                 false
                             }
                         };
@@ -4422,7 +4503,7 @@ fn wire_edit_instance_callbacks(
             let id = win.get_instance_id().to_string();
             let name = win.get_instance_name().to_string();
             if let Err(err) = validate_instance_name(&name) {
-                win.set_error_message(SharedString::from(err.to_string()));
+                win.set_error_message(localization::message(&err.to_string()));
                 return false;
             }
 
@@ -4439,11 +4520,11 @@ fn wire_edit_instance_callbacks(
             let max_mem: Option<u32> = win.get_max_memory_mb().trim().parse().ok();
             if win.get_override_memory() {
                 let (Some(mn), Some(mx)) = (min_mem, max_mem) else {
-                    win.set_error_message(SharedString::from("Invalid memory values."));
+                    win.set_error_message(localization::message("Invalid memory values."));
                     return false;
                 };
                 if mn < 128 || mx < mn {
-                    win.set_error_message(SharedString::from(
+                    win.set_error_message(localization::message(
                         "Minimum RAM must be at least 128 MiB and not exceed maximum RAM.",
                     ));
                     return false;
@@ -4454,11 +4535,11 @@ fn wire_edit_instance_callbacks(
             let win_h: Option<u32> = win.get_window_height().trim().parse().ok();
             if win.get_override_window() && win.get_use_custom_resolution() {
                 let (Some(w), Some(h)) = (win_w, win_h) else {
-                    win.set_error_message(SharedString::from("Invalid window dimensions."));
+                    win.set_error_message(localization::message("Invalid window dimensions."));
                     return false;
                 };
                 if w < 320 || h < 240 {
-                    win.set_error_message(SharedString::from(
+                    win.set_error_message(localization::message(
                         "Window resolution must be at least 320x240.",
                     ));
                     return false;
@@ -4533,7 +4614,7 @@ fn wire_edit_instance_callbacks(
                     true
                 }
                 Err(err) => {
-                    win.set_error_message(SharedString::from(err.to_string()));
+                    win.set_error_message(localization::message(&err.to_string()));
                     false
                 }
             }
@@ -4692,7 +4773,7 @@ fn wire_launch_summary_callbacks(summary_window: &Rc<LaunchSummaryWindow>, svc: 
                 let _ = cb.set_text(text);
             }
             if let Some(win) = sw.upgrade() {
-                win.set_copy_feedback(SharedString::from(
+                win.set_copy_feedback(localization::message(
                     "Launch configuration copied to clipboard.",
                 ));
             }
@@ -5483,7 +5564,9 @@ fn start_instance_installation_with_loader(
                 refresh_main_ui(&win, &state, selected_id.as_deref());
                 win.set_install_active(true);
                 win.set_install_indeterminate(true);
-                win.set_install_operation_text(SharedString::from("Resolving version metadata..."));
+                win.set_install_operation_text(localization::message(
+                    "Resolving version metadata...",
+                ));
                 win.set_install_files_text(SharedString::new());
                 win.set_install_transfer_text(SharedString::new());
             }
@@ -5545,12 +5628,13 @@ fn start_instance_installation_with_loader(
             initial_rows.push(make_row("modloader", lbl, "modloader", "Queued"));
         }
         with_task_progress(|tp| {
-            tp.set_task_title(SharedString::from("Installing Instance"));
+            tp.set_task_title(localization::message("Installing Instance"));
             tp.set_task_kind(SharedString::from("minecraft"));
-            tp.set_task_stage(SharedString::from("Resolving version metadata..."));
-            tp.set_step_text(SharedString::from(format!(
-                "Installing component 1 of {total_components}"
-            )));
+            tp.set_task_stage(localization::message("Resolving version metadata..."));
+            tp.set_step_text(localization::template(
+                "Installing component 1 of {0}",
+                &[&total_components],
+            ));
             tp.set_task_state(SharedString::from("Running"));
             tp.set_overall_progress(0.0);
             tp.set_overall_percent_text(SharedString::from("0%"));
@@ -5667,9 +5751,10 @@ fn start_instance_installation_with_loader(
                                 / (total_components as f32))
                                 .clamp(0.0, 0.99);
                             tp.set_completed_count(done_so_far);
-                            tp.set_step_text(SharedString::from(format!(
-                                "Installing component {step_num} of {total_components}"
-                            )));
+                            tp.set_step_text(localization::template(
+                                "Installing component {0} of {1}",
+                                &[&step_num, &total_components],
+                            ));
                             tp.set_overall_progress(overall);
                             tp.set_overall_percent_text(SharedString::from(format!(
                                 "{:.0}%",
@@ -5736,9 +5821,10 @@ fn start_instance_installation_with_loader(
                             }
                             tp.set_task_kind(SharedString::from("modloader"));
                             tp.set_completed_count(6);
-                            tp.set_step_text(SharedString::from(format!(
-                                "Installing component 7 of {total_components}"
-                            )));
+                            tp.set_step_text(localization::template(
+                                "Installing component 7 of {0}",
+                                &[&total_components],
+                            ));
                             tp.set_task_stage(SharedString::from(stage_msg));
                             let overall = 6.0 / (total_components as f32);
                             tp.set_overall_progress(overall);
@@ -5966,7 +6052,7 @@ fn trigger_manifest_fetch(
                         match source {
                             ManifestSource::Network => win.set_notice_message(SharedString::new()),
                             ManifestSource::CacheFallback => {
-                                win.set_notice_message(SharedString::from(
+                                win.set_notice_message(localization::message(
                                     "Offline mode: showing cached Minecraft versions.",
                                 ));
                             }
@@ -5989,7 +6075,7 @@ fn trigger_manifest_fetch(
                 let _ = slint::invoke_from_event_loop(move || {
                     if let Some(win) = add_weak.upgrade() {
                         win.set_is_loading(false);
-                        win.set_error_message(SharedString::from(msg));
+                        win.set_error_message(localization::message(&msg));
                     }
                     if let Some(main) = main_weak.upgrade() {
                         apply_main_status(&main, "Failed to fetch Minecraft versions");
@@ -6029,7 +6115,7 @@ fn refresh_filtered_versions(
                 .map(|v| VersionItem {
                     recommended: latest_rel.as_deref() == Some(v.id.as_str()),
                     id: SharedString::from(&v.id),
-                    version_type: SharedString::from(v.version_type.label()),
+                    version_type: localization::message(v.version_type.label()),
                     release_date: SharedString::from(v.formatted_release_date()),
                     is_snapshot: v.version_type == VersionType::Snapshot,
                 })
@@ -6116,7 +6202,7 @@ fn refresh_main_ui(win: &MainWindow, state: &Arc<Mutex<AppState>>, selected_id: 
             id: SharedString::from(&inst.id),
             name: SharedString::from(&inst.name),
             minecraft_version: SharedString::from(&inst.minecraft_version),
-            version_type: SharedString::from(inst.version_type.label()),
+            version_type: localization::message(inst.version_type.label()),
             modloader: SharedString::from(modloader_str),
             modloader_kind: SharedString::from(modloader_kind_str),
             custom_icon,
@@ -6126,7 +6212,7 @@ fn refresh_main_ui(win: &MainWindow, state: &Arc<Mutex<AppState>>, selected_id: 
             group_id: SharedString::from(inst.group_id.as_deref().unwrap_or("")),
             group_name: SharedString::from(gname),
             install_status_code: SharedString::from(inst.installation.status.code()),
-            install_status_label: SharedString::from(inst.installation.status.label()),
+            install_status_label: localization::message(inst.installation.status.label()),
             install_error: SharedString::from(
                 inst.installation.last_error.as_deref().unwrap_or(""),
             ),
@@ -6203,7 +6289,7 @@ fn refresh_main_ui(win: &MainWindow, state: &Arc<Mutex<AppState>>, selected_id: 
         if !ungrouped.is_empty() {
             sections.push(GroupSectionItem {
                 id: SharedString::new(),
-                name: SharedString::from("Ungrouped"),
+                name: localization::message("Ungrouped"),
                 collapsed: false,
                 is_ungrouped: true,
                 instances: ModelRc::from(Rc::new(VecModel::from(ungrouped))),
@@ -6258,12 +6344,12 @@ fn refresh_selection_ui(win: &MainWindow, state: &Arc<Mutex<AppState>>, selected
             win.set_selected_instance_last_played(SharedString::from(last_played_str));
             win.set_selected_instance_icon(custom_icon);
             win.set_selected_instance_has_icon(has_custom_icon);
-            win.set_selected_instance_type(SharedString::from(inst.version_type.label()));
+            win.set_selected_instance_type(localization::message(inst.version_type.label()));
             win.set_selected_instance_group_name(SharedString::from(gname));
             win.set_selected_instance_status_code(SharedString::from(
                 inst.installation.status.code(),
             ));
-            win.set_selected_instance_status_label(SharedString::from(
+            win.set_selected_instance_status_label(localization::message(
                 inst.installation.status.label(),
             ));
             win.set_selected_instance_error(SharedString::from(
@@ -6280,9 +6366,9 @@ fn refresh_selection_ui(win: &MainWindow, state: &Arc<Mutex<AppState>>, selected
             win.set_selected_instance_last_played(SharedString::new());
             win.set_selected_instance_has_icon(false);
             win.set_selected_instance_type(SharedString::new());
-            win.set_selected_instance_group_name(SharedString::from("Ungrouped"));
+            win.set_selected_instance_group_name(localization::message("Ungrouped"));
             win.set_selected_instance_status_code(SharedString::from("not_installed"));
-            win.set_selected_instance_status_label(SharedString::from("Not installed"));
+            win.set_selected_instance_status_label(localization::message("Not installed"));
             win.set_selected_instance_error(SharedString::new());
             win.set_selected_instance_running(false);
         }
@@ -6350,14 +6436,14 @@ fn apply_capabilities_to_settings(win: &SettingsWindow, caps: &SystemCapabilitie
     win.set_system_ram_total_mib(total_mib.unwrap_or(16384) as i32);
 
     win.set_gamemode_available(caps.gamemode.is_available());
-    win.set_gamemode_status(SharedString::from(caps.gamemode.short_label()));
+    win.set_gamemode_status(localization::message(&caps.gamemode.short_label()));
     win.set_mangohud_available(caps.mangohud.is_available());
-    win.set_mangohud_status(SharedString::from(caps.mangohud.short_label()));
+    win.set_mangohud_status(localization::message(&caps.mangohud.short_label()));
     win.set_mangohud_has_config(caps.mangohud_config_path.is_some());
     win.set_discrete_gpu_available(caps.gpu.has_discrete_gpu());
     win.set_gpu_detail(SharedString::from(&caps.gpu.detail));
     win.set_zink_available(caps.zink.is_available());
-    win.set_zink_status(SharedString::from(caps.zink.short_label()));
+    win.set_zink_status(localization::message(&caps.zink.short_label()));
 
     win.set_sys_os(SharedString::from(&caps.os_name));
     win.set_sys_arch(SharedString::from(&caps.cpu_arch));
@@ -6366,12 +6452,16 @@ fn apply_capabilities_to_settings(win: &SettingsWindow, caps: &SystemCapabilitie
     )));
     win.set_sys_gpu(SharedString::from(caps.gpu.primary_adapter_label()));
     win.set_sys_session(SharedString::from(&caps.display_session));
-    win.set_sys_gamemode(SharedString::from(caps.gamemode.short_label()));
-    win.set_sys_mangohud(SharedString::from(caps.mangohud.short_label()));
+    win.set_sys_gamemode(localization::message(&caps.gamemode.short_label()));
+    win.set_sys_mangohud(localization::message(&caps.mangohud.short_label()));
     win.set_sys_vulkan(SharedString::from(&caps.vulkan_detail));
-    win.set_system_info_text(SharedString::from(format_system_info_report_from_caps(
-        caps,
-    )));
+    let report = format_system_info_report_from_caps(caps);
+    let localized = report
+        .lines()
+        .map(|line| localization::message(line).to_string())
+        .collect::<Vec<_>>()
+        .join("\n");
+    win.set_system_info_text(localized.into());
 }
 
 fn populate_settings_window(win: &SettingsWindow, state: &Arc<Mutex<AppState>>) {
@@ -6438,7 +6528,8 @@ fn populate_settings_window(win: &SettingsWindow, state: &Arc<Mutex<AppState>>) 
         let manual_str = cfg.java.manual_path.as_deref().unwrap_or("");
         win.set_java_manual_path(SharedString::from(manual_str));
         let selected_summary = if cfg.java.auto_select {
-            "Automatic (compatible with Minecraft version and modloader)".to_string()
+            localization::message("Automatic (compatible with Minecraft version and modloader)")
+                .to_string()
         } else if let Some(rt) = guard
             .java_runtimes
             .iter()
@@ -6779,7 +6870,8 @@ fn wire_select_java_callbacks(
                                     }
                                     let _ = window.hide();
                                 }
-                                Err(error) => window.set_error_message(error.to_string().into()),
+                                Err(error) => window
+                                    .set_error_message(localization::message(&error.to_string())),
                             }
                         });
                     });
@@ -6820,7 +6912,7 @@ fn populate_java_list(win: &SettingsWindow, state: &Arc<Mutex<AppState>>) {
 fn build_group_options(state: &Arc<Mutex<AppState>>) -> Vec<GroupOption> {
     let mut opts = vec![GroupOption {
         id: SharedString::new(),
-        name: SharedString::from("Ungrouped"),
+        name: localization::message("Ungrouped"),
     }];
     if let Ok(guard) = state.lock() {
         for g in &guard.groups {
@@ -7167,13 +7259,13 @@ fn populate_edit_instance_window(
     win.set_use_discrete_gpu(effective.tweaks.use_discrete_gpu);
     win.set_use_zink(effective.tweaks.use_zink);
     win.set_gamemode_available(caps.gamemode.is_available());
-    win.set_gamemode_status(SharedString::from(caps.gamemode.short_label()));
+    win.set_gamemode_status(localization::message(&caps.gamemode.short_label()));
     win.set_mangohud_available(caps.mangohud.is_available());
-    win.set_mangohud_status(SharedString::from(caps.mangohud.short_label()));
+    win.set_mangohud_status(localization::message(&caps.mangohud.short_label()));
     win.set_discrete_gpu_available(caps.gpu.has_discrete_gpu());
     win.set_gpu_detail(SharedString::from(&caps.gpu.detail));
     win.set_zink_available(caps.zink.is_available());
-    win.set_zink_status(SharedString::from(caps.zink.short_label()));
+    win.set_zink_status(localization::message(&caps.zink.short_label()));
 
     win.set_error_message(SharedString::new());
     true
@@ -7265,9 +7357,9 @@ fn populate_launch_summary_window(
         .rows
         .into_iter()
         .map(|r| LaunchSummaryRowItem {
-            label: SharedString::from(r.label),
-            value: SharedString::from(r.value),
-            source: SharedString::from(r.source),
+            label: localization::message(&r.label),
+            value: localization::message(&r.value),
+            source: localization::message(&r.source),
         })
         .collect();
 
@@ -7371,16 +7463,6 @@ fn wire_install_java_callbacks(
     }
     {
         let ij_weak = ij_window.as_weak();
-        let state = svc.state.clone();
-        ij_window.on_recommended_clicked(move || {
-            if let Some(win) = ij_weak.upgrade() {
-                win.set_filter_recommended(true);
-                refresh_install_java_ui(&win, &state, true);
-            }
-        });
-    }
-    {
-        let ij_weak = ij_window.as_weak();
         ij_window.on_cancel_clicked(move || {
             if let Some(win) = ij_weak.upgrade() {
                 let _ = win.hide();
@@ -7402,10 +7484,10 @@ fn wire_install_java_callbacks(
             };
             if let Some(win) = ij_weak.upgrade() {
                 win.set_is_installing(true);
-                win.set_status_message(SharedString::from(format!(
-                    "Installing {} {}...",
-                    build.distribution, build.full_version
-                )));
+                win.set_status_message(localization::template(
+                    "Installing {0} {1}...",
+                    &[&build.distribution, &build.full_version],
+                ));
             }
             let settings_weak = settings_weak.clone();
             let ij_weak = ij_weak.clone();
@@ -7523,16 +7605,29 @@ fn wire_install_java_callbacks(
                         let _ = slint::invoke_from_event_loop(move || {
                             if let Some(win) = ij_weak.upgrade() {
                                 win.set_is_installing(false);
-                                win.set_status_message(SharedString::from(format!(
-                                    "Installed {label}"
-                                )));
+                                win.set_status_message(localization::template(
+                                    "Installed {0}",
+                                    &[&label],
+                                ));
                             }
                             if let Some(sw) = settings_weak.upgrade() {
                                 populate_java_list(&sw, &state);
-                                sw.set_java_status_message(SharedString::from(format!(
-                                    "Installed {label}"
-                                )));
+                                sw.set_java_status_message(localization::template(
+                                    "Installed {0}",
+                                    &[&label],
+                                ));
                             }
+                            SETUP_WIN.with(|cell| {
+                                if let Some(setup) =
+                                    cell.borrow().as_ref().and_then(|w| w.upgrade())
+                                {
+                                    setup_ui::sync_setup_window(&setup, &svc);
+                                    setup.set_java_status_message(localization::template(
+                                        "Installed {0}",
+                                        &[&label],
+                                    ));
+                                }
+                            });
                         });
                     }
                     Err(err) => {
@@ -7540,7 +7635,7 @@ fn wire_install_java_callbacks(
                         let _ = slint::invoke_from_event_loop(move || {
                             if let Some(win) = ij_weak.upgrade() {
                                 win.set_is_installing(false);
-                                win.set_error_message(SharedString::from(msg));
+                                win.set_error_message(localization::message(&msg));
                             }
                         });
                     }
@@ -7634,7 +7729,10 @@ fn trigger_java_catalog_fetch(
     win.set_has_available_builds(false);
     win.set_error_message(SharedString::new());
     win.set_selected_build_index(-1);
-    win.set_status_message(format!("Loading {} catalog...", provider.label()).into());
+    win.set_status_message(localization::template(
+        "Loading {0} catalog...",
+        &[&provider.label()],
+    ));
     refresh_install_java_ui(&win, &svc.state, true);
     let ij_weak = ij_weak.clone();
     let svc = svc.clone();
@@ -7665,16 +7763,19 @@ fn trigger_java_catalog_fetch(
                     state.java_catalog = builds;
                     win.set_has_available_builds(count > 0);
                     win.set_selected_major(preferred.unwrap_or(0) as i32);
-                    win.set_status_message(format!("{count} build(s) available.").into());
+                    win.set_status_message(localization::template(
+                        "{0} build(s) available.",
+                        &[&count],
+                    ));
                     if count == 0 && target.is_some() {
-                        win.set_error_message(
-                            "This provider has no compatible builds for the instance.".into(),
-                        );
+                        win.set_error_message(localization::message(
+                            "This provider has no compatible builds for the instance.",
+                        ));
                     }
                 }
                 Err(error) => {
-                    win.set_status_message("Could not load Java builds.".into());
-                    win.set_error_message(error.to_string().into());
+                    win.set_status_message(localization::message("Could not load Java builds."));
+                    win.set_error_message(localization::message(&error.to_string()));
                 }
             }
             drop(state);
@@ -7842,11 +7943,10 @@ fn wire_install_loader_callbacks(
 
             w.set_is_installing(true);
             w.set_error_message(SharedString::new());
-            w.set_status_message(SharedString::from(format!(
-                "Installing {} {}...",
-                chosen.loader.label(),
-                chosen.version
-            )));
+            w.set_status_message(localization::template(
+                "Installing {0} {1}...",
+                &[&chosen.loader.label(), &chosen.version],
+            ));
 
             let java_exec = svc
                 .state
@@ -7980,7 +8080,7 @@ fn wire_install_loader_callbacks(
                         let _ = slint::invoke_from_event_loop(move || {
                             if let Some(il) = il_weak.upgrade() {
                                 il.set_is_installing(false);
-                                il.set_error_message(SharedString::from(msg));
+                                il.set_error_message(localization::message(&msg));
                             }
                         });
                     }
@@ -8000,11 +8100,10 @@ fn trigger_loader_catalog_fetch(
         w.set_is_loading(true);
         w.set_error_message(SharedString::new());
         w.set_selected_version_index(-1);
-        w.set_status_message(SharedString::from(format!(
-            "Loading {} versions for {}...",
-            kind.short_name(),
-            mc_version
-        )));
+        w.set_status_message(localization::template(
+            "Loading {0} versions for {1}...",
+            &[&kind.short_name(), &mc_version],
+        ));
     }
     let il_weak = il_weak.clone();
     let svc = svc.clone();
@@ -8019,9 +8118,10 @@ fn trigger_loader_catalog_fetch(
                 let _ = slint::invoke_from_event_loop(move || {
                     if let Some(w) = il_weak.upgrade() {
                         w.set_is_loading(false);
-                        w.set_status_message(SharedString::from(format!(
-                            "{count} compatible version(s)."
-                        )));
+                        w.set_status_message(localization::template(
+                            "{0} compatible version(s).",
+                            &[&count],
+                        ));
                         refresh_install_loader_ui(&w, &state);
                     }
                 });
@@ -8035,7 +8135,7 @@ fn trigger_loader_catalog_fetch(
                     if let Some(w) = il_weak.upgrade() {
                         w.set_is_loading(false);
                         w.set_versions(ModelRc::from(Rc::new(VecModel::from(Vec::new()))));
-                        w.set_error_message(SharedString::from(msg));
+                        w.set_error_message(localization::message(&msg));
                     }
                 });
             }
@@ -8178,7 +8278,7 @@ fn wire_change_group_callbacks(
                         let msg = err.to_string();
                         let _ = slint::invoke_from_event_loop(move || {
                             if let Some(w) = cg_weak.upgrade() {
-                                w.set_error_message(SharedString::from(msg));
+                                w.set_error_message(localization::message(&msg));
                             }
                         });
                     }
@@ -8221,7 +8321,7 @@ fn wire_change_group_callbacks(
                         let msg = err.to_string();
                         let _ = slint::invoke_from_event_loop(move || {
                             if let Some(w) = cg_weak.upgrade() {
-                                w.set_error_message(SharedString::from(msg));
+                                w.set_error_message(localization::message(&msg));
                             }
                         });
                     }
@@ -8425,7 +8525,7 @@ fn build_resolution_preset_options(native: Option<(u32, u32)>) -> Vec<DropdownOp
         DropdownOption {
             id: "854x480".into(),
             label: "854 × 480".into(),
-            detail: "Default".into(),
+            detail: localization::message("Default"),
             enabled: true,
             icon: Image::default(),
             has_icon: false,
@@ -8491,7 +8591,7 @@ fn build_resolution_preset_options(native: Option<(u32, u32)>) -> Vec<DropdownOp
     }
     opts.push(DropdownOption {
         id: "custom".into(),
-        label: "Custom".into(),
+        label: localization::message("Custom"),
         detail: String::new().into(),
         enabled: true,
         icon: Image::default(),
@@ -8575,7 +8675,7 @@ fn build_memory_preset_options(
         opts.push(DropdownOption {
             id: mib.to_string().into(),
             label: (*label).into(),
-            detail: detail.into(),
+            detail: localization::message(detail),
             enabled: !exceeds_total,
             icon: Image::default(),
             has_icon: false,
@@ -8583,7 +8683,7 @@ fn build_memory_preset_options(
     }
     opts.push(DropdownOption {
         id: "custom".into(),
-        label: "Custom".into(),
+        label: localization::message("Custom"),
         detail: String::new().into(),
         enabled: true,
         icon: Image::default(),
@@ -8726,11 +8826,10 @@ fn trigger_add_loader_fetch(
     if let Some(w) = add_weak.upgrade() {
         w.set_loader_loading(true);
         w.set_selected_loader_version(SharedString::new());
-        w.set_loader_status_text(SharedString::from(format!(
-            "Loading {} versions for {}...",
-            kind.short_name(),
-            mc_version
-        )));
+        w.set_loader_status_text(localization::template(
+            "Loading {0} versions for {1}...",
+            &[&kind.short_name(), &mc_version],
+        ));
         w.set_loader_versions(ModelRc::from(Rc::new(VecModel::from(Vec::new()))));
     }
 
@@ -8761,7 +8860,7 @@ fn trigger_add_loader_fetch(
                     if let Some(w) = add_weak.upgrade() {
                         w.set_loader_loading(false);
                         w.set_selected_loader_version(SharedString::new());
-                        w.set_loader_status_text(SharedString::from(msg));
+                        w.set_loader_status_text(localization::message(&msg));
                     }
                 });
             }
@@ -8880,7 +8979,7 @@ fn wire_select_icon_callbacks(
                                 let msg = err.to_string();
                                 let _ = slint::invoke_from_event_loop(move || {
                                     if let Some(sw) = si_weak.upgrade() {
-                                        sw.set_error_message(SharedString::from(msg));
+                                        sw.set_error_message(localization::message(&msg));
                                     }
                                 });
                             }
@@ -8891,7 +8990,7 @@ fn wire_select_icon_callbacks(
                         let msg = err.to_string();
                         let _ = slint::invoke_from_event_loop(move || {
                             if let Some(sw) = si_weak.upgrade() {
-                                sw.set_error_message(SharedString::from(msg));
+                                sw.set_error_message(localization::message(&msg));
                             }
                         });
                     }
@@ -9084,7 +9183,7 @@ fn wire_select_icon_callbacks(
                         let msg = err.to_string();
                         let _ = slint::invoke_from_event_loop(move || {
                             if let Some(sw) = si_weak.upgrade() {
-                                sw.set_error_message(SharedString::from(msg));
+                                sw.set_error_message(localization::message(&msg));
                             }
                         });
                     }
@@ -9108,7 +9207,7 @@ fn wire_select_icon_callbacks(
                     let Some(win) = weak.upgrade() else { return };
                     match result {
                         Ok(()) => refresh_icon_selector(&win, &services),
-                        Err(err) => win.set_error_message(err.to_string().into()),
+                        Err(err) => win.set_error_message(localization::message(&err.to_string())),
                     }
                 });
             });
@@ -9408,7 +9507,9 @@ fn refresh_edit_resources_ui(win: &EditInstanceWindow, svc: &Services, inst: &In
 
 fn pick_zip_dialog(title: &str, save_mode: bool) -> Option<PathBuf> {
     let mut cmd = std::process::Command::new("zenity");
-    cmd.arg("--file-selection").arg("--title").arg(title);
+    cmd.arg("--file-selection")
+        .arg("--title")
+        .arg(localization::message(title).as_str());
     if save_mode {
         cmd.arg("--save").arg("--confirm-overwrite");
     }
@@ -9661,7 +9762,7 @@ fn wire_edit_resources_callbacks(edit_window: &Rc<EditInstanceWindow>, svc: &Ser
                     let msg = e.to_string();
                     let _ = slint::invoke_from_event_loop(move || {
                         if let Some(w) = ew.upgrade() {
-                            w.set_error_message(SharedString::from(msg));
+                            w.set_error_message(localization::message(&msg));
                         }
                     });
                 }
@@ -9717,7 +9818,7 @@ fn wire_edit_resources_callbacks(edit_window: &Rc<EditInstanceWindow>, svc: &Ser
                         let _ = slint::invoke_from_event_loop(move || {
                             if let Some(w) = ew.upgrade() {
                                 w.set_status_message(SharedString::new());
-                                w.set_error_message(SharedString::from(msg));
+                                w.set_error_message(localization::message(&msg));
                             }
                         });
                     }
@@ -9726,7 +9827,7 @@ fn wire_edit_resources_callbacks(edit_window: &Rc<EditInstanceWindow>, svc: &Ser
                         let _ = slint::invoke_from_event_loop(move || {
                             if let Some(w) = ew.upgrade() {
                                 w.set_status_message(SharedString::new());
-                                w.set_error_message(SharedString::from(msg));
+                                w.set_error_message(localization::message(&msg));
                             }
                         });
                     }
@@ -9762,11 +9863,11 @@ fn wire_edit_resources_callbacks(edit_window: &Rc<EditInstanceWindow>, svc: &Ser
                 saves_dir(&svc.paths.instance_game_dir(&inst.dir_name)).join(folder.as_str());
             match reset_world_icon(&world_dir) {
                 Ok(true) => {
-                    w.set_status_message(SharedString::from("World icon reset."));
+                    w.set_status_message(localization::message("World icon reset."));
                     refresh_edit_resources_ui(&w, &svc, &inst);
                 }
                 Ok(false) => {
-                    w.set_status_message(SharedString::from(
+                    w.set_status_message(localization::message(
                         "World already uses the default icon.",
                     ));
                 }
@@ -10110,7 +10211,7 @@ fn open_content_downloader(
     }
     dm_win.set_instance_id(SharedString::from(&inst.id));
     dm_win.set_instance_name(SharedString::from(&inst.name));
-    dm_win.set_content_title(SharedString::from(kind.window_title()));
+    dm_win.set_content_title(localization::message(kind.window_title()));
     dm_win.set_content_kind(SharedString::from(kind.as_id()));
     dm_win.set_filter_summary(SharedString::from(summary));
     dm_win.set_show_filters_panel(false);
@@ -10308,7 +10409,7 @@ fn trigger_mod_platform_search_page(
                         w.set_results(ModelRc::from(Rc::new(VecModel::from(Vec::new()))));
                     }
                     w.set_can_load_more(false);
-                    w.set_error_message(SharedString::from(err.to_string()));
+                    w.set_error_message(localization::message(&err.to_string()));
                 }
             }
         });
@@ -10392,9 +10493,9 @@ fn open_check_updates_window(
         ContentKind::ResourcePack => "Resource Packs",
         ContentKind::ShaderPack => "Shader Packs",
     };
-    cu_win.set_heading_title(SharedString::from(format!("Check for Updates — {label}")));
+    cu_win.set_heading_title(localization::template("Check for Updates — {0}", &[&label]));
     cu_win.set_is_checking(true);
-    cu_win.set_status_text(SharedString::from("Checking for updates..."));
+    cu_win.set_status_text(localization::message("Checking for updates..."));
     cu_win.set_updates(ModelRc::from(Rc::new(VecModel::from(Vec::new()))));
     center_window_over(cu_win.window(), w.window());
     let _ = cu_win.show();
@@ -10513,7 +10614,10 @@ fn open_check_updates_window(
                         label.to_lowercase()
                     )));
                 } else {
-                    cu.set_status_text(SharedString::from(format!("{count} update(s) available.")));
+                    cu.set_status_text(localization::template(
+                        "{0} update(s) available.",
+                        &[&count],
+                    ));
                 }
             }
         });
@@ -10700,9 +10804,9 @@ fn wire_download_mods_callbacks(
 
             TASK_PROGRESS_WIN.with(|cell| {
                 if let Some(tp) = cell.borrow().as_ref().and_then(|w| w.upgrade()) {
-                    tp.set_task_title(SharedString::from("Installing Updates"));
-                    tp.set_step_text(SharedString::from(format!("Executing task 1 of {total}")));
-                    tp.set_task_stage(SharedString::from("Downloading updates..."));
+                    tp.set_task_title(localization::message("Installing Updates"));
+                    tp.set_step_text(localization::template("Executing task 1 of {0}", &[&total]));
+                    tp.set_task_stage(localization::message("Downloading updates..."));
                     tp.set_overall_progress(0.0);
                     tp.set_progress(0.0);
                     tp.set_indeterminate(false);
@@ -10721,9 +10825,10 @@ fn wire_download_mods_callbacks(
                     let _ = slint::invoke_from_event_loop(move || {
                         TASK_PROGRESS_WIN.with(|cell| {
                             if let Some(tp) = cell.borrow().as_ref().and_then(|w| w.upgrade()) {
-                                tp.set_step_text(SharedString::from(format!(
-                                    "Executing task {step} of {total}"
-                                )));
+                                tp.set_step_text(localization::template(
+                                    "Executing task {0} of {1}",
+                                    &[&step, &total],
+                                ));
                                 tp.set_task_stage(SharedString::from(format!(
                                     "Updating {}...",
                                     title_clone
@@ -10772,7 +10877,7 @@ fn wire_download_mods_callbacks(
                     TASK_PROGRESS_WIN.with(|cell| {
                         if let Some(tp) = cell.borrow().as_ref().and_then(|w| w.upgrade()) {
                             if let Some(err) = last_err {
-                                tp.set_error_message(SharedString::from(err));
+                                tp.set_error_message(localization::message(&err));
                             } else {
                                 tp.set_overall_progress(1.0);
                                 tp.set_progress(1.0);
@@ -10804,7 +10909,7 @@ fn wire_download_mods_callbacks(
                 return;
             }
             vd_win.set_is_checking(true);
-            vd_win.set_status_text(SharedString::from("Verifying dependencies..."));
+            vd_win.set_status_text(localization::message("Verifying dependencies..."));
             vd_win.set_issues(ModelRc::from(Rc::new(VecModel::from(Vec::new()))));
             center_window_over(vd_win.window(), w.window());
             let _ = vd_win.show();
@@ -10813,7 +10918,7 @@ fn wire_download_mods_callbacks(
             let index = ModIndex::load(&mods_dir);
             if index.mods.is_empty() {
                 vd_win.set_is_checking(false);
-                vd_win.set_status_text(SharedString::from(
+                vd_win.set_status_text(localization::message(
                     "No Modrinth/CurseForge metadata found for installed mods.",
                 ));
                 return;
@@ -10962,13 +11067,14 @@ fn wire_download_mods_callbacks(
                         vd.set_is_checking(false);
                         vd.set_issues(ModelRc::from(Rc::new(VecModel::from(ui_items))));
                         if count == 0 {
-                            vd.set_status_text(SharedString::from(
+                            vd.set_status_text(localization::message(
                                 "All required mod dependencies are satisfied.",
                             ));
                         } else {
-                            vd.set_status_text(SharedString::from(format!(
-                                "{count} missing required dependency(ies) found."
-                            )));
+                            vd.set_status_text(localization::template(
+                                "{0} missing required dependency(ies) found.",
+                                &[&count],
+                            ));
                         }
                     }
                 });
@@ -11046,9 +11152,9 @@ fn wire_download_mods_callbacks(
 
             TASK_PROGRESS_WIN.with(|cell| {
                 if let Some(tp) = cell.borrow().as_ref().and_then(|w| w.upgrade()) {
-                    tp.set_task_title(SharedString::from("Installing Dependencies"));
-                    tp.set_step_text(SharedString::from(format!("Executing task 1 of {total}")));
-                    tp.set_task_stage(SharedString::from("Downloading dependencies..."));
+                    tp.set_task_title(localization::message("Installing Dependencies"));
+                    tp.set_step_text(localization::template("Executing task 1 of {0}", &[&total]));
+                    tp.set_task_stage(localization::message("Downloading dependencies..."));
                     tp.set_overall_progress(0.0);
                     tp.set_progress(0.0);
                     tp.set_indeterminate(false);
@@ -11067,9 +11173,10 @@ fn wire_download_mods_callbacks(
                     let _ = slint::invoke_from_event_loop(move || {
                         TASK_PROGRESS_WIN.with(|cell| {
                             if let Some(tp) = cell.borrow().as_ref().and_then(|w| w.upgrade()) {
-                                tp.set_step_text(SharedString::from(format!(
-                                    "Executing task {step} of {total}"
-                                )));
+                                tp.set_step_text(localization::template(
+                                    "Executing task {0} of {1}",
+                                    &[&step, &total],
+                                ));
                                 tp.set_task_stage(SharedString::from(format!(
                                     "Downloading {}...",
                                     title_clone
@@ -11113,7 +11220,7 @@ fn wire_download_mods_callbacks(
                     TASK_PROGRESS_WIN.with(|cell| {
                         if let Some(tp) = cell.borrow().as_ref().and_then(|w| w.upgrade()) {
                             if let Some(err) = last_err {
-                                tp.set_error_message(SharedString::from(err));
+                                tp.set_error_message(localization::message(&err));
                             } else {
                                 tp.set_overall_progress(1.0);
                                 tp.set_progress(1.0);
@@ -11229,7 +11336,7 @@ fn wire_download_mods_callbacks(
                     return;
                 }
             }
-            w.set_error_message(SharedString::from(
+            w.set_error_message(localization::message(
                 "No homepage URL recorded for this local pack.",
             ));
         };
@@ -11303,7 +11410,7 @@ fn wire_download_mods_callbacks(
                     return;
                 }
             }
-            w.set_error_message(SharedString::from(
+            w.set_error_message(localization::message(
                 "No homepage URL recorded for this local mod.",
             ));
         });
@@ -11442,7 +11549,7 @@ fn wire_download_mods_callbacks(
             w.set_detail_title(SharedString::from(&hit.title));
             w.set_detail_author(SharedString::from(&hit.author));
             w.set_detail_description(SharedString::from(&hit.description));
-            w.set_detail_body(SharedString::from("Loading project details..."));
+            w.set_detail_body(localization::message("Loading project details..."));
             w.set_detail_homepage(SharedString::from(&hit.homepage_url));
             w.set_detail_issues_url(SharedString::new());
             w.set_detail_source_url(SharedString::new());
@@ -11450,7 +11557,7 @@ fn wire_download_mods_callbacks(
             w.set_detail_wiki_url(SharedString::new());
             w.set_detail_installed(hit.installed);
             w.set_detail_queued(queued);
-            w.set_selected_version_label(SharedString::from("Loading versions..."));
+            w.set_selected_version_label(localization::message("Loading versions..."));
             w.set_version_options(ModelRc::from(Rc::new(VecModel::from(Vec::new()))));
 
             let kind = ContentKind::from_id(w.get_content_kind().as_str());
@@ -11916,7 +12023,7 @@ fn wire_download_mods_callbacks(
                 })
                 .unwrap_or_default();
             w.set_is_downloading(true);
-            w.set_status_message(SharedString::from("Downloading selected content..."));
+            w.set_status_message(localization::message("Downloading selected content..."));
 
             let total = plan.len();
             let window_title = kind.window_title();
@@ -11959,8 +12066,8 @@ fn wire_download_mods_callbacks(
             TASK_PROGRESS_WIN.with(|cell| {
                 if let Some(tp) = cell.borrow().as_ref().and_then(|tw| tw.upgrade()) {
                     tp.set_task_title(SharedString::from(window_title));
-                    tp.set_step_text(SharedString::from(format!("Executing task 1 of {total}")));
-                    tp.set_task_stage(SharedString::from("Downloading selected content..."));
+                    tp.set_step_text(localization::template("Executing task 1 of {0}", &[&total]));
+                    tp.set_task_stage(localization::message("Downloading selected content..."));
                     tp.set_overall_progress(0.0);
                     tp.set_overall_percent_text(SharedString::from("0%"));
                     tp.set_progress(0.0);
@@ -12003,9 +12110,10 @@ fn wire_download_mods_callbacks(
                     let _ = slint::invoke_from_event_loop(move || {
                         TASK_PROGRESS_WIN.with(|cell| {
                             if let Some(tp) = cell.borrow().as_ref().and_then(|tw| tw.upgrade()) {
-                                tp.set_step_text(SharedString::from(format!(
-                                    "Executing task {step} of {total}"
-                                )));
+                                tp.set_step_text(localization::template(
+                                    "Executing task {0} of {1}",
+                                    &[&step, &total],
+                                ));
                                 tp.set_task_stage(SharedString::from(format!(
                                     "Downloading {}...",
                                     title_ui
@@ -12132,11 +12240,12 @@ fn wire_download_mods_callbacks(
                         w.set_show_review_modal(false);
                         w.set_queued_count(0);
                         if let Some(err) = last_err {
-                            w.set_error_message(SharedString::from(err));
+                            w.set_error_message(localization::message(&err));
                         } else {
-                            w.set_status_message(SharedString::from(format!(
-                                "Downloaded {ok_count} item(s) successfully."
-                            )));
+                            w.set_status_message(localization::template(
+                                "Downloaded {0} item(s) successfully.",
+                                &[&ok_count],
+                            ));
                             let _ = w.hide();
                         }
                     }
@@ -12161,7 +12270,7 @@ fn pick_file_with_filter(title: &str, filter: &str) -> Option<PathBuf> {
     let out = std::process::Command::new("zenity")
         .args([
             "--file-selection",
-            &format!("--title={title}"),
+            &format!("--title={}", localization::message(title)),
             &format!("--file-filter={filter}"),
         ])
         .output()
@@ -12405,11 +12514,11 @@ fn wire_edit_components_callbacks(
                     .join(fname.as_str());
                 if copy_image_to_clipboard(&p) {
                     w.set_error_message(SharedString::new());
-                    w.set_status_message(SharedString::from(
+                    w.set_status_message(localization::message(
                         "Screenshot image copied to clipboard.",
                     ));
                 } else {
-                    w.set_error_message(SharedString::from(
+                    w.set_error_message(localization::message(
                         "Could not copy screenshot image to clipboard.",
                     ));
                 }
@@ -12427,11 +12536,11 @@ fn wire_edit_components_callbacks(
                     .join(fname.as_str());
                 if copy_file_to_clipboard(&p) {
                     w.set_error_message(SharedString::new());
-                    w.set_status_message(SharedString::from(
+                    w.set_status_message(localization::message(
                         "Screenshot file copied to clipboard.",
                     ));
                 } else {
-                    w.set_error_message(SharedString::from(
+                    w.set_error_message(localization::message(
                         "Could not copy screenshot file to clipboard.",
                     ));
                 }
@@ -12452,7 +12561,7 @@ fn wire_edit_components_callbacks(
                         if let Some(new_fname) = new_path.file_name().and_then(|n| n.to_str()) {
                             w.set_selected_screenshot_file(SharedString::from(new_fname));
                         }
-                        w.set_status_message(SharedString::from("Screenshot renamed."));
+                        w.set_status_message(localization::message("Screenshot renamed."));
                         w.invoke_refresh_screenshots_clicked();
                     }
                     Err(e) => w.set_error_message(SharedString::from(e.to_string())),
@@ -12832,9 +12941,6 @@ fn sync_settings_icon_packs_ui(win: &SettingsWindow, svc: &Services) {
             id: SharedString::from(p.id),
             name: SharedString::from(p.name),
             author: SharedString::from(p.author),
-            version: SharedString::from(p.version),
-            description: SharedString::from(p.description),
-            is_builtin: p.is_builtin,
         })
         .collect();
     win.set_active_icon_pack_id(SharedString::from(&active_id));
@@ -12968,7 +13074,7 @@ fn populate_change_version_rows(
                     .filter(|v| q.is_empty() || v.id.to_lowercase().contains(&q))
                     .map(|v| ChangeVersionRow {
                         version: SharedString::from(&v.id),
-                        version_type: SharedString::from(v.version_type.label()),
+                        version_type: localization::message(v.version_type.label()),
                         released: SharedString::from(v.formatted_release_date()),
                         is_installed: v.id == installed,
                     })
@@ -13108,7 +13214,7 @@ fn wire_rename_change_version_and_settings_accounts(
             let name_str = new_name.trim().to_string();
             if let Err(err) = validate_instance_name(&name_str) {
                 if let Some(w) = rw_weak.upgrade() {
-                    w.set_error_message(SharedString::from(err.to_string()));
+                    w.set_error_message(localization::message(&err.to_string()));
                 }
                 return;
             }
@@ -13137,7 +13243,7 @@ fn wire_rename_change_version_and_settings_accounts(
 
             if is_running {
                 if let Some(w) = rw_weak.upgrade() {
-                    w.set_error_message(SharedString::from(
+                    w.set_error_message(localization::message(
                         "Cannot rename an instance while it is running. Stop the game first.",
                     ));
                 }
@@ -13198,7 +13304,7 @@ fn wire_rename_change_version_and_settings_accounts(
                         let msg = e.to_string();
                         let _ = slint::invoke_from_event_loop(move || {
                             if let Some(w) = rw_weak.upgrade() {
-                                w.set_error_message(SharedString::from(msg));
+                                w.set_error_message(localization::message(&msg));
                             }
                         });
                     }
@@ -13276,7 +13382,7 @@ fn wire_rename_change_version_and_settings_accounts(
                         let msg = e.to_string();
                         let _ = slint::invoke_from_event_loop(move || {
                             if let Some(sw) = sw_weak.upgrade() {
-                                sw.set_accounts_error_message(SharedString::from(msg));
+                                sw.set_accounts_error_message(localization::message(&msg));
                             }
                         });
                     }
@@ -13717,13 +13823,20 @@ fn wire_native_dialog_windows(
                             if let Some(main) = main_weak.upgrade() {
                                 refresh_main_ui(&main, &svc.state, None);
                             }
+                            SETUP_WIN.with(|cell| {
+                                if let Some(setup) =
+                                    cell.borrow().as_ref().and_then(|w| w.upgrade())
+                                {
+                                    setup_ui::sync_setup_window(&setup, &svc);
+                                }
+                            });
                         });
                     }
                     Err(err) => {
                         let msg = err.to_string();
                         let _ = slint::invoke_from_event_loop(move || {
                             if let Some(w) = ow_weak.upgrade() {
-                                w.set_error_message(SharedString::from(msg));
+                                w.set_error_message(localization::message(&msg));
                             }
                         });
                     }
@@ -13770,7 +13883,7 @@ fn wire_native_dialog_windows(
         let main_weak = main_window.as_weak();
         main_window.on_request_copy_instance_dialog(move |id, name| {
             cw.set_source_instance_id(id);
-            cw.set_new_name(SharedString::from(format!("{} Copy", name)));
+            cw.set_new_name(localization::template("{0} Copy", &[&name]));
             cw.set_copy_saves(true);
             cw.set_copy_config(true);
             cw.set_copy_resourcepacks(true);
@@ -13806,12 +13919,10 @@ fn wire_native_dialog_windows(
         let act = Rc::clone(&confirm_action);
         let main_weak = main_window.as_weak();
         main_window.on_request_delete_instance_dialog(move |id, name| {
-            cw.set_window_title(SharedString::from("Delete Instance — Crab Launcher"));
-            cw.set_heading(SharedString::from(format!("Delete '{}'?", name)));
-            cw.set_message(SharedString::from(
-                "This permanently deletes the instance directory, worlds, mods, and configs. Shared versions and libraries are preserved.",
-            ));
-            cw.set_confirm_label(SharedString::from("Delete"));
+            cw.set_window_title(localization::message("Delete Instance — Crab Launcher"));
+            cw.set_heading(localization::template("Delete '{0}'?", &[&name]));
+            cw.set_message(localization::message("This permanently deletes the instance directory, worlds, mods, and configs. Shared versions and libraries are preserved."));
+            cw.set_confirm_label(localization::message("Delete"));
             cw.set_confirm_variant(SharedString::from("danger"));
             let mw = main_weak.clone();
             *act.borrow_mut() = Some(Box::new(move || {
@@ -13830,12 +13941,15 @@ fn wire_native_dialog_windows(
         let act = Rc::clone(&input_action);
         let main_weak = main_window.as_weak();
         main_window.on_request_group_dialog(move |title, target_id, initial| {
-            iw.set_window_title(SharedString::from(format!("{} — Crab Launcher", title)));
-            iw.set_heading(title.clone());
-            iw.set_subtitle(SharedString::from("Organize your instances into groups."));
+            let title = localization::message(&title);
+            iw.set_window_title(format!("{title} — Crab Launcher").into());
+            iw.set_heading(title);
+            iw.set_subtitle(localization::message(
+                "Organize your instances into groups.",
+            ));
             iw.set_input_text(initial);
-            iw.set_placeholder(SharedString::from("Group name..."));
-            iw.set_confirm_label(SharedString::from(if target_id.is_empty() {
+            iw.set_placeholder(localization::message("Group name..."));
+            iw.set_confirm_label(localization::message(if target_id.is_empty() {
                 "Create"
             } else {
                 "Rename"
@@ -13859,12 +13973,10 @@ fn wire_native_dialog_windows(
         let act = Rc::clone(&confirm_action);
         let main_weak = main_window.as_weak();
         main_window.on_request_delete_group_dialog(move |gid, gname| {
-            cw.set_window_title(SharedString::from("Delete Group — Crab Launcher"));
-            cw.set_heading(SharedString::from(format!("Delete Group '{}'?", gname)));
-            cw.set_message(SharedString::from(
-                "All instances in this group will be moved to Ungrouped. No instance files will be deleted.",
-            ));
-            cw.set_confirm_label(SharedString::from("Delete Group"));
+            cw.set_window_title(localization::message("Delete Group — Crab Launcher"));
+            cw.set_heading(localization::template("Delete Group '{0}'?", &[&gname]));
+            cw.set_message(localization::message("All instances in this group will be moved to Ungrouped. No instance files will be deleted."));
+            cw.set_confirm_label(localization::message("Delete Group"));
             cw.set_confirm_variant(SharedString::from("danger"));
             let mw = main_weak.clone();
             *act.borrow_mut() = Some(Box::new(move || {
@@ -13900,13 +14012,13 @@ fn wire_native_dialog_windows(
                 })
                 .unwrap_or((false, "Minecraft".to_string()));
             if confirm {
-                cw.set_window_title(SharedString::from("Stop Minecraft — Crab Launcher"));
-                cw.set_heading(SharedString::from("Stop Minecraft?"));
-                cw.set_message(SharedString::from(format!(
-                    "Force stopping '{}' may cause unsaved world progress to be lost.",
-                    name
-                )));
-                cw.set_confirm_label(SharedString::from("Stop Game"));
+                cw.set_window_title(localization::message("Stop Minecraft — Crab Launcher"));
+                cw.set_heading(localization::message("Stop Minecraft?"));
+                cw.set_message(localization::template(
+                    "Force stopping '{0}' may cause unsaved world progress to be lost.",
+                    &[&name],
+                ));
+                cw.set_confirm_label(localization::message("Stop Game"));
                 cw.set_confirm_variant(SharedString::from("danger"));
                 let mw = main_weak.clone();
                 let id_for_cb = SharedString::from(&id_str);
@@ -13939,12 +14051,12 @@ fn wire_native_dialog_windows(
         let act = Rc::clone(&input_action);
         let ew_weak = edit_window.as_weak();
         edit_window.on_request_rename_world_dialog(move |folder| {
-            iw.set_window_title(SharedString::from("Rename World — Crab Launcher"));
-            iw.set_heading(SharedString::from("Rename World"));
-            iw.set_subtitle(SharedString::from("Enter a new name for this world."));
+            iw.set_window_title(localization::message("Rename World — Crab Launcher"));
+            iw.set_heading(localization::message("Rename World"));
+            iw.set_subtitle(localization::message("Enter a new name for this world."));
             iw.set_input_text(folder.clone());
-            iw.set_placeholder(SharedString::from("World name..."));
-            iw.set_confirm_label(SharedString::from("Rename"));
+            iw.set_placeholder(localization::message("World name..."));
+            iw.set_confirm_label(localization::message("Rename"));
             iw.set_error_message(SharedString::new());
             let ew = ew_weak.clone();
             *act.borrow_mut() = Some(Box::new(move |val| {
@@ -13964,12 +14076,12 @@ fn wire_native_dialog_windows(
         let act = Rc::clone(&confirm_action);
         let ew_weak = edit_window.as_weak();
         edit_window.on_request_delete_world_dialog(move |folder| {
-            cw.set_window_title(SharedString::from("Delete World — Crab Launcher"));
-            cw.set_heading(SharedString::from(format!("Delete World '{}'?", folder)));
-            cw.set_message(SharedString::from(
+            cw.set_window_title(localization::message("Delete World — Crab Launcher"));
+            cw.set_heading(localization::template("Delete World '{0}'?", &[&folder]));
+            cw.set_message(localization::message(
                 "Permanently delete this world folder? This cannot be undone.",
             ));
-            cw.set_confirm_label(SharedString::from("Delete"));
+            cw.set_confirm_label(localization::message("Delete"));
             cw.set_confirm_variant(SharedString::from("danger"));
             let ew = ew_weak.clone();
             *act.borrow_mut() = Some(Box::new(move || {
@@ -13988,9 +14100,9 @@ fn wire_native_dialog_windows(
         let act = Rc::clone(&input_action);
         let ew_weak = edit_window.as_weak();
         edit_window.on_request_rename_screenshot_dialog(move |file| {
-            iw.set_window_title(SharedString::from("Rename Screenshot — Crab Launcher"));
-            iw.set_heading(SharedString::from("Rename Screenshot"));
-            iw.set_subtitle(SharedString::from(
+            iw.set_window_title(localization::message("Rename Screenshot — Crab Launcher"));
+            iw.set_heading(localization::message("Rename Screenshot"));
+            iw.set_subtitle(localization::message(
                 "Enter a new filename for this screenshot (extension is preserved).",
             ));
             let stem = std::path::Path::new(file.as_str())
@@ -13998,8 +14110,8 @@ fn wire_native_dialog_windows(
                 .and_then(|s| s.to_str())
                 .unwrap_or(file.as_str());
             iw.set_input_text(SharedString::from(stem));
-            iw.set_placeholder(SharedString::from("Screenshot name..."));
-            iw.set_confirm_label(SharedString::from("Rename"));
+            iw.set_placeholder(localization::message("Screenshot name..."));
+            iw.set_confirm_label(localization::message("Rename"));
             iw.set_error_message(SharedString::new());
             let ew = ew_weak.clone();
             *act.borrow_mut() = Some(Box::new(move |val| {
@@ -14050,14 +14162,14 @@ fn wire_native_dialog_windows(
         let act = Rc::clone(&input_action);
         let cgw_weak = change_group_window.as_weak();
         change_group_window.on_request_rename_group_dialog(move |gid, gname| {
-            iw.set_window_title(SharedString::from("Rename Group — Crab Launcher"));
-            iw.set_heading(SharedString::from("Rename Group"));
-            iw.set_subtitle(SharedString::from(
+            iw.set_window_title(localization::message("Rename Group — Crab Launcher"));
+            iw.set_heading(localization::message("Rename Group"));
+            iw.set_subtitle(localization::message(
                 "Enter a new display name for this group.",
             ));
             iw.set_input_text(gname);
-            iw.set_placeholder(SharedString::from("Group name..."));
-            iw.set_confirm_label(SharedString::from("Rename"));
+            iw.set_placeholder(localization::message("Group name..."));
+            iw.set_confirm_label(localization::message("Rename"));
             iw.set_error_message(SharedString::new());
             let cgw = cgw_weak.clone();
             *act.borrow_mut() = Some(Box::new(move |val| {
@@ -14079,14 +14191,14 @@ fn wire_native_dialog_windows(
         let act = Rc::clone(&input_action);
         let siw_weak = select_icon_window.as_weak();
         select_icon_window.on_request_rename_icon_dialog(move |icon_id, icon_name| {
-            iw.set_window_title(SharedString::from("Rename Icon — Crab Launcher"));
-            iw.set_heading(SharedString::from("Rename Icon"));
-            iw.set_subtitle(SharedString::from(
+            iw.set_window_title(localization::message("Rename Icon — Crab Launcher"));
+            iw.set_heading(localization::message("Rename Icon"));
+            iw.set_subtitle(localization::message(
                 "Enter a new label for this custom icon.",
             ));
             iw.set_input_text(icon_name);
-            iw.set_placeholder(SharedString::from("Icon name..."));
-            iw.set_confirm_label(SharedString::from("Save"));
+            iw.set_placeholder(localization::message("Icon name..."));
+            iw.set_confirm_label(localization::message("Save"));
             iw.set_error_message(SharedString::new());
             let siw = siw_weak.clone();
             *act.borrow_mut() = Some(Box::new(move |val| {
@@ -14106,17 +14218,17 @@ fn wire_native_dialog_windows(
         let act = Rc::clone(&confirm_action);
         let siw_weak = select_icon_window.as_weak();
         select_icon_window.on_request_delete_icon_dialog(move |icon_id, icon_name, usage| {
-            cw.set_window_title(SharedString::from("Delete Icon — Crab Launcher"));
-            cw.set_heading(SharedString::from(format!("Delete Icon '{}'?", icon_name)));
-            cw.set_message(SharedString::from(if usage > 0 {
-                format!(
-                    "This icon is currently used by {} instance(s). They will revert to the default icon.",
-                    usage
+            cw.set_window_title(localization::message("Delete Icon — Crab Launcher"));
+            cw.set_heading(localization::template("Delete Icon '{0}'?", &[&icon_name]));
+            cw.set_message(if usage > 0 {
+                localization::template(
+                    "This icon is currently used by {0} instance(s). They will revert to the default icon.",
+                    &[&usage],
                 )
             } else {
-                "Delete this custom icon from Crab Launcher?".to_string()
-            }));
-            cw.set_confirm_label(SharedString::from("Delete"));
+                localization::message("Delete this custom icon from Crab Launcher?")
+            });
+            cw.set_confirm_label(localization::message("Delete"));
             cw.set_confirm_variant(SharedString::from("danger"));
             let siw = siw_weak.clone();
             *act.borrow_mut() = Some(Box::new(move || {
@@ -14142,12 +14254,13 @@ fn wire_native_dialog_windows(
             } else {
                 format!("'{name}'")
             };
-            cw.set_window_title(SharedString::from("Delete Server — Crab Launcher"));
-            cw.set_heading(SharedString::from("Delete Server"));
-            cw.set_message(SharedString::from(format!(
-                "Remove {label} from servers.dat?"
-            )));
-            cw.set_confirm_label(SharedString::from("Delete"));
+            cw.set_window_title(localization::message("Delete Server — Crab Launcher"));
+            cw.set_heading(localization::message("Delete Server"));
+            cw.set_message(localization::template(
+                "Remove {0} from servers.dat?",
+                &[&label],
+            ));
+            cw.set_confirm_label(localization::message("Delete"));
             let ew_inner = ew.clone();
             *act.borrow_mut() = Some(Box::new(move || {
                 if let Some(e) = ew_inner.upgrade() {
@@ -14434,12 +14547,13 @@ fn wire_native_dialog_windows(
                 "resourcepacks" => "resource pack(s)",
                 _ => "shader pack(s)",
             };
-            cw.set_window_title(SharedString::from("Delete Selected — Crab Launcher"));
-            cw.set_heading(SharedString::from(format!("Delete {count} {label}")));
-            cw.set_message(SharedString::from(format!(
-                "Permanently delete {count} selected {label} from this instance?"
-            )));
-            cw.set_confirm_label(SharedString::from("Delete"));
+            cw.set_window_title(localization::message("Delete Selected — Crab Launcher"));
+            cw.set_heading(localization::template("Delete {0} {1}", &[&count, &label]));
+            cw.set_message(localization::template(
+                "Permanently delete {0} selected {1} from this instance?",
+                &[&count, &label],
+            ));
+            cw.set_confirm_label(localization::message("Delete"));
             let ew_inner = ew.clone();
             let state_inner = Rc::clone(&state);
             *act.borrow_mut() = Some(Box::new(move || {

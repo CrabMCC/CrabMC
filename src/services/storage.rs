@@ -75,11 +75,24 @@ pub async fn read_json<T: DeserializeOwned>(path: &Path) -> Result<T> {
     })
 }
 
+async fn has_existing_launcher_data(paths: &AppPaths) -> bool {
+    if paths.accounts_file().exists() || paths.groups_file().exists() {
+        return true;
+    }
+    let Ok(mut entries) = fs::read_dir(paths.instances_dir()).await else {
+        return false;
+    };
+    matches!(entries.next_entry().await, Ok(Some(_)))
+}
+
 /// Carrega `config.json`. Caso não exista ou esteja corrompido, retorna a configuração padrão.
 pub async fn load_config(paths: &AppPaths) -> LauncherConfig {
     let path = paths.config_file();
     if !path.exists() {
-        let default = LauncherConfig::default();
+        let mut default = LauncherConfig::default();
+        if !has_existing_launcher_data(paths).await {
+            default.setup = crate::core::config::SetupSettings::initial();
+        }
         if let Err(err) = write_json_atomic(&path, &default).await {
             warn!("Failed to write initial config.json: {err}");
         }

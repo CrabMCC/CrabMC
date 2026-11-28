@@ -16,7 +16,7 @@ export struct DropdownOption {
 export component CrabDropdown inherits Rectangle {
     in property <[DropdownOption]> options: [];
     in-out property <string> selected-id: "";
-    in property <string> selected-label: "Select...";
+    in property <string> selected-label: @tr("Select...");
     in property <image> selected-icon;
     in property <bool> has-selected-icon: false;
     in property <bool> enabled: true;

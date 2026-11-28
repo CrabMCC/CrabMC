@@ -38,9 +38,12 @@ import { RenameFolderConfirmWindow } from "views/rename-folder-confirm-window.sl
 import { JavaIncompatibleWindow } from "views/java-incompatible-window.slint";
 import { RemoveAccountWindow } from "views/remove-account-window.slint";
 import { ChangeVersionWindow, ChangeVersionRow } from "views/change-version-window.slint";
+import { FirstRunSetupWindow, SetupLanguageOption } from "views/first-run-setup-window.slint";
 import { DropdownOption } from "components/dropdown.slint";
 
 export {
+    FirstRunSetupWindow,
+    SetupLanguageOption,
     UnsavedSettingsWindow,
     ContextMenuWindow,
     FloatingMenuEntry,
@@ -205,7 +208,7 @@ export component MainWindow inherits Window {
     in property <string> selected-instance-type: "";
     in property <string> selected-instance-group-name: "Ungrouped";
     in property <string> selected-instance-status-code: "not_installed";
-    in property <string> selected-instance-status-label: "Not installed";
+    in property <string> selected-instance-status-label: @tr("Not installed");
     in property <string> selected-instance-error: "";
     in property <bool> selected-instance-running: false;
 
@@ -286,7 +289,7 @@ export component MainWindow inherits Window {
     in property <string> install-files-text: "";
     in property <string> install-transfer-text: "";
 
-    in property <string> status-text: "Ready";
+    in property <string> status-text: @tr("Ready");
     in property <string> status-kind: "success";
     in property <string> app-version: "v0.1.0";
 
@@ -495,7 +498,7 @@ export component MainWindow inherits Window {
                 spacing: Theme.space-sm;
 
                 Text {
-                    text: "Customize Layout — Drag handles on Toolbar, Sidebar, or Status Bar to reposition (Esc to cancel)";
+                    text: @tr("Customize Layout — Drag handles on Toolbar, Sidebar, or Status Bar to reposition (Esc to cancel)");
                     font-size: Theme.font-xs;
                     font-weight: 600;
                     color: Theme.text-primary;
@@ -505,7 +508,7 @@ export component MainWindow inherits Window {
                 }
 
                 CrabButton {
-                    text: "Reset Layout";
+                    text: @tr("Reset Layout");
                     icon: Theme.icon-refresh;
                     has-icon: true;
                     variant: "secondary";
@@ -519,7 +522,7 @@ export component MainWindow inherits Window {
                 }
 
                 CrabButton {
-                    text: "Cancel";
+                    text: @tr("Cancel");
                     variant: "secondary";
                     height: 26px;
                     y: (parent.height - self.height) / 2;
@@ -534,7 +537,7 @@ export component MainWindow inherits Window {
                 }
 
                 CrabButton {
-                    text: "Done";
+                    text: @tr("Done");
                     icon: Theme.icon-check;
                     has-icon: true;
                     variant: "primary";
@@ -723,7 +726,7 @@ export component MainWindow inherits Window {
                     }
 
                     Text {
-                        text: "Drag Panel";
+                        text: @tr("Drag Panel");
                         font-size: 11px;
                         font-weight: 600;
                         color: Theme.text-on-accent;
@@ -1137,7 +1140,7 @@ export component MainWindow inherits Window {
                     }
 
                     Text {
-                        text: "Drag Panel";
+                        text: @tr("Drag Panel");
                         font-size: 11px;
                         font-weight: 600;
                         color: Theme.text-on-accent;
@@ -1349,7 +1352,7 @@ export component MainWindow inherits Window {
             menu-width: 244px;
 
             ContextMenuItem {
-                text: "Launch";
+                text: @tr("Launch");
                 shortcut: "Ctrl+O";
                 icon: Theme.icon-play;
                 enabled: !root.selected-instance-running && root.selected-instance-status-code != "installing";
@@ -1359,7 +1362,7 @@ export component MainWindow inherits Window {
                 }
             }
             ContextMenuItem {
-                text: "Launch Offline";
+                text: @tr("Launch Offline");
                 shortcut: "Ctrl+Shift+O";
                 icon: Theme.icon-user;
                 enabled: !root.selected-instance-running && root.selected-instance-status-code != "installing";
@@ -1369,7 +1372,7 @@ export component MainWindow inherits Window {
                 }
             }
             ContextMenuItem {
-                text: "Launch Demo";
+                text: @tr("Launch Demo");
                 shortcut: "Ctrl+Alt+O";
                 icon: Theme.icon-flask-conical;
                 enabled: !root.selected-instance-running && root.selected-instance-status-code != "installing";
@@ -1399,14 +1402,14 @@ export component MainWindow inherits Window {
             menu-width: 220px;
 
             for item in [
-                { key: "launcher", label: "Launcher Folder" },
-                { key: "instances", label: "Instances Folder" },
-                { key: "libraries", label: "Libraries Folder" },
-                { key: "assets", label: "Assets Folder" },
-                { key: "runtimes", label: "Java Runtimes Folder" },
-                { key: "icons", label: "Icons Folder" },
-                { key: "themes", label: "Themes Folder" },
-                { key: "logs", label: "Logs Folder" },
+                { key: "launcher", label: @tr("Launcher Folder") },
+                { key: "instances", label: @tr("Instances Folder") },
+                { key: "libraries", label: @tr("Libraries Folder") },
+                { key: "assets", label: @tr("Assets Folder") },
+                { key: "runtimes", label: @tr("Java Runtimes Folder") },
+                { key: "icons", label: @tr("Icons Folder") },
+                { key: "themes", label: @tr("Themes Folder") },
+                { key: "logs", label: @tr("Logs Folder") },
             ]: ContextMenuItem {
                 text: item.label;
                 icon: Theme.icon-folder;
@@ -1436,7 +1439,7 @@ export component MainWindow inherits Window {
             menu-width: 204px;
 
             ContextMenuItem {
-                text: "Create Group";
+                text: @tr("Create Group");
                 icon: Theme.icon-folder-plus;
                 clicked => {
                     root.show-groups-menu = false;
@@ -1444,7 +1447,7 @@ export component MainWindow inherits Window {
                 }
             }
             ContextMenuItem {
-                text: "Manage Groups";
+                text: @tr("Manage Groups");
                 icon: Theme.icon-folder;
                 clicked => {
                     root.show-groups-menu = false;
@@ -1533,7 +1536,7 @@ export component MainWindow inherits Window {
             if root.accounts.length > 0: ContextMenuDivider { }
 
             ContextMenuItem {
-                text: "Manage Accounts";
+                text: @tr("Manage Accounts");
                 icon: Theme.icon-settings;
                 clicked => {
                     root.show-accounts-menu = false;
@@ -1559,7 +1562,7 @@ export component MainWindow inherits Window {
             menu-width: 204px;
 
             ContextMenuItem {
-                text: "Rename Group";
+                text: @tr("Rename Group");
                 icon: Theme.icon-edit;
                 clicked => {
                     root.show-group-context-menu = false;
@@ -1568,7 +1571,7 @@ export component MainWindow inherits Window {
             }
 
             ContextMenuItem {
-                text: root.group-context-collapsed ? "Expand Group" : "Collapse Group";
+                text: root.group-context-collapsed ? @tr("Expand Group") : @tr("Collapse Group");
                 icon: root.group-context-collapsed
                     ? Theme.icon-chevron-down
                     : Theme.icon-chevron-up;
@@ -1581,7 +1584,7 @@ export component MainWindow inherits Window {
             ContextMenuDivider { }
 
             ContextMenuItem {
-                text: "Move Group Up";
+                text: @tr("Move Group Up");
                 icon: Theme.icon-arrow-up;
                 clicked => {
                     root.show-group-context-menu = false;
@@ -1590,7 +1593,7 @@ export component MainWindow inherits Window {
             }
 
             ContextMenuItem {
-                text: "Move Group Down";
+                text: @tr("Move Group Down");
                 icon: Theme.icon-arrow-down;
                 clicked => {
                     root.show-group-context-menu = false;
@@ -1601,7 +1604,7 @@ export component MainWindow inherits Window {
             ContextMenuDivider { }
 
             ContextMenuItem {
-                text: "Delete Group";
+                text: @tr("Delete Group");
                 icon: Theme.icon-trash;
                 danger: true;
                 clicked => {
@@ -1631,7 +1634,7 @@ export component MainWindow inherits Window {
                 ContextMenuDivider { }
 
                 ContextMenuItem {
-                    text: "Rename";
+                    text: @tr("Rename");
                     shortcut: "F2";
                     icon: Theme.icon-edit;
                     clicked => {
@@ -1640,7 +1643,7 @@ export component MainWindow inherits Window {
                     }
                 }
                 ContextMenuItem {
-                    text: "Change Icon";
+                    text: @tr("Change Icon");
                     icon: Theme.icon-cube;
                     clicked => {
                         root.show-instance-context-menu = false;
@@ -1650,7 +1653,7 @@ export component MainWindow inherits Window {
                 ContextMenuDivider { }
 
                 ContextMenuItem {
-                    text: "Launch";
+                    text: @tr("Launch");
                     shortcut: "Enter";
                     icon: Theme.icon-play;
                     enabled: !root.selected-instance-running && root.selected-instance-status-code != "installing";
@@ -1660,7 +1663,7 @@ export component MainWindow inherits Window {
                     }
                 }
                 ContextMenuItem {
-                    text: "Stop Game";
+                    text: @tr("Stop Game");
                     shortcut: "Ctrl+K";
                     icon: Theme.icon-square;
                     enabled: root.selected-instance-running;
@@ -1672,7 +1675,7 @@ export component MainWindow inherits Window {
                 ContextMenuDivider { }
 
                 ContextMenuItem {
-                    text: "Edit Instance";
+                    text: @tr("Edit Instance");
                     shortcut: "Ctrl+I";
                     icon: Theme.icon-settings;
                     clicked => {
@@ -1681,7 +1684,7 @@ export component MainWindow inherits Window {
                     }
                 }
                 ContextMenuItem {
-                    text: "View Launch Configuration";
+                    text: @tr("View Launch Configuration");
                     icon: Theme.icon-info;
                     clicked => {
                         root.show-instance-context-menu = false;
@@ -1689,7 +1692,7 @@ export component MainWindow inherits Window {
                     }
                 }
                 ContextMenuItem {
-                    text: "Change Group";
+                    text: @tr("Change Group");
                     shortcut: "Ctrl+G";
                     icon: Theme.icon-folder-plus;
                     clicked => {
@@ -1698,7 +1701,7 @@ export component MainWindow inherits Window {
                     }
                 }
                 ContextMenuItem {
-                    text: "Open Folder";
+                    text: @tr("Open Folder");
                     icon: Theme.icon-folder;
                     clicked => {
                         root.show-instance-context-menu = false;
@@ -1708,7 +1711,7 @@ export component MainWindow inherits Window {
                 ContextMenuDivider { }
 
                 ContextMenuItem {
-                    text: "Copy Instance";
+                    text: @tr("Copy Instance");
                     shortcut: "Ctrl+D";
                     icon: Theme.icon-copy;
                     clicked => {
@@ -1718,7 +1721,7 @@ export component MainWindow inherits Window {
                     }
                 }
                 ContextMenuItem {
-                    text: "Repair Instance";
+                    text: @tr("Repair Instance");
                     icon: Theme.icon-wrench;
                     enabled: !root.selected-instance-running && root.selected-instance-status-code != "installing";
                     clicked => {
@@ -1727,7 +1730,7 @@ export component MainWindow inherits Window {
                     }
                 }
                 ContextMenuItem {
-                    text: "Delete Instance";
+                    text: @tr("Delete Instance");
                     shortcut: "Del";
                     icon: Theme.icon-trash;
                     danger: true;
@@ -1774,7 +1777,7 @@ export component MainWindow inherits Window {
             ContextMenuDivider { }
 
             ContextMenuItem {
-                text: "Create Instance";
+                text: @tr("Create Instance");
                 icon: Theme.icon-plus;
                 clicked => {
                     root.show-empty-context-menu = false;
@@ -1783,7 +1786,7 @@ export component MainWindow inherits Window {
             }
 
             ContextMenuItem {
-                text: "Create Group";
+                text: @tr("Create Group");
                 icon: Theme.icon-folder-plus;
                 clicked => {
                     root.show-empty-context-menu = false;
@@ -1809,7 +1812,7 @@ export component MainWindow inherits Window {
             menu-width: 218px;
 
             ContextMenuItem {
-                text: "Customize Layout";
+                text: @tr("Customize Layout");
                     icon: Theme.icon-layout-grid;
                     clicked => {
                         root.show-toolbar-context-menu = false;
@@ -1824,7 +1827,7 @@ export component MainWindow inherits Window {
                 ContextMenuDivider { }
 
                 ContextMenuCheckItem {
-                    text: "Hide Instance Search";
+                    text: @tr("Hide Instance Search");
                     checked: root.hide-instance-search;
                     toggled => {
                         root.hide-instance-search = !root.hide-instance-search;
@@ -1844,7 +1847,7 @@ export component MainWindow inherits Window {
                 }
 
                 ContextMenuCheckItem {
-                    text: "Status Bar";
+                    text: @tr("Status Bar");
                     checked: root.show-status-bar;
                     toggled => {
                         root.show-status-bar = !root.show-status-bar;
@@ -1861,7 +1864,7 @@ export component MainWindow inherits Window {
                 ContextMenuDivider { }
 
                 ContextMenuCheckItem {
-                    text: "Compact Toolbar";
+                    text: @tr("Compact Toolbar");
                     checked: root.compact-toolbar;
                     toggled => {
                         root.compact-toolbar = !root.compact-toolbar;
@@ -1878,7 +1881,7 @@ export component MainWindow inherits Window {
                 ContextMenuDivider { }
 
                 ContextMenuItem {
-                    text: "Reset Layout";
+                    text: @tr("Reset Layout");
                     icon: Theme.icon-refresh;
                     clicked => {
                         root.hide-instance-search = false;
@@ -1913,7 +1916,7 @@ export component MainWindow inherits Window {
         border-color: Theme.accent;
 
         Text {
-            text: "Drop " + root.dragging-component + " here (" + root.drop-preview-zone + ")";
+            text: @tr("Drop ") + root.dragging-component + @tr(" here (") + root.drop-preview-zone + ")";
             font-size: Theme.font-sm;
             font-weight: 600;
             color: Theme.accent;

@@ -74,10 +74,10 @@ pub(super) fn begin_session(
     let _ = slint::invoke_from_event_loop(move || {
         let rows: Vec<DownloadTaskRow> = slots.into_iter().map(TaskSlotSpec::into_row).collect();
         with_task_progress(|tp| {
-            tp.set_task_title(SharedString::from(&title));
+            tp.set_task_title(localization::message(&title));
             tp.set_task_kind(SharedString::from(&kind));
-            tp.set_step_text(SharedString::from(&title));
-            tp.set_task_stage(SharedString::from(&title));
+            tp.set_step_text(localization::message(&title));
+            tp.set_task_stage(localization::message(&title));
             tp.set_task_state(SharedString::from("Running"));
             tp.set_overall_progress(0.0);
             tp.set_overall_percent_text(SharedString::from("0%"));

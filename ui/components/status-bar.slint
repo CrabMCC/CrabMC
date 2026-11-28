@@ -4,7 +4,7 @@ import { Theme } from "../theme.slint";
 export component CrabStatusBar inherits Rectangle {
     in property <string> position: "bottom"; // "top" | "bottom"
     in property <int> instance-count: 0;
-    in property <string> status-text: "Ready";
+    in property <string> status-text: @tr("Ready");
     in property <string> status-kind: "success"; // "success" | "error" | "warning" | "busy" | "downloading" | "running" | "info"
     in property <bool> is-busy: false;
     in property <bool> is-running: false;
@@ -78,7 +78,7 @@ export component CrabStatusBar inherits Rectangle {
             }
 
             Text {
-                text: "Drag Bar";
+                text: @tr("Drag Bar");
                 font-size: 10px;
                 font-weight: 600;
                 color: Theme.text-on-accent;
@@ -104,8 +104,8 @@ export component CrabStatusBar inherits Rectangle {
 
             Text {
                 text: root.instance-count == 1
-                    ? "1 instance"
-                    : root.instance-count + " instances";
+                    ? @tr("1 instance")
+                    : root.instance-count + @tr(" instances");
                 font-size: Theme.font-xs;
                 font-weight: 500;
                 color: Theme.text-secondary;
@@ -191,7 +191,7 @@ export component CrabStatusBar inherits Rectangle {
             }
 
             Text {
-                text: "Played:";
+                text: @tr("Played:");
                 font-size: Theme.font-xs;
                 color: Theme.text-disabled;
                 vertical-alignment: center;
@@ -229,7 +229,7 @@ export component CrabStatusBar inherits Rectangle {
             }
 
             Text {
-                text: "Last played:";
+                text: @tr("Last played:");
                 font-size: Theme.font-xs;
                 color: Theme.text-disabled;
                 vertical-alignment: center;

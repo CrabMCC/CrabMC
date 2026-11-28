@@ -4,7 +4,7 @@ import { CrabDialogFrame } from "../components/dialog-window.slint";
 
 /// Janela independente de confirmação ao renomear instância quando a política é "Ask what to do".
 export component RenameFolderConfirmWindow inherits Window {
-    title: "Rename Instance Folder — Crab Launcher";
+    title: @tr("Rename Instance Folder — Crab Launcher");
     icon: @image-url("../../assets/branding/logo-icon.svg");
     default-font-family: Theme.font-family;
     preferred-width: 440px;
@@ -26,8 +26,8 @@ export component RenameFolderConfirmWindow inherits Window {
     CrabDialogFrame {
         width: parent.width;
         height: parent.height;
-        heading: "Rename instance folder?";
-        subtitle: "Do you also want to rename the physical folder for '" + root.old-name + "'?";
+        heading: @tr("Rename instance folder?");
+        subtitle: @tr("Do you also want to rename the physical folder for '{0}'?", root.old-name);
         escape-pressed => { root.cancel-clicked(); }
 
         Rectangle {
@@ -41,20 +41,20 @@ export component RenameFolderConfirmWindow inherits Window {
                 spacing: 4px;
 
                 Text {
-                    text: "New Name: " + root.new-name;
+                    text: @tr("New Name: ") + root.new-name;
                     font-size: Theme.font-xs;
                     font-weight: 600;
                     color: Theme.text-primary;
                     overflow: elide;
                 }
                 Text {
-                    text: "Current Folder: " + root.current-folder;
+                    text: @tr("Current Folder: ") + root.current-folder;
                     font-size: Theme.font-xs;
                     color: Theme.text-secondary;
                     overflow: elide;
                 }
                 Text {
-                    text: "New Folder: " + root.target-folder;
+                    text: @tr("New Folder: ") + root.target-folder;
                     font-size: Theme.font-xs;
                     color: Theme.text-secondary;
                     overflow: elide;
@@ -69,17 +69,17 @@ export component RenameFolderConfirmWindow inherits Window {
             alignment: end;
 
             CrabButton {
-                text: "Cancel";
+                text: @tr("Cancel");
                 variant: "ghost";
                 clicked => { root.cancel-clicked(); }
             }
             CrabButton {
-                text: "Keep Folder";
+                text: @tr("Keep Folder");
                 variant: "secondary";
                 clicked => { root.keep-folder-clicked(root.instance-id, root.new-name); }
             }
             CrabButton {
-                text: "Rename Folder";
+                text: @tr("Rename Folder");
                 variant: "primary";
                 clicked => { root.rename-folder-clicked(root.instance-id, root.new-name); }
             }

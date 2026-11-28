@@ -50,7 +50,7 @@ export component AddInstanceWindow inherits Window {
     in-out property <string> pack-project: "";
     in-out property <string> pack-release: "";
     in-out property <string> pack-sort-id: "relevance";
-    in-out property <string> pack-sort-label: "Sort by Relevance";
+    in-out property <string> pack-sort-label: @tr("Sort by Relevance");
     in-out property <bool> show-pack-filters: false;
     in-out property <string> pack-mc-version-filter: "";
     in property <[FilterOptionItem]> pack-filter-modloaders: [];
@@ -99,7 +99,7 @@ export component AddInstanceWindow inherits Window {
     in-out property <bool> user-edited-name: false;
     in property <[DropdownOption]> group-options: [];
     in-out property <string> selected-group-id: "";
-    in-out property <string> selected-group-label: "Ungrouped";
+    in-out property <string> selected-group-label: @tr("Ungrouped");
     callback group-selected(string);
     in-out property <string> selected-icon-key: "";
     in property <image> selected-icon-preview;
@@ -201,7 +201,7 @@ export component AddInstanceWindow inherits Window {
                 HorizontalLayout {
                     spacing: Theme.space-sm;
                     Text {
-                        text: "Name:";
+                        text: @tr("Name:");
                         width: 48px;
                         font-size: Theme.font-sm;
                         color: Theme.text-secondary;
@@ -227,7 +227,7 @@ export component AddInstanceWindow inherits Window {
                 HorizontalLayout {
                     spacing: Theme.space-sm;
                     Text {
-                        text: "Group:";
+                        text: @tr("Group:");
                         width: 48px;
                         font-size: Theme.font-sm;
                         color: Theme.text-secondary;
@@ -284,13 +284,13 @@ export component AddInstanceWindow inherits Window {
                     spacing: 2px;
 
                     NavigationItem {
-                        label: "Custom";
+                        label: @tr("Manual");
                         icon: Theme.icon-cube;
                         selected: root.active-source == 0;
                         clicked => { if (!root.is-creating) { root.source-changed(0); } }
                     }
                     NavigationItem {
-                        label: "Import";
+                        label: @tr("Import");
                         icon: Theme.icon-folder;
                         selected: root.active-source == 1;
                         clicked => { if (!root.is-creating) { root.source-changed(1); } }
@@ -311,31 +311,31 @@ export component AddInstanceWindow inherits Window {
                 horizontal-stretch: 1;
                 spacing: Theme.space-sm;
                 alignment: start;
-                Text { text: "Import"; font-size: Theme.font-md; font-weight: 600; color: Theme.text-primary; }
-                Text { text: "Local modpack or exported instance"; color: Theme.text-secondary; }
+                Text { text: @tr("Import"); font-size: Theme.font-md; font-weight: 600; color: Theme.text-primary; }
+                Text { text: @tr("Local modpack or exported instance"); color: Theme.text-secondary; }
                 HorizontalLayout {
                     spacing: Theme.space-xs;
                     CrabTextInput {
                         text <=> root.pack-path;
-                        placeholder: "Path to a .zip or .mrpack";
+                        placeholder: @tr("Path to a .zip or .mrpack");
                         horizontal-stretch: 1;
                         enabled: !root.is-creating;
                         edited(_) => { root.pack-path-edited(); }
                         accepted(_) => { root.inspect-pack(); }
                     }
                     CrabButton {
-                        text: "Browse…";
+                        text: @tr("Browse…");
                         enabled: !root.is-creating && !root.pack-loading;
                         clicked => { root.browse-pack(); }
                     }
                     CrabButton {
-                        text: "Load";
+                        text: @tr("Load");
                         enabled: !root.is-creating && !root.pack-loading && root.pack-path != "";
                         clicked => { root.inspect-pack(); }
                     }
                 }
                 Text {
-                    text: "Supported: Modrinth (.mrpack or .zip) and standard Prism/MultiMC instance exports (.zip).";
+                    text: @tr("Supported: Modrinth (.mrpack or .zip) and standard Prism/MultiMC instance exports (.zip).");
                     color: Theme.text-secondary;
                     wrap: word-wrap;
                 }
@@ -360,7 +360,7 @@ export component AddInstanceWindow inherits Window {
 
                     CrabButton {
                         height: Theme.button-height;
-                        text: "Filter";
+                        text: @tr("Filter");
                         icon: Theme.icon-sliders-horizontal;
                         has-icon: true;
                         variant: root.show-pack-filters ? "primary" : "secondary";
@@ -373,7 +373,7 @@ export component AddInstanceWindow inherits Window {
                     pack-search-input := CrabTextInput {
                         horizontal-stretch: 1;
                         text <=> root.pack-query;
-                        placeholder: "Search modpacks...";
+                        placeholder: @tr("Search modpacks...");
                         leading-icon: Theme.icon-search;
                         has-leading-icon: true;
                         enabled: !root.is-creating;
@@ -401,7 +401,7 @@ export component AddInstanceWindow inherits Window {
                             HorizontalLayout {
                                 spacing: Theme.space-xs;
                                 Text {
-                                    text: "Filters";
+                                    text: @tr("Filters");
                                     font-size: Theme.font-sm;
                                     font-weight: 600;
                                     color: Theme.text-primary;
@@ -409,7 +409,7 @@ export component AddInstanceWindow inherits Window {
                                     vertical-alignment: center;
                                 }
                                 CrabButton {
-                                    text: "Reset";
+                                    text: @tr("Reset");
                                     variant: "ghost";
                                     enabled: !root.is-creating;
                                     clicked => { root.pack-reset-filters(); }
@@ -432,14 +432,14 @@ export component AddInstanceWindow inherits Window {
                                         alignment: start;
                                         spacing: 4px;
                                         Text {
-                                            text: "Minecraft Version";
+                                            text: @tr("Minecraft Version");
                                             font-size: Theme.font-xs;
                                             font-weight: 600;
                                             color: Theme.text-secondary;
                                         }
                                         CrabTextInput {
                                             text <=> root.pack-mc-version-filter;
-                                            placeholder: "All versions";
+                                            placeholder: @tr("All versions");
                                             enabled: !root.is-creating;
                                             accepted(_) => { root.pack-filters-changed(); }
                                             edited(_) => { root.pack-filters-changed(); }
@@ -467,7 +467,7 @@ export component AddInstanceWindow inherits Window {
                                         alignment: start;
                                         spacing: 4px;
                                         Text {
-                                            text: "Categories";
+                                            text: @tr("Categories");
                                             font-size: Theme.font-xs;
                                             font-weight: 600;
                                             color: Theme.text-secondary;
@@ -522,7 +522,7 @@ export component AddInstanceWindow inherits Window {
                             }
 
                             if !root.pack-searching && root.pack-results.length == 0 && root.error-message != "": Text {
-                                text: "Failed to load modpacks. Check your connection and try again.";
+                                text: @tr("Failed to load modpacks. Check your connection and try again.");
                                 font-size: Theme.font-sm;
                                 color: Theme.error-text;
                                 horizontal-alignment: center;
@@ -531,7 +531,7 @@ export component AddInstanceWindow inherits Window {
                             }
 
                             if !root.pack-searching && root.pack-results.length == 0 && root.error-message == "": Text {
-                                text: root.pack-message != "" ? root.pack-message : "No modpacks found.";
+                                text: root.pack-message != "" ? root.pack-message : @tr("No modpacks found.");
                                 font-size: Theme.font-sm;
                                 color: Theme.text-secondary;
                                 horizontal-alignment: center;
@@ -641,10 +641,10 @@ export component AddInstanceWindow inherits Window {
                                 open-upward: true;
                                 enabled: !root.is-creating;
                                 options: [
-                                    { id: "relevance", label: "Sort by Relevance", detail: "", enabled: true, has-icon: false },
-                                    { id: "downloads", label: "Sort by Downloads", detail: "", enabled: true, has-icon: false },
-                                    { id: "updated", label: "Sort by Updated", detail: "", enabled: true, has-icon: false },
-                                    { id: "newest", label: "Sort by Newest", detail: "", enabled: true, has-icon: false },
+                                    { id: "relevance", label: @tr("Sort by Relevance"), detail: "", enabled: true, has-icon: false },
+                                    { id: "downloads", label: @tr("Sort by Downloads"), detail: "", enabled: true, has-icon: false },
+                                    { id: "updated", label: @tr("Sort by Updated"), detail: "", enabled: true, has-icon: false },
+                                    { id: "newest", label: @tr("Sort by Newest"), detail: "", enabled: true, has-icon: false },
                                 ];
                                 selected-id <=> root.pack-sort-id;
                                 selected-label: root.pack-sort-label;
@@ -667,7 +667,7 @@ export component AddInstanceWindow inherits Window {
                             clip: true;
 
                             if root.pack-project == "": Text {
-                                text: "Select a modpack to view its description, links and versions.";
+                                text: @tr("Select a modpack to view its description, links and versions.");
                                 font-size: Theme.font-sm;
                                 color: Theme.text-secondary;
                                 horizontal-alignment: center;
@@ -698,7 +698,7 @@ export component AddInstanceWindow inherits Window {
                                             wrap: word-wrap;
                                         }
                                         if root.pack-detail-homepage != "": CrabButton {
-                                            text: "Homepage";
+                                            text: @tr("Homepage");
                                             icon: Theme.icon-external-link;
                                             has-icon: true;
                                             variant: "ghost";
@@ -707,7 +707,7 @@ export component AddInstanceWindow inherits Window {
                                     }
 
                                     if root.pack-detail-author != "": Text {
-                                        text: "by " + root.pack-detail-author;
+                                        text: @tr("by ") + root.pack-detail-author;
                                         font-size: Theme.font-xs;
                                         color: Theme.text-secondary;
                                     }
@@ -717,14 +717,14 @@ export component AddInstanceWindow inherits Window {
                                         alignment: start;
 
                                         if root.pack-detail-issues-url != "": CrabButton {
-                                            text: "Issues";
+                                            text: @tr("Issues");
                                             icon: Theme.icon-external-link;
                                             has-icon: true;
                                             variant: "secondary";
                                             clicked => { root.open-pack-url(root.pack-detail-issues-url); }
                                         }
                                         if root.pack-detail-source-url != "": CrabButton {
-                                            text: "Source";
+                                            text: @tr("Source");
                                             icon: Theme.icon-external-link;
                                             has-icon: true;
                                             variant: "secondary";
@@ -836,7 +836,7 @@ export component AddInstanceWindow inherits Window {
                             spacing: Theme.space-sm;
 
                             Text {
-                                text: "Version selected:";
+                                text: @tr("Version selected:");
                                 font-size: Theme.font-xs;
                                 color: Theme.text-secondary;
                                 vertical-alignment: center;
@@ -862,7 +862,7 @@ export component AddInstanceWindow inherits Window {
                 spacing: Theme.space-sm;
 
                 Text {
-                    text: "Custom";
+                    text: @tr("Manual");
                     font-size: Theme.font-md;
                     font-weight: 600;
                     color: Theme.text-primary;
@@ -896,13 +896,13 @@ export component AddInstanceWindow inherits Window {
                     HorizontalLayout {
                         alignment: space-between;
                         Text {
-                            text: "Minecraft Version";
+                            text: @tr("Minecraft Version");
                             font-size: Theme.font-sm;
                             font-weight: 600;
                             color: Theme.text-secondary;
                         }
                         if root.selected-version-id != "": Text {
-                            text: "Selected: " + root.selected-version-id;
+                            text: @tr("Selected: ") + root.selected-version-id;
                             font-size: Theme.font-xs;
                             font-weight: 600;
                             color: Theme.accent;
@@ -1070,6 +1070,7 @@ export component AddInstanceWindow inherits Window {
                                                     font-size: Theme.font-xs;
                                                     color: ver.is-snapshot ? Theme.warning-text : Theme.text-secondary;
                                                     width: 72px;
+                                                    overflow: elide;
                                                     horizontal-alignment: right;
                                                     vertical-alignment: center;
                                                 }
@@ -1109,7 +1110,7 @@ export component AddInstanceWindow inherits Window {
                                 alignment: start;
 
                                 Text {
-                                    text: "Filter";
+                                    text: @tr("Filter");
                                     font-size: Theme.font-xs;
                                     font-weight: 600;
                                     color: Theme.text-secondary;
@@ -1128,13 +1129,13 @@ export component AddInstanceWindow inherits Window {
                                 }
 
                                 CrabCheckbox {
-                                    label: "Betas";
+                                    label: @tr("Betas");
                                     checked <=> root.show-betas;
                                     toggled => { root.filters-changed(); }
                                 }
 
                                 CrabCheckbox {
-                                    label: "Alphas";
+                                    label: @tr("Alphas");
                                     checked <=> root.show-alphas;
                                     toggled => { root.filters-changed(); }
                                 }
@@ -1142,7 +1143,7 @@ export component AddInstanceWindow inherits Window {
                                 Rectangle { vertical-stretch: 1; }
 
                                 CrabButton {
-                                    text: "Refresh";
+                                    text: @tr("Refresh");
                                     icon: Theme.icon-refresh;
                                     has-icon: true;
                                     variant: "secondary";
@@ -1261,7 +1262,7 @@ export component AddInstanceWindow inherits Window {
                                 clip: true;
 
                                 if root.selected-modloader == 0: Text {
-                                    text: "No mod loader is selected.";
+                                    text: @tr("No mod loader is selected.");
                                     font-size: Theme.font-sm;
                                     color: Theme.text-secondary;
                                     horizontal-alignment: center;
@@ -1270,7 +1271,7 @@ export component AddInstanceWindow inherits Window {
                                 }
 
                                 if root.selected-modloader != 0 && root.loader-loading: Text {
-                                    text: root.loader-status-text != "" ? root.loader-status-text : "Loading loader versions...";
+                                    text: root.loader-status-text != "" ? root.loader-status-text : @tr("Loading loader versions...");
                                     font-size: Theme.font-sm;
                                     color: Theme.text-secondary;
                                     horizontal-alignment: center;
@@ -1278,7 +1279,7 @@ export component AddInstanceWindow inherits Window {
                                 }
 
                                 if root.selected-modloader != 0 && !root.loader-loading && root.loader-versions.length == 0: Text {
-                                    text: root.loader-status-text != "" ? root.loader-status-text : "No compatible versions available.";
+                                    text: root.loader-status-text != "" ? root.loader-status-text : @tr("No compatible versions available.");
                                     font-size: Theme.font-sm;
                                     color: Theme.warning-text;
                                     horizontal-alignment: center;
@@ -1327,7 +1328,7 @@ export component AddInstanceWindow inherits Window {
                                             }
 
                                             if lv.status-label != "": Text {
-                                                text: lv.status-label;
+                                                text: Strings.status(lv.status-label);
                                                 font-size: Theme.font-xs;
                                                 font-weight: lv.recommended ? 600 : 400;
                                                 color: lv.recommended
@@ -1343,7 +1344,7 @@ export component AddInstanceWindow inherits Window {
                             CrabTextInput {
                                 enabled: root.selected-modloader != 0 && !root.is-creating;
                                 text <=> root.loader-search-query;
-                                placeholder: "Filter loader versions...";
+                                placeholder: @tr("Filter loader versions...");
                                 leading-icon: Theme.icon-search;
                                 has-leading-icon: true;
                                 edited => { root.loader-search-changed(); }
@@ -1385,7 +1386,7 @@ export component AddInstanceWindow inherits Window {
 
             Text {
                 text: root.active-source != 0
-                    ? (root.is-creating ? "Installing modpack files…" : "")
+                    ? (root.is-creating ? @tr("Installing modpack files…") : "")
                     : root.selected-version-id != ""
                     ? (root.selected-modloader == 0
                         ? "Minecraft " + root.selected-version-id + " • Vanilla"
@@ -1410,7 +1411,7 @@ export component AddInstanceWindow inherits Window {
             }
 
             CrabButton {
-                text: root.active-source == 0 ? "Create Instance" : "Install Modpack";
+                text: root.active-source == 0 ? @tr("Create Instance") : @tr("Install Modpack");
                 icon: Theme.icon-check;
                 has-icon: true;
                 variant: "primary";
