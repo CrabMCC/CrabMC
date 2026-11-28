@@ -66,6 +66,10 @@ Crab Launcher is licensed under the **GNU General Public License v3.0** — see 
 
 Third-party libraries, icons, fonts, and brand assets are documented in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
+## Terms and Privacy
+
+See the [Terms of Use](TERMS.md) and [Privacy Policy](PRIVACY.md).
+
 ## Disclaimer
 
 Crab Launcher is an independent open-source project and is **not** affiliated with, endorsed by, or associated with **Mojang Studios** or **Microsoft Corporation**. Minecraft is a trademark of Mojang Synergies AB.
