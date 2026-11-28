@@ -1,4 +1,6 @@
-use crate::error::{LauncherError, Result};
+#[cfg(target_os = "linux")]
+use crate::error::LauncherError;
+use crate::error::Result;
 #[cfg(target_os = "linux")]
 use std::path::PathBuf;
 
