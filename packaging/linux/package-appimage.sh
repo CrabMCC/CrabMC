@@ -27,6 +27,7 @@ trap 'rm -rf "${STAGE_DIR}"' EXIT
 APPDIR="${STAGE_DIR}/Crab.AppDir"
 mkdir -p \
     "${APPDIR}/usr/bin" \
+    "${APPDIR}/usr/lib" \
     "${APPDIR}/usr/share/applications" \
     "${APPDIR}/usr/share/icons/hicolor/256x256/apps" \
     "${APPDIR}/usr/share/icons/hicolor/scalable/apps" \
@@ -34,6 +35,15 @@ mkdir -p \
     "${APPDIR}/usr/share/doc/crab-launcher"
 
 install -m 0755 "${BINARY_PATH}" "${APPDIR}/usr/bin/crab-launcher"
+
+# Empacota bibliotecas opcionais de entrada X11 como fallback no AppImage (usadas apenas
+# quando ausentes no sistema hospedeiro, mantendo compatibilidade com distros minimalistas).
+for lib_name in libxkbcommon-x11.so.0 libxkbcommon.so.0 libxcb-xkb.so.1; do
+    lib_path="$(ldconfig -p | awk -v name="${lib_name}" '$1 == name && $2 ~ /x86-64/ { print $NF; exit }')"
+    if [[ -n "${lib_path}" && -f "${lib_path}" ]]; then
+        cp -L "${lib_path}" "${APPDIR}/usr/lib/${lib_name}"
+    fi
+done
 install -m 0644 "${SCRIPT_DIR}/org.crablauncher.Crab.desktop" "${APPDIR}/usr/share/applications/org.crablauncher.Crab.desktop"
 install -m 0644 "${SCRIPT_DIR}/org.crablauncher.Crab.desktop" "${APPDIR}/org.crablauncher.Crab.desktop"
 install -m 0644 "${SCRIPT_DIR}/org.crablauncher.Crab.png" "${APPDIR}/usr/share/icons/hicolor/256x256/apps/org.crablauncher.Crab.png"
@@ -51,6 +61,7 @@ cat > "${APPDIR}/AppRun" <<'EOF'
 set -eu
 HERE="$(dirname "$(readlink -f "$0")")"
 export PATH="${HERE}/usr/bin:${PATH}"
+export LD_LIBRARY_PATH="${LD_LIBRARY_PATH:+${LD_LIBRARY_PATH}:}${HERE}/usr/lib"
 exec "${HERE}/usr/bin/crab-launcher" "$@"
 EOF
 chmod 0755 "${APPDIR}/AppRun"

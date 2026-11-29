@@ -46,6 +46,7 @@ jobs:
             libfontconfig1-dev \
             libdbus-1-dev \
             libxkbcommon-dev \
+            libxkbcommon-x11-0 \
             libwayland-dev \
             libx11-dev \
             libgl1-mesa-dev \
@@ -281,16 +282,25 @@ jobs:
             }
           }
 
-          $verOut = (& $portableExe --version | Out-String).Trim()
+          $verFile = Join-Path $portableTest "portable-version.txt"
+          $verProc = Start-Process -FilePath $portableExe -ArgumentList "--version" -NoNewWindow -Wait -PassThru -RedirectStandardOutput $verFile
+          if ($verProc.ExitCode -ne 0) {
+            throw "Portable --version exited with code $($verProc.ExitCode)"
+          }
+          $verOut = (Get-Content -Raw $verFile).Trim()
           Write-Host "Portable --version: $verOut"
           if ($verOut -ne "crab-launcher $ver") {
             throw "Unexpected portable --version output: '$verOut'"
           }
 
           $env:SLINT_BACKEND = "winit-software"
-          $proc = Start-Process -FilePath $portableExe -WorkingDirectory $portableDir -PassThru
+          $portableErr = Join-Path $portableTest "portable-stderr.log"
+          $portableOut = Join-Path $portableTest "portable-stdout.log"
+          $proc = Start-Process -FilePath $portableExe -WorkingDirectory $portableDir -PassThru -RedirectStandardOutput $portableOut -RedirectStandardError $portableErr
           Start-Sleep -Seconds 5
           if ($proc.HasExited) {
+            if (Test-Path $portableOut) { Get-Content $portableOut | Write-Host }
+            if (Test-Path $portableErr) { Get-Content $portableErr | Write-Host }
             throw "Portable crab-launcher.exe exited prematurely (code $($proc.ExitCode))"
           }
           Stop-Process -Id $proc.Id -Force
@@ -298,6 +308,8 @@ jobs:
 
           $portableConfig = Join-Path $portableDir "data\config.json"
           if (-not (Test-Path $portableConfig)) {
+            if (Test-Path $portableOut) { Get-Content $portableOut | Write-Host }
+            if (Test-Path $portableErr) { Get-Content $portableErr | Write-Host }
             throw "Portable mode did not create config.json inside data\: $portableConfig"
           }
           $portableCfgText = Get-Content -Raw $portableConfig
@@ -310,7 +322,7 @@ jobs:
           if (Test-Path $installDir) { Remove-Item -Recurse -Force $installDir }
 
           $setupProc = Start-Process -FilePath $setupPath `
-            -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/CURRENTUSER", "/DIR=`"$installDir`"" `
+            -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/CURRENTUSER", "/DIR=$installDir" `
             -Wait -PassThru
           if ($setupProc.ExitCode -ne 0) {
             throw "Inno Setup installer failed with exit code $($setupProc.ExitCode)"
@@ -324,7 +336,12 @@ jobs:
             }
           }
 
-          $instVerOut = (& $installedExe --version | Out-String).Trim()
+          $instVerFile = Join-Path $portableTest "installed-version.txt"
+          $instVerProc = Start-Process -FilePath $installedExe -ArgumentList "--version" -NoNewWindow -Wait -PassThru -RedirectStandardOutput $instVerFile
+          if ($instVerProc.ExitCode -ne 0) {
+            throw "Installed --version exited with code $($instVerProc.ExitCode)"
+          }
+          $instVerOut = (Get-Content -Raw $instVerFile).Trim()
           Write-Host "Installed --version: $instVerOut"
           if ($instVerOut -ne "crab-launcher $ver") {
             throw "Unexpected installed --version output: '$instVerOut'"
@@ -333,9 +350,13 @@ jobs:
           $appDataRoot = Join-Path $env:APPDATA "crab\crab"
           if (Test-Path $appDataRoot) { Remove-Item -Recurse -Force $appDataRoot }
 
-          $proc2 = Start-Process -FilePath $installedExe -WorkingDirectory $installDir -PassThru
+          $instErr = Join-Path $portableTest "installed-stderr.log"
+          $instOut = Join-Path $portableTest "installed-stdout.log"
+          $proc2 = Start-Process -FilePath $installedExe -WorkingDirectory $installDir -PassThru -RedirectStandardOutput $instOut -RedirectStandardError $instErr
           Start-Sleep -Seconds 5
           if ($proc2.HasExited) {
+            if (Test-Path $instOut) { Get-Content $instOut | Write-Host }
+            if (Test-Path $instErr) { Get-Content $instErr | Write-Host }
             throw "Installed crab-launcher.exe exited prematurely (code $($proc2.ExitCode))"
           }
           Stop-Process -Id $proc2.Id -Force
@@ -343,6 +364,8 @@ jobs:
 
           $installedConfig = Join-Path $appDataRoot "config\config.json"
           if (-not (Test-Path $installedConfig)) {
+            if (Test-Path $instOut) { Get-Content $instOut | Write-Host }
+            if (Test-Path $instErr) { Get-Content $instErr | Write-Host }
             throw "Installed build did not create config.json at $installedConfig"
           }
           $installedCfgText = Get-Content -Raw $installedConfig
@@ -357,7 +380,7 @@ jobs:
           '{"name":"Upgrade Preservation Check"}' | Set-Content -Path $markerFile -Encoding UTF8
 
           $upgradeProc = Start-Process -FilePath $setupPath `
-            -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/CURRENTUSER", "/DIR=`"$installDir`"" `
+            -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/CURRENTUSER", "/DIR=$installDir" `
             -Wait -PassThru
           if ($upgradeProc.ExitCode -ne 0) {
             throw "Manual upgrade via installer failed with exit code $($upgradeProc.ExitCode)"

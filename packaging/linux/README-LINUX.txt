@@ -11,6 +11,11 @@ Optional Desktop Integration
 Run ./install-desktop.sh to register Crab Launcher's .desktop launcher entry,
 AppStream metadata, and icons under ~/.local/share (no root permissions needed).
 
+Runtime Libraries
+-----------------
+Most Linux desktop distributions already include these libraries by default:
+- fontconfig, dbus, libxkbcommon (and libxkbcommon-x11 on X11/XWayland), OpenGL/EGL.
+
 Data Storage & Manual Updates
 -----------------------------
 By default, Crab Launcher follows the XDG Base Directory specification:

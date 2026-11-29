@@ -34,7 +34,7 @@ function Copy-VcRuntimeDlls {
     if (-not $dumpbin) {
         $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
         if (Test-Path $vswhere) {
-            $vsPath = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+            $vsPath = @(& $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath) | Select-Object -First 1
             if ($vsPath) {
                 $candidate = Get-ChildItem -Path (Join-Path $vsPath "VC\Tools\MSVC") -Filter "dumpbin.exe" -Recurse -ErrorAction SilentlyContinue |
                     Where-Object { $_.FullName -match "Hostx64\\x64\\dumpbin\.exe$" } |
@@ -65,7 +65,7 @@ function Copy-VcRuntimeDlls {
         $needed = @("vcruntime140.dll", "vcruntime140_1.dll")
     }
 
-    $needed = $needed | Sort-Object -Unique
+    $needed = @($needed | Sort-Object -Unique)
     if ($needed.Count -eq 0) {
         Write-Host "No redistributable VC++ runtime DLLs required."
         return
@@ -74,7 +74,7 @@ function Copy-VcRuntimeDlls {
     $searchRoots = @()
     $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
     if (Test-Path $vswhere) {
-        $vsPath = & $vswhere -latest -products * -property installationPath
+        $vsPath = @(& $vswhere -latest -products * -property installationPath) | Select-Object -First 1
         if ($vsPath) {
             $redistRoot = Join-Path $vsPath "VC\Redist\MSVC"
             if (Test-Path $redistRoot) {
