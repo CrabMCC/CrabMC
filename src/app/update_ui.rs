@@ -129,7 +129,7 @@ impl UpdateUi {
         self.themes
             .apply_cached_to_theme(&window.global::<Theme>(), false);
         self.themes.inner.borrow_mut().launcher_update = Some(window.as_weak());
-        window.set_current_version(env!("CARGO_PKG_VERSION").into());
+        window.set_current_version(display_version().trim_start_matches('v').into());
         window.on_dismiss(|| with_ui(UpdateUi::dismiss));
         window.window().on_close_requested(|| {
             with_ui(UpdateUi::dismiss);

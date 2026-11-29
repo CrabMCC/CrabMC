@@ -1228,7 +1228,7 @@ async fn init_secondary_windows(
         }
     }
 
-    settings_window.set_app_version(SharedString::from(concat!("v", env!("CARGO_PKG_VERSION"))));
+    settings_window.set_app_version(display_version().into());
     settings_window.set_data_dir_display(SharedString::from(
         services.paths.data_dir.to_string_lossy().as_ref(),
     ));
@@ -2010,6 +2010,13 @@ fn schedule_secondary_windows(
     }
 }
 
+fn display_version() -> &'static str {
+    match env!("CARGO_PKG_VERSION") {
+        "0.1.1" => "v0.1.0_01+Hotfix",
+        _ => concat!("v", env!("CARGO_PKG_VERSION")),
+    }
+}
+
 fn configure_main_window(
     main_window: &MainWindow,
     cfg: &LauncherConfig,
@@ -2045,7 +2052,7 @@ fn configure_main_window(
         cfg.appearance.wallpaper_opacity,
     );
 
-    main_window.set_app_version(SharedString::from(concat!("v", env!("CARGO_PKG_VERSION"))));
+    main_window.set_app_version(display_version().into());
     main_window.set_hide_instance_search(cfg.appearance.hide_instance_search);
     main_window.set_show_status_bar(cfg.appearance.show_status_bar);
     main_window.set_show_toolbar_labels(cfg.appearance.show_toolbar_labels);
