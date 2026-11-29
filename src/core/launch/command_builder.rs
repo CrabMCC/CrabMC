@@ -50,7 +50,12 @@ impl LaunchCommand {
 /// Centraliza a composição do comando de execução do Minecraft unindo `LaunchPlan` e `ResolvedTweaks`.
 /// Ordem dos wrappers quando combinados: switcherooctl -> gamemoderun -> mangohud -> java ...
 pub fn build_launch_command(plan: &LaunchPlan, resolved_tweaks: &ResolvedTweaks) -> LaunchCommand {
-    let env = LaunchEnvironment::from_tweaks(resolved_tweaks);
+    let mut env = LaunchEnvironment::from_tweaks(resolved_tweaks)
+        .vars()
+        .clone();
+    if let Some(appdata) = &plan.legacy_appdata {
+        env.insert("APPDATA".into(), appdata.to_string_lossy().into_owned());
+    }
 
     let mut full_chain: Vec<String> = Vec::new();
     for wrapper in &resolved_tweaks.wrappers {
@@ -70,7 +75,7 @@ pub fn build_launch_command(plan: &LaunchPlan, resolved_tweaks: &ResolvedTweaks)
     LaunchCommand {
         program,
         args: full_chain,
-        env: env.vars().clone(),
+        env,
         working_dir: plan.working_dir.clone(),
         applied_tweaks: resolved_tweaks.applied_descriptions.clone(),
         warnings,

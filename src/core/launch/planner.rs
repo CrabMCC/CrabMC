@@ -8,14 +8,15 @@ use crate::core::launch::classpath::{
     build_classpath_entries, classpath_separator, format_classpath,
 };
 use crate::core::launch::command_builder::build_launch_command;
+use crate::core::minecraft::assets::AssetIndex;
 use crate::core::minecraft::libraries::{resolve_libraries, TargetPlatform};
 use crate::core::minecraft::metadata::VersionMetadata;
 use crate::core::tweaks::model::SystemCapabilities;
 use crate::core::tweaks::resolver::resolve_performance_tweaks;
 use crate::error::{LauncherError, Result};
 use crate::platform::paths::AppPaths;
-use std::collections::HashMap;
-use std::path::{Path, PathBuf};
+use std::collections::{HashMap, HashSet};
+use std::path::{Component, Path, PathBuf};
 
 /// Plano completo e imutável de execução de uma instância do Minecraft.
 #[derive(Debug, Clone)]
@@ -34,6 +35,7 @@ pub struct LaunchPlan {
     pub sensitive_values: Vec<String>,
     pub warnings: Vec<String>,
     pub is_legacy_lwjgl: bool,
+    pub legacy_appdata: Option<PathBuf>,
     pub apply_legacy_fullscreen_in_options: bool,
 }
 
@@ -67,47 +69,93 @@ pub fn jar_class_major_version(jar_path: &Path, class_entry: &str) -> Option<u16
     Some(u16::from_be_bytes([header[6], header[7]]))
 }
 
-/// Materializa assets virtuais para versões Legacy (`pre-1.6` / `legacy`, ex.: Beta 1.7.3)
-/// copiando de `assets/objects/<h[0..2]>/<h>` para `assets/virtual/legacy/` e `.minecraft/resources/`
-/// quando ausentes, garantindo áudio funcional sem re-baixar nem alterar objetos compartilhados.
-pub fn materialize_legacy_assets(
+fn uses_legacy_assets(version: &VersionMetadata) -> bool {
+    matches!(version.assets.as_deref(), Some("legacy") | Some("pre-1.6"))
+        || matches!(version.asset_index.id.as_str(), "legacy" | "pre-1.6")
+        || matches!(version.version_type.as_str(), "old_alpha" | "old_beta")
+}
+
+fn read_asset_index(paths: &AppPaths, id: &str) -> Result<AssetIndex> {
+    let path = paths.asset_index_file(id);
+    let raw = std::fs::read(&path).map_err(|source| LauncherError::Io {
+        path: path.clone(),
+        source,
+    })?;
+    serde_json::from_slice(&raw).map_err(|source| LauncherError::JsonParse { path, source })
+}
+
+fn valid_asset_hash(hash: &str) -> bool {
+    hash.len() == 40 && hash.bytes().all(|byte| byte.is_ascii_hexdigit())
+}
+
+/// Prepara os diretórios de recursos que o cliente legado consulta fora de `assets/objects`.
+pub fn prepare_legacy_assets(
+    version: &VersionMetadata,
     paths: &AppPaths,
-    asset_index_id: &str,
-    virtual_dir: &Path,
     game_dir: &Path,
-) {
-    let index_path = paths.asset_index_file(asset_index_id);
-    let Ok(raw) = std::fs::read_to_string(&index_path) else {
-        return;
-    };
-    let Ok(val) = serde_json::from_str::<serde_json::Value>(&raw) else {
-        return;
-    };
-    let Some(objects) = val.get("objects").and_then(|o| o.as_object()) else {
-        return;
-    };
+) -> Result<()> {
+    if !uses_legacy_assets(version) {
+        return Ok(());
+    }
+    let index = read_asset_index(paths, &version.asset_index.id)?;
+    materialize_legacy_assets(paths, &index, game_dir)
+}
+
+fn materialize_legacy_assets(paths: &AppPaths, index: &AssetIndex, game_dir: &Path) -> Result<()> {
     let resources_dir = game_dir.join("resources");
-    for (rel_path, entry) in objects {
-        let Some(hash) = entry.get("hash").and_then(|h| h.as_str()) else {
-            continue;
-        };
-        if hash.len() < 2 || rel_path.contains("..") {
-            continue;
+    let virtual_dir = paths.assets_dir().join("virtual").join("legacy");
+    for (name, object) in &index.objects {
+        let relative = Path::new(name);
+        if name.is_empty()
+            || name.contains(['\\', ':'])
+            || !relative
+                .components()
+                .all(|part| matches!(part, Component::Normal(_)))
+            || !valid_asset_hash(&object.hash)
+        {
+            return Err(LauncherError::InvalidMetadata(format!(
+                "Invalid asset entry: {name}"
+            )));
         }
-        let src = paths.asset_object_file(hash);
-        if !src.is_file() {
-            continue;
-        }
-        for target_root in [virtual_dir, &resources_dir] {
-            let dst = target_root.join(rel_path);
-            if !dst.is_file() {
-                if let Some(parent) = dst.parent() {
-                    let _ = std::fs::create_dir_all(parent);
-                }
-                let _ = std::fs::copy(&src, &dst);
+        let src = paths.asset_object_file(&object.hash);
+        for root in [&virtual_dir, &resources_dir] {
+            let dst = root.join(relative);
+            if dst.is_file() {
+                continue;
             }
+            if !file_exists_with_expected_size(&src, Some(object.size)) {
+                return Err(LauncherError::IntegrityFailed {
+                    path: src,
+                    reason:
+                        "Missing or incomplete legacy asset. Repair the instance and try again."
+                            .into(),
+                });
+            }
+            copy_legacy_asset(&src, &dst)?;
         }
     }
+    Ok(())
+}
+
+fn copy_legacy_asset(src: &Path, dst: &Path) -> Result<()> {
+    let write = || -> std::io::Result<()> {
+        let parent = dst.parent().expect("asset has a parent directory");
+        std::fs::create_dir_all(parent)?;
+        let mut pending = tempfile::NamedTempFile::new_in(parent)?;
+        std::io::copy(&mut std::fs::File::open(src)?, pending.as_file_mut())?;
+        // Preserva recursos personalizados, inclusive se outro lançamento gravar o arquivo primeiro.
+        match pending.persist_noclobber(dst) {
+            Ok(_) => Ok(()),
+            Err(err) if err.error.kind() == std::io::ErrorKind::AlreadyExists && dst.is_file() => {
+                Ok(())
+            }
+            Err(err) => Err(err.error),
+        }
+    };
+    write().map_err(|source| LauncherError::Io {
+        path: dst.to_path_buf(),
+        source,
+    })
 }
 
 /// Constrói o plano de execução sem iniciar nenhum processo.
@@ -183,12 +231,8 @@ pub fn build_launch_plan_with_options(
         format!("token:{}:{}", credentials.access_token, credentials.uuid)
     };
 
-    let is_legacy_assets = matches!(version.assets.as_deref(), Some("legacy") | Some("pre-1.6"))
-        || matches!(version.asset_index.id.as_str(), "legacy" | "pre-1.6");
-    let game_assets_dir = if is_legacy_assets {
-        let virtual_dir = paths.assets_dir().join("virtual").join("legacy");
-        materialize_legacy_assets(paths, &version.asset_index.id, &virtual_dir, &game_dir);
-        virtual_dir
+    let game_assets_dir = if uses_legacy_assets(version) {
+        paths.assets_dir().join("virtual").join("legacy")
     } else {
         paths.assets_dir()
     };
@@ -328,6 +372,9 @@ pub fn build_launch_plan_with_options(
         sensitive_values,
         warnings,
         is_legacy_lwjgl,
+        // Sem o LaunchWrapper, o Minecraft antigo resolve .minecraft a partir de APPDATA no Windows.
+        legacy_appdata: (bypass_legacy_launchwrapper && platform.os_name == "windows")
+            .then_some(instance_dir),
         apply_legacy_fullscreen_in_options,
     })
 }
@@ -392,6 +439,21 @@ pub fn verify_required_files_incremental(
     let asset_index_file = paths.asset_index_file(&version.asset_index.id);
     if !file_exists_with_expected_size(&asset_index_file, Some(version.asset_index.size)) {
         missing.push(asset_index_file);
+    } else if uses_legacy_assets(version) {
+        match read_asset_index(paths, &version.asset_index.id) {
+            Ok(index) => {
+                let mut seen = HashSet::new();
+                for object in index.objects.values() {
+                    if valid_asset_hash(&object.hash) && seen.insert(&object.hash) {
+                        let path = paths.asset_object_file(&object.hash);
+                        if !file_exists_with_expected_size(&path, Some(object.size)) {
+                            missing.push(path);
+                        }
+                    }
+                }
+            }
+            Err(_) => missing.push(asset_index_file),
+        }
     }
 
     let empty_features = HashMap::new();
@@ -631,5 +693,38 @@ fn tweak_summary_label(
         }
     } else {
         format!("Disabled ({})", avail.short_label())
+    }
+}
+
+#[cfg(test)]
+mod legacy_asset_tests {
+    use super::*;
+
+    #[test]
+    fn materializes_missing_sounds_without_replacing_custom_resources() {
+        let root = tempfile::tempdir().unwrap();
+        let paths = AppPaths::from_root(root.path());
+        let game = root.path().join("instance/.minecraft");
+        let hash = "a".repeat(40);
+        let source = paths.asset_object_file(&hash);
+        let index: AssetIndex = serde_json::from_value(serde_json::json!({
+            "map_to_resources": true,
+            "objects": { "sound/step.ogg": { "hash": hash, "size": 3 } }
+        }))
+        .unwrap();
+        assert!(materialize_legacy_assets(&paths, &index, &game).is_err());
+
+        std::fs::create_dir_all(source.parent().unwrap()).unwrap();
+        std::fs::write(source, b"ogg").unwrap();
+        materialize_legacy_assets(&paths, &index, &game).unwrap();
+        let resource = game.join("resources/sound/step.ogg");
+        assert_eq!(std::fs::read(&resource).unwrap(), b"ogg");
+        std::fs::write(&resource, b"custom").unwrap();
+        materialize_legacy_assets(&paths, &index, &game).unwrap();
+        assert_eq!(std::fs::read(resource).unwrap(), b"custom");
+        assert_eq!(
+            std::fs::read(paths.assets_dir().join("virtual/legacy/sound/step.ogg")).unwrap(),
+            b"ogg"
+        );
     }
 }

@@ -841,6 +841,7 @@ export component AddInstanceWindow inherits Window {
             if root.active-source == 0: VerticalLayout {
                 horizontal-stretch: 1;
                 vertical-stretch: 1;
+                max-width: 99999px;
                 spacing: Theme.space-sm;
 
                 Text {
@@ -872,6 +873,7 @@ export component AddInstanceWindow inherits Window {
 
                 // 2A. Minecraft Version (Tabela + Pesquisa à esquerda | Filter + Refresh à direita)
                 VerticalLayout {
+                    max-width: 99999px;
                     vertical-stretch: 1;
                     spacing: Theme.space-xs;
 
@@ -892,11 +894,13 @@ export component AddInstanceWindow inherits Window {
                     }
 
                     HorizontalLayout {
+                        max-width: 99999px;
                         vertical-stretch: 1;
                         spacing: Theme.space-sm;
 
                         // Esquerda: Tabela + campo de pesquisa abaixo
                         VerticalLayout {
+                            max-width: 99999px;
                             horizontal-stretch: 1;
                             vertical-stretch: 1;
                             spacing: Theme.space-xs;
@@ -1130,6 +1134,7 @@ export component AddInstanceWindow inherits Window {
 
                 // 2B. Modloader Selection (Lista exclusiva à esquerda + tabela de versões à direita)
                 VerticalLayout {
+                    max-width: 99999px;
                     min-height: 220px;
                     vertical-stretch: 1;
                     spacing: Theme.space-xs;
@@ -1142,6 +1147,7 @@ export component AddInstanceWindow inherits Window {
                     }
 
                     GridLayout {
+                        max-width: 99999px;
                         vertical-stretch: 1;
                         spacing: Theme.space-sm;
 
@@ -1222,6 +1228,7 @@ export component AddInstanceWindow inherits Window {
                         VerticalLayout {
                             col: 0;
                             row: 0;
+                            max-width: 99999px;
                             horizontal-stretch: 1;
                             vertical-stretch: 1;
                             spacing: 4px;

@@ -37,7 +37,7 @@ use crab_launcher::core::launch::command_builder::build_launch_command;
 use crab_launcher::core::launch::console::{ConsoleBuffer, LogLevel};
 use crab_launcher::core::launch::planner::{
     build_launch_plan_with_options, build_launch_summary, ensure_legacy_fullscreen_option,
-    verify_required_files_incremental,
+    prepare_legacy_assets, verify_required_files_incremental,
 };
 use crab_launcher::core::launch::process::{ProcessEvent, ProcessManager};
 use crab_launcher::core::launch::supervisor::{
@@ -872,7 +872,18 @@ struct SecondaryWindowSet {
     context_menu: Rc<ContextMenuWindow>,
 }
 
-fn init_secondary_windows(
+async fn yield_startup_ui() {
+    #[cfg(windows)]
+    {
+        let (resume, next_turn) = tokio::sync::oneshot::channel();
+        slint::Timer::single_shot(std::time::Duration::from_millis(1), move || {
+            let _ = resume.send(());
+        });
+        let _ = next_turn.await;
+    }
+}
+
+async fn init_secondary_windows(
     main_window: &Rc<MainWindow>,
     existing_setup: Option<Rc<FirstRunSetupWindow>>,
     theme_broadcaster: &ThemeBroadcaster,
@@ -891,6 +902,8 @@ fn init_secondary_windows(
     });
 
     let add_window = Rc::new(AddInstanceWindow::new().expect("Failed to create AddInstanceWindow"));
+    // Permite ao Windows processar mensagens enquanto os diálogos são preparados.
+    yield_startup_ui().await;
     let ms_auth_window =
         Rc::new(MicrosoftAuthWindow::new().expect("Failed to create MicrosoftAuthWindow"));
     let install_java_window =
@@ -901,6 +914,7 @@ fn init_secondary_windows(
         Rc::new(ChangeGroupWindow::new().expect("Failed to create ChangeGroupWindow"));
     let select_java_window =
         Rc::new(SelectJavaWindow::new().expect("Failed to create SelectJavaWindow"));
+    yield_startup_ui().await;
     let edit_window =
         Rc::new(EditInstanceWindow::new().expect("Failed to create EditInstanceWindow"));
     let console_window = Rc::new(ConsoleWindow::new().expect("Failed to create ConsoleWindow"));
@@ -908,6 +922,7 @@ fn init_secondary_windows(
         Rc::new(LaunchSummaryWindow::new().expect("Failed to create LaunchSummaryWindow"));
     let select_icon_window =
         Rc::new(SelectIconWindow::new().expect("Failed to create SelectIconWindow"));
+    yield_startup_ui().await;
     let task_progress_window =
         Rc::new(TaskProgressWindow::new().expect("Failed to create TaskProgressWindow"));
     let download_mods_window =
@@ -918,6 +933,7 @@ fn init_secondary_windows(
         Rc::new(ChangeVersionWindow::new().expect("Failed to create ChangeVersionWindow"));
     let remove_account_window =
         Rc::new(RemoveAccountWindow::new().expect("Failed to create RemoveAccountWindow"));
+    yield_startup_ui().await;
     let confirm_dialog_window =
         Rc::new(ConfirmDialogWindow::new().expect("Failed to create ConfirmDialogWindow"));
     let text_input_dialog_window =
@@ -930,6 +946,7 @@ fn init_secondary_windows(
         Rc::new(CopyInstanceWindow::new().expect("Failed to create CopyInstanceWindow"));
     let review_mods_window =
         Rc::new(ReviewModsWindow::new().expect("Failed to create ReviewModsWindow"));
+    yield_startup_ui().await;
     let rename_folder_confirm_window = Rc::new(
         RenameFolderConfirmWindow::new().expect("Failed to create RenameFolderConfirmWindow"),
     );
@@ -946,7 +963,7 @@ fn init_secondary_windows(
         VerifyDependenciesWindow::new().expect("Failed to create VerifyDependenciesWindow"),
     );
 
-    for (window, key) in [
+    for (index, (window, key)) in [
         (edit_window.window(), "edit-instance"),
         (download_mods_window.window(), "download-content"),
         (install_java_window.window(), "install-java"),
@@ -970,8 +987,14 @@ fn init_secondary_windows(
         (copy_instance_window.window(), "copy-instance"),
         (rename_folder_confirm_window.window(), "rename-folder"),
         (java_incompatible_window.window(), "java-incompatible"),
-    ] {
+    ]
+    .into_iter()
+    .enumerate()
+    {
         window_sizes::remember(window, key);
+        if index % 4 == 3 {
+            yield_startup_ui().await;
+        }
     }
     let console_state = services.state.clone();
     window_sizes::remember_with_escape(console_window.window(), "console", move |window| {
@@ -1167,7 +1190,7 @@ fn init_secondary_windows(
     theme_broadcaster.apply_cached_to_theme(&settings_window.global::<Theme>(), true);
     theme_broadcaster.apply_cached_to_theme(&setup_window.global::<Theme>(), true);
     theme_broadcaster.apply_cached_to_theme(&ms_auth_window.global::<Theme>(), true);
-    for apply_target in [
+    for (index, apply_target) in [
         &unsaved_settings_window.global::<Theme>(),
         &context_menu_window.global::<Theme>(),
         &add_window.global::<Theme>(),
@@ -1195,8 +1218,14 @@ fn init_secondary_windows(
         &rename_folder_confirm_window.global::<Theme>(),
         &java_incompatible_window.global::<Theme>(),
         &launch_offline_window.global::<Theme>(),
-    ] {
+    ]
+    .into_iter()
+    .enumerate()
+    {
         theme_broadcaster.apply_cached_to_theme(apply_target, false);
+        if index % 4 == 3 {
+            yield_startup_ui().await;
+        }
     }
 
     settings_window.set_app_version(SharedString::from(concat!("v", env!("CARGO_PKG_VERSION"))));
@@ -1273,6 +1302,7 @@ fn init_secondary_windows(
         theme_broadcaster,
         services,
     );
+    yield_startup_ui().await;
 
     // Instance Renaming — janela de confirmação "Ask what to do" (Rename Folder / Keep Folder / Cancel)
     {
@@ -1854,10 +1884,14 @@ pub fn run(rt: Handle, started_at: Instant) -> Result<()> {
                     slint::CloseRequestResponse::HideWindow
                 });
                 let setup = setup_for_lazy.upgrade().map(Rc::new);
-                let secondary =
-                    init_secondary_windows(&main_win, setup, &tb_lazy, &svc_lazy, started_at);
-                *main_holder_lazy.borrow_mut() = Some(main_win);
-                *sec_holder_lazy.borrow_mut() = Some(secondary);
+                *main_holder_lazy.borrow_mut() = Some(Rc::clone(&main_win));
+                slint::spawn_local(async move {
+                    let secondary =
+                        init_secondary_windows(&main_win, setup, &tb_lazy, &svc_lazy, started_at)
+                            .await;
+                    *sec_holder_lazy.borrow_mut() = Some(secondary);
+                })
+                .expect("Failed to schedule secondary windows");
             },
         );
 
@@ -1913,14 +1947,18 @@ pub fn run(rt: Handle, started_at: Instant) -> Result<()> {
         let svc_lazy = services.clone();
         schedule_secondary_windows(main_window.window(), "MainWindow", started_at, move || {
             if let Some(main_win) = main_weak.upgrade() {
-                let secondary = init_secondary_windows(
-                    &Rc::new(main_win),
-                    None,
-                    &tb_lazy,
-                    &svc_lazy,
-                    started_at,
-                );
-                *sec_holder_lazy.borrow_mut() = Some(secondary);
+                slint::spawn_local(async move {
+                    let secondary = init_secondary_windows(
+                        &Rc::new(main_win),
+                        None,
+                        &tb_lazy,
+                        &svc_lazy,
+                        started_at,
+                    )
+                    .await;
+                    *sec_holder_lazy.borrow_mut() = Some(secondary);
+                })
+                .expect("Failed to schedule secondary windows");
             }
         });
     }
@@ -3224,25 +3262,16 @@ fn wire_add_window_callbacks(
             rt.spawn(async move {
                 match svc
                     .instance_manager
-                    .create_instance_in_group(
+                    .create_instance_with_icon(
                         &raw_name,
                         &selected_version_id,
                         version_type,
                         group_id,
+                        selected_icon_key,
                     )
                     .await
                 {
-                    Ok(mut created) => {
-                        if let Some(icon_key) = selected_icon_key {
-                            if let Ok(with_icon) = svc
-                                .instance_manager
-                                .set_instance_icon_key(&created.id, Some(icon_key))
-                                .await
-                            {
-                                created = with_icon;
-                            }
-                        }
-
+                    Ok(created) => {
                         let cfg = if let Ok(mut guard) = svc.state.lock() {
                             guard.instances.insert(0, created.clone());
                             guard.config.last_selected_instance = Some(created.id.clone());
@@ -4152,7 +4181,8 @@ fn wire_settings_callbacks(
                 .unwrap_or_default();
             updated.language = win.get_language().to_string();
             updated.general.confirm_instance_delete = win.get_confirm_instance_delete();
-            updated.general.automatically_check_for_updates = win.get_automatically_check_for_updates();
+            updated.general.automatically_check_for_updates =
+                win.get_automatically_check_for_updates();
             updated.general.rename_folder_policy = match win.get_rename_folder_policy() {
                 0 => crab_launcher::core::config::RenameFolderPolicy::Ask,
                 1 => crab_launcher::core::config::RenameFolderPolicy::Always,
@@ -5972,6 +6002,11 @@ fn start_launch_flow_with_mode(
             }
         };
         plan.warnings.extend(prelaunch_warnings);
+
+        if let Err(err) = prepare_legacy_assets(&version_meta, &svc.paths, &plan.game_dir) {
+            fail_launch(&main_weak, &svc, err.to_string());
+            return;
+        }
 
         if plan.apply_legacy_fullscreen_in_options {
             if let Err(err) = ensure_legacy_fullscreen_option(&plan.game_dir) {
@@ -9799,6 +9834,26 @@ fn wire_select_icon_callbacks(
                 let picked = tokio::task::spawn_blocking(pick_icon_file).await;
                 match picked {
                     Ok(Ok(Some(path))) => {
+                        if inst_id.is_empty() {
+                            let imported = svc.instance_manager.import_managed_icon(&path).await;
+                            let _ = slint::invoke_from_event_loop(move || {
+                                if let Some(sw) = si_weak.upgrade().filter(|sw| {
+                                    sw.window().is_visible() && sw.get_instance_id().is_empty()
+                                }) {
+                                    match imported {
+                                        Ok(key) => {
+                                            sw.set_search_query(SharedString::new());
+                                            sw.set_selected_key(key.into());
+                                            refresh_icon_selector(&sw, &svc);
+                                        }
+                                        Err(err) => sw.set_error_message(localization::message(
+                                            &err.to_string(),
+                                        )),
+                                    }
+                                }
+                            });
+                            return;
+                        }
                         match svc
                             .instance_manager
                             .import_instance_icon(&inst_id, &path)
@@ -9862,6 +9917,10 @@ fn wire_select_icon_callbacks(
         si_window.on_reset_default_clicked(move || {
             if let Some(w) = si_weak.upgrade() {
                 let id = w.get_instance_id().to_string();
+                if id.is_empty() {
+                    w.invoke_apply_clicked(SharedString::new());
+                    return;
+                }
                 let main_weak = main_weak.clone();
                 let si_weak = si_weak.clone();
                 let svc = svc.clone();

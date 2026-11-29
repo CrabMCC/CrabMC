@@ -3,6 +3,7 @@ use crate::core::instance::{
     ManagedModpackInfo,
 };
 use crate::core::version::VersionType;
+
 use crate::error::{LauncherError, Result};
 use crate::platform::paths::AppPaths;
 use crate::services::storage::{read_json, write_json_atomic};
@@ -136,11 +137,24 @@ impl InstanceManager {
         version_type: VersionType,
         group_id: Option<String>,
     ) -> Result<InstanceMetadata> {
+        self.create_instance_with_icon(name, minecraft_version, version_type, group_id, None)
+            .await
+    }
+
+    pub async fn create_instance_with_icon(
+        &self,
+        name: &str,
+        minecraft_version: &str,
+        version_type: VersionType,
+        group_id: Option<String>,
+        icon_key: Option<String>,
+    ) -> Result<InstanceMetadata> {
         let validated_name = validate_instance_name(name)?;
         let dir_name = self.allocate_unique_dir_name(&validated_name)?;
         let mut metadata =
             InstanceMetadata::new(&validated_name, minecraft_version, version_type, &dir_name)?;
         metadata.group_id = group_id;
+        metadata.icon_key = icon_key;
 
         let instance_dir = self.safe_instance_dir(&dir_name)?;
         let game_dir = self.paths.instance_game_dir(&dir_name);
@@ -597,6 +611,12 @@ impl InstanceManager {
         id: &str,
         source_path: &Path,
     ) -> Result<InstanceMetadata> {
+        let key = self.import_managed_icon(source_path).await?;
+        self.set_instance_icon_key(id, Some(key)).await
+    }
+
+    /// Adiciona um ícone ao catálogo mesmo antes de a instância existir.
+    pub async fn import_managed_icon(&self, source_path: &Path) -> Result<String> {
         const MAX_ICON_BYTES: u64 = 4 * 1024 * 1024;
         let ext = source_path
             .extension()
@@ -648,12 +668,7 @@ impl InstanceManager {
             }
         }
 
-        let mut inst = self.find_by_id(id).await?;
-        inst.icon_key = Some(icon_filename);
-        inst.updated_at = chrono::Utc::now();
-        let metadata_path = self.paths.instance_metadata_file(&inst.dir_name);
-        write_json_atomic(&metadata_path, &inst).await?;
-        Ok(inst)
+        Ok(icon_filename)
     }
 
     /// Duplica uma instância existente com novo UUID e diretório isolado,
@@ -822,4 +837,40 @@ fn copy_dir_recursive(src: &Path, dst: &Path) -> Result<()> {
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod draft_icon_tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn managed_icon_can_be_imported_before_creating_an_instance() {
+        let root = tempfile::tempdir().unwrap();
+        let manager = InstanceManager::new(AppPaths::from_root(root.path()));
+        let source = root.path().join("My Icon.png");
+        fs::write(
+            &source,
+            include_bytes!("../../assets/icons/misc/steve-head.png"),
+        )
+        .await
+        .unwrap();
+
+        let key = manager.import_managed_icon(&source).await.unwrap();
+        let icons = manager.list_managed_icons_with_names();
+        assert_eq!((&icons[0].0, icons[0].1.as_str()), (&key, "My Icon"));
+        let instance = manager
+            .create_instance_with_icon(
+                "Draft",
+                "1.20.1",
+                VersionType::Release,
+                None,
+                Some(key.clone()),
+            )
+            .await
+            .unwrap();
+        assert_eq!(
+            manager.find_by_id(&instance.id).await.unwrap().icon_key,
+            Some(key)
+        );
+    }
 }
