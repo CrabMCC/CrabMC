@@ -264,6 +264,8 @@ pub enum ProxyType {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct GeneralSettings {
+    #[serde(default = "default_true")]
+    pub automatically_check_for_updates: bool,
     #[serde(default)]
     pub sort_by: InstanceSortBy,
     #[serde(default)]
@@ -315,6 +317,7 @@ impl SetupSettings {
 impl Default for GeneralSettings {
     fn default() -> Self {
         Self {
+            automatically_check_for_updates: true,
             sort_by: InstanceSortBy::CreatedAt,
             sort_order: SortOrder::Descending,
             confirm_instance_delete: true,

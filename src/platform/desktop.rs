@@ -44,16 +44,10 @@ pub fn ensure_linux_desktop_integration(
     }
 
     let png_path = png_dir.join(format!("{APP_ID}.png"));
-    std::fs::write(&png_path, icon_png_bytes).map_err(|source| LauncherError::Io {
-        path: png_path,
-        source,
-    })?;
+    write_if_changed(&png_path, icon_png_bytes)?;
 
     let svg_path = svg_dir.join(format!("{APP_ID}.svg"));
-    std::fs::write(&svg_path, icon_svg_bytes).map_err(|source| LauncherError::Io {
-        path: svg_path,
-        source,
-    })?;
+    write_if_changed(&svg_path, icon_svg_bytes)?;
 
     let exec_path = current_exe
         .map(|p| p.to_string_lossy().into_owned())
@@ -72,12 +66,22 @@ pub fn ensure_linux_desktop_integration(
     );
 
     let desktop_path = apps_dir.join(format!("{APP_ID}.desktop"));
-    std::fs::write(&desktop_path, desktop_content).map_err(|source| LauncherError::Io {
-        path: desktop_path,
-        source,
-    })?;
+    write_if_changed(&desktop_path, desktop_content.as_bytes())?;
 
     Ok(())
+}
+
+#[cfg(target_os = "linux")]
+fn write_if_changed(path: &std::path::Path, content: &[u8]) -> Result<()> {
+    if let Ok(existing) = std::fs::read(path) {
+        if existing == content {
+            return Ok(());
+        }
+    }
+    std::fs::write(path, content).map_err(|source| LauncherError::Io {
+        path: path.to_path_buf(),
+        source,
+    })
 }
 
 #[cfg(not(target_os = "linux"))]

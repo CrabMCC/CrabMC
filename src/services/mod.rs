@@ -5,3 +5,4 @@ pub mod integrity;
 pub mod manifest_service;
 pub mod modpack;
 pub mod storage;
+pub mod updates;

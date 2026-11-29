@@ -1,5 +1,6 @@
 import { ListView, ScrollView } from "std-widgets.slint";
 import { Theme } from "../theme.slint";
+import { CrabPanelState } from "../components/panel-state.slint";
 import { CrabButton } from "../components/button.slint";
 import { CrabCheckbox } from "../components/checkbox.slint";
 import { CrabTextInput } from "../components/input.slint";
@@ -366,48 +367,23 @@ export component DownloadModsWindow inherits Window {
                             border-color: Theme.border;
                             clip: true;
 
-                            if root.is-searching: spinner-box := Rectangle {
-                                private property <float> spin-phase: mod(animation-tick() / 1ms, 900) / 900.0;
-                                private property <angle> spin-angle: self.spin-phase * 360deg;
-
-                                Rectangle {
-                                    x: (parent.width - self.width) / 2;
-                                    y: (parent.height - self.height) / 2;
-                                    width: 30px;
-                                    height: 30px;
-                                    border-radius: 15px;
-                                    border-width: 2.5px;
-                                    border-color: Theme.border;
-
-                                    Rectangle {
-                                        x: 15px + 12px * Math.cos(spinner-box.spin-angle) - 3px;
-                                        y: 15px + 12px * Math.sin(spinner-box.spin-angle) - 3px;
-                                        width: 6px;
-                                        height: 6px;
-                                        border-radius: 3px;
-                                        background: Theme.accent;
-                                    }
-                                }
+                            if root.is-searching: CrabPanelState {
+                                title: @tr("Searching…");
+                                loading: true;
                             }
 
-                            if !root.is-searching && root.results.length == 0 && root.error-message != "": Text {
-                                text: @tr("Failed to load results. Check your connection and try again.");
-                                font-size: Theme.font-sm;
-                                color: Theme.error-text;
-                                horizontal-alignment: center;
-                                vertical-alignment: center;
+                            if !root.is-searching && root.results.length == 0 && root.error-message != "": CrabPanelState {
+                                title: @tr("Failed to load results. Check your connection and try again.");
+                                tone: Theme.error-text;
                             }
 
-                            if !root.is-searching && root.results.length == 0 && root.error-message == "": Text {
-                                text: root.content-kind == "resourcepacks"
+                            if !root.is-searching && root.results.length == 0 && root.error-message == "": CrabPanelState {
+                                title: root.content-kind == "resourcepacks"
                                     ? @tr("No compatible resource packs found.")
                                     : root.content-kind == "shaderpacks"
                                         ? @tr("No compatible shader packs found.")
                                         : @tr("No compatible mods found.");
-                                font-size: Theme.font-sm;
-                                color: Theme.text-secondary;
-                                horizontal-alignment: center;
-                                vertical-alignment: center;
+                                icon: Theme.icon-search;
                             }
 
                             if !root.is-searching && root.results.length > 0: mod-list-scope := FocusScope {

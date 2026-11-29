@@ -10,6 +10,7 @@ import { CrabDropdown, DropdownOption } from "../components/dropdown.slint";
 import { NavigationItem } from "../components/navigation-item.slint";
 import { SettingsSection } from "../components/settings-section.slint";
 import { CrabStatusBanner } from "../components/status-banner.slint";
+import { CrabLanguageRow } from "../components/language-row.slint";
 import { AccountItem } from "accounts-window.slint";
 
 export struct JavaRuntimeItem {
@@ -17,6 +18,7 @@ export struct JavaRuntimeItem {
     label: string,
     major: int,
     provider-key: string, // "adoptium" | "azul" | "ibm" | "mojang" | "other"
+    recommended: bool,
 }
 
 export struct ThemeItem {
@@ -57,7 +59,7 @@ export component SettingsWindow inherits Window {
     min-height: 480px;
     background: Theme.bg-primary;
 
-    in-out property <int> active-tab: 0; // 0=General, 1=Java, 2=Minecraft, 3=Downloads, 4=About, 5=Appearance
+    in-out property <int> active-tab: 0; // 0=General, 1=Java, 2=Minecraft, 3=Downloads, 4=About, 5=Appearance, 6=Accounts, 7=Language
     in-out property <int> mc-subtab: 0; // 0=General, 2=Console, 3=Tweaks
     in-out property <bool> has-unsaved-changes: false;
     in-out property <int> appearance-subtab: 0;
@@ -71,9 +73,10 @@ export component SettingsWindow inherits Window {
     callback reset-interface-font-clicked();
 
     // General & Language
+    in-out property <bool> automatically-check-for-updates: true;
+    callback automatically-check-for-updates-changed(bool);
     in-out property <string> language: "en";
     in property <[DropdownOption]> language-options: [];
-    in-out property <string> language-label: "English";
     in-out property <bool> confirm-instance-delete: true;
     in-out property <bool> confirm-group-delete: true;
     in-out property <bool> launch-on-double-click: false;
@@ -273,7 +276,7 @@ export component SettingsWindow inherits Window {
 
     // Accounts tab (reutiliza AccountManager)
     in property <[AccountItem]> accounts: [];
-    out property <image> default-account-avatar: @image-url("../../assets/icons/misc/steve-head.svg");
+    out property <image> default-account-avatar: @image-url("../../assets/icons/misc/steve-head.png");
     in-out property <string> selected-account-id: "";
     in-out property <string> offline-account-input: "";
     private property <bool> show-add-offline-dialog: false;
@@ -316,7 +319,8 @@ export component SettingsWindow inherits Window {
                         if (ev.delta-y > 0px) {
                             root.active-tab =
                                 root.active-tab == 0 ? 0
-                                : root.active-tab == 5 ? 0
+                                : root.active-tab == 7 ? 0
+                                : root.active-tab == 5 ? 7
                                 : root.active-tab == 1 ? 5
                                 : root.active-tab == 2 ? 1
                                 : root.active-tab == 3 ? 2
@@ -326,7 +330,8 @@ export component SettingsWindow inherits Window {
                             return accept;
                         } else if (ev.delta-y < 0px) {
                             root.active-tab =
-                                root.active-tab == 0 ? 5
+                                root.active-tab == 0 ? 7
+                                : root.active-tab == 7 ? 5
                                 : root.active-tab == 5 ? 1
                                 : root.active-tab == 1 ? 2
                                 : root.active-tab == 2 ? 3
@@ -349,6 +354,13 @@ export component SettingsWindow inherits Window {
                         icon: Theme.icon-settings;
                         selected: root.active-tab == 0;
                         clicked => { root.active-tab = 0; }
+                    }
+
+                    NavigationItem {
+                        label: @tr("Language");
+                        icon: Theme.icon-file-text;
+                        selected: root.active-tab == 7;
+                        clicked => { root.active-tab = 7; }
                     }
 
                     NavigationItem {
@@ -425,16 +437,17 @@ export component SettingsWindow inherits Window {
                         }
 
                         SettingsSection {
-                            title: @tr("Language");
-                            CrabDropdown {
-                                width: 240px;
-                                options: root.language-options;
-                                selected-id <=> root.language;
-                                selected-label: root.language-label;
-                                selected(id) => {
-                                    root.has-unsaved-changes = true;
-                                    root.language-selected(id);
-                                }
+                            title: @tr("Updates");
+                            CrabCheckbox {
+                                label: @tr("Automatically check for updates");
+                                checked <=> root.automatically-check-for-updates;
+                                toggled(enabled) => { root.automatically-check-for-updates-changed(enabled); }
+                            }
+                            Text {
+                                text: @tr("Check for new versions of Crab Launcher every time the application starts.");
+                                color: Theme.text-secondary;
+                                font-size: Theme.font-xs;
+                                wrap: word-wrap;
                             }
                         }
 
@@ -639,6 +652,52 @@ export component SettingsWindow inherits Window {
                 }
 
                 // 1: Java (Runtimes + Java Installation + Memory + Java Arguments)
+                if root.active-tab == 7: ScrollView {
+                    width: parent.width;
+                    height: parent.height;
+
+                    VerticalLayout {
+                        padding: Theme.space-lg;
+                        spacing: Theme.space-md;
+                        alignment: start;
+
+                        Text {
+                            text: @tr("Language");
+                            font-size: Theme.font-xl;
+                            font-weight: 600;
+                            color: Theme.text-primary;
+                        }
+
+                        Text {
+                            text: @tr("Choose the language used throughout Crab Launcher.");
+                            font-size: Theme.font-sm;
+                            color: Theme.text-secondary;
+                            wrap: word-wrap;
+                        }
+
+                        Rectangle {
+                            border-radius: Theme.radius-sm;
+                            border-width: 1px;
+                            border-color: Theme.border;
+                            background: Theme.bg-secondary;
+                            clip: true;
+                            VerticalLayout {
+                                padding: 1px;
+                                for opt in root.language-options: CrabLanguageRow {
+                                    locale: opt.id;
+                                    label: opt.label;
+                                    selected: root.language == opt.id;
+                                    clicked => {
+                                        if (root.language != opt.id) {
+                                            root.language-selected(opt.id);
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
                 if root.active-tab == 1: ScrollView {
                     width: parent.width;
                     height: parent.height;
@@ -800,6 +859,16 @@ export component SettingsWindow inherits Window {
                                         horizontal-stretch: 1;
                                         vertical-alignment: center;
                                         overflow: elide;
+                                    }
+
+                                    if rt.path == root.java-manual-path: VerticalLayout {
+                                        alignment: center;
+                                        Image {
+                                            width: 15px;
+                                            height: 15px;
+                                            source: Theme.icon-check;
+                                            colorize: Theme.accent;
+                                        }
                                     }
                                 }
 

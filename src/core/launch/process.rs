@@ -15,6 +15,9 @@ use tracing::info;
 /// Evento emitido pelo processo em execução do Minecraft.
 #[derive(Debug, Clone)]
 pub enum ProcessEvent {
+    Started {
+        instance_id: String,
+    },
     Log {
         instance_id: String,
         level: LogLevel,
@@ -172,6 +175,9 @@ impl ProcessManager {
             child.id(),
             command.program.display()
         );
+        on_event(ProcessEvent::Started {
+            instance_id: plan.instance_id.clone(),
+        });
 
         let stdout = child.stdout.take();
         let stderr = child.stderr.take();

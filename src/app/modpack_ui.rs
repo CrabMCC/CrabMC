@@ -1129,7 +1129,7 @@ pub(super) fn wire(main: &MainWindow, add: &AddInstanceWindow, svc: &Services) {
                         let _ = slint::invoke_from_event_loop(move || {
                             if let Some(win) = weak.upgrade() {
                                 win.set_is_creating(false);
-                                let _ = win.hide();
+                                window_sizes::hide(win.window());
                             }
                             if let Some(win) = main_ui.upgrade() {
                                 refresh_main_ui(&win, &state, Some(&selected));

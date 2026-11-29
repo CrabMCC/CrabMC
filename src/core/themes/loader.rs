@@ -69,6 +69,58 @@ struct RawThemeEntry {
     source_dir: Option<PathBuf>,
 }
 
+/// Carrega rapidamente apenas o tema ativo (e sua cadeia `base`, se houver),
+/// evitando fazer parse de todos os 14+ manifestos TOML durante a inicialização.
+pub fn load_theme_by_id(theme_id: &str, user_themes_dir: &Path) -> ResolvedTheme {
+    if let Some((_, toml_str)) = BUILTIN_THEMES.iter().find(|(id, _)| *id == theme_id) {
+        if let Ok(manifest) = parse_and_validate_manifest(toml_str) {
+            let mut raw_map = HashMap::new();
+            let base_id = manifest.metadata.base.clone();
+            raw_map.insert(
+                manifest.metadata.id.clone(),
+                RawThemeEntry {
+                    manifest,
+                    is_builtin: true,
+                    source_dir: None,
+                },
+            );
+            // Carrega apenas a cadeia de `base` referenciada pelo tema ativo.
+            let mut cursor = base_id;
+            while let Some(next_base) = cursor {
+                if raw_map.contains_key(&next_base) {
+                    break;
+                }
+                if let Some((_, base_toml)) = BUILTIN_THEMES.iter().find(|(id, _)| *id == next_base)
+                {
+                    if let Ok(base_manifest) = parse_and_validate_manifest(base_toml) {
+                        cursor = base_manifest.metadata.base.clone();
+                        raw_map.insert(
+                            base_manifest.metadata.id.clone(),
+                            RawThemeEntry {
+                                manifest: base_manifest,
+                                is_builtin: true,
+                                source_dir: None,
+                            },
+                        );
+                        continue;
+                    }
+                }
+                break;
+            }
+            let mut visited = HashSet::new();
+            if let Ok(resolved) = resolve_theme_recursive(theme_id, &raw_map, &mut visited) {
+                return resolved;
+            }
+        }
+    }
+
+    // Fallback completo para temas customizados do usuário (que podem herdar de qualquer tema).
+    discover_and_load_themes(user_themes_dir)
+        .into_iter()
+        .find(|t| t.id == theme_id)
+        .unwrap_or_default()
+}
+
 /// Descobre todos os temas oficiais embutidos e temas personalizados em `<data_dir>/themes/`,
 /// resolvendo herança (`base`), validando cores/caminhos e detectando ciclos.
 pub fn discover_and_load_themes(user_themes_dir: &Path) -> Vec<ResolvedTheme> {

@@ -2774,3 +2774,180 @@ msgstr "Atualizações disponíveis: {0}."
 
 msgid "|  Pack ID: "
 msgstr "|  ID do pacote: "
+
+msgid "Duplicate this instance (Ctrl+D)"
+msgstr "Duplicar esta instância (Ctrl+D)"
+
+msgid "Choose which files to export"
+msgstr "Escolher os arquivos que serão exportados"
+
+msgid "Export formats"
+msgstr "Formatos de exportação"
+
+msgid "Export Instance"
+msgstr "Exportar instância"
+
+msgid "Export Instance — Crab Launcher"
+msgstr "Exportar instância — Crab Launcher"
+
+msgid "Choose the files to include. Minecraft version and loader information are added automatically."
+msgstr "Escolha os arquivos que deseja incluir. A versão do Minecraft e os dados do modloader são adicionados automaticamente."
+
+msgid "Selected files are bundled as overrides. Only share files you have permission to distribute."
+msgstr "Os arquivos selecionados serão incluídos no pacote. Compartilhe apenas arquivos que você tem permissão para distribuir."
+
+msgid "File"
+msgstr "Arquivo"
+
+msgid "Size"
+msgstr "Tamanho"
+
+msgid "Select All"
+msgstr "Selecionar tudo"
+
+msgid "Clear Selection"
+msgstr "Limpar seleção"
+
+msgid "Reading instance files…"
+msgstr "Lendo os arquivos da instância…"
+
+msgid "Exporting instance…"
+msgstr "Exportando instância…"
+
+msgid "Finalizing archive…"
+msgstr "Finalizando o pacote…"
+
+msgid "Downloads Folder"
+msgstr "Pasta de downloads"
+
+msgid "Icon Packs"
+msgstr "Pacotes de ícones"
+
+msgid "Mods Cache"
+msgstr "Cache de mods"
+
+msgid "Searching…"
+msgstr "Buscando…"
+
+msgid "Searching modpacks…"
+msgstr "Buscando modpacks…"
+
+msgid "This instance will run vanilla Minecraft."
+msgstr "Esta instância executará o Minecraft sem modloader."
+
+msgid "Choose the language used throughout Crab Launcher."
+msgstr "Escolha o idioma usado em todo o Crab Launcher."
+
+msgid "Stop the instance before exporting."
+msgstr "Feche o jogo antes de exportar a instância."
+
+msgid "Exported instance to {0}."
+msgstr "Instância exportada para {0}."
+
+msgid "Enter the full filename to replace an existing archive."
+msgstr "Digite o nome completo para substituir um pacote existente."
+
+msgid "The instance is no longer available for export."
+msgstr "A instância não está mais disponível para exportação."
+
+msgid "Help"
+msgstr "Ajuda"
+
+msgid "Search for Updates"
+msgstr "Buscar atualizações"
+
+msgid "Updates"
+msgstr "Atualizações"
+
+msgid "Automatically check for updates"
+msgstr "Verificar atualizações automaticamente"
+
+msgid "Check for new versions of Crab Launcher every time the application starts."
+msgstr "Procure novas versões do Crab Launcher sempre que o aplicativo for iniciado."
+
+msgid "Crab Launcher Updates"
+msgstr "Atualizações do Crab Launcher"
+
+msgid "Checking for updates..."
+msgstr "Verificando atualizações..."
+
+msgid "Looking for new Crab Launcher versions on GitHub."
+msgstr "Buscando novas versões do Crab Launcher no GitHub."
+
+msgid "A new update is available!"
+msgstr "Uma nova atualização está disponível!"
+
+msgid "A fresh version of Crab Launcher is ready to download."
+msgstr "Uma nova versão do Crab Launcher está pronta para baixar."
+
+msgid "No matching package was found. See the release notes for installation options."
+msgstr "Nenhum pacote compatível foi encontrado. Consulte as notas da versão para ver as opções de instalação."
+
+msgid "You're up to date!"
+msgstr "Você está em dia!"
+
+msgid "You already have the latest version of Crab Launcher."
+msgstr "Você já tem a versão mais recente do Crab Launcher."
+
+msgid "Current: {0}"
+msgstr "Atual: {0}"
+
+msgid "New: {0}"
+msgstr "Nova: {0}"
+
+msgid "View Release Notes"
+msgstr "Ver notas da versão"
+
+msgid "Not Now"
+msgstr "Agora não"
+
+msgid "Update Now"
+msgstr "Atualizar agora"
+
+msgid "Open Download Folder"
+msgstr "Abrir pasta de downloads"
+
+msgid "Downloading Crab Launcher"
+msgstr "Baixando o Crab Launcher"
+
+msgid "Downloading and verifying the update..."
+msgstr "Baixando e verificando a atualização..."
+
+msgid "Could not open the download window."
+msgstr "Não foi possível abrir a janela de download."
+
+msgid "Could not open the update link or folder."
+msgstr "Não foi possível abrir o link ou a pasta da atualização."
+
+msgid "Could not check for updates"
+msgstr "Não foi possível verificar atualizações"
+
+msgid "Could not connect to GitHub Releases."
+msgstr "Não foi possível conectar ao GitHub Releases."
+
+msgid "GitHub Releases is temporarily unavailable."
+msgstr "O GitHub Releases está temporariamente indisponível."
+
+msgid "GitHub's request limit was reached. Please try again later."
+msgstr "O limite de requisições do GitHub foi atingido. Tente novamente mais tarde."
+
+msgid "The update failed its SHA-256 integrity check."
+msgstr "A atualização falhou na verificação de integridade SHA-256."
+
+msgid "The update was cancelled."
+msgstr "A atualização foi cancelada."
+
+msgid "Could not prepare or install the update."
+msgstr "Não foi possível preparar ou instalar a atualização."
+
+msgid "The update could not be installed"
+msgstr "Não foi possível instalar a atualização"
+
+msgid "The update is ready to install"
+msgstr "A atualização está pronta para instalar"
+
+msgid "Install the verified download manually: {0}"
+msgstr "Instale manualmente o arquivo verificado: {0}"
+
+msgid "Could not save the automatic updates preference."
+msgstr "Não foi possível salvar a preferência de atualizações automáticas."

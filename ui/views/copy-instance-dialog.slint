@@ -22,6 +22,7 @@ export component CopyInstanceWindow inherits Window {
     in-out property <bool> copy-resourcepacks: true;
     in-out property <bool> copy-screenshots: false;
     in-out property <string> error-message: "";
+    in property <bool> busy: false;
 
     callback confirm-clicked(string, string, bool, bool, bool, bool);
     callback cancel-clicked();
@@ -35,13 +36,13 @@ export component CopyInstanceWindow inherits Window {
         height: parent.height;
         heading: @tr("Copy Instance");
         subtitle: @tr("Duplicate this instance with selected folders.");
-        escape-pressed => { root.cancel-clicked(); }
+        escape-pressed => { if (!root.busy) { root.cancel-clicked(); } }
 
         name-field := CrabTextInput {
             text <=> root.new-name;
             placeholder: @tr("New instance name...");
             accepted => {
-                if (root.new-name != "") {
+                if (root.new-name != "" && !root.busy) {
                     root.confirm-clicked(
                         root.source-instance-id,
                         root.new-name,
@@ -83,6 +84,7 @@ export component CopyInstanceWindow inherits Window {
                 icon: Theme.icon-x;
                 has-icon: true;
                 variant: "secondary";
+                enabled: !root.busy;
                 clicked => { root.cancel-clicked(); }
             }
 
@@ -91,7 +93,7 @@ export component CopyInstanceWindow inherits Window {
                 icon: Theme.icon-copy;
                 has-icon: true;
                 variant: "primary";
-                enabled: root.new-name != "";
+                enabled: root.new-name != "" && !root.busy;
                 clicked => {
                     root.confirm-clicked(
                         root.source-instance-id,

@@ -12,6 +12,9 @@ export component InstanceCard inherits Rectangle {
     in property <string> install-status: "not_installed";
     in property <bool> is-running: false;
     in property <bool> selected: false;
+    in property <bool> interactive: true;
+    in property <bool> draggable: false;
+    in property <bool> drag-preview: false;
 
     // Preferências de aparência do grid (Settings -> Appearance -> Instance Grid)
     in property <length> icon-px: 44px;
@@ -26,6 +29,11 @@ export component InstanceCard inherits Rectangle {
     callback drag-started(string, length, length);
     callback drag-moved(length, length);
     callback drag-ended(length, length);
+    callback drag-cancelled();
+    callback wheel-select(length) -> bool;
+    callback reveal-selection();
+
+    changed selected => { if (root.selected) { root.reveal-selection(); } }
 
     private property <bool> left-down: false;
     private property <bool> dragging: false;
@@ -37,7 +45,12 @@ export component InstanceCard inherits Rectangle {
     background: transparent;
 
     touch := TouchArea {
+        enabled: root.interactive;
         mouse-cursor: root.dragging ? grabbing : pointer;
+        scroll-event(ev) => {
+            if (root.wheel-select(ev.delta-y)) { return accept; }
+            reject
+        }
         clicked => {
             if (!root.dragging) {
                 root.clicked();
@@ -60,7 +73,9 @@ export component InstanceCard inherits Rectangle {
                 root.press-x = self.mouse-x;
                 root.press-y = self.mouse-y;
             } else if (ev.kind == PointerEventKind.up || ev.kind == PointerEventKind.cancel) {
-                if (root.dragging) {
+                if (root.dragging && ev.kind == PointerEventKind.cancel) {
+                    root.drag-cancelled();
+                } else if (root.dragging) {
                     root.drag-ended(
                         self.absolute-position.x + self.mouse-x,
                         self.absolute-position.y + self.mouse-y
@@ -71,7 +86,7 @@ export component InstanceCard inherits Rectangle {
             }
         }
         moved => {
-            if (root.left-down && !root.dragging) {
+            if (root.draggable && root.left-down && !root.dragging) {
                 if (abs(self.mouse-x - root.press-x) > 8px || abs(self.mouse-y - root.press-y) > 8px) {
                     root.dragging = true;
                     root.drag-started(
@@ -167,7 +182,9 @@ export component InstanceCard inherits Rectangle {
                 border-radius: Theme.radius-sm;
                 background: root.selected
                     ? Theme.accent
-                    : touch.has-hover
+                    : root.drag-preview
+                        ? Theme.bg-secondary
+                        : touch.has-hover
                         ? Theme.bg-interactive
                         : transparent;
 

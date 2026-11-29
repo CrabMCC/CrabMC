@@ -117,10 +117,7 @@ pub(super) fn wire(main_window: &MainWindow, menu_window: &Rc<ContextMenuWindow>
                 "inst:summary" => main.invoke_view_launch_config_clicked(inst_id),
                 "inst:group" => main.invoke_change_group_clicked(inst_id),
                 "inst:folder" => main.invoke_open_folder_clicked(inst_id),
-                "inst:copy" => {
-                    main.set_copy_new_name(localization::template("{0} Copy", &[&inst_name]));
-                    main.set_show_copy_dialog(true);
-                }
+                "inst:copy" => main.invoke_request_copy_instance_dialog(inst_id, inst_name),
                 "inst:repair" => main.invoke_repair_instance_clicked(inst_id),
                 "inst:delete" => main.invoke_request_delete_instance_dialog(inst_id, inst_name),
                 "grp:rename" => {

@@ -118,6 +118,46 @@ pub async fn load_config(paths: &AppPaths) -> LauncherConfig {
     }
 }
 
+/// Carrega `config.json` de forma síncrona rápida para o bootstrap imediato da interface.
+/// Retorna `(config, needs_persist)` para que a gravação inicial/migração possa ocorrer em background.
+pub fn load_config_sync(paths: &AppPaths) -> (LauncherConfig, bool) {
+    let path = paths.config_file();
+    if !path.exists() {
+        let mut default = LauncherConfig::default();
+        if !has_existing_launcher_data_sync(paths) {
+            default.setup = crate::core::config::SetupSettings::initial();
+        }
+        return (default, true);
+    }
+
+    match std::fs::read(&path)
+        .ok()
+        .and_then(|bytes| serde_json::from_slice::<LauncherConfig>(&bytes).ok())
+    {
+        Some(mut cfg) => {
+            let migrated = cfg.migrate();
+            (cfg, migrated)
+        }
+        None => {
+            warn!(
+                "Invalid or corrupted config.json at {}. Falling back to defaults.",
+                path.display()
+            );
+            (LauncherConfig::default(), false)
+        }
+    }
+}
+
+fn has_existing_launcher_data_sync(paths: &AppPaths) -> bool {
+    if paths.accounts_file().exists() || paths.groups_file().exists() {
+        return true;
+    }
+    let Ok(mut entries) = std::fs::read_dir(paths.instances_dir()) else {
+        return false;
+    };
+    matches!(entries.next(), Some(Ok(_)))
+}
+
 /// Persiste `config.json`.
 pub async fn save_config(paths: &AppPaths, config: &LauncherConfig) -> Result<()> {
     write_json_atomic(&paths.config_file(), config).await

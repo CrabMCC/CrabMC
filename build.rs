@@ -16,6 +16,8 @@ fn main() {
     std::fs::write(out_dir.join("translations_pt_br.rs"), translations)
         .expect("Failed to bundle pt-BR catalog for Rust");
 
+    bundle_instance_icons(&out_dir);
+
     let config = slint_build::CompilerConfiguration::new()
         .with_bundled_translations("ui/translations")
         .with_default_translation_context(slint_build::DefaultTranslationContext::None);
@@ -36,4 +38,50 @@ fn main() {
         res.compile()
             .expect("Failed to compile Windows icon and version resources");
     }
+}
+
+fn bundle_instance_icons(out_dir: &std::path::Path) {
+    use std::fmt::Write;
+    let dir = "assets/icons/instances";
+    println!("cargo:rerun-if-changed={dir}");
+    let mut paths = std::fs::read_dir(dir)
+        .expect("Failed to read built-in instance icons")
+        .map(|entry| entry.expect("Failed to read icon entry").path())
+        .filter(|path| path.is_file())
+        .collect::<Vec<_>>();
+    paths.sort_unstable();
+    let mut catalog = String::from("&[\n");
+    for path in paths {
+        let Some(format) = path.extension().and_then(|ext| ext.to_str()) else {
+            continue;
+        };
+        let format = format.to_ascii_lowercase();
+        if !matches!(format.as_str(), "png" | "svg" | "webp" | "jpg" | "jpeg") {
+            continue;
+        }
+        let filename = path
+            .file_name()
+            .and_then(|name| name.to_str())
+            .expect("Instance icon names must be UTF-8");
+        let label = path
+            .file_stem()
+            .and_then(|name| name.to_str())
+            .unwrap_or(filename);
+        let absolute = path
+            .canonicalize()
+            .expect("Failed to resolve instance icon path");
+        println!("cargo:rerun-if-changed={}", path.display());
+        writeln!(
+            catalog,
+            "    ({:?}, {:?}, {:?}, include_bytes!({:?})),",
+            format!("builtin:{filename}"),
+            label,
+            format,
+            absolute
+        )
+        .unwrap();
+    }
+    catalog.push_str("]\n");
+    std::fs::write(out_dir.join("instance_icons.rs"), catalog)
+        .expect("Failed to bundle instance icons");
 }

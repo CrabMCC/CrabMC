@@ -9,7 +9,16 @@ use tracing::error;
 use tracing_subscriber::EnvFilter;
 
 fn main() {
+    let started_at = std::time::Instant::now();
     let args: Vec<String> = std::env::args().collect();
+
+    if args.len() == 2 && args[1] == "--apply-launcher-update" {
+        if let Err(err) = crab_launcher::services::updates::run_helper() {
+            eprintln!("{err}");
+            std::process::exit(1);
+        }
+        return;
+    }
 
     if args.len() == 2 && (args[1] == "--version" || args[1] == "-V") {
         println!("crab-launcher {}", env!("CARGO_PKG_VERSION"));
@@ -38,12 +47,18 @@ fn main() {
         )
         .init();
 
+    let t_rt = std::time::Instant::now();
     let runtime = tokio::runtime::Builder::new_multi_thread()
         .enable_all()
         .build()
         .expect("Failed to initialize Tokio runtime");
+    tracing::info!(
+        "[startup] +{:>5}ms | step={:>4}ms | tokio_runtime_init",
+        started_at.elapsed().as_millis(),
+        t_rt.elapsed().as_millis()
+    );
 
-    if let Err(err) = app::run(runtime.handle().clone()) {
+    if let Err(err) = app::run(runtime.handle().clone(), started_at) {
         error!("Application error: {err}");
         std::process::exit(1);
     }

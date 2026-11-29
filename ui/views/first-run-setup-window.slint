@@ -4,6 +4,7 @@ import { Strings } from "../strings.slint";
 import { CrabButton } from "../components/button.slint";
 import { CrabRadioButton } from "../components/radio.slint";
 import { CrabStatusBanner } from "../components/status-banner.slint";
+import { CrabLanguageRow } from "../components/language-row.slint";
 import {
     JavaRuntimeItem,
     ThemeItem,
@@ -418,72 +419,14 @@ export component FirstRunSetupWindow inherits Window {
                         clip: true;
 
                         ListView {
-                            for opt in root.language-options: Rectangle {
+                            for opt in root.language-options: CrabLanguageRow {
                                 height: 58px;
-                                background: root.selected-language == opt.id
-                                    ? Theme.accent-muted
-                                    : lang-touch.has-hover ? Theme.bg-interactive : transparent;
-
-                                lang-touch := TouchArea {
-                                    mouse-cursor: pointer;
-                                    clicked => {
-                                        root.selected-language = opt.id;
-                                        root.language-selected(opt.id);
-                                    }
-                                }
-
-                                HorizontalLayout {
-                                    padding-left: 18px;
-                                    padding-right: 18px;
-                                    spacing: 14px;
-
-                                    Rectangle {
-                                        width: 50px;
-                                        height: 26px;
-                                        y: (parent.height - self.height) / 2;
-                                        border-radius: 6px;
-                                        background: root.selected-language == opt.id
-                                            ? Theme.accent
-                                            : Theme.bg-interactive;
-                                        horizontal-stretch: 0;
-
-                                        Text {
-                                            text: opt.id == "pt-BR" ? "PT-BR" : "EN";
-                                            font-size: Theme.font-xs;
-                                            font-weight: 700;
-                                            color: root.selected-language == opt.id
-                                                ? Theme.text-on-accent
-                                                : Theme.text-secondary;
-                                            horizontal-alignment: center;
-                                            vertical-alignment: center;
-                                        }
-                                    }
-
-                                    Text {
-                                        text: opt.label;
-                                        font-size: Theme.font-md;
-                                        font-weight: root.selected-language == opt.id ? 600 : 500;
-                                        color: root.selected-language == opt.id ? Theme.accent : Theme.text-primary;
-                                        horizontal-stretch: 1;
-                                        vertical-alignment: center;
-                                    }
-
-                                    if root.selected-language == opt.id: VerticalLayout {
-                                        alignment: center;
-                                        Image {
-                                            source: Theme.icon-check;
-                                            width: 16px;
-                                            height: 16px;
-                                            colorize: Theme.accent;
-                                        }
-                                    }
-                                }
-
-                                Rectangle {
-                                    y: parent.height - 1px;
-                                    height: 1px;
-                                    width: parent.width;
-                                    background: Theme.border-subtle;
+                                locale: opt.id;
+                                label: opt.label;
+                                selected: root.selected-language == opt.id;
+                                clicked => {
+                                    root.selected-language = opt.id;
+                                    root.language-selected(opt.id);
                                 }
                             }
                         }
@@ -508,7 +451,7 @@ export component FirstRunSetupWindow inherits Window {
                     easing: ease-out;
                 }
 
-                VerticalLayout {
+                if root.current-step == 2: VerticalLayout {
                     padding-left: 28px;
                     padding-right: 28px;
                     padding-top: 24px;
@@ -983,7 +926,7 @@ export component FirstRunSetupWindow inherits Window {
                     easing: ease-out;
                 }
 
-                VerticalLayout {
+                if root.current-step == 3: VerticalLayout {
                     padding-left: 28px;
                     padding-right: 28px;
                     padding-top: 24px;
@@ -1220,7 +1163,7 @@ export component FirstRunSetupWindow inherits Window {
                     easing: ease-out;
                 }
 
-                VerticalLayout {
+                if root.current-step == 4: VerticalLayout {
                     padding-left: 28px;
                     padding-right: 28px;
                     padding-top: 24px;
@@ -1337,7 +1280,7 @@ export component FirstRunSetupWindow inherits Window {
                                     VerticalLayout {
                                         alignment: center;
                                         Image {
-                                            source: acc.avatar.width > 0 ? acc.avatar : @image-url("../../assets/icons/misc/steve-head.svg");
+                                            source: acc.avatar.width > 0 ? acc.avatar : @image-url("../../assets/icons/misc/steve-head.png");
                                             width: 26px;
                                             height: 26px;
                                             image-fit: contain;

@@ -57,6 +57,7 @@ export component ContextMenuItem inherits Rectangle {
     in property <string> text;
     in property <string> shortcut: "";
     in property <image> icon;
+    in property <bool> preserve-icon-colors: false;
     in property <bool> has-icon: true;
     in property <bool> enabled: true;
     in property <bool> danger: false;
@@ -101,7 +102,7 @@ export component ContextMenuItem inherits Rectangle {
                 source: root.icon;
                 width: 15px;
                 height: 15px;
-                colorize: !root.enabled
+                colorize: root.preserve-icon-colors ? transparent : !root.enabled
                     ? Theme.text-disabled
                     : root.danger
                         ? (item-touch.has-hover ? Theme.error-text : Theme.icon-secondary)

@@ -577,17 +577,13 @@ impl InstanceManager {
         Ok(metadata)
     }
 
-    /// Atualiza nome, grupo e sobrescritas individuais da instância.
+    /// Atualiza as sobrescritas individuais sem alterar o nome ou o grupo.
     pub async fn update_instance_settings(
         &self,
         id: &str,
-        new_name: &str,
-        group_id: Option<String>,
         overrides: crate::core::instance::InstanceOverrides,
     ) -> Result<InstanceMetadata> {
         let mut metadata = self.find_by_id(id).await?;
-        metadata.rename(new_name)?;
-        metadata.group_id = group_id;
         metadata.overrides = overrides;
         metadata.updated_at = chrono::Utc::now();
         let metadata_path = self.paths.instance_metadata_file(&metadata.dir_name);

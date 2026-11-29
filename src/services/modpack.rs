@@ -1,7 +1,7 @@
 use std::{
     collections::{BTreeMap, HashMap},
     fs::File,
-    io::Read,
+    io::{Read, Write},
     path::{Path, PathBuf},
     sync::{
         atomic::{AtomicU64, AtomicUsize, Ordering},
@@ -29,6 +29,235 @@ use crate::{
 const ARCHIVE_LIMIT: u64 = 1024 * 1024 * 1024;
 const ICON_LIMIT: u64 = 4 * 1024 * 1024;
 const MODRINTH_API_BASE: &str = "https://api.modrinth.com/v2";
+
+#[derive(Clone, Copy)]
+pub enum ExportFormat {
+    CrabZip,
+    Modrinth,
+}
+
+impl ExportFormat {
+    pub fn extension(self) -> &'static str {
+        match self {
+            Self::CrabZip => "zip",
+            Self::Modrinth => "mrpack",
+        }
+    }
+}
+
+pub struct ExportFile {
+    pub path: String,
+    pub size: u64,
+    pub included: bool,
+}
+
+pub fn export_files(game: &Path, format: ExportFormat) -> Result<Vec<ExportFile>> {
+    let mut files = Vec::new();
+    let mut directories = vec![(game.to_path_buf(), String::new())];
+    while let Some((directory, prefix)) = directories.pop() {
+        let entries = match std::fs::read_dir(&directory) {
+            Err(err) if directory == game && err.kind() == std::io::ErrorKind::NotFound => {
+                return Ok(files);
+            }
+            result => result.map_err(error)?,
+        };
+        for entry in entries {
+            let entry = entry.map_err(error)?;
+            let name = entry.file_name();
+            let Some(name) = name.to_str() else { continue };
+            if name.starts_with('.')
+                || matches!(
+                    name,
+                    "session.lock" | "usercache.json" | "usernamecache.json"
+                )
+            {
+                continue;
+            }
+            let relative = format!("{prefix}{name}");
+            if safe_path(&relative).is_err() {
+                continue;
+            }
+            let kind = entry.file_type().map_err(error)?;
+            if kind.is_dir() {
+                directories.push((entry.path(), format!("{relative}/")));
+            } else if kind.is_file() {
+                let category = relative.split('/').next().unwrap_or_default();
+                let personal = matches!(
+                    category,
+                    "saves"
+                        | "screenshots"
+                        | "logs"
+                        | "crash-reports"
+                        | "backups"
+                        | "servers.dat"
+                        | "servers.dat_old"
+                        | "options.txt"
+                );
+                let redistributed = matches!(category, "mods" | "resourcepacks" | "shaderpacks");
+                files.push(ExportFile {
+                    path: relative,
+                    size: entry.metadata().map_err(error)?.len(),
+                    included: !(personal
+                        || redistributed && matches!(format, ExportFormat::Modrinth)),
+                });
+            }
+        }
+    }
+    files.sort_unstable_by(|a, b| a.path.cmp(&b.path));
+    Ok(files)
+}
+
+pub fn export_instance(
+    instance: &crate::core::instance::InstanceMetadata,
+    game: &Path,
+    format: ExportFormat,
+    selected: &[String],
+    destination: &Path,
+    mut progress: impl FnMut(usize, Option<&str>),
+    cancellation: &tokio_util::sync::CancellationToken,
+) -> Result<()> {
+    let loader = instance.modloader_spec.as_ref();
+    if !safe_version(&instance.minecraft_version)
+        || loader.is_some_and(|l| !safe_version(&l.version))
+    {
+        return Err(error("Missing or invalid Minecraft/modloader version."));
+    }
+    let (metadata, prefix) = match format {
+        ExportFormat::CrabZip => {
+            let mut components = vec![serde_json::json!({
+                "uid": "net.minecraft", "version": instance.minecraft_version,
+            })];
+            if let Some(loader) = loader {
+                components.push(
+                    serde_json::json!({ "uid": loader.kind.uid(), "version": loader.version }),
+                );
+            }
+            (
+                vec![
+                    (
+                        "instance.cfg",
+                        format!(
+                            "[General]\nname={}\n",
+                            instance.name.replace(['\n', '\r'], " ")
+                        )
+                        .into_bytes(),
+                    ),
+                    (
+                        "mmc-pack.json",
+                        serde_json::to_vec_pretty(&serde_json::json!({
+                            "formatVersion": 1, "components": components,
+                        }))?,
+                    ),
+                ],
+                ".minecraft/",
+            )
+        }
+        ExportFormat::Modrinth => {
+            let mut dependencies =
+                BTreeMap::from([("minecraft", instance.minecraft_version.as_str())]);
+            if let Some(loader) = loader {
+                let key = match loader.kind {
+                    ModloaderKind::Fabric => "fabric-loader",
+                    ModloaderKind::Quilt => "quilt-loader",
+                    ModloaderKind::Forge => "forge",
+                    ModloaderKind::NeoForge => "neoforge",
+                    ModloaderKind::LiteLoader => {
+                        return Err(error(
+                            "LiteLoader is not supported by the Modrinth pack format.",
+                        ))
+                    }
+                };
+                dependencies.insert(key, &loader.version);
+            }
+            (
+                vec![(
+                    "modrinth.index.json",
+                    serde_json::to_vec_pretty(&serde_json::json!({
+                        "formatVersion": 1, "game": "minecraft", "versionId": "1.0.0",
+                        "name": instance.name, "dependencies": dependencies, "files": [],
+                    }))?,
+                )],
+                "client-overrides/",
+            )
+        }
+    };
+    let parent = destination
+        .parent()
+        .ok_or_else(|| error("Invalid export destination."))?;
+    let game = if game.exists() {
+        Some(game.canonicalize().map_err(error)?)
+    } else {
+        None
+    };
+    if let Some(game) = &game {
+        if parent.canonicalize().map_err(error)?.starts_with(game) {
+            return Err(error(
+                "Choose a destination outside the instance game folder.",
+            ));
+        }
+    }
+
+    let mut temporary = tempfile::NamedTempFile::new_in(parent).map_err(error)?;
+    let mut zip = zip::ZipWriter::new(temporary.as_file_mut());
+    let options = zip::write::SimpleFileOptions::default()
+        .compression_method(zip::CompressionMethod::Deflated);
+    for (name, contents) in metadata {
+        zip.start_file(name, options).map_err(error)?;
+        zip.write_all(&contents).map_err(error)?;
+    }
+    let mut total = 0;
+    let mut buffer = vec![0; 128 * 1024];
+    for (index, path) in selected.iter().enumerate() {
+        progress(index, Some(path));
+        let root = game
+            .as_ref()
+            .ok_or_else(|| error("The instance game folder is missing."))?;
+        let source = root.join(safe_path(path)?);
+        if source.canonicalize().map_err(error)? != source || !source.is_file() {
+            return Err(error(
+                "An export file changed or points to a symbolic link.",
+            ));
+        }
+        let limit = 4 * ARCHIVE_LIMIT - total;
+        let file = File::open(&source).map_err(error)?;
+        if file.metadata().map_err(error)?.len() > limit {
+            return Err(error("Selected instance files exceed 4 GiB."));
+        }
+        zip.start_file(format!("{prefix}{path}"), options)
+            .map_err(error)?;
+        let mut source = file.take(limit + 1);
+        let mut copied = 0;
+        loop {
+            if cancellation.is_cancelled() {
+                return Err(LauncherError::Cancelled);
+            }
+            let count = source.read(&mut buffer).map_err(error)?;
+            if count == 0 {
+                break;
+            }
+            zip.write_all(&buffer[..count]).map_err(error)?;
+            copied += count as u64;
+        }
+        if copied > limit {
+            return Err(error("Selected instance files exceed 4 GiB."));
+        }
+        total += copied;
+    }
+    progress(selected.len(), None);
+    if cancellation.is_cancelled() {
+        return Err(LauncherError::Cancelled);
+    }
+    zip.finish().map_err(error)?;
+    if temporary.as_file().metadata().map_err(error)?.len() > ARCHIVE_LIMIT {
+        return Err(error("Modpack archive exceeds 1 GiB."));
+    }
+    temporary.as_file().sync_all().map_err(error)?;
+    if cancellation.is_cancelled() {
+        return Err(LauncherError::Cancelled);
+    }
+    temporary.persist(destination).map_err(error)?;
+    Ok(())
+}
 
 fn error(message: impl ToString) -> LauncherError {
     LauncherError::Launch(message.to_string())
@@ -992,6 +1221,92 @@ mod tests {
         "name":"Test Pack","game":"minecraft","formatVersion":1,
         "dependencies":{"minecraft":"1.20.1","fabric-loader":"0.16.10"},"files":[]
     }"#;
+
+    #[test]
+    fn exports_selected_files_and_importable_metadata_in_both_formats() {
+        use crate::core::{
+            components::model::ModloaderSpec, instance::InstanceMetadata, version::VersionType,
+        };
+
+        let tmp = tempfile::tempdir().unwrap();
+        let game = tmp.path().join("game");
+        for folder in ["config", "mods", "saves"] {
+            std::fs::create_dir_all(game.join(folder)).unwrap();
+            std::fs::write(game.join(folder).join("example"), folder).unwrap();
+        }
+        std::fs::write(game.join("saves/session.lock"), b"lock").unwrap();
+        let mut instance =
+            InstanceMetadata::new("Example", "1.20.1", VersionType::Release, "example").unwrap();
+        instance.modloader_spec = Some(ModloaderSpec {
+            kind: ModloaderKind::Fabric,
+            version: "0.16.10".into(),
+        });
+
+        for (format, prefix) in [
+            (ExportFormat::CrabZip, ".minecraft"),
+            (ExportFormat::Modrinth, "client-overrides"),
+        ] {
+            let files = export_files(&game, format).unwrap();
+            assert_eq!(files.len(), 3);
+            assert!(files[0].included);
+            assert_eq!(files[1].included, matches!(format, ExportFormat::CrabZip));
+            assert!(!files[2].included);
+
+            let destination = tmp.path().join(format!("pack.{}", format.extension()));
+            let mut milestones = Vec::new();
+            export_instance(
+                &instance,
+                &game,
+                format,
+                &["config/example".into()],
+                &destination,
+                |completed, file| milestones.push((completed, file.map(str::to_owned))),
+                &Default::default(),
+            )
+            .unwrap();
+            assert_eq!(milestones, [(0, Some("config/example".into())), (1, None)]);
+            let pack = inspect(&destination).unwrap();
+            assert_eq!(pack.name, instance.name);
+            assert_eq!(pack.minecraft, instance.minecraft_version);
+            assert_eq!(pack.loader, Some((ModloaderKind::Fabric, "0.16.10".into())));
+
+            let mut zip = archive(&destination).unwrap();
+            assert_eq!(
+                entry(&mut zip, &format!("{prefix}/config/example"), 100)
+                    .unwrap()
+                    .unwrap(),
+                b"config"
+            );
+            assert!(entry(&mut zip, &format!("{prefix}/mods/example"), 100)
+                .unwrap()
+                .is_none());
+            let original = std::fs::read(&destination).unwrap();
+            assert!(export_instance(
+                &instance,
+                &game,
+                format,
+                &["config/deleted".into()],
+                &destination,
+                |_, _| {},
+                &Default::default(),
+            )
+            .is_err());
+            let cancellation = tokio_util::sync::CancellationToken::new();
+            assert!(matches!(
+                export_instance(
+                    &instance,
+                    &game,
+                    format,
+                    &["config/example".into()],
+                    &destination,
+                    |_, _| cancellation.cancel(),
+                    &cancellation,
+                ),
+                Err(LauncherError::Cancelled)
+            ));
+            assert_eq!(std::fs::read(destination).unwrap(), original);
+        }
+    }
 
     #[tokio::test]
     async fn modpack_import_persists_name_icon_and_client_overrides() {

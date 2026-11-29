@@ -97,6 +97,32 @@ pub(super) fn begin_session(
             tp.set_download_items(ModelRc::from(Rc::new(VecModel::from(rows))));
             tp.set_elapsed_seconds(0);
             tp.set_is_finished(false);
+            let centered_over_setup = SETUP_WIN.with(|cell| {
+                if let Some(setup) = cell.borrow().as_ref().and_then(|w| w.upgrade()) {
+                    if setup.window().is_visible() {
+                        window_positioning::position_over_parent_before_show(
+                            tp.window(),
+                            setup.window(),
+                            580.0,
+                            390.0,
+                        );
+                        return true;
+                    }
+                }
+                false
+            });
+            if !centered_over_setup {
+                MAIN_WIN.with(|cell| {
+                    if let Some(main) = cell.borrow().as_ref().and_then(|w| w.upgrade()) {
+                        window_positioning::position_over_parent_before_show(
+                            tp.window(),
+                            main.window(),
+                            580.0,
+                            390.0,
+                        );
+                    }
+                });
+            }
             let _ = tp.show();
         });
     });
@@ -190,7 +216,7 @@ pub(super) fn finish_session(op_id: u64, outcome: std::result::Result<(), (bool,
                     tp.set_is_paused(false);
                     tp.set_is_cancelling(false);
                     tp.set_is_finished(true);
-                    let _ = tp.hide();
+                    window_sizes::hide(tp.window());
                 }
                 Err((is_cancelled, msg)) => {
                     let row_status = if *is_cancelled { "Cancelled" } else { "Failed" };

@@ -16,6 +16,12 @@ pub struct PerformanceTweaks {
     pub use_zink: bool,
 }
 
+impl PerformanceTweaks {
+    pub fn any_enabled(&self) -> bool {
+        self.enable_gamemode || self.enable_mangohud || self.use_discrete_gpu || self.use_zink
+    }
+}
+
 /// Estado real de disponibilidade de uma ferramenta externa no sistema.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ToolAvailability {
@@ -141,6 +147,37 @@ pub struct SystemCapabilities {
     pub vulkan_detail: String,
     pub zink: ToolAvailability,
     pub gpu: GpuDetectionReport,
+}
+
+impl SystemCapabilities {
+    /// Estado inicial leve (sem subprocessos ou I/O) usado até a detecção em segundo plano concluir.
+    pub fn placeholder() -> Self {
+        Self {
+            os_name: format!("{} ({})", std::env::consts::OS, std::env::consts::ARCH),
+            cpu_arch: std::env::consts::ARCH.to_string(),
+            display_session: if cfg!(target_os = "windows") {
+                "Win32".to_string()
+            } else {
+                "Detecting...".to_string()
+            },
+            gamemode: ToolAvailability::Unavailable("Detecting...".to_string()),
+            gamemode_executable: None,
+            mangohud: ToolAvailability::Unavailable("Detecting...".to_string()),
+            mangohud_executable: None,
+            mangohud_config_path: None,
+            vulkan_available: false,
+            vulkan_detail: "Detecting...".to_string(),
+            zink: ToolAvailability::Unavailable("Detecting...".to_string()),
+            gpu: GpuDetectionReport {
+                integrated_gpu: None,
+                discrete_gpu: None,
+                all_gpus: Vec::new(),
+                offload_method: GpuOffloadMethod::None,
+                switcherooctl_available: false,
+                detail: "Detecting graphics adapters...".to_string(),
+            },
+        }
+    }
 }
 
 /// Wrapper externo a ser encadeado antes do executável Java (sem shell).

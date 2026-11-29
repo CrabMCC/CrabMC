@@ -29,6 +29,13 @@ export component ConsoleWindow inherits Window {
     in-out property <bool> copied-feedback: false;
     in-out property <string> search-query: "";
     in-out property <bool> autoscroll: true;
+    changed autoscroll => { root.follow-log(); }
+
+    public function follow-log() {
+        if (root.autoscroll && root.lines.length > 0) {
+            log-list.ensure-row-visible(root.lines.length - 1, ScrollBehavior.instant);
+        }
+    }
     in-out property <bool> word-wrap: true;
     in property <bool> show-timestamps: true;
     in property <bool> colorize-levels: true;
@@ -324,7 +331,7 @@ export component ConsoleWindow inherits Window {
                 }
             }
 
-            ListView {
+            log-list := ListView {
                 width: parent.width;
                 height: parent.height;
 

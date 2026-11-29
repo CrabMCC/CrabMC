@@ -1,24 +1,38 @@
 use super::*;
 
 pub(super) fn sync_setup_window(win: &FirstRunSetupWindow, svc: &Services) {
-    let language_options: Vec<SetupLanguageOption> = build_language_options()
-        .into_iter()
-        .map(|opt| SetupLanguageOption {
-            id: opt.id,
-            label: opt.label,
-        })
-        .collect();
-    win.set_language_options(ModelRc::from(Rc::new(VecModel::from(language_options))));
+    let step = win.get_current_step();
+    let needs_appearance_models = step == 2;
 
-    let font_options: Vec<InterfaceFontOption> = InterfaceFont::ALL
-        .map(|font| InterfaceFontOption {
-            label: font.label().into(),
-            family: font.family().into(),
-        })
-        .to_vec();
-    win.set_interface_font_options(ModelRc::from(Rc::new(VecModel::from(font_options))));
+    if step == 1 || win.get_language_options().row_count() == 0 {
+        let language_options: Vec<SetupLanguageOption> = build_language_options()
+            .into_iter()
+            .map(|opt| SetupLanguageOption {
+                id: opt.id,
+                label: opt.label,
+            })
+            .collect();
+        win.set_language_options(ModelRc::from(Rc::new(VecModel::from(language_options))));
+    }
 
-    let packs = discover_icon_packs(&svc.paths.icon_packs_dir());
+    if needs_appearance_models {
+        ensure_all_themes_loaded(svc);
+        if win.get_interface_font_options().row_count() == 0 {
+            let font_options: Vec<InterfaceFontOption> = InterfaceFont::ALL
+                .map(|font| InterfaceFontOption {
+                    label: font.label().into(),
+                    family: font.family().into(),
+                })
+                .to_vec();
+            win.set_interface_font_options(ModelRc::from(Rc::new(VecModel::from(font_options))));
+        }
+    }
+
+    let packs = if needs_appearance_models || step == 5 {
+        Some(discover_icon_packs(&svc.paths.icon_packs_dir()))
+    } else {
+        None
+    };
 
     if let Ok(guard) = svc.state.lock() {
         let cfg = &guard.config;
@@ -27,57 +41,63 @@ pub(super) fn sync_setup_window(win: &FirstRunSetupWindow, svc: &Services) {
         win.set_selected_language_label(SharedString::from(language_display_label(lang_id)));
 
         let active_theme_id = cfg.appearance.theme_id.as_str();
-        let theme_items: Vec<ThemeItem> = guard
-            .themes
-            .iter()
-            .map(|t| ThemeItem {
-                id: SharedString::from(&t.id),
-                name: SharedString::from(&t.name),
-                author: SharedString::from(&t.author),
-                version: SharedString::from(&t.version),
-                description: SharedString::from(&t.description),
-                is_builtin: t.is_builtin,
-                is_active: t.id == active_theme_id,
-                swatch_bg: to_slint_color(t.bg_primary),
-                swatch_surface: to_slint_color(t.bg_secondary),
-                swatch_border: to_slint_color(t.border),
-                swatch_accent: to_slint_color(t.accent),
-                swatch_text: to_slint_color(t.text_primary),
-                swatch_text_sec: to_slint_color(t.text_secondary),
-            })
-            .collect();
         let theme_name = guard
             .themes
             .iter()
             .find(|t| t.id == active_theme_id)
             .map(|t| t.name.clone())
             .unwrap_or_else(|| active_theme_id.to_string());
-        win.set_themes(ModelRc::from(Rc::new(VecModel::from(theme_items))));
+        if needs_appearance_models {
+            let theme_items: Vec<ThemeItem> = guard
+                .themes
+                .iter()
+                .map(|t| ThemeItem {
+                    id: SharedString::from(&t.id),
+                    name: SharedString::from(&t.name),
+                    author: SharedString::from(&t.author),
+                    version: SharedString::from(&t.version),
+                    description: SharedString::from(&t.description),
+                    is_builtin: t.is_builtin,
+                    is_active: t.id == active_theme_id,
+                    swatch_bg: to_slint_color(t.bg_primary),
+                    swatch_surface: to_slint_color(t.bg_secondary),
+                    swatch_border: to_slint_color(t.border),
+                    swatch_accent: to_slint_color(t.accent),
+                    swatch_text: to_slint_color(t.text_primary),
+                    swatch_text_sec: to_slint_color(t.text_secondary),
+                })
+                .collect();
+            win.set_themes(ModelRc::from(Rc::new(VecModel::from(theme_items))));
+        }
         win.set_selected_theme_id(SharedString::from(active_theme_id));
         win.set_selected_theme_name(SharedString::from(theme_name));
 
         let active_pack_id = cfg.appearance.icon_pack_id.as_str();
-        let pack_name = packs
-            .iter()
-            .find(|p| p.id == active_pack_id)
-            .map(|p| p.name.clone())
-            .unwrap_or_else(|| active_pack_id.to_string());
-        let pack_items: Vec<IconPackItem> = packs
-            .into_iter()
-            .map(|p| IconPackItem {
-                is_active: p.id == active_pack_id,
-                id: SharedString::from(p.id),
-                name: SharedString::from(p.name),
-                author: SharedString::from(p.author),
-            })
-            .collect();
-        win.set_icon_packs(ModelRc::from(Rc::new(VecModel::from(pack_items))));
+        if let Some(packs) = packs {
+            let pack_name = packs
+                .iter()
+                .find(|p| p.id == active_pack_id)
+                .map(|p| p.name.clone())
+                .unwrap_or_else(|| active_pack_id.to_string());
+            win.set_selected_icon_pack_name(SharedString::from(pack_name));
+            if needs_appearance_models {
+                let pack_items: Vec<IconPackItem> = packs
+                    .into_iter()
+                    .map(|p| IconPackItem {
+                        is_active: p.id == active_pack_id,
+                        id: SharedString::from(p.id),
+                        name: SharedString::from(p.name),
+                        author: SharedString::from(p.author),
+                    })
+                    .collect();
+                win.set_icon_packs(ModelRc::from(Rc::new(VecModel::from(pack_items))));
+                win.set_icon_pack_preview_images(icon_pack_ui::build_preview_images(
+                    active_pack_id,
+                    &svc.paths.icon_packs_dir(),
+                ));
+            }
+        }
         win.set_active_icon_pack_id(SharedString::from(active_pack_id));
-        win.set_selected_icon_pack_name(SharedString::from(pack_name));
-        win.set_icon_pack_preview_images(icon_pack_ui::build_preview_images(
-            active_pack_id,
-            &svc.paths.icon_packs_dir(),
-        ));
 
         win.set_selected_interface_font(cfg.appearance.interface_font as i32);
         win.set_selected_font_name(SharedString::from(cfg.appearance.interface_font.label()));
@@ -97,6 +117,7 @@ pub(super) fn sync_setup_window(win: &FirstRunSetupWindow, svc: &Services) {
             .java_runtimes
             .iter()
             .map(|rt| JavaRuntimeItem {
+                recommended: false,
                 path: SharedString::from(rt.path.to_string_lossy().as_ref()),
                 label: SharedString::from(rt.display_label()),
                 major: rt.major_version as i32,
@@ -210,10 +231,16 @@ pub(super) fn wire_setup_callbacks(
                 .unwrap_or(true);
             if completed {
                 if let Some(w) = setup_weak.upgrade() {
-                    let _ = w.hide();
+                    window_sizes::hide(w.window());
                 }
                 if let Some(main) = main_weak.upgrade() {
-                    let _ = main.show();
+                    window_positioning::show_centered_on_screen(
+                        main.window(),
+                        "main",
+                        1060.0,
+                        660.0,
+                        None,
+                    );
                 }
                 slint::CloseRequestResponse::HideWindow
             } else {
@@ -231,7 +258,7 @@ pub(super) fn wire_setup_callbacks(
             let clamped = step.clamp(0, 5) as u8;
             if let Some(win) = setup_weak.upgrade() {
                 win.set_error_message(SharedString::new());
-                if clamped == 5 {
+                if clamped >= 2 {
                     sync_setup_window(&win, &svc);
                 }
             }
@@ -454,7 +481,12 @@ pub(super) fn wire_setup_callbacks(
         let svc = svc.clone();
         setup_window.on_open_install_java_clicked(move || {
             if let Some(setup) = setup_weak.upgrade() {
-                center_window_over(ij_win.window(), setup.window());
+                window_positioning::position_over_parent_before_show(
+                    ij_win.window(),
+                    setup.window(),
+                    900.0,
+                    560.0,
+                );
             }
             open_java_catalog(&ij_win, &svc, None);
         });
@@ -486,9 +518,10 @@ pub(super) fn wire_setup_callbacks(
             ow.set_username(SharedString::new());
             ow.set_error_message(SharedString::new());
             if let Some(setup) = setup_weak.upgrade() {
-                center_window_over(ow.window(), setup.window());
+                window_positioning::show_centered_over(ow.window(), setup.window(), 390.0, 184.0);
+            } else {
+                let _ = ow.show();
             }
-            let _ = ow.show();
             ow.invoke_focus_username();
         });
     }
@@ -538,7 +571,7 @@ pub(super) fn wire_setup_callbacks(
                     Ok(()) => {
                         let _ = slint::invoke_from_event_loop(move || {
                             if let Some(setup) = setup_weak.upgrade() {
-                                let _ = setup.hide();
+                                window_sizes::hide(setup.window());
                             }
                             if let Some(sw) = sw_weak.upgrade() {
                                 populate_settings_window(&sw, &svc.state);
@@ -546,7 +579,13 @@ pub(super) fn wire_setup_callbacks(
                             if let Some(main) = main_weak.upgrade() {
                                 refresh_main_ui(&main, &svc.state, None);
                                 apply_main_status(&main, "Ready");
-                                let _ = main.show();
+                                window_positioning::show_centered_on_screen(
+                                    main.window(),
+                                    "main",
+                                    1060.0,
+                                    660.0,
+                                    None,
+                                );
                             }
                         });
                     }
@@ -568,7 +607,7 @@ pub(super) fn wire_setup_callbacks(
         let svc = svc.clone();
         settings_window.on_run_setup_again_clicked(move || {
             if let Some(sw) = sw_weak.upgrade() {
-                let _ = sw.hide();
+                window_sizes::hide(sw.window());
             }
             if let Some(win) = setup_weak.upgrade() {
                 win.set_current_step(0);
@@ -577,7 +616,13 @@ pub(super) fn wire_setup_callbacks(
                 win.set_java_status_message(SharedString::new());
                 win.set_account_status_message(SharedString::new());
                 sync_setup_window(&win, &svc);
-                let _ = win.show();
+                window_positioning::show_centered_on_screen(
+                    win.window(),
+                    "setup",
+                    580.0,
+                    680.0,
+                    None,
+                );
             }
         });
     }

@@ -7,6 +7,7 @@ import { CrabCheckbox } from "../components/checkbox.slint";
 import { CrabDropdown, DropdownOption } from "../components/dropdown.slint";
 import { NavigationItem } from "../components/navigation-item.slint";
 import { DescriptionBlockItem, FilterOptionItem } from "download-mods-window.slint";
+import { CrabPanelState } from "../components/panel-state.slint";
 
 export struct VersionItem {
     id: string,
@@ -38,10 +39,10 @@ export component AddInstanceWindow inherits Window {
     title: Strings.add-window-title;
     icon: @image-url("../../assets/branding/logo-icon.svg");
     default-font-family: Theme.font-family;
-    preferred-width: 960px;
-    preferred-height: 680px;
-    min-width: 780px;
-    min-height: 580px;
+    preferred-width: root.active-source == 2 ? 860px : 720px;
+    preferred-height: 720px;
+    min-width: 690px;
+    min-height: 620px;
     background: Theme.bg-primary;
 
     in-out property <int> active-source: 0;
@@ -497,28 +498,9 @@ export component AddInstanceWindow inherits Window {
                             border-color: Theme.border;
                             clip: true;
 
-                            if root.pack-searching: pack-spinner := Rectangle {
-                                private property <float> spin-phase: mod(animation-tick() / 1ms, 900) / 900.0;
-                                private property <angle> spin-angle: self.spin-phase * 360deg;
-
-                                Rectangle {
-                                    x: (parent.width - self.width) / 2;
-                                    y: (parent.height - self.height) / 2;
-                                    width: 30px;
-                                    height: 30px;
-                                    border-radius: 15px;
-                                    border-width: 2.5px;
-                                    border-color: Theme.border;
-
-                                    Rectangle {
-                                        x: 15px + 12px * Math.cos(pack-spinner.spin-angle) - 3px;
-                                        y: 15px + 12px * Math.sin(pack-spinner.spin-angle) - 3px;
-                                        width: 6px;
-                                        height: 6px;
-                                        border-radius: 3px;
-                                        background: Theme.accent;
-                                    }
-                                }
+                            if root.pack-searching: CrabPanelState {
+                                title: @tr("Searching modpacks…");
+                                loading: true;
                             }
 
                             if !root.pack-searching && root.pack-results.length == 0 && root.error-message != "": Text {
@@ -975,26 +957,16 @@ export component AddInstanceWindow inherits Window {
                                         }
                                     }
 
-                                    if root.is-loading: Rectangle {
+                                    if root.is-loading: CrabPanelState {
                                         vertical-stretch: 1;
-                                        Text {
-                                            text: Strings.loading-versions;
-                                            font-size: Theme.font-sm;
-                                            color: Theme.text-secondary;
-                                            horizontal-alignment: center;
-                                            vertical-alignment: center;
-                                        }
+                                        title: Strings.loading-versions;
+                                        loading: true;
                                     }
 
-                                    if !root.is-loading && root.versions.length == 0: Rectangle {
+                                    if !root.is-loading && root.versions.length == 0: CrabPanelState {
                                         vertical-stretch: 1;
-                                        Text {
-                                            text: Strings.no-versions-match;
-                                            font-size: Theme.font-sm;
-                                            color: Theme.text-secondary;
-                                            horizontal-alignment: center;
-                                            vertical-alignment: center;
-                                        }
+                                        title: Strings.no-versions-match;
+                                        icon: Theme.icon-search;
                                     }
 
                                     if !root.is-loading && root.versions.length > 0: ListView {
@@ -1140,16 +1112,17 @@ export component AddInstanceWindow inherits Window {
                                     toggled => { root.filters-changed(); }
                                 }
 
-                                Rectangle { vertical-stretch: 1; }
-
                                 CrabButton {
                                     text: @tr("Refresh");
                                     icon: Theme.icon-refresh;
                                     has-icon: true;
                                     variant: "secondary";
+                                    horizontal-padding: Theme.space-sm;
                                     enabled: !root.is-loading;
                                     clicked => { root.refresh-versions(); }
                                 }
+
+                                Rectangle { vertical-stretch: 1; }
                             }
                         }
                     }
@@ -1261,29 +1234,20 @@ export component AddInstanceWindow inherits Window {
                                 border-color: Theme.border;
                                 clip: true;
 
-                                if root.selected-modloader == 0: Text {
-                                    text: @tr("No mod loader is selected.");
-                                    font-size: Theme.font-sm;
-                                    color: Theme.text-secondary;
-                                    horizontal-alignment: center;
-                                    vertical-alignment: center;
-                                    wrap: word-wrap;
+                                if root.selected-modloader == 0: CrabPanelState {
+                                    title: @tr("No mod loader is selected.");
+                                    detail: @tr("This instance will run vanilla Minecraft.");
+                                    icon: Theme.icon-cube;
                                 }
 
-                                if root.selected-modloader != 0 && root.loader-loading: Text {
-                                    text: root.loader-status-text != "" ? root.loader-status-text : @tr("Loading loader versions...");
-                                    font-size: Theme.font-sm;
-                                    color: Theme.text-secondary;
-                                    horizontal-alignment: center;
-                                    vertical-alignment: center;
+                                if root.selected-modloader != 0 && root.loader-loading: CrabPanelState {
+                                    title: root.loader-status-text != "" ? root.loader-status-text : @tr("Loading loader versions...");
+                                    loading: true;
                                 }
 
-                                if root.selected-modloader != 0 && !root.loader-loading && root.loader-versions.length == 0: Text {
-                                    text: root.loader-status-text != "" ? root.loader-status-text : @tr("No compatible versions available.");
-                                    font-size: Theme.font-sm;
-                                    color: Theme.warning-text;
-                                    horizontal-alignment: center;
-                                    vertical-alignment: center;
+                                if root.selected-modloader != 0 && !root.loader-loading && root.loader-versions.length == 0: CrabPanelState {
+                                    title: root.loader-status-text != "" ? root.loader-status-text : @tr("No compatible versions available.");
+                                    tone: Theme.warning-text;
                                 }
 
                                 if root.selected-modloader != 0 && !root.loader-loading && root.loader-versions.length > 0: ListView {

@@ -23,6 +23,7 @@ export component CrabToolbar inherits Rectangle {
     callback folders-toggled(length, length, length, length);   // btn_x, bar_y, btn_w, bar_h
     callback groups-toggled(length, length, length, length);    // btn_x, bar_y, btn_w, bar_h
     callback settings-clicked();
+    callback help-toggled(length, length, length);
     callback accounts-toggled(length, length, length, length);  // btn_x, bar_y, btn_w, bar_h
     callback search-changed(string);
     callback clear-search-clicked();
@@ -82,7 +83,7 @@ export component CrabToolbar inherits Rectangle {
             height: root.btn-height;
             y: (parent.height - self.height) / 2;
             border-radius: Theme.radius-sm;
-            background: Theme.accent;
+            background: Theme.bg-interactive;
 
             TouchArea {
                 mouse-cursor: grab;
@@ -102,7 +103,7 @@ export component CrabToolbar inherits Rectangle {
                 text: "⋮⋮";
                 font-size: 11px;
                 font-weight: 600;
-                color: Theme.text-on-accent;
+                color: Theme.text-secondary;
                 horizontal-alignment: center;
                 vertical-alignment: center;
             }
@@ -110,6 +111,7 @@ export component CrabToolbar inherits Rectangle {
 
         CrabButton {
             text: root.show-toolbar-labels ? Strings.add-instance : "";
+            icon-size: root.compact-toolbar ? 17px : 18px;
             icon: Theme.icon-plus;
             has-icon: true;
             variant: "ghost";
@@ -127,6 +129,7 @@ export component CrabToolbar inherits Rectangle {
         }
 
         folders-btn := CrabButton {
+            icon-size: root.compact-toolbar ? 17px : 18px;
             text: root.show-toolbar-labels ? @tr("Folders") : "";
             icon: Theme.icon-folder;
             has-icon: true;
@@ -150,6 +153,7 @@ export component CrabToolbar inherits Rectangle {
         }
 
         groups-button := CrabButton {
+            icon-size: root.compact-toolbar ? 17px : 18px;
             text: root.show-toolbar-labels ? @tr("Groups") : "";
             icon: Theme.icon-folder-plus;
             has-icon: true;
@@ -173,7 +177,27 @@ export component CrabToolbar inherits Rectangle {
         }
 
         CrabButton {
+            text: root.show-toolbar-labels ? @tr("Help") : "";
+            icon: Theme.icon-info;
+            has-icon: true;
+            show-chevron: true;
+            icon-size: root.compact-toolbar ? 17px : 18px;
+            variant: "ghost";
+            height: root.btn-height;
+            y: (parent.height - self.height) / 2;
+            tooltip: @tr("Help");
+            tooltip-above: root.toolbar-position == "bottom";
+            clicked => {
+                if (!root.customize-layout-mode) {
+                    root.help-toggled(self.absolute-position.x, root.absolute-position.y, root.height);
+                }
+            }
+            right-clicked(mx, my) => { root.toolbar-right-clicked(mx, my); }
+        }
+
+        CrabButton {
             text: root.show-toolbar-labels ? Strings.settings : "";
+            icon-size: root.compact-toolbar ? 17px : 18px;
             icon: Theme.icon-settings;
             has-icon: true;
             variant: "ghost";
@@ -281,7 +305,7 @@ export component CrabToolbar inherits Rectangle {
                 VerticalLayout {
                     alignment: center;
                     Image {
-                        source: @image-url("../../assets/icons/misc/steve-head.svg");
+                        source: @image-url("../../assets/icons/misc/steve-head.png");
                         width: root.compact-toolbar ? 18px : 22px;
                         height: root.compact-toolbar ? 18px : 22px;
                         image-rendering: pixelated;

@@ -2,6 +2,7 @@ import { Theme } from "../theme.slint";
 import { Strings } from "../strings.slint";
 import { CrabButton } from "../components/button.slint";
 import { ChevronIcon } from "../components/chevron.slint";
+import { CrabContextMenu, ContextMenuItem } from "../components/context-menu.slint";
 
 /// Painel lateral compacto de ações da instância (referência: Prism Launcher).
 export component InstanceSidebar inherits Rectangle {
@@ -33,6 +34,8 @@ export component InstanceSidebar inherits Rectangle {
     callback change-icon-clicked();
     callback change-group-clicked();
     callback open-folder-clicked();
+    callback copy-clicked();
+    callback export-clicked(bool);
     callback delete-clicked();
 
     private property <bool> is-installing: root.install-status-code == "installing";
@@ -500,6 +503,72 @@ export component InstanceSidebar inherits Rectangle {
                 tooltip-align: "end";
                 clicked => {
                     root.open-folder-clicked();
+                }
+            }
+
+            CrabButton {
+                text: @tr("Copy Instance");
+                icon: Theme.icon-copy;
+                has-icon: true;
+                variant: "ghost";
+                align-left: true;
+                tooltip: @tr("Duplicate this instance (Ctrl+D)");
+                tooltip-align: "end";
+                clicked => { root.copy-clicked(); }
+            }
+
+            export-split := Rectangle {
+                height: Theme.toolbar-button-height;
+                HorizontalLayout {
+                    CrabButton {
+                        text: @tr("Export");
+                        icon: Theme.icon-download;
+                        has-icon: true;
+                        variant: "ghost";
+                        align-left: true;
+                        horizontal-stretch: 1;
+                        enabled: !root.is-running && !root.is-installing;
+                        tooltip: @tr("Choose which files to export");
+                        tooltip-align: "end";
+                        clicked => { root.export-clicked(false); }
+                    }
+                    Rectangle {
+                        width: 1px;
+                        background: Theme.border-subtle;
+                    }
+                    CrabButton {
+                        width: 28px;
+                        horizontal-padding: 4px;
+                        variant: "ghost";
+                        show-chevron: true;
+                        enabled: !root.is-running && !root.is-installing;
+                        tooltip: @tr("Export formats");
+                        tooltip-align: "end";
+                        clicked => { export-menu.show(); }
+                    }
+                }
+                export-menu := PopupWindow {
+                    x: max(-export-split.absolute-position.x, export-split.width - 212px);
+                    y: export-split.absolute-position.y + export-split.height + 84px > root.window-height
+                        ? -84px : export-split.height + 4px;
+                    width: 212px;
+                    height: export-options.height;
+                    close-policy: close-on-click-outside;
+                    export-options := CrabContextMenu {
+                        menu-width: 212px;
+                        ContextMenuItem {
+                            text: @tr("Crab Launcher (.zip)");
+                            icon: @image-url("../../assets/branding/logo-icon.svg");
+                            preserve-icon-colors: true;
+                            clicked => { export-menu.close(); root.export-clicked(false); }
+                        }
+                        ContextMenuItem {
+                            text: @tr("Modrinth (.mrpack)");
+                            icon: @image-url("../../assets/icons/providers/modrinth.svg");
+                            preserve-icon-colors: true;
+                            clicked => { export-menu.close(); root.export-clicked(true); }
+                        }
+                    }
                 }
             }
 

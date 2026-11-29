@@ -10,7 +10,6 @@ import { CrabDropdown, DropdownOption } from "../components/dropdown.slint";
 import { NavigationItem } from "../components/navigation-item.slint";
 import { SettingsSection } from "../components/settings-section.slint";
 import { CrabStatusBanner } from "../components/status-banner.slint";
-import { CrabContextMenu, ContextMenuItem } from "../components/context-menu.slint";
 import { DescriptionBlockItem } from "download-mods-window.slint";
 
 export struct GroupOption {
@@ -117,9 +116,6 @@ export component EditInstanceWindow inherits Window {
     in-out property <string> instance-name: "";
     in property <image> instance-icon;
     in property <bool> has-instance-icon: false;
-    in property <string> group-name-display: "Ungrouped";
-    in property <[DropdownOption]> group-dropdown-options: [];
-    callback group-selected(string);
 
     // Seleção múltipla e atalhos de teclado (Mods, Texture Packs, Shader Packs)
     callback content-item-clicked(string, int, bool, bool);
@@ -294,8 +290,6 @@ export component EditInstanceWindow inherits Window {
     callback refresh-servers-clicked();
 
     // Settings page — General (Window + Launcher Behavior)
-    in property <[GroupOption]> groups: [];
-    in-out property <string> selected-group-id: "";
 
     in-out property <bool> override-window: false;
     in-out property <string> window-width: "854";
@@ -2319,37 +2313,11 @@ export component EditInstanceWindow inherits Window {
                             spacing: 12px;
                             alignment: start;
 
-                            // Sub-aba 0: General (Instance Info + Game Window + Launcher Behavior)
+                            // Sub-aba 0: janela do jogo e comportamento do launcher.
                             if root.settings-subtab == 0: VerticalLayout {
                                 horizontal-stretch: 1;
                                 max-width: 99999px;
                                 spacing: 12px;
-
-                                SettingsSection {
-                                    title: @tr("Instance Information");
-
-                                    HorizontalLayout {
-                                        spacing: Theme.space-md;
-                                        VerticalLayout {
-                                            horizontal-stretch: 1;
-                                            spacing: 4px;
-                                            Text { text: @tr("Instance Name"); font-size: Theme.font-xs; color: Theme.text-secondary; }
-                                            CrabTextInput { text <=> root.instance-name; placeholder: @tr("Instance name"); edited => { root.has-unsaved-changes = true; } }
-                                        }
-                                        VerticalLayout {
-                                            width: 220px;
-                                            spacing: 4px;
-                                            Text { text: @tr("Group"); font-size: Theme.font-xs; color: Theme.text-secondary; }
-                                            CrabDropdown {
-                                                height: Theme.button-height;
-                                                options: root.group-dropdown-options;
-                                                selected-id <=> root.selected-group-id;
-                                                selected-label: root.group-name-display;
-                                                selected(gid) => { root.has-unsaved-changes = true; root.group-selected(gid); }
-                                            }
-                                        }
-                                    }
-                                }
 
                                 SettingsSection {
                                     title: @tr("Game Window");
@@ -3348,119 +3316,24 @@ export component EditInstanceWindow inherits Window {
                         clicked => { root.download-mods-clicked(); }
                     }
 
-                    // Split button: área principal executa Check for Updates; chevron abre dropdown
-                    updates-button := Rectangle {
-                        height: Theme.button-height;
-                        border-radius: Theme.radius-sm;
-                        background: !root.has-modloader
-                            ? transparent
-                            : (upd-main-touch.has-hover || upd-chev-touch.has-hover)
-                                ? Theme.bg-interactive
-                                : transparent;
-                        opacity: root.has-modloader ? 1.0 : 0.45;
+                    CrabButton {
+                        text: @tr("Check for Updates");
+                        icon: Theme.icon-refresh;
+                        has-icon: true;
+                        variant: "ghost";
+                        enabled: root.has-modloader;
+                        align-left: true;
+                        clicked => { root.check-mod-updates-clicked(); }
+                    }
 
-                        HorizontalLayout {
-                            spacing: 0px;
-
-                            // Área principal (alinhada exatamente como CrabButton: padding-left Theme.space-md, spacing 8px)
-                            Rectangle {
-                                horizontal-stretch: 1;
-                                background: transparent;
-
-                                upd-main-touch := TouchArea {
-                                    enabled: root.has-modloader;
-                                    mouse-cursor: root.has-modloader ? pointer : default;
-                                    clicked => {
-                                        updates-menu.close();
-                                        root.check-mod-updates-clicked();
-                                    }
-                                }
-
-                                HorizontalLayout {
-                                    padding-left: Theme.space-md;
-                                    padding-right: 4px;
-                                    spacing: 8px;
-
-                                    VerticalLayout {
-                                        alignment: center;
-                                        Image {
-                                            source: Theme.icon-refresh;
-                                            width: 14px;
-                                            height: 14px;
-                                            colorize: Theme.icon-primary;
-                                        }
-                                    }
-                                    Text {
-                                        text: @tr("Check for Updates");
-                                        font-size: Theme.font-sm;
-                                        font-weight: 500;
-                                        color: Theme.text-primary;
-                                        horizontal-stretch: 1;
-                                        vertical-alignment: center;
-                                        overflow: elide;
-                                    }
-                                }
-                            }
-
-                            Rectangle {
-                                width: 1px;
-                                height: parent.height - 10px;
-                                y: 5px;
-                                background: Theme.border-subtle;
-                            }
-
-                            // Área do chevron (abre dropdown)
-                            Rectangle {
-                                width: 26px;
-                                background: transparent;
-
-                                upd-chev-touch := TouchArea {
-                                    enabled: root.has-modloader;
-                                    mouse-cursor: root.has-modloader ? pointer : default;
-                                    clicked => { updates-menu.show(); }
-                                }
-
-                                Image {
-                                    x: (parent.width - self.width) / 2;
-                                    y: (parent.height - self.height) / 2;
-                                    source: Theme.icon-chevron-down;
-                                    width: 13px;
-                                    height: 13px;
-                                    colorize: Theme.icon-secondary;
-                                }
-                            }
-                        }
-                        updates-menu := PopupWindow {
-                            x: 0px;
-                            y: updates-button.height + 2px;
-                            width: updates-menu-content.width;
-                            height: updates-menu-content.height;
-                            close-policy: close-on-click-outside;
-
-                            updates-menu-content := CrabContextMenu {
-                                menu-width: updates-button.width;
-
-                                ContextMenuItem {
-                                    text: @tr("Check for Updates");
-                                    icon: Theme.icon-refresh;
-                                    enabled: root.has-modloader;
-                                    clicked => {
-                                        updates-menu.close();
-                                        root.check-mod-updates-clicked();
-                                    }
-                                }
-
-                                ContextMenuItem {
-                                    text: @tr("Verify Dependencies");
-                                    icon: Theme.icon-puzzle;
-                                    enabled: root.has-modloader;
-                                    clicked => {
-                                        updates-menu.close();
-                                        root.verify-dependencies-clicked();
-                                    }
-                                }
-                            }
-                        }
+                    CrabButton {
+                        text: @tr("Verify Dependencies");
+                        icon: Theme.icon-puzzle;
+                        has-icon: true;
+                        variant: "ghost";
+                        enabled: root.has-modloader;
+                        align-left: true;
+                        clicked => { root.verify-dependencies-clicked(); }
                     }
 
                     CrabButton {

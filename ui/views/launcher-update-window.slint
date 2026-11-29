@@ -1,0 +1,216 @@
+import { Theme } from "../theme.slint";
+import { CrabButton } from "../components/button.slint";
+
+component UpdateAction inherits CrabButton {
+    min-width: max(76px, label-size.preferred-width + 2 * self.horizontal-padding
+        + (self.has-icon ? self.icon-size + 8px : 0px));
+    label-size := Text {
+        visible: false;
+        text: root.text;
+        font-family: root.label-font-family;
+        font-size: Theme.font-md;
+        font-weight: root.variant == "primary" ? 600 : 500;
+    }
+}
+
+export component LauncherUpdateCheckWindow inherits Window {
+    title: @tr("Crab Launcher Updates");
+    icon: @image-url("../../assets/branding/logo-icon.svg");
+    default-font-family: Theme.font-family;
+    width: 380px;
+    height: content.preferred-height;
+    background: Theme.bg-primary;
+
+    out property <length> dialog-height: content.preferred-height;
+    callback cancel();
+
+    forward-focus: keyboard;
+    keyboard := FocusScope {
+        key-pressed(event) => {
+            if (event.text == Key.Escape) {
+                root.cancel();
+                return accept;
+            }
+            reject
+        }
+
+        content := VerticalLayout {
+            padding: Theme.space-xl;
+            spacing: Theme.space-md;
+            Text {
+                text: @tr("Checking for updates...");
+                color: Theme.text-primary;
+                font-size: Theme.font-xl;
+                font-weight: 700;
+            }
+            Text {
+                text: @tr("Looking for new Crab Launcher versions on GitHub.");
+                color: Theme.text-secondary;
+                font-size: Theme.font-sm;
+                wrap: word-wrap;
+            }
+            Rectangle {
+                height: 5px;
+                clip: true;
+                border-radius: Theme.radius-sm;
+                background: Theme.bg-secondary;
+                Rectangle {
+                    width: parent.width / 3;
+                    height: parent.height;
+                    border-radius: Theme.radius-sm;
+                    background: Theme.accent;
+                    x: Theme.disable-special-effects ? (parent.width - self.width) / 2
+                        : -self.width + (parent.width + self.width) * mod(animation-tick() / 1ms, 1400) / 1400;
+                }
+            }
+            HorizontalLayout {
+                alignment: end;
+                UpdateAction {
+                    text: @tr("Cancel");
+                    clicked => { root.cancel(); }
+                }
+            }
+        }
+    }
+}
+
+export component LauncherUpdateWindow inherits Window {
+    title: @tr("Crab Launcher Updates");
+    icon: @image-url("../../assets/branding/logo-icon.svg");
+    default-font-family: Theme.font-family;
+    width: 460px;
+    height: content.preferred-height;
+    background: Theme.bg-primary;
+
+    in property <bool> available;
+    in property <bool> up-to-date;
+    in property <bool> busy;
+    in property <bool> manual-file;
+    in property <bool> can-download;
+    in property <string> current-version;
+    in property <string> new-version;
+    in property <string> heading;
+    in property <string> description;
+    out property <length> dialog-height: content.preferred-height;
+    callback dismiss();
+    callback release-notes();
+    callback update-now();
+    callback show-file();
+
+    forward-focus: keyboard;
+    keyboard := FocusScope {
+        key-pressed(event) => {
+            if (event.text == Key.Escape && !root.busy) {
+                root.dismiss();
+                return accept;
+            }
+            reject
+        }
+
+        content := VerticalLayout {
+            padding: Theme.space-xl;
+            spacing: Theme.space-md;
+
+            if root.available || root.up-to-date: Image {
+                source: @image-url("../../assets/branding/logo-full.svg");
+                height: 64px;
+                image-fit: contain;
+            }
+
+            if root.available: Text {
+                text: "v" + root.new-version;
+                color: Theme.accent;
+                font-size: Theme.font-sm;
+                font-weight: 600;
+                horizontal-alignment: center;
+            }
+
+            Text {
+                text: root.heading;
+                color: Theme.text-primary;
+                font-size: Theme.font-xl;
+                font-weight: 700;
+                horizontal-alignment: center;
+                wrap: word-wrap;
+            }
+            Text {
+                text: root.description;
+                color: Theme.text-secondary;
+                font-size: Theme.font-sm;
+                horizontal-alignment: center;
+                wrap: word-wrap;
+            }
+
+            if root.up-to-date: Text {
+                text: "v" + root.current-version;
+                color: Theme.accent;
+                font-size: Theme.font-sm;
+                font-weight: 600;
+                horizontal-alignment: center;
+            }
+
+            if root.available: Rectangle {
+                height: 40px;
+                border-radius: Theme.radius-sm;
+                background: Theme.bg-secondary;
+                HorizontalLayout {
+                    spacing: Theme.space-md;
+                    alignment: center;
+                    Text {
+                        text: @tr("Current: {0}", root.current-version);
+                        color: Theme.text-secondary;
+                        vertical-alignment: center;
+                    }
+                    Image {
+                        source: Theme.icon-chevron-right;
+                        width: 14px;
+                        height: 14px;
+                        colorize: Theme.text-secondary;
+                    }
+                    Text {
+                        text: @tr("New: {0}", root.new-version);
+                        color: Theme.text-primary;
+                        vertical-alignment: center;
+                    }
+                }
+            }
+
+            Rectangle {
+                height: 1px;
+                background: Theme.border-subtle;
+            }
+
+            HorizontalLayout {
+                padding-top: Theme.space-xs;
+                alignment: end;
+                spacing: Theme.space-sm;
+                if root.available: UpdateAction {
+                    text: @tr("View Release Notes");
+                    variant: "ghost";
+                    clicked => { root.release-notes(); }
+                }
+                UpdateAction {
+                    text: root.available ? @tr("Not Now") : @tr("OK");
+                    variant: root.up-to-date ? "primary" : "secondary";
+                    enabled: !root.busy;
+                    clicked => { root.dismiss(); }
+                }
+                if root.available && root.can-download: UpdateAction {
+                    text: @tr("Update Now");
+                    variant: "primary";
+                    icon: Theme.icon-download;
+                    has-icon: true;
+                    enabled: !root.busy;
+                    clicked => { root.update-now(); }
+                }
+                if root.manual-file: UpdateAction {
+                    text: @tr("Open Download Folder");
+                    variant: "primary";
+                    icon: Theme.icon-folder;
+                    has-icon: true;
+                    clicked => { root.show-file(); }
+                }
+            }
+        }
+    }
+}

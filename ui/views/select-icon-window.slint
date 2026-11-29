@@ -1,4 +1,5 @@
 import { Theme } from "../theme.slint";
+import { ScrollView } from "std-widgets.slint";
 import { CrabButton } from "../components/button.slint";
 import { CrabTextInput } from "../components/input.slint";
 import { CrabContextMenu, ContextMenuItem } from "../components/context-menu.slint";
@@ -8,6 +9,7 @@ export struct SelectableIconItem {
     label: string,
     preview: image,
     is-default: bool,
+    is-managed: bool,
 }
 
 /// Janela "Select Instance Icon" para escolher, pesquisar, importar, renomear e excluir ícones gerenciados pelo Crab.
@@ -74,7 +76,10 @@ export component SelectIconWindow inherits Window {
                     placeholder: @tr("Search icons...");
                     leading-icon: Theme.icon-search;
                     has-leading-icon: true;
-                    edited(q) => { root.search-changed(q); }
+                    edited(q) => {
+                        icon-flick.content-y = 0px;
+                        root.search-changed(q);
+                    }
                 }
 
                 CrabButton {
@@ -103,29 +108,25 @@ export component SelectIconWindow inherits Window {
         }
 
         // Grade de ícones disponíveis
-        icon-flick := Flickable {
+        icon-flick := ScrollView {
             vertical-stretch: 1;
-            property <length> cell-w: 96px;
-            property <length> cell-h: 90px;
-            property <length> gap: 8px;
-            property <length> pad: 12px;
-            property <int> columns: max(1, floor((self.width - 2 * self.pad + self.gap) / (self.cell-w + self.gap)));
+            horizontal-scrollbar-policy: always-off;
+            property <length> cell-h: 78px;
+            property <length> gap: Theme.space-xs;
+            property <length> pad: Theme.space-sm;
+            private property <length> grid-width: self.visible-width - 14px;
+            property <int> columns: max(1, floor((self.grid-width - 2 * self.pad + self.gap) / (80px + self.gap)));
+            property <length> cell-w: max(1px, (self.grid-width - 2 * self.pad - (self.columns - 1) * self.gap) / self.columns);
             property <int> rows: ceil(root.icons.length / self.columns);
 
-            content-width: self.width;
-            content-height: max(self.height, self.pad * 2 + self.rows * (self.cell-h + self.gap));
+            content-width: self.visible-width;
+            content-height: self.pad * 2 + self.rows * self.cell-h + max(0, self.rows - 1) * self.gap;
 
             for item[idx] in root.icons: Rectangle {
                 x: icon-flick.pad + mod(idx, icon-flick.columns) * (icon-flick.cell-w + icon-flick.gap);
                 y: icon-flick.pad + floor(idx / icon-flick.columns) * (icon-flick.cell-h + icon-flick.gap);
                 width: icon-flick.cell-w;
                 height: icon-flick.cell-h;
-                border-radius: Theme.radius-sm;
-                border-width: 1px;
-                border-color: item.key == root.selected-key ? Theme.accent : Theme.border-subtle;
-                background: item.key == root.selected-key
-                    ? Theme.accent-muted
-                    : ic-touch.has-hover ? Theme.bg-interactive : Theme.bg-secondary;
 
                 ic-touch := TouchArea {
                     mouse-cursor: pointer;
@@ -139,7 +140,7 @@ export component SelectIconWindow inherits Window {
                         root.apply-clicked(item.key);
                     }
                     pointer-event(ev) => {
-                        if (!item.is-default
+                        if (item.is-managed
                             && ev.kind == PointerEventKind.down
                             && ev.button == PointerEventButton.right) {
                             root.selected-key = item.key;
@@ -173,12 +174,25 @@ export component SelectIconWindow inherits Window {
                         }
                     }
 
-                    Text {
-                        text: item.label;
-                        font-size: Theme.font-xs;
-                        color: item.key == root.selected-key ? Theme.accent : Theme.text-primary;
-                        horizontal-alignment: center;
-                        overflow: elide;
+                    HorizontalLayout {
+                        alignment: center;
+                        Rectangle {
+                            width: min(icon-label.preferred-width + 12px, parent.width);
+                            height: 19px;
+                            border-radius: Theme.radius-sm;
+                            background: item.key == root.selected-key ? Theme.accent-muted
+                                : ic-touch.has-hover ? Theme.bg-interactive : transparent;
+                            icon-label := Text {
+                                x: 6px;
+                                width: parent.width - 12px;
+                                text: item.label;
+                                font-size: Theme.font-xs;
+                                color: item.key == root.selected-key ? Theme.accent : Theme.text-primary;
+                                horizontal-alignment: center;
+                                vertical-alignment: center;
+                                overflow: elide;
+                            }
+                        }
                     }
                 }
             }

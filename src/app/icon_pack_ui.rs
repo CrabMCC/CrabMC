@@ -51,6 +51,15 @@ pub(super) fn build_preview_images(pack_id: &str, user_dir: &Path) -> ModelRc<sl
 
 /// Aplica o Icon Pack ativo (cor + todos os 40 SVGs dinâmicos) ao global `Theme` de uma janela Slint.
 pub(super) fn apply_icon_pack_to_global(theme_global: &Theme, pack_id: &str, user_dir: &Path) {
+    // O tema padrão no .slint já vem compilado com os 40 ícones Lucide embutidos;
+    // evita decodificar 40 SVGs e disparar 40 mutações de propriedade desnecessárias no startup.
+    if pack_id == crab_launcher::core::icon_packs::DEFAULT_ICON_PACK_ID
+        && theme_global.get_icon_pack_id().as_str() == pack_id
+        && !theme_global.get_icon_pack_dark()
+    {
+        return;
+    }
+
     theme_global.set_icon_pack_id(SharedString::from(pack_id));
     theme_global.set_icon_pack_dark(pack_id == "lucide-dark");
 

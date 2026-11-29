@@ -14,6 +14,29 @@ pub fn find_in_path(binary: &str) -> Option<PathBuf> {
     None
 }
 
+/// Interpreta a saída de `gamemoded -s` (consulta rápida de status, ~5ms)
+/// sem executar `gamemoded -t` (que dorme >5s testando o reaper thread).
+fn classify_gamemode_status(success: bool, stdout: &str, stderr: &str) -> ToolAvailability {
+    if success {
+        return ToolAvailability::Available;
+    }
+    let combined = format!("{stdout} {stderr}").trim().to_string();
+    let lower = combined.to_ascii_lowercase();
+    if lower.contains("gamemode is active") || lower.contains("gamemode is inactive") {
+        return ToolAvailability::Available;
+    }
+    let reason = if combined.is_empty() {
+        "GameMode daemon status check failed".to_string()
+    } else {
+        combined
+            .lines()
+            .last()
+            .unwrap_or("GameMode unavailable")
+            .to_string()
+    };
+    ToolAvailability::Unavailable(reason)
+}
+
 /// Detecta disponibilidade do `gamemoderun` e do daemon Feral GameMode no Linux.
 /// Não instala pacotes, não usa sudo e não altera configurações globais do sistema.
 pub fn detect_gamemode() -> (ToolAvailability, Option<PathBuf>) {
@@ -21,32 +44,43 @@ pub fn detect_gamemode() -> (ToolAvailability, Option<PathBuf>) {
         return (ToolAvailability::NotInstalled, None);
     };
 
-    // Verifica se o serviço gamemoded responde ao autoteste (`gamemoded -t`) quando presente.
+    // Usa `gamemoded -s` (status instantâneo) em vez de `gamemoded -t` (autoteste de ~6.4s).
     if let Some(daemon) = find_in_path("gamemoded") {
-        if let Ok(out) = Command::new(&daemon).arg("-t").output() {
-            if out.status.success() {
-                return (ToolAvailability::Available, Some(exec));
-            }
+        if let Ok(out) = Command::new(&daemon).arg("-s").output() {
             let stdout = String::from_utf8_lossy(&out.stdout);
             let stderr = String::from_utf8_lossy(&out.stderr);
-            let combined = format!("{stdout} {stderr}").trim().to_string();
-            // Alguns ambientes headless ou sem D-Bus falham o autoteste mesmo com o binário instalado.
-            if combined.contains("gamemode is active") || combined.contains("Passed") {
-                return (ToolAvailability::Available, Some(exec));
-            }
-            let reason = if combined.is_empty() {
-                "GameMode daemon self-test failed".to_string()
-            } else {
-                combined
-                    .lines()
-                    .last()
-                    .unwrap_or("GameMode unavailable")
-                    .to_string()
-            };
-            return (ToolAvailability::Unavailable(reason), Some(exec));
+            return (
+                classify_gamemode_status(out.status.success(), &stdout, &stderr),
+                Some(exec),
+            );
         }
     }
 
     // Caso apenas `gamemoderun` exista (ex.: wrapper de sistema/Flatpak), marca como disponível.
     (ToolAvailability::Available, Some(exec))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn gamemode_status_accepts_inactive_and_active_without_selftest_delay() {
+        assert_eq!(
+            classify_gamemode_status(true, "gamemode is inactive\n", ""),
+            ToolAvailability::Available
+        );
+        assert_eq!(
+            classify_gamemode_status(true, "gamemode is active\n", ""),
+            ToolAvailability::Available
+        );
+        assert_eq!(
+            classify_gamemode_status(false, "gamemode is inactive\n", ""),
+            ToolAvailability::Available
+        );
+        assert!(matches!(
+            classify_gamemode_status(false, "", "D-Bus error"),
+            ToolAvailability::Unavailable(_)
+        ));
+    }
 }

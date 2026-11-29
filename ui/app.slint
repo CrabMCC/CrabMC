@@ -12,6 +12,7 @@ import { InstanceCard } from "components/instance-card.slint";
 import { InstanceSidebar } from "views/sidebar.slint";
 import { LaunchOfflineWindow, OfflineAccountEntry } from "views/launch-offline-window.slint";
 import { CopyInstanceWindow } from "views/copy-instance-dialog.slint";
+import { ExportInstanceWindow, ExportEntry } from "views/export-instance-window.slint";
 import { AddOfflineAccountWindow } from "views/add-offline-account-dialog.slint";
 import { ConfirmDialogWindow } from "views/confirm-dialog-window.slint";
 import { TextInputDialogWindow } from "views/text-input-dialog-window.slint";
@@ -40,8 +41,13 @@ import { RemoveAccountWindow } from "views/remove-account-window.slint";
 import { ChangeVersionWindow, ChangeVersionRow } from "views/change-version-window.slint";
 import { FirstRunSetupWindow, SetupLanguageOption } from "views/first-run-setup-window.slint";
 import { DropdownOption } from "components/dropdown.slint";
+import { LauncherUpdateCheckWindow, LauncherUpdateWindow } from "views/launcher-update-window.slint";
 
 export {
+    LauncherUpdateCheckWindow,
+    LauncherUpdateWindow,
+    ExportInstanceWindow,
+    ExportEntry,
     FirstRunSetupWindow,
     SetupLanguageOption,
     UnsavedSettingsWindow,
@@ -138,6 +144,20 @@ export struct GroupSectionItem {
     instances: [InstanceItem],
 }
 
+component DockedSlot inherits Rectangle {
+    in property <length> slide-x;
+    in property <length> slide-y;
+    clip: true;
+
+    Rectangle {
+        x: root.slide-x;
+        y: root.slide-y;
+        width: root.width;
+        height: root.height;
+        @children
+    }
+}
+
 export component MainWindow inherits Window {
     title: Strings.app-name + " " + root.app-version;
     icon: @image-url("../assets/branding/logo-icon.svg");
@@ -185,6 +205,12 @@ export component MainWindow inherits Window {
     private property <string> prev-status-bar-position: "bottom";
     in-out property <string> dragging-component: ""; // "" | "toolbar" | "sidebar" | "statusbar"
     in-out property <string> drop-preview-zone: "";  // "" | "top" | "bottom" | "left" | "right"
+    private property <duration> dock-duration: root.customize-layout-mode && !Theme.disable-special-effects ? 180ms : 0ms;
+    private property <length> dock-travel: 24px;
+    private property <length> toolbar-slide: root.toolbar-position == "top" ? 0px : root.dock-travel;
+    private property <length> status-slide: root.status-bar-position == "top" ? 0px : root.dock-travel;
+    private property <length> sidebar-slide: root.sidebar-position == "left" ? 0px : root.dock-travel;
+    animate toolbar-slide, status-slide, sidebar-slide { duration: root.dock-duration; easing: ease-out; }
 
     // Preferências da grade de instâncias (Settings -> Appearance -> Instance Grid)
     in property <length> grid-icon-px: 44px;
@@ -222,15 +248,51 @@ export component MainWindow inherits Window {
     private property <bool> instance-dragging: false;
     private property <string> dragging-instance-id: "";
     private property <string> dragging-instance-name: "";
+    private property <image> dragging-instance-icon;
+    private property <bool> dragging-instance-has-icon: false;
     private property <length> drag-cursor-x: 0px;
     private property <length> drag-cursor-y: 0px;
     private property <string> drag-target-group-id: "";
     private property <bool> drag-has-valid-target: false;
+    private property <length> wheel-distance: 0px;
+    private property <bool> wheel-cooldown: false;
+
+    Timer {
+        interval: 35ms;
+        running: root.wheel-cooldown;
+        triggered => { root.wheel-cooldown = false; }
+    }
+
+    function select-with-wheel(delta: length) -> bool {
+        if (delta == 0px || root.customize-layout-mode || root.instance-dragging) {
+            return false;
+        }
+        if (root.wheel-cooldown) {
+            return true;
+        }
+        if (root.wheel-distance * (delta / 1px) < 0px) {
+            root.wheel-distance = 0px;
+        }
+        root.wheel-distance += delta;
+        if (abs(root.wheel-distance) >= 32px) {
+            root.select-adjacent-instance(root.wheel-distance < 0px ? 1 : -1);
+            root.wheel-distance = 0px;
+            root.wheel-cooldown = true;
+        }
+        return true;
+    }
+
+    pure function reveal-card(offset: length, top: length, card-height: length, viewport: length, content: length) -> length {
+        return clamp(offset + (top < 0px ? -top : min(0px, viewport - top - card-height)),
+            min(0px, viewport - content), 0px);
+    }
 
     callback move-instance-to-group(string, string); // (instance_id, group_id)
+    callback select-adjacent-instance(int);
     callback open-rename-instance-clicked(string);
     callback request-delete-instance-dialog(string, string);
     callback request-copy-instance-dialog(string, string);
+    callback request-export-instance(string, bool);
     callback request-group-dialog(string, string, string);
     callback manage-groups-clicked();
     callback request-delete-group-dialog(string, string);
@@ -273,13 +335,10 @@ export component MainWindow inherits Window {
     in-out property <string> stop-confirm-instance-name: "";
 
     // Diálogo Copy Instance
-    in-out property <bool> show-copy-dialog: false;
-    in-out property <string> copy-new-name: "";
     in-out property <bool> copy-saves: true;
     in-out property <bool> copy-config: true;
     in-out property <bool> copy-resourcepacks: true;
     in-out property <bool> copy-screenshots: false;
-    in property <string> copy-error: "";
 
     // Estado da barra de progresso de instalação
     in property <bool> install-active: false;
@@ -321,6 +380,24 @@ export component MainWindow inherits Window {
     callback toolbar-prefs-changed(bool, bool, bool, bool); // hide_search, show_status_bar, show_labels, compact
     callback layout-saved(string, string, string);          // toolbar_pos, sidebar_pos, status_bar_pos
     callback settings-clicked();
+    callback search-launcher-updates();
+    private property <bool> show-help-menu;
+    private property <length> help-x;
+    private property <length> help-y;
+    private property <length> help-height;
+    function toggle-help(x: length, y: length, height: length) {
+        root.show-folders-menu = false;
+        root.show-groups-menu = false;
+        root.show-accounts-menu = false;
+        root.show-launch-menu = false;
+        root.show-group-context-menu = false;
+        root.show-toolbar-context-menu = false;
+        root.dismiss-floating-menu();
+        root.help-x = x;
+        root.help-y = y;
+        root.help-height = height;
+        root.show-help-menu = !root.show-help-menu;
+    }
     callback accounts-clicked();
     callback open-system-folder(string); // "launcher" | "instances" | "libraries" | "assets" | "runtimes" | "logs"
     callback select-account(string);
@@ -355,9 +432,13 @@ export component MainWindow inherits Window {
     key-scope := FocusScope {
         width: parent.width;
         height: parent.height;
-        enabled: !root.show-delete-dialog && !root.show-offline-account-dialog && !root.show-copy-dialog && !root.show-stop-confirm-dialog;
+        enabled: !root.show-delete-dialog && !root.show-offline-account-dialog && !root.show-stop-confirm-dialog;
         key-pressed(ev) => {
             if (ev.text == Key.Escape) {
+                if (root.show-help-menu) {
+                    root.show-help-menu = false;
+                    return accept;
+                }
                 if (root.dragging-component != "") {
                     root.dragging-component = "";
                     root.drop-preview-zone = "";
@@ -483,13 +564,13 @@ export component MainWindow inherits Window {
         // Barra de controle do modo Customize Layout (Done / Cancel / Reset Layout)
         if root.customize-layout-mode: Rectangle {
             height: 38px;
-            background: Theme.accent-muted;
+            background: Theme.bg-secondary;
 
             Rectangle {
                 y: parent.height - 1px;
                 height: 1px;
                 width: parent.width;
-                background: Theme.accent;
+                background: Theme.border;
             }
 
             HorizontalLayout {
@@ -558,7 +639,10 @@ export component MainWindow inherits Window {
         }
 
         // Barra de status encaixada no topo (quando status-bar-position == "top")
-        if root.show-status-bar && root.status-bar-position == "top": CrabStatusBar {
+        if root.show-status-bar && root.status-bar-position == "top": DockedSlot {
+          height: Theme.statusbar-height;
+          slide-y: root.status-slide;
+          CrabStatusBar {
             position: "top";
             instance-count: root.instances.length;
             status-text: root.status-text;
@@ -570,8 +654,6 @@ export component MainWindow inherits Window {
             selected-instance-last-played: root.selected-instance-last-played;
             app-version: root.app-version;
             customize-layout-mode: root.customize-layout-mode;
-            border-width: root.customize-layout-mode ? 1px : 0px;
-            border-color: Theme.accent;
             blur-offset-y: 0px;
             window-width: root.width;
             window-height: root.height;
@@ -591,10 +673,14 @@ export component MainWindow inherits Window {
                 root.dragging-component = "";
                 root.drop-preview-zone = "";
             }
+          }
         }
 
         // Toolbar unificada na parte superior (mesmo componente CrabToolbar usado na parte inferior)
-        if root.toolbar-position == "top": CrabToolbar {
+        if root.toolbar-position == "top": DockedSlot {
+          height: root.compact-toolbar ? 34px : Theme.toolbar-height;
+          slide-y: root.toolbar-slide;
+          CrabToolbar {
             toolbar-position: "top";
             show-toolbar-labels: root.show-toolbar-labels;
             compact-toolbar: root.compact-toolbar;
@@ -618,6 +704,7 @@ export component MainWindow inherits Window {
                 root.dismiss-floating-menu();
                 root.add-instance-clicked("");
             }
+            help-toggled(x, y, h) => { root.toggle-help(x, y, h); }
             folders-toggled(bx, by, bw, bh) => {
                 root.show-groups-menu = false;
                 root.show-accounts-menu = false;
@@ -690,6 +777,7 @@ export component MainWindow inherits Window {
                 root.dragging-component = "";
                 root.drop-preview-zone = "";
             }
+          }
         }
 
         // Conteúdo principal: painel lateral (esquerda ou direita) + grade central automática
@@ -697,12 +785,14 @@ export component MainWindow inherits Window {
             vertical-stretch: 1;
 
             // Painel lateral encaixado à esquerda (quando sidebar-position == "left")
-            if root.sidebar-position == "left": VerticalLayout {
+            if root.sidebar-position == "left": DockedSlot {
                 width: Theme.sidebar-width;
+                slide-x: root.sidebar-slide;
+                VerticalLayout {
 
                 if root.customize-layout-mode: Rectangle {
-                    height: 26px;
-                    background: Theme.accent;
+                    height: 22px;
+                    background: Theme.bg-interactive;
 
                     TouchArea {
                         mouse-cursor: grab;
@@ -729,7 +819,7 @@ export component MainWindow inherits Window {
                         text: @tr("Drag Panel");
                         font-size: 11px;
                         font-weight: 600;
-                        color: Theme.text-on-accent;
+                        color: Theme.text-secondary;
                         horizontal-alignment: center;
                         vertical-alignment: center;
                     }
@@ -772,6 +862,8 @@ export component MainWindow inherits Window {
                             root.show-launch-menu = !root.show-launch-menu;
                         }
                     }
+                    copy-clicked => { if (!root.customize-layout-mode) { root.request-copy-instance-dialog(root.selected-instance-id, root.selected-instance-name); } }
+                    export-clicked(modrinth) => { if (!root.customize-layout-mode) { root.request-export-instance(root.selected-instance-id, modrinth); } }
                     stop-clicked => { if (!root.customize-layout-mode) { root.stop-instance-clicked(root.selected-instance-id); } }
                     console-clicked => { if (!root.customize-layout-mode) { root.open-console-clicked(root.selected-instance-id); } }
                     install-clicked => { if (!root.customize-layout-mode) { root.install-instance-clicked(root.selected-instance-id); } }
@@ -781,6 +873,7 @@ export component MainWindow inherits Window {
                     change-group-clicked => { if (!root.customize-layout-mode) { root.change-group-clicked(root.selected-instance-id); } }
                     open-folder-clicked => { if (!root.customize-layout-mode) { root.open-folder-clicked(root.selected-instance-id); } }
                     delete-clicked => { if (!root.customize-layout-mode) { root.request-delete-instance-dialog(root.selected-instance-id, root.selected-instance-name); } }
+                }
                 }
             }
 
@@ -863,6 +956,22 @@ export component MainWindow inherits Window {
                     content-width: self.width;
                     content-height: max(self.height, self.pad * 2 + self.rows * (self.card-h + self.gap));
 
+                    TouchArea {
+                        width: grid-flick.width;
+                        height: grid-flick.content-height;
+                        clicked => { root.dismiss-floating-menu(); }
+                        pointer-event(ev) => {
+                            if (ev.kind == PointerEventKind.down && ev.button == PointerEventButton.right) {
+                                root.show-empty-area-menu(self.absolute-position.x + self.mouse-x,
+                                    self.absolute-position.y + self.mouse-y, "", "");
+                            }
+                        }
+                        scroll-event(ev) => {
+                            if (root.select-with-wheel(ev.delta-y)) { return accept; }
+                            reject
+                        }
+                    }
+
                     for inst[idx] in root.instances: InstanceCard {
                         x: grid-flick.pad + mod(idx, grid-flick.columns) * (grid-flick.card-w + grid-flick.gap);
                         y: grid-flick.pad + floor(idx / grid-flick.columns) * (grid-flick.card-h + grid-flick.gap);
@@ -875,6 +984,12 @@ export component MainWindow inherits Window {
                         install-status: inst.install-status-code;
                         is-running: inst.is-running;
                         selected: inst.id == root.selected-instance-id;
+                        wheel-select(delta) => { return root.select-with-wheel(delta); }
+                        reveal-selection => {
+                            grid-flick.content-y = root.reveal-card(grid-flick.content-y,
+                                self.absolute-position.y - grid-flick.absolute-position.y,
+                                self.height, grid-flick.height, grid-flick.content-height);
+                        }
                         icon-px: root.grid-icon-px;
                         show-name: root.grid-show-name;
                         show-version: root.grid-show-version;
@@ -924,7 +1039,23 @@ export component MainWindow inherits Window {
                     property <int> columns: max(1, floor((self.width - 20px + self.gap) / (self.card-w + self.gap)));
 
                     content-width: self.width;
-                    content-height: groups-col.preferred-height + 16px;
+                    content-height: max(self.height, groups-col.preferred-height + 16px);
+
+                    TouchArea {
+                        width: groups-flick.width;
+                        height: groups-flick.content-height;
+                        clicked => { root.dismiss-floating-menu(); }
+                        pointer-event(ev) => {
+                            if (ev.kind == PointerEventKind.down && ev.button == PointerEventButton.right) {
+                                root.show-empty-area-menu(self.absolute-position.x + self.mouse-x,
+                                    self.absolute-position.y + self.mouse-y, "", "");
+                            }
+                        }
+                        scroll-event(ev) => {
+                            if (root.select-with-wheel(ev.delta-y)) { return accept; }
+                            reject
+                        }
+                    }
 
                     groups-col := VerticalLayout {
                         width: parent.width;
@@ -934,6 +1065,8 @@ export component MainWindow inherits Window {
 
                         for section in root.group-sections: Rectangle {
                             private property <bool> is-drop-target: root.instance-dragging
+                                && root.drag-cursor-y >= groups-flick.absolute-position.y
+                                && root.drag-cursor-y < groups-flick.absolute-position.y + groups-flick.height
                                 && root.drag-cursor-x >= self.absolute-position.x
                                 && root.drag-cursor-x <= self.absolute-position.x + self.width
                                 && root.drag-cursor-y >= self.absolute-position.y
@@ -942,12 +1075,15 @@ export component MainWindow inherits Window {
                                 if (self.is-drop-target) {
                                     root.drag-target-group-id = section.id;
                                     root.drag-has-valid-target = true;
+                                } else if (root.drag-target-group-id == section.id) {
+                                    root.drag-has-valid-target = false;
                                 }
                             }
                             border-radius: Theme.radius-sm;
                             border-width: self.is-drop-target ? 1px : 0px;
                             border-color: Theme.accent;
                             background: self.is-drop-target ? Theme.accent-muted : transparent;
+                            animate background { duration: Theme.disable-special-effects ? 0ms : 120ms; easing: ease-out; }
 
                             TouchArea {
                                 clicked => { root.dismiss-floating-menu(); }
@@ -1046,6 +1182,15 @@ export component MainWindow inherits Window {
                                     install-status: inst.install-status-code;
                                     is-running: inst.is-running;
                                     selected: inst.id == root.selected-instance-id;
+                                    draggable: !root.customize-layout-mode;
+                                    opacity: root.instance-dragging && root.dragging-instance-id == inst.id ? 0.38 : 1;
+                                    animate opacity { duration: Theme.disable-special-effects ? 0ms : 120ms; easing: ease-out; }
+                                    wheel-select(delta) => { return root.select-with-wheel(delta); }
+                                    reveal-selection => {
+                                        groups-flick.content-y = root.reveal-card(groups-flick.content-y,
+                                            self.absolute-position.y - groups-flick.absolute-position.y,
+                                            self.height, groups-flick.height, groups-flick.content-height);
+                                    }
                                     icon-px: root.grid-icon-px;
                                     show-name: root.grid-show-name;
                                     show-version: root.grid-show-version;
@@ -1082,12 +1227,14 @@ export component MainWindow inherits Window {
                                         }
                                     }
                                     drag-started(dname, ax, ay) => {
+                                        root.drag-has-valid-target = false;
                                         root.instance-dragging = true;
                                         root.dragging-instance-id = inst.id;
                                         root.dragging-instance-name = dname;
+                                        root.dragging-instance-icon = inst.custom-icon;
+                                        root.dragging-instance-has-icon = inst.has-custom-icon;
                                         root.drag-cursor-x = ax;
                                         root.drag-cursor-y = ay;
-                                        root.drag-has-valid-target = false;
                                     }
                                     drag-moved(ax, ay) => {
                                         root.drag-cursor-x = ax;
@@ -1096,9 +1243,14 @@ export component MainWindow inherits Window {
                                     drag-ended(ax, ay) => {
                                         root.drag-cursor-x = ax;
                                         root.drag-cursor-y = ay;
-                                        if (root.instance-dragging && root.drag-has-valid-target && root.dragging-instance-id != "") {
+                                        if (root.instance-dragging && root.drag-has-valid-target && root.dragging-instance-id != ""
+                                            && root.drag-target-group-id != section.id) {
                                             root.move-instance-to-group(root.dragging-instance-id, root.drag-target-group-id);
                                         }
+                                        root.instance-dragging = false;
+                                        root.drag-has-valid-target = false;
+                                    }
+                                    drag-cancelled => {
                                         root.instance-dragging = false;
                                         root.drag-has-valid-target = false;
                                     }
@@ -1111,12 +1263,14 @@ export component MainWindow inherits Window {
             }
 
             // Painel lateral encaixado à direita (padrão)
-            if root.sidebar-position == "right": VerticalLayout {
+            if root.sidebar-position == "right": DockedSlot {
                 width: Theme.sidebar-width;
+                slide-x: root.sidebar-slide - root.dock-travel;
+                VerticalLayout {
 
                 if root.customize-layout-mode: Rectangle {
-                    height: 26px;
-                    background: Theme.accent;
+                    height: 22px;
+                    background: Theme.bg-interactive;
 
                     TouchArea {
                         mouse-cursor: grab;
@@ -1143,7 +1297,7 @@ export component MainWindow inherits Window {
                         text: @tr("Drag Panel");
                         font-size: 11px;
                         font-weight: 600;
-                        color: Theme.text-on-accent;
+                        color: Theme.text-secondary;
                         horizontal-alignment: center;
                         vertical-alignment: center;
                     }
@@ -1186,6 +1340,8 @@ export component MainWindow inherits Window {
                             root.show-launch-menu = !root.show-launch-menu;
                         }
                     }
+                    copy-clicked => { if (!root.customize-layout-mode) { root.request-copy-instance-dialog(root.selected-instance-id, root.selected-instance-name); } }
+                    export-clicked(modrinth) => { if (!root.customize-layout-mode) { root.request-export-instance(root.selected-instance-id, modrinth); } }
                     stop-clicked => { if (!root.customize-layout-mode) { root.stop-instance-clicked(root.selected-instance-id); } }
                     console-clicked => { if (!root.customize-layout-mode) { root.open-console-clicked(root.selected-instance-id); } }
                     install-clicked => { if (!root.customize-layout-mode) { root.install-instance-clicked(root.selected-instance-id); } }
@@ -1196,11 +1352,15 @@ export component MainWindow inherits Window {
                     open-folder-clicked => { if (!root.customize-layout-mode) { root.open-folder-clicked(root.selected-instance-id); } }
                     delete-clicked => { if (!root.customize-layout-mode) { root.request-delete-instance-dialog(root.selected-instance-id, root.selected-instance-name); } }
                 }
+                }
             }
         }
 
         // Toolbar unificada na parte inferior (mesmo componente CrabToolbar usado na parte superior)
-        if root.toolbar-position == "bottom": CrabToolbar {
+        if root.toolbar-position == "bottom": DockedSlot {
+          height: root.compact-toolbar ? 34px : Theme.toolbar-height;
+          slide-y: root.toolbar-slide - root.dock-travel;
+          CrabToolbar {
             toolbar-position: "bottom";
             show-toolbar-labels: root.show-toolbar-labels;
             compact-toolbar: root.compact-toolbar;
@@ -1225,6 +1385,7 @@ export component MainWindow inherits Window {
                 root.dismiss-floating-menu();
                 root.add-instance-clicked("");
             }
+            help-toggled(x, y, h) => { root.toggle-help(x, y, h); }
             folders-toggled(bx, by, bw, bh) => {
                 root.show-groups-menu = false;
                 root.show-accounts-menu = false;
@@ -1297,10 +1458,14 @@ export component MainWindow inherits Window {
                 root.dragging-component = "";
                 root.drop-preview-zone = "";
             }
+          }
         }
 
         // Barra de status encaixada na parte inferior (padrão)
-        if root.show-status-bar && root.status-bar-position == "bottom": CrabStatusBar {
+        if root.show-status-bar && root.status-bar-position == "bottom": DockedSlot {
+          height: Theme.statusbar-height;
+          slide-y: root.status-slide - root.dock-travel;
+          CrabStatusBar {
             position: "bottom";
             instance-count: root.instances.length;
             status-text: root.status-text;
@@ -1312,8 +1477,6 @@ export component MainWindow inherits Window {
             selected-instance-last-played: root.selected-instance-last-played;
             app-version: root.app-version;
             customize-layout-mode: root.customize-layout-mode;
-            border-width: root.customize-layout-mode ? 1px : 0px;
-            border-color: Theme.accent;
             blur-offset-y: root.height - Theme.statusbar-height;
             window-width: root.width;
             window-height: root.height;
@@ -1333,6 +1496,7 @@ export component MainWindow inherits Window {
                 root.dragging-component = "";
                 root.drop-preview-zone = "";
             }
+          }
         }
     }
 
@@ -1385,6 +1549,27 @@ export component MainWindow inherits Window {
     }
 
     // Menu suspenso Folders (ancorado com folga limpa de 6px fora da toolbar)
+    if root.show-help-menu: Rectangle {
+        width: parent.width;
+        height: parent.height;
+        TouchArea { clicked => { root.show-help-menu = false; } }
+        CrabContextMenu {
+            menu-width: 236px;
+            x: max(8px, min(parent.width - self.width - 8px, root.help-x));
+            y: root.toolbar-position == "bottom"
+                ? max(8px, root.help-y - self.height - 6px)
+                : min(parent.height - self.height - 8px, root.help-y + root.help-height + 6px);
+            ContextMenuItem {
+                text: @tr("Search for Updates");
+                icon: Theme.icon-refresh;
+                clicked => {
+                    root.show-help-menu = false;
+                    root.search-launcher-updates();
+                }
+            }
+        }
+    }
+
     if root.show-folders-menu: Rectangle {
         width: parent.width;
         height: parent.height;
@@ -1399,23 +1584,32 @@ export component MainWindow inherits Window {
             y: root.toolbar-position == "bottom"
                 ? max(8px, root.folders-btn-y - self.height - 6px)
                 : min(parent.height - self.height - 8px, root.folders-btn-y + root.folders-btn-h + 6px);
-            menu-width: 220px;
+            menu-width: 236px;
 
             for item in [
-                { key: "launcher", label: @tr("Launcher Folder") },
-                { key: "instances", label: @tr("Instances Folder") },
-                { key: "libraries", label: @tr("Libraries Folder") },
-                { key: "assets", label: @tr("Assets Folder") },
-                { key: "runtimes", label: @tr("Java Runtimes Folder") },
-                { key: "icons", label: @tr("Icons Folder") },
-                { key: "themes", label: @tr("Themes Folder") },
-                { key: "logs", label: @tr("Logs Folder") },
-            ]: ContextMenuItem {
-                text: item.label;
-                icon: Theme.icon-folder;
-                clicked => {
-                    root.show-folders-menu = false;
-                    root.open-system-folder(item.key);
+                { key: "launcher", label: @tr("Launcher Folder"), icon: Theme.icon-folder },
+                { key: "instances", label: @tr("Instances Folder"), icon: Theme.icon-cube },
+                { key: "downloads", label: @tr("Downloads Folder"), icon: Theme.icon-download },
+                { key: "", label: "", icon: Theme.icon-folder },
+                { key: "instance-icons", label: @tr("Instance Icons"), icon: Theme.icon-cube },
+                { key: "icon-packs", label: @tr("Icon Packs"), icon: Theme.icon-layers },
+                { key: "themes", label: @tr("Themes Folder"), icon: Theme.icon-palette },
+                { key: "", label: "", icon: Theme.icon-folder },
+                { key: "libraries", label: @tr("Libraries Folder"), icon: Theme.icon-folder },
+                { key: "assets", label: @tr("Assets Folder"), icon: Theme.icon-folder },
+                { key: "runtimes", label: @tr("Java Runtimes Folder"), icon: Theme.icon-coffee },
+                { key: "mods-cache", label: @tr("Mods Cache"), icon: Theme.icon-puzzle },
+                { key: "", label: "", icon: Theme.icon-folder },
+                { key: "logs", label: @tr("Logs Folder"), icon: Theme.icon-file-text },
+            ]: VerticalLayout {
+                if item.key == "": ContextMenuDivider { }
+                if item.key != "": ContextMenuItem {
+                    text: item.label;
+                    icon: item.icon;
+                    clicked => {
+                        root.show-folders-menu = false;
+                        root.open-system-folder(item.key);
+                    }
                 }
             }
         }
@@ -1497,7 +1691,7 @@ export component MainWindow inherits Window {
                     VerticalLayout {
                         alignment: center;
                         Image {
-                            source: @image-url("../assets/icons/misc/steve-head.svg");
+                            source: @image-url("../assets/icons/misc/steve-head.png");
                             width: 16px;
                             height: 16px;
                             image-rendering: pixelated;
@@ -1716,8 +1910,7 @@ export component MainWindow inherits Window {
                     icon: Theme.icon-copy;
                     clicked => {
                         root.show-instance-context-menu = false;
-                        root.copy-new-name = root.selected-instance-name + " Copy";
-                        root.show-copy-dialog = true;
+                        root.request-copy-instance-dialog(root.selected-instance-id, root.selected-instance-name);
                     }
                 }
                 ContextMenuItem {
@@ -1900,29 +2093,49 @@ export component MainWindow inherits Window {
         }
     }
 
+    Rectangle {
+        width: 112px;
+        height: drag-preview.height;
+        x: clamp(root.drag-cursor-x + 12px, 0px, max(0px, root.width - self.width));
+        y: clamp(root.drag-cursor-y + 12px, 0px, max(0px, root.height - self.height));
+        opacity: root.instance-dragging ? 0.94 : 0.0;
+        animate opacity { duration: Theme.disable-special-effects ? 0ms : 130ms; easing: ease-out; }
+        drag-preview := InstanceCard {
+            interactive: false;
+            drag-preview: true;
+            name: root.dragging-instance-name;
+            custom-icon: root.dragging-instance-icon;
+            has-custom-icon: root.dragging-instance-has-icon;
+            icon-px: root.grid-icon-px;
+        }
+    }
+
     // Prévia visual das zonas de encaixe (docking) durante arraste no modo Customize Layout
-    if root.customize-layout-mode && root.dragging-component != "" && root.drop-preview-zone != "": Rectangle {
-        x: root.drop-preview-zone == "right" ? root.width - Theme.sidebar-width - 8px : 8px;
-        y: root.drop-preview-zone == "bottom" ? root.height - 52px : 44px;
+    Rectangle {
+        opacity: root.customize-layout-mode && root.dragging-component != "" && root.drop-preview-zone != "" ? 0.85 : 0.0;
+        private property <bool> vertical-dock: root.dragging-component == "sidebar";
+        private property <bool> toolbar-dock: root.dragging-component == "toolbar";
+        private property <length> bar-height: root.dragging-component == "statusbar" ? Theme.statusbar-height : root.active-toolbar-height;
+        private property <length> top-status: root.show-status-bar && root.status-bar-position == "top" ? Theme.statusbar-height : 0px;
+        private property <length> bottom-status: root.show-status-bar && root.status-bar-position == "bottom" ? Theme.statusbar-height : 0px;
+        private property <length> top-of-content: 38px + top-status
+            + (root.toolbar-position == "top" ? root.active-toolbar-height : 0px);
+        private property <length> bottom-of-content: root.height - bottom-status
+            - (root.toolbar-position == "bottom" ? root.active-toolbar-height : 0px);
+        x: root.drop-preview-zone == "right" ? root.width - Theme.sidebar-width + 4px : 4px;
+        y: vertical-dock ? top-of-content + 4px
+            : root.drop-preview-zone == "bottom" ? root.height - self.height - 4px - (toolbar-dock ? bottom-status : 0px)
+            : 42px + (toolbar-dock ? top-status : 0px);
         width: (root.drop-preview-zone == "left" || root.drop-preview-zone == "right")
-            ? Theme.sidebar-width
-            : root.width - 16px;
-        height: (root.drop-preview-zone == "left" || root.drop-preview-zone == "right")
-            ? root.height - 96px
-            : 44px;
+            ? Theme.sidebar-width - 8px
+            : root.width - 8px;
+        height: vertical-dock ? max(0px, bottom-of-content - top-of-content - 8px)
+            : max(0px, bar-height - 8px);
         border-radius: Theme.radius-sm;
         background: Theme.accent-muted;
-        border-width: 2px;
+        border-width: 1px;
         border-color: Theme.accent;
-
-        Text {
-            text: @tr("Drop ") + root.dragging-component + @tr(" here (") + root.drop-preview-zone + ")";
-            font-size: Theme.font-sm;
-            font-weight: 600;
-            color: Theme.accent;
-            horizontal-alignment: center;
-            vertical-alignment: center;
-        }
+        animate x, y, opacity { duration: root.dock-duration; easing: ease-out; }
     }
     }
 

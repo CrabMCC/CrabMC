@@ -143,6 +143,16 @@ export component SelectJavaWindow inherits Window {
                             }
                         }
 
+                        if rt.recommended: VerticalLayout {
+                            alignment: center;
+                            Image {
+                                width: 14px;
+                                height: 14px;
+                                source: Theme.icon-star;
+                                colorize: Theme.accent;
+                            }
+                        }
+
                         Text {
                             text: rt.label;
                             font-size: Theme.font-sm;

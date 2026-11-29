@@ -57,11 +57,11 @@ export component CrabStatusBar inherits Rectangle {
 
         // Handle de arraste no modo Customize Layout
         if root.customize-layout-mode: Rectangle {
-            width: 68px;
+            width: 28px;
             height: 18px;
             y: (parent.height - self.height) / 2;
             border-radius: 3px;
-            background: Theme.accent;
+            background: Theme.bg-interactive;
 
             TouchArea {
                 mouse-cursor: grab;
@@ -78,10 +78,10 @@ export component CrabStatusBar inherits Rectangle {
             }
 
             Text {
-                text: @tr("Drag Bar");
-                font-size: 10px;
+                text: "⋮⋮";
+                font-size: 11px;
                 font-weight: 600;
-                color: Theme.text-on-accent;
+                color: Theme.text-secondary;
                 horizontal-alignment: center;
                 vertical-alignment: center;
             }
