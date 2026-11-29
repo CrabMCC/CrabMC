@@ -1,0 +1,74 @@
+name: Publish Stable Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      build-run:
+        description: Successful Release workflow run ID
+        required: true
+        type: string
+      notes:
+        description: Release notes in Markdown
+        required: true
+        type: string
+
+permissions:
+  actions: read
+  contents: write
+
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Verify source run
+        id: source
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BUILD_RUN: ${{ inputs.build-run }}
+        run: |
+          [[ "$BUILD_RUN" =~ ^[0-9]+$ ]]
+          SHA=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$BUILD_RUN" \
+            --jq 'select(.path == ".github/workflows/release.yml" and .head_branch == "main" and .conclusion == "success" and .head_repository.full_name == .repository.full_name) | .head_sha')
+          [[ "$SHA" =~ ^[0-9a-f]{40}$ ]]
+          echo "sha=$SHA" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ steps.source.outputs.sha }}
+
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.build-run }}
+          pattern: '*-x64-packages'
+          path: release-artifacts
+          merge-multiple: true
+
+      - name: Verify packages and publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_SHA: ${{ steps.source.outputs.sha }}
+          RELEASE_NOTES: ${{ inputs.notes }}
+        run: |
+          VERSION="$(grep -m1 '^version' Cargo.toml | sed -E 's/.*"([^"]+)".*/\1/')"
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          TAG="v${VERSION}+stable"
+          printf '%s\n' "$RELEASE_NOTES" > "$RUNNER_TEMP/release-notes.md"
+          cd release-artifacts
+          ASSETS=(
+            "Crab-${VERSION}-windows-x64-setup.exe"
+            "Crab-${VERSION}-windows-x64-portable.zip"
+            "Crab-${VERSION}-linux-x64.AppImage"
+            "Crab-${VERSION}-linux-x64.tar.gz"
+          )
+          for asset in "${ASSETS[@]}"; do
+            test -s "$asset"
+          done
+          sha256sum "${ASSETS[@]}" > SHA256SUMS.txt
+          sha256sum -c SHA256SUMS.txt
+          gh release create "$TAG" "${ASSETS[@]}" SHA256SUMS.txt \
+            --draft --target "$SOURCE_SHA" \
+            --title "Crab Launcher v${VERSION} — Stable" \
+            --notes-file "$RUNNER_TEMP/release-notes.md"
+          gh release edit "$TAG" --draft=false --latest
