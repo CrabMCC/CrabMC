@@ -4,6 +4,7 @@
 # Local tests and agent guidelines
 /tests/
 /TODO.md
+DESIGN.md
 
 # IDE, editor and local tooling files
 /.vscode/
