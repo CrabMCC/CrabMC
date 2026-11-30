@@ -225,7 +225,6 @@ pub(super) fn wire(main_window: &MainWindow, menu_window: &Rc<ContextMenuWindow>
                     true,
                 ),
             ];
-            menu.set_menu_width(244.0);
             menu.set_entries(ModelRc::from(Rc::new(VecModel::from(entries))));
             position_menu_at(&menu, &main, mx, my);
             let _ = menu.show();
@@ -268,7 +267,6 @@ pub(super) fn wire(main_window: &MainWindow, menu_window: &Rc<ContextMenuWindow>
                 divider(),
                 item("grp:delete", "Delete Group", "", "trash", true, true),
             ];
-            menu.set_menu_width(208.0);
             menu.set_entries(ModelRc::from(Rc::new(VecModel::from(entries))));
             position_menu_at(&menu, &main, mx, my);
             let _ = menu.show();
@@ -308,7 +306,6 @@ pub(super) fn wire(main_window: &MainWindow, menu_window: &Rc<ContextMenuWindow>
                     false,
                 ),
             ];
-            menu.set_menu_width(196.0);
             menu.set_entries(ModelRc::from(Rc::new(VecModel::from(entries))));
             position_menu_at(&menu, &main, mx, my);
             let _ = menu.show();

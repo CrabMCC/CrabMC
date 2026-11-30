@@ -2868,6 +2868,42 @@ msgstr "Procure novas versões do Crab Launcher sempre que o aplicativo for inic
 msgid "Crab Launcher Updates"
 msgstr "Atualizações do Crab Launcher"
 
+msgid "Update — Crab Launcher"
+msgstr "Atualização — Crab Launcher"
+
+msgid "Current version"
+msgstr "Versão atual"
+
+msgid "New version"
+msgstr "Nova versão"
+
+msgid "A new version of Crab Launcher is ready to download and install."
+msgstr "Uma nova versão do Crab Launcher está pronta para baixar e instalar."
+
+msgid "About Crab Launcher"
+msgstr "Sobre o Crab Launcher"
+
+msgid "A fast, minimalist, native Minecraft launcher built with Rust and Slint."
+msgstr "Um launcher nativo, rápido e minimalista para Minecraft, feito com Rust e Slint."
+
+msgid "Developed by"
+msgstr "Desenvolvido por"
+
+msgid "Built with"
+msgstr "Feito com"
+
+msgid "Credits"
+msgstr "Créditos"
+
+msgid "Credits and Third-Party Notices"
+msgstr "Créditos e avisos de terceiros"
+
+msgid "Could not open the GitHub repository."
+msgstr "Não foi possível abrir o repositório no GitHub."
+
+msgid "Could not open About Crab Launcher."
+msgstr "Não foi possível abrir a janela Sobre o Crab Launcher."
+
 msgid "Checking for updates..."
 msgstr "Verificando atualizações..."
 

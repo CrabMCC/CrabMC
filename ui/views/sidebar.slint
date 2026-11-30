@@ -548,14 +548,13 @@ export component InstanceSidebar inherits Rectangle {
                     }
                 }
                 export-menu := PopupWindow {
-                    x: max(-export-split.absolute-position.x, export-split.width - 212px);
-                    y: export-split.absolute-position.y + export-split.height + 84px > root.window-height
-                        ? -84px : export-split.height + 4px;
-                    width: 212px;
+                    x: max(-export-split.absolute-position.x, export-split.width - self.width);
+                    y: export-split.absolute-position.y + export-split.height + self.height + Theme.menu-padding > root.window-height
+                        ? -self.height - Theme.menu-padding : export-split.height + Theme.menu-padding;
+                    width: export-options.width;
                     height: export-options.height;
                     close-policy: close-on-click-outside;
                     export-options := CrabContextMenu {
-                        menu-width: 212px;
                         ContextMenuItem {
                             text: @tr("Crab Launcher (.zip)");
                             icon: @image-url("../../assets/branding/logo-icon.svg");

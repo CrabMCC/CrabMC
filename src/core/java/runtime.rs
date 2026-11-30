@@ -37,7 +37,9 @@ pub async fn probe_java_executable(path: &Path, is_managed: bool) -> Result<Java
     }
 
     let mut cmd = Command::new(path);
-    cmd.arg("-XshowSettings:properties").arg("-version");
+    cmd.arg("-XshowSettings:properties")
+        .arg("-version")
+        .kill_on_drop(true);
     #[cfg(windows)]
     {
         // Evita abrir janela de console ao sondar Java no Windows.

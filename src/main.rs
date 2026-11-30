@@ -4,9 +4,9 @@
 )]
 
 mod app;
+mod startup_diagnostics;
 
 use tracing::error;
-use tracing_subscriber::EnvFilter;
 
 fn main() {
     let started_at = std::time::Instant::now();
@@ -40,12 +40,7 @@ fn main() {
         return;
     }
 
-    tracing_subscriber::fmt()
-        .with_env_filter(
-            EnvFilter::try_from_default_env()
-                .unwrap_or_else(|_| EnvFilter::new("crab_launcher=info,warn")),
-        )
-        .init();
+    startup_diagnostics::init_logging();
 
     let t_rt = std::time::Instant::now();
     let runtime = tokio::runtime::Builder::new_multi_thread()

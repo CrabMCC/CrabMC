@@ -19,7 +19,7 @@ export component ContextMenuWindow inherits Window {
     width: root.menu-width;
     height: menu-box.preferred-height;
 
-    in property <length> menu-width: 240px;
+    private property <length> menu-width: clamp(rows.preferred-width, Theme.menu-min-width, Theme.menu-max-width);
     in property <[FloatingMenuEntry]> entries: [];
 
     callback item-selected(string);
@@ -43,16 +43,16 @@ export component ContextMenuWindow inherits Window {
             }
         }
 
-        VerticalLayout {
-            padding: 6px;
-            spacing: 4px;
+        rows := VerticalLayout {
+            padding: Theme.menu-padding;
+            spacing: Theme.menu-row-gap;
 
             for entry in root.entries: Rectangle {
                 height: entry.kind == "header"
-                    ? 24px
+                    ? Theme.menu-header-height
                     : entry.kind == "divider"
-                        ? 6px
-                        : 32px;
+                        ? Theme.menu-divider-height
+                        : Theme.menu-row-height;
                 border-radius: Theme.radius-sm;
                 background: entry.kind != "item" || !entry.enabled
                     ? transparent
@@ -63,8 +63,8 @@ export component ContextMenuWindow inherits Window {
                             : transparent;
 
                 if entry.kind == "header": HorizontalLayout {
-                    padding-left: 10px;
-                    padding-right: 10px;
+                    padding-left: Theme.menu-item-padding;
+                    padding-right: Theme.menu-item-padding;
                     Text {
                         text: entry.text;
                         font-size: Theme.font-xs;
@@ -76,9 +76,10 @@ export component ContextMenuWindow inherits Window {
                 }
 
                 if entry.kind == "divider": Rectangle {
-                    y: 3px;
+                    y: (parent.height - self.height) / 2;
+                    x: Theme.menu-item-padding;
                     height: 1px;
-                    width: parent.width;
+                    width: parent.width - 2 * self.x;
                     background: Theme.border-subtle;
                 }
 
@@ -91,15 +92,15 @@ export component ContextMenuWindow inherits Window {
                 }
 
                 if entry.kind == "item": HorizontalLayout {
-                    padding-left: 10px;
-                    padding-right: 10px;
-                    spacing: 10px;
+                    padding-left: Theme.menu-item-padding;
+                    padding-right: Theme.menu-item-padding;
+                    spacing: Theme.menu-item-padding;
 
                     if entry.icon-key != "": VerticalLayout {
                         alignment: center;
                         Image {
-                            width: 15px;
-                            height: 15px;
+                            width: Theme.menu-icon-size;
+                            height: Theme.menu-icon-size;
                             source: entry.icon-key == "edit" ? Theme.icon-edit
                                 : entry.icon-key == "cube" ? Theme.icon-cube
                                 : entry.icon-key == "play" ? Theme.icon-play
@@ -126,7 +127,7 @@ export component ContextMenuWindow inherits Window {
 
                     Text {
                         text: entry.text;
-                        font-size: Theme.font-md;
+                        font-size: Theme.font-sm;
                         font-weight: 500;
                         color: !entry.enabled
                             ? Theme.text-disabled

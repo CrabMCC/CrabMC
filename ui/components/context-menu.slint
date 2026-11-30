@@ -3,7 +3,7 @@ import { Theme } from "../theme.slint";
 /// Container centralizado de menu de contexto com dimensionamento intrínseco pelo conteúdo.
 /// Evita herdar a altura da janela pai e elimina overflow ou espaço vazio excessivo.
 export component CrabContextMenu inherits Rectangle {
-    in property <length> menu-width: 210px;
+    in property <length> menu-width: clamp(menu-layout.preferred-width, Theme.menu-min-width, Theme.menu-max-width);
     in property <length> menu-max-height: 520px;
 
     width: root.menu-width;
@@ -16,8 +16,8 @@ export component CrabContextMenu inherits Rectangle {
     clip: true;
 
     menu-layout := VerticalLayout {
-        padding: 6px;
-        spacing: 4px;
+        padding: Theme.menu-padding;
+        spacing: Theme.menu-row-gap;
         @children
     }
 }
@@ -25,11 +25,11 @@ export component CrabContextMenu inherits Rectangle {
 /// Cabeçalho informativo não clicável para menus de contexto.
 export component ContextMenuHeader inherits Rectangle {
     in property <string> text;
-    height: 24px;
+    height: Theme.menu-header-height;
 
     HorizontalLayout {
-        padding-left: 10px;
-        padding-right: 10px;
+        padding-left: Theme.menu-item-padding;
+        padding-right: Theme.menu-item-padding;
         Text {
             text: root.text;
             font-size: Theme.font-xs;
@@ -43,11 +43,12 @@ export component ContextMenuHeader inherits Rectangle {
 
 /// Divisor horizontal discreto para menus de contexto.
 export component ContextMenuDivider inherits Rectangle {
-    height: 6px;
+    height: Theme.menu-divider-height;
     Rectangle {
-        y: 3px;
+        y: (parent.height - self.height) / 2;
+        x: Theme.menu-item-padding;
         height: 1px;
-        width: parent.width;
+        width: parent.width - 2 * self.x;
         background: Theme.border-subtle;
     }
 }
@@ -61,16 +62,20 @@ export component ContextMenuItem inherits Rectangle {
     in property <bool> has-icon: true;
     in property <bool> enabled: true;
     in property <bool> danger: false;
+    in property <bool> selected: false;
+    in property <bool> pixelated-icon: false;
 
     callback clicked();
 
-    height: 32px;
+    height: Theme.menu-row-height;
     border-radius: Theme.radius-sm;
     background: !root.enabled
         ? transparent
         : item-touch.pressed
             ? (root.danger ? Theme.danger-muted : Theme.bg-interactive-pressed)
-            : item-touch.has-hover
+            : selected
+                ? Theme.accent-muted
+            : item-touch.has-hover || focus-scope.has-focus
                 ? (root.danger ? Theme.danger-muted : Theme.bg-interactive-hover)
                 : transparent;
 
@@ -92,16 +97,17 @@ export component ContextMenuItem inherits Rectangle {
     }
 
     HorizontalLayout {
-        padding-left: 10px;
-        padding-right: 10px;
-        spacing: 10px;
+        padding-left: Theme.menu-item-padding;
+        padding-right: Theme.menu-item-padding;
+        spacing: Theme.menu-item-padding;
 
         if root.has-icon: VerticalLayout {
             alignment: center;
             Image {
                 source: root.icon;
-                width: 15px;
-                height: 15px;
+                width: Theme.menu-icon-size;
+                height: Theme.menu-icon-size;
+                image-rendering: root.pixelated-icon ? pixelated : smooth;
                 colorize: root.preserve-icon-colors ? transparent : !root.enabled
                     ? Theme.text-disabled
                     : root.danger
@@ -112,13 +118,13 @@ export component ContextMenuItem inherits Rectangle {
 
         Text {
             text: root.text;
-            font-size: Theme.font-md;
-            font-weight: 500;
+            font-size: Theme.font-sm;
+            font-weight: root.selected ? 600 : 500;
             color: !root.enabled
                 ? Theme.text-disabled
                 : root.danger
                     ? (item-touch.has-hover ? Theme.error-text : Theme.text-secondary)
-                    : Theme.text-primary;
+                    : root.selected ? Theme.accent : Theme.text-primary;
             horizontal-stretch: 1;
             vertical-alignment: center;
             overflow: elide;
@@ -129,6 +135,15 @@ export component ContextMenuItem inherits Rectangle {
             font-size: Theme.font-xs;
             color: !root.enabled ? Theme.text-disabled : Theme.text-secondary;
             vertical-alignment: center;
+        }
+        if root.selected: VerticalLayout {
+            alignment: center;
+            Image {
+                source: Theme.icon-check;
+                width: Theme.menu-icon-size;
+                height: Theme.menu-icon-size;
+                colorize: Theme.accent;
+            }
         }
     }
 }
@@ -141,7 +156,7 @@ export component ContextMenuCheckItem inherits Rectangle {
 
     callback toggled();
 
-    height: 28px;
+    height: Theme.menu-row-height;
     border-radius: Theme.radius-sm;
     background: !root.enabled
         ? transparent
@@ -169,15 +184,15 @@ export component ContextMenuCheckItem inherits Rectangle {
     }
 
     HorizontalLayout {
-        padding-left: Theme.space-md;
-        padding-right: Theme.space-md;
-        spacing: 8px;
+        padding-left: Theme.menu-item-padding;
+        padding-right: Theme.menu-item-padding;
+        spacing: Theme.menu-item-padding;
 
         VerticalLayout {
             alignment: center;
             Rectangle {
-                width: 14px;
-                height: 14px;
+                width: Theme.menu-icon-size;
+                height: Theme.menu-icon-size;
                 border-radius: 3px;
                 border-width: 1px;
                 background: root.checked ? Theme.accent : Theme.bg-primary;
@@ -196,7 +211,7 @@ export component ContextMenuCheckItem inherits Rectangle {
 
         Text {
             text: root.text;
-            font-size: Theme.font-md;
+            font-size: Theme.font-sm;
             font-weight: 500;
             color: root.enabled ? Theme.text-primary : Theme.text-disabled;
             horizontal-stretch: 1;

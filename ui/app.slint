@@ -42,8 +42,10 @@ import { ChangeVersionWindow, ChangeVersionRow } from "views/change-version-wind
 import { FirstRunSetupWindow, SetupLanguageOption } from "views/first-run-setup-window.slint";
 import { DropdownOption } from "components/dropdown.slint";
 import { LauncherUpdateCheckWindow, LauncherUpdateWindow } from "views/launcher-update-window.slint";
+import { AboutLauncherWindow } from "views/about-launcher-window.slint";
 
 export {
+    AboutLauncherWindow,
     LauncherUpdateCheckWindow,
     LauncherUpdateWindow,
     ExportInstanceWindow,
@@ -350,7 +352,7 @@ export component MainWindow inherits Window {
 
     in property <string> status-text: @tr("Ready");
     in property <string> status-kind: "success";
-    in property <string> app-version: "v0.1.0";
+    in property <string> app-version;
 
     // Diálogos modais
     in-out property <bool> show-delete-dialog: false;
@@ -381,6 +383,8 @@ export component MainWindow inherits Window {
     callback layout-saved(string, string, string);          // toolbar_pos, sidebar_pos, status_bar_pos
     callback settings-clicked();
     callback search-launcher-updates();
+    callback open-launcher-github();
+    callback open-launcher-about();
     private property <bool> show-help-menu;
     private property <length> help-x;
     private property <length> help-y;
@@ -1513,7 +1517,6 @@ export component MainWindow inherits Window {
         CrabContextMenu {
             x: max(8px, min(parent.width - self.width - 8px, root.launch-menu-x + root.launch-menu-w - self.width));
             y: min(parent.height - self.height - 8px, root.launch-menu-y + root.launch-menu-h + 6px);
-            menu-width: 244px;
 
             ContextMenuItem {
                 text: @tr("Launch");
@@ -1548,13 +1551,11 @@ export component MainWindow inherits Window {
         }
     }
 
-    // Menu suspenso Folders (ancorado com folga limpa de 6px fora da toolbar)
     if root.show-help-menu: Rectangle {
         width: parent.width;
         height: parent.height;
         TouchArea { clicked => { root.show-help-menu = false; } }
         CrabContextMenu {
-            menu-width: 236px;
             x: max(8px, min(parent.width - self.width - 8px, root.help-x));
             y: root.toolbar-position == "bottom"
                 ? max(8px, root.help-y - self.height - 6px)
@@ -1565,6 +1566,23 @@ export component MainWindow inherits Window {
                 clicked => {
                     root.show-help-menu = false;
                     root.search-launcher-updates();
+                }
+            }
+            ContextMenuItem {
+                text: @tr("GitHub");
+                icon: Theme.icon-external-link;
+                clicked => {
+                    root.show-help-menu = false;
+                    root.open-launcher-github();
+                }
+            }
+            ContextMenuDivider {}
+            ContextMenuItem {
+                text: @tr("About Crab Launcher");
+                icon: Theme.icon-info;
+                clicked => {
+                    root.show-help-menu = false;
+                    root.open-launcher-about();
                 }
             }
         }
@@ -1584,7 +1602,6 @@ export component MainWindow inherits Window {
             y: root.toolbar-position == "bottom"
                 ? max(8px, root.folders-btn-y - self.height - 6px)
                 : min(parent.height - self.height - 8px, root.folders-btn-y + root.folders-btn-h + 6px);
-            menu-width: 236px;
 
             for item in [
                 { key: "launcher", label: @tr("Launcher Folder"), icon: Theme.icon-folder },
@@ -1630,7 +1647,6 @@ export component MainWindow inherits Window {
             y: root.toolbar-position == "bottom"
                 ? max(8px, root.groups-btn-y - self.height - 6px)
                 : min(parent.height - self.height - 8px, root.groups-btn-y + root.groups-btn-h + 6px);
-            menu-width: 204px;
 
             ContextMenuItem {
                 text: @tr("Create Group");
@@ -1666,64 +1682,16 @@ export component MainWindow inherits Window {
             y: root.toolbar-position == "bottom"
                 ? max(8px, root.accounts-btn-y - self.height - 6px)
                 : min(parent.height - self.height - 8px, root.accounts-btn-y + root.accounts-btn-h + 6px);
-            menu-width: 260px;
-
-            for acc[idx] in root.accounts: Rectangle {
-                height: 34px;
-                border-radius: Theme.radius-sm;
-                background: acc.is-default
-                    ? Theme.accent-muted
-                    : am-touch.has-hover ? Theme.bg-interactive-hover : transparent;
-
-                am-touch := TouchArea {
-                    mouse-cursor: pointer;
-                    clicked => {
-                        root.show-accounts-menu = false;
-                        root.select-account(acc.id);
-                    }
-                }
-
-                HorizontalLayout {
-                    padding-left: 10px;
-                    padding-right: 10px;
-                    spacing: 10px;
-
-                    VerticalLayout {
-                        alignment: center;
-                        Image {
-                            source: @image-url("../assets/icons/misc/steve-head.png");
-                            width: 16px;
-                            height: 16px;
-                            image-rendering: pixelated;
-                        }
-                    }
-
-                    Text {
-                        text: acc.username;
-                        font-size: Theme.font-sm;
-                        font-weight: acc.is-default ? 600 : 400;
-                        color: acc.is-default ? Theme.accent : Theme.text-primary;
-                        horizontal-stretch: 1;
-                        vertical-alignment: center;
-                        overflow: elide;
-                    }
-
-                    if idx < 10: Text {
-                        text: idx < 9 ? "Ctrl+" + (idx + 1) : "Ctrl+0";
-                        font-size: Theme.font-xs;
-                        color: Theme.text-secondary;
-                        vertical-alignment: center;
-                    }
-
-                    if acc.is-default: VerticalLayout {
-                        alignment: center;
-                        Image {
-                            source: Theme.icon-check;
-                            width: 14px;
-                            height: 14px;
-                            colorize: Theme.accent;
-                        }
-                    }
+            for acc[idx] in root.accounts: ContextMenuItem {
+                text: acc.username;
+                shortcut: idx < 9 ? "Ctrl+" + (idx + 1) : idx == 9 ? "Ctrl+0" : "";
+                icon: @image-url("../assets/icons/misc/steve-head.png");
+                preserve-icon-colors: true;
+                pixelated-icon: true;
+                selected: acc.is-default;
+                clicked => {
+                    root.show-accounts-menu = false;
+                    root.select-account(acc.id);
                 }
             }
 
@@ -1753,7 +1721,6 @@ export component MainWindow inherits Window {
         CrabContextMenu {
             x: max(6px, min(parent.width - self.width - 6px, root.group-context-x));
             y: max(6px, min(parent.height - self.height - 6px, root.group-context-y));
-            menu-width: 204px;
 
             ContextMenuItem {
                 text: @tr("Rename Group");
@@ -1822,7 +1789,6 @@ export component MainWindow inherits Window {
         CrabContextMenu {
             x: max(6px, min(parent.width - self.width - 6px, root.instance-context-x));
             y: max(6px, min(parent.height - self.height - 6px, root.instance-context-y));
-            menu-width: 244px;
 
             ContextMenuHeader { text: root.selected-instance-name; }
                 ContextMenuDivider { }
@@ -1949,7 +1915,6 @@ export component MainWindow inherits Window {
         CrabContextMenu {
             x: max(6px, min(parent.width - self.width - 6px, root.empty-context-x));
             y: max(6px, min(parent.height - self.height - 6px, root.empty-context-y));
-            menu-width: 196px;
 
             Rectangle {
                 height: 22px;
@@ -2002,7 +1967,6 @@ export component MainWindow inherits Window {
         CrabContextMenu {
             x: root.toolbar-context-x;
             y: root.toolbar-context-y;
-            menu-width: 218px;
 
             ContextMenuItem {
                 text: @tr("Customize Layout");

@@ -12,6 +12,44 @@ const JAVA_BIN_NAME: &str = "java";
 /// Descobre instalações Java no sistema, no `JAVA_HOME`, no `PATH`, em diretórios padrão,
 /// nos runtimes gerenciados pelo Crab e em caminhos personalizados.
 pub async fn discover_java_runtimes(paths: &AppPaths, custom_paths: &[String]) -> Vec<JavaRuntime> {
+    let paths = paths.clone();
+    let custom_paths = custom_paths.to_vec();
+    let scanning = std::time::Instant::now();
+    let unique =
+        match tokio::task::spawn_blocking(move || collect_java_candidates(&paths, &custom_paths))
+            .await
+        {
+            Ok(unique) => unique,
+            Err(error) => {
+                tracing::warn!("Java discovery scan failed: {error}");
+                return Vec::new();
+            }
+        };
+    let diagnostic = std::env::var_os("CRAB_STARTUP_LOG").is_some();
+    if diagnostic {
+        tracing::info!(target: "crab_launcher::startup", elapsed_ms = scanning.elapsed().as_millis() as u64, candidates = unique.len(), "Java filesystem scan completed");
+    }
+    let probing = std::time::Instant::now();
+    let mut runtimes: Vec<JavaRuntime> = stream::iter(unique)
+        .map(
+            |(path, is_managed)| async move { probe_java_executable(&path, is_managed).await.ok() },
+        )
+        .buffer_unordered(8)
+        .filter_map(|opt| async move { opt })
+        .collect()
+        .await;
+    if diagnostic {
+        tracing::info!(target: "crab_launcher::startup", elapsed_ms = probing.elapsed().as_millis() as u64, found = runtimes.len(), "Java subprocess probes completed");
+    }
+    runtimes.sort_by(|a, b| {
+        b.major_version
+            .cmp(&a.major_version)
+            .then_with(|| b.is_managed.cmp(&a.is_managed))
+    });
+    runtimes
+}
+
+fn collect_java_candidates(paths: &AppPaths, custom_paths: &[String]) -> Vec<(PathBuf, bool)> {
     let mut candidates: Vec<(PathBuf, bool)> = Vec::new();
 
     // 1. Runtimes gerenciados pelo Crab em `runtimes/` (incluindo subdiretórios por provider)
@@ -93,23 +131,7 @@ pub async fn discover_java_runtimes(paths: &AppPaths, custom_paths: &[String]) -
         }
     }
 
-    // Executa sondagem em paralelo com limite razoável.
-    let mut runtimes: Vec<JavaRuntime> = stream::iter(unique)
-        .map(
-            |(path, is_managed)| async move { probe_java_executable(&path, is_managed).await.ok() },
-        )
-        .buffer_unordered(8)
-        .filter_map(|opt| async move { opt })
-        .collect()
-        .await;
-
-    // Ordena por major version decrescente, priorizando runtimes gerenciados em empate.
-    runtimes.sort_by(|a, b| {
-        b.major_version
-            .cmp(&a.major_version)
-            .then_with(|| b.is_managed.cmp(&a.is_managed))
-    });
-    runtimes
+    unique
 }
 
 fn find_java_bins_in_dir(dir: &Path) -> Vec<PathBuf> {

@@ -28,12 +28,12 @@ export component CrabDropdown inherits Rectangle {
     callback selected(string);
 
     private property <int> highlighted-index: 0;
-    private property <length> item-height: 34px;
-    private property <length> item-spacing: 4px;
+    private property <length> item-height: Theme.menu-row-height;
+    private property <length> item-spacing: Theme.menu-row-gap;
     private property <length> content-height: root.options.length > 0
-        ? root.options.length * root.item-height + (root.options.length - 1) * root.item-spacing + 12px
-        : 44px;
-    private property <length> popup-height: min(268px, max(46px, root.content-height));
+        ? root.options.length * root.item-height + (root.options.length - 1) * root.item-spacing + 2 * Theme.menu-padding
+        : Theme.menu-row-height + 2 * Theme.menu-padding;
+    private property <length> popup-height: min(268px, root.content-height);
 
     function step-option(delta: int) {
         if (!root.enabled || root.options.length == 0) {
@@ -216,8 +216,7 @@ export component CrabDropdown inherits Rectangle {
                 content-height: root.content-height;
 
                 VerticalLayout {
-                    width: parent.width;
-                    padding: 6px;
+                    padding: Theme.menu-padding;
                     spacing: root.item-spacing;
 
                     for opt[idx] in root.options: Rectangle {
@@ -233,16 +232,16 @@ export component CrabDropdown inherits Rectangle {
                                     : transparent;
 
                         HorizontalLayout {
-                            padding-left: 10px;
-                            padding-right: 10px;
-                            spacing: Theme.space-md;
+                            padding-left: Theme.menu-item-padding;
+                            padding-right: Theme.menu-item-padding;
+                            spacing: Theme.menu-item-padding;
 
                             if opt.has-icon: VerticalLayout {
                                 alignment: center;
                                 Image {
                                     source: opt.icon;
-                                    width: 16px;
-                                    height: 16px;
+                                    width: Theme.menu-icon-size;
+                                    height: Theme.menu-icon-size;
                                     image-fit: contain;
                                 }
                             }

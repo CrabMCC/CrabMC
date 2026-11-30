@@ -131,7 +131,7 @@ use std::rc::Rc;
 use std::sync::{Arc, Mutex};
 use tokio::runtime::Handle;
 use tokio_util::sync::CancellationToken;
-use tracing::{error, info};
+use tracing::{error, info, Instrument};
 
 slint::include_modules!();
 
@@ -656,6 +656,7 @@ struct BroadcasterInner {
     launcher_update: Option<Weak<LauncherUpdateWindow>>,
     launcher_update_check: Option<Weak<LauncherUpdateCheckWindow>>,
     launcher_update_progress: Option<Weak<TaskProgressWindow>>,
+    about_launcher: Option<Weak<AboutLauncherWindow>>,
     review_mods: Option<Weak<ReviewModsWindow>>,
     check_updates: Option<Weak<CheckUpdatesWindow>>,
     verify_dependencies: Option<Weak<VerifyDependenciesWindow>>,
@@ -757,6 +758,7 @@ impl ThemeBroadcaster {
             launcher_update,
             launcher_update_check,
             launcher_update_progress,
+            about_launcher,
             review_mods,
             check_updates,
             verify_dependencies,
@@ -872,24 +874,16 @@ struct SecondaryWindowSet {
     context_menu: Rc<ContextMenuWindow>,
 }
 
-async fn yield_startup_ui() {
-    #[cfg(windows)]
-    {
-        let (resume, next_turn) = tokio::sync::oneshot::channel();
-        slint::Timer::single_shot(std::time::Duration::from_millis(1), move || {
-            let _ = resume.send(());
-        });
-        let _ = next_turn.await;
-    }
-}
-
-async fn init_secondary_windows(
+fn init_secondary_windows(
     main_window: &Rc<MainWindow>,
     existing_setup: Option<Rc<FirstRunSetupWindow>>,
     theme_broadcaster: &ThemeBroadcaster,
     services: &Services,
     started_at: Instant,
 ) -> SecondaryWindowSet {
+    use crate::startup_diagnostics::stage;
+    let _initialization = stage("ui.secondary_windows").entered();
+    let components = stage("ui.create_slint_components").entered();
     let t_init = Instant::now();
     let settings_window = Rc::new(SettingsWindow::new().expect("Failed to create SettingsWindow"));
     services.set_settings_window(settings_window.as_weak());
@@ -902,8 +896,6 @@ async fn init_secondary_windows(
     });
 
     let add_window = Rc::new(AddInstanceWindow::new().expect("Failed to create AddInstanceWindow"));
-    // Permite ao Windows processar mensagens enquanto os diálogos são preparados.
-    yield_startup_ui().await;
     let ms_auth_window =
         Rc::new(MicrosoftAuthWindow::new().expect("Failed to create MicrosoftAuthWindow"));
     let install_java_window =
@@ -914,7 +906,6 @@ async fn init_secondary_windows(
         Rc::new(ChangeGroupWindow::new().expect("Failed to create ChangeGroupWindow"));
     let select_java_window =
         Rc::new(SelectJavaWindow::new().expect("Failed to create SelectJavaWindow"));
-    yield_startup_ui().await;
     let edit_window =
         Rc::new(EditInstanceWindow::new().expect("Failed to create EditInstanceWindow"));
     let console_window = Rc::new(ConsoleWindow::new().expect("Failed to create ConsoleWindow"));
@@ -922,7 +913,6 @@ async fn init_secondary_windows(
         Rc::new(LaunchSummaryWindow::new().expect("Failed to create LaunchSummaryWindow"));
     let select_icon_window =
         Rc::new(SelectIconWindow::new().expect("Failed to create SelectIconWindow"));
-    yield_startup_ui().await;
     let task_progress_window =
         Rc::new(TaskProgressWindow::new().expect("Failed to create TaskProgressWindow"));
     let download_mods_window =
@@ -933,7 +923,6 @@ async fn init_secondary_windows(
         Rc::new(ChangeVersionWindow::new().expect("Failed to create ChangeVersionWindow"));
     let remove_account_window =
         Rc::new(RemoveAccountWindow::new().expect("Failed to create RemoveAccountWindow"));
-    yield_startup_ui().await;
     let confirm_dialog_window =
         Rc::new(ConfirmDialogWindow::new().expect("Failed to create ConfirmDialogWindow"));
     let text_input_dialog_window =
@@ -946,7 +935,6 @@ async fn init_secondary_windows(
         Rc::new(CopyInstanceWindow::new().expect("Failed to create CopyInstanceWindow"));
     let review_mods_window =
         Rc::new(ReviewModsWindow::new().expect("Failed to create ReviewModsWindow"));
-    yield_startup_ui().await;
     let rename_folder_confirm_window = Rc::new(
         RenameFolderConfirmWindow::new().expect("Failed to create RenameFolderConfirmWindow"),
     );
@@ -963,7 +951,9 @@ async fn init_secondary_windows(
         VerifyDependenciesWindow::new().expect("Failed to create VerifyDependenciesWindow"),
     );
 
-    for (index, (window, key)) in [
+    drop(components);
+    let sizing = stage("ui.register_window_sizes_and_callbacks").entered();
+    for (window, key) in [
         (edit_window.window(), "edit-instance"),
         (download_mods_window.window(), "download-content"),
         (install_java_window.window(), "install-java"),
@@ -987,14 +977,9 @@ async fn init_secondary_windows(
         (copy_instance_window.window(), "copy-instance"),
         (rename_folder_confirm_window.window(), "rename-folder"),
         (java_incompatible_window.window(), "java-incompatible"),
-    ]
-    .into_iter()
-    .enumerate()
-    {
+    ] {
+        let _window = stage(key).entered();
         window_sizes::remember(window, key);
-        if index % 4 == 3 {
-            yield_startup_ui().await;
-        }
     }
     let console_state = services.state.clone();
     window_sizes::remember_with_escape(console_window.window(), "console", move |window| {
@@ -1187,10 +1172,12 @@ async fn init_secondary_windows(
         inner.launch_offline = Some(launch_offline_window.as_weak());
     }
 
+    drop(sizing);
+    let appearance = stage("ui.apply_secondary_themes_fonts_icons").entered();
     theme_broadcaster.apply_cached_to_theme(&settings_window.global::<Theme>(), true);
     theme_broadcaster.apply_cached_to_theme(&setup_window.global::<Theme>(), true);
     theme_broadcaster.apply_cached_to_theme(&ms_auth_window.global::<Theme>(), true);
-    for (index, apply_target) in [
+    for apply_target in [
         &unsaved_settings_window.global::<Theme>(),
         &context_menu_window.global::<Theme>(),
         &add_window.global::<Theme>(),
@@ -1218,15 +1205,10 @@ async fn init_secondary_windows(
         &rename_folder_confirm_window.global::<Theme>(),
         &java_incompatible_window.global::<Theme>(),
         &launch_offline_window.global::<Theme>(),
-    ]
-    .into_iter()
-    .enumerate()
-    {
+    ] {
         theme_broadcaster.apply_cached_to_theme(apply_target, false);
-        if index % 4 == 3 {
-            yield_startup_ui().await;
-        }
     }
+    drop(appearance);
 
     settings_window.set_app_version(display_version().into());
     settings_window.set_data_dir_display(SharedString::from(
@@ -1238,9 +1220,11 @@ async fn init_secondary_windows(
     settings_window.set_cache_dir_display(SharedString::from(
         services.paths.cache_dir.to_string_lossy().as_ref(),
     ));
-    if let Ok(guard) = services.state.lock() {
-        apply_capabilities_to_settings(&settings_window, &guard.capabilities);
-        apply_console_appearance(&console_window, &guard.config);
+    let console_config = stage("ui.snapshot_settings_state")
+        .in_scope(|| services.state.lock().ok().map(|state| state.config.clone()));
+    if let Some(config) = console_config {
+        let _settings = stage("ui.initialize_console").entered();
+        apply_console_appearance(&console_window, &config);
     }
 
     if !services.account_manager.is_token_store_persistent() {
@@ -1249,6 +1233,7 @@ async fn init_secondary_windows(
         ));
     }
 
+    let _callbacks = stage("ui.connect_application_callbacks").entered();
     wire_main_callbacks(
         main_window,
         &add_window,
@@ -1263,6 +1248,7 @@ async fn init_secondary_windows(
     );
     export_instance_ui::wire(main_window, theme_broadcaster, services);
     update_ui::wire(main_window, theme_broadcaster, services);
+    wire_launcher_about(main_window, theme_broadcaster, &services.rt);
     wire_add_window_callbacks(main_window, &add_window, &select_icon_window, services);
     wire_settings_callbacks(
         main_window,
@@ -1302,7 +1288,6 @@ async fn init_secondary_windows(
         theme_broadcaster,
         services,
     );
-    yield_startup_ui().await;
 
     // Instance Renaming — janela de confirmação "Ask what to do" (Rename Folder / Keep Folder / Cancel)
     {
@@ -1810,15 +1795,24 @@ pub fn run(rt: Handle, started_at: Instant) -> Result<()> {
                     if show_first_run_setup {
                         return (Vec::new(), Vec::new());
                     }
-                    tokio::join!(services.group_manager.load(), async {
+                    tokio::join!(
                         services
-                            .instance_manager
-                            .list_instances()
-                            .await
-                            .unwrap_or_default()
-                    },)
+                            .group_manager
+                            .load()
+                            .instrument(crate::startup_diagnostics::stage("disk.load_groups")),
+                        async {
+                            services
+                                .instance_manager
+                                .list_instances()
+                                .await
+                                .unwrap_or_default()
+                        }
+                        .instrument(crate::startup_diagnostics::stage("disk.load_instances")),
+                    )
                 },
-                services.account_manager.load_accounts()
+                services.account_manager.load_accounts().instrument(
+                    crate::startup_diagnostics::stage("disk.load_accounts_without_vault")
+                )
             );
             (groups, instances, accounts)
         })
@@ -1875,6 +1869,7 @@ pub fn run(rt: Handle, started_at: Instant) -> Result<()> {
             setup_window.window(),
             "FirstRunSetupWindow",
             started_at,
+            &rt,
             move || {
                 let main_win = Rc::new(MainWindow::new().expect("Failed to create MainWindow"));
                 MAIN_WIN.with(|c| *c.borrow_mut() = Some(main_win.as_weak()));
@@ -1885,13 +1880,9 @@ pub fn run(rt: Handle, started_at: Instant) -> Result<()> {
                 });
                 let setup = setup_for_lazy.upgrade().map(Rc::new);
                 *main_holder_lazy.borrow_mut() = Some(Rc::clone(&main_win));
-                slint::spawn_local(async move {
-                    let secondary =
-                        init_secondary_windows(&main_win, setup, &tb_lazy, &svc_lazy, started_at)
-                            .await;
-                    *sec_holder_lazy.borrow_mut() = Some(secondary);
-                })
-                .expect("Failed to schedule secondary windows");
+                let secondary =
+                    init_secondary_windows(&main_win, setup, &tb_lazy, &svc_lazy, started_at);
+                *sec_holder_lazy.borrow_mut() = Some(secondary);
             },
         );
 
@@ -1945,22 +1936,24 @@ pub fn run(rt: Handle, started_at: Instant) -> Result<()> {
         let sec_holder_lazy = Rc::clone(&secondary_holder);
         let tb_lazy = theme_broadcaster.clone();
         let svc_lazy = services.clone();
-        schedule_secondary_windows(main_window.window(), "MainWindow", started_at, move || {
-            if let Some(main_win) = main_weak.upgrade() {
-                slint::spawn_local(async move {
+        schedule_secondary_windows(
+            main_window.window(),
+            "MainWindow",
+            started_at,
+            &rt,
+            move || {
+                if let Some(main_win) = main_weak.upgrade() {
                     let secondary = init_secondary_windows(
                         &Rc::new(main_win),
                         None,
                         &tb_lazy,
                         &svc_lazy,
                         started_at,
-                    )
-                    .await;
+                    );
                     *sec_holder_lazy.borrow_mut() = Some(secondary);
-                })
-                .expect("Failed to schedule secondary windows");
-            }
-        });
+                }
+            },
+        );
     }
 
     let t_show = Instant::now();
@@ -1987,10 +1980,13 @@ fn schedule_secondary_windows(
     window: &slint::Window,
     label: &'static str,
     started_at: Instant,
+    runtime: &Handle,
     initialize: impl FnOnce() + 'static,
 ) {
+    use crate::startup_diagnostics::monitor;
     let pending = Rc::new(std::cell::RefCell::new(Some(initialize)));
     let after_frame = Rc::clone(&pending);
+    let frame_runtime = runtime.clone();
     let notifier = window.set_rendering_notifier(move |state, _| {
         if matches!(state, slint::RenderingState::AfterRendering) {
             if let Some(initialize) = after_frame.borrow_mut().take() {
@@ -1998,6 +1994,7 @@ fn schedule_secondary_windows(
                     "[startup] +{:>5}ms | FIRST_FRAME_RENDERED ({label})",
                     started_at.elapsed().as_millis()
                 );
+                monitor(&frame_runtime, label, true, started_at);
                 slint::Timer::single_shot(std::time::Duration::ZERO, initialize);
             }
         }
@@ -2005,16 +2002,105 @@ fn schedule_secondary_windows(
     // O renderizador por software não oferece notificações de frame.
     if notifier.is_err() {
         if let Some(initialize) = pending.borrow_mut().take() {
-            slint::Timer::single_shot(std::time::Duration::ZERO, initialize);
+            let runtime = runtime.clone();
+            slint::Timer::single_shot(std::time::Duration::ZERO, move || {
+                monitor(&runtime, label, false, started_at);
+                initialize();
+            });
         }
     }
 }
 
 fn display_version() -> &'static str {
     match env!("CARGO_PKG_VERSION") {
-        "0.1.1" => "v0.1.0_01+Hotfix",
-        _ => concat!("v", env!("CARGO_PKG_VERSION")),
+        "0.1.2" => "0.1.0_02",
+        version => version,
     }
+}
+
+fn launcher_notices() -> slint::StyledText {
+    const NOTICES: &str = include_str!("../THIRD_PARTY_NOTICES.md");
+
+    // O StyledText do Slint não aceita títulos nem regras horizontais do Markdown.
+    let mut markdown = String::with_capacity(NOTICES.len());
+    for line in NOTICES.lines() {
+        if line == "---" {
+            continue;
+        }
+        if let Some(heading) = line.strip_prefix("## ").or_else(|| line.strip_prefix("# ")) {
+            markdown.push_str("**");
+            markdown.push_str(heading);
+            markdown.push_str("**");
+        } else {
+            markdown.push_str(line);
+        }
+        markdown.push('\n');
+    }
+
+    slint::StyledText::from_markdown(&markdown).unwrap_or_else(|error| {
+        tracing::warn!("Could not format third-party notices: {error}");
+        slint::StyledText::from_plain_text(NOTICES)
+    })
+}
+
+fn wire_launcher_about(main: &MainWindow, themes: &ThemeBroadcaster, rt: &Handle) {
+    let parent = main.as_weak();
+    let notices_rt = rt.clone();
+    let rt = rt.clone();
+    let open_github = move || {
+        let parent = parent.clone();
+        rt.spawn_blocking(move || {
+            if let Err(error) = open::that("https://github.com/vegecederi/crablauncher") {
+                tracing::warn!("Could not open Crab Launcher's repository: {error}");
+                set_status(&parent, "Could not open the GitHub repository.");
+            }
+        });
+    };
+    main.on_open_launcher_github(open_github.clone());
+
+    let parent = main.as_weak();
+    let themes = themes.clone();
+    let mut dialog = None;
+    main.on_open_launcher_about(move || {
+        let Some(main) = parent.upgrade() else { return };
+        if dialog.is_none() {
+            let window = match AboutLauncherWindow::new() {
+                Ok(window) => window,
+                Err(error) => {
+                    tracing::warn!("Could not create About Crab Launcher: {error}");
+                    apply_main_status(&main, "Could not open About Crab Launcher.");
+                    return;
+                }
+            };
+            themes.apply_cached_to_theme(&window.global::<Theme>(), false);
+            themes.inner.borrow_mut().about_launcher = Some(window.as_weak());
+            window.set_version(display_version().into());
+            window.set_license(env!("CARGO_PKG_LICENSE").into());
+            window.set_notices(launcher_notices());
+            window.on_open_github(open_github.clone());
+            let rt = notices_rt.clone();
+            window.on_open_notice_link(move |url| {
+                rt.spawn_blocking(move || {
+                    if let Err(error) = open::that(url.as_str()) {
+                        tracing::warn!("Could not open a third-party notice link: {error}");
+                    }
+                });
+            });
+            let weak = window.as_weak();
+            window.on_close_clicked(move || {
+                if let Some(window) = weak.upgrade() {
+                    let _ = window.hide();
+                }
+            });
+            dialog = Some(window);
+        }
+        if let Some(window) = &dialog {
+            if !window_positioning::present_if_visible(window.window()) {
+                window.set_show_credits(false);
+                window_positioning::show_centered_over(window.window(), main.window(), 400.0, 438.0);
+            }
+        }
+    });
 }
 
 fn configure_main_window(
@@ -2073,131 +2159,152 @@ fn spawn_background_startup_tasks(
     config_needs_persist: bool,
     started_at: Instant,
 ) {
+    use crate::startup_diagnostics::stage;
     let main_weak_opt = main_holder.borrow().as_ref().map(|m| m.as_weak());
 
     // 1. Diretórios base, persistência inicial/migrada de config.json e integração desktop Linux
     {
         let svc = services.clone();
         let cfg = cfg_snapshot.clone();
-        services.rt.spawn(async move {
-            if let Err(err) = ensure_base_directories(&svc.paths).await {
-                error!("Failed to initialize base directories: {err}");
-            }
-            if config_needs_persist {
-                if let Err(err) = save_config(&svc.paths, &cfg).await {
-                    tracing::warn!("Failed to persist initial/migrated config.json: {err}");
+        services.rt.spawn(
+            async move {
+                if let Err(err) = ensure_base_directories(&svc.paths).await {
+                    error!("Failed to initialize base directories: {err}");
                 }
+                if config_needs_persist {
+                    if let Err(err) = save_config(&svc.paths, &cfg).await {
+                        tracing::warn!("Failed to persist initial/migrated config.json: {err}");
+                    }
+                }
+                let _ = tokio::task::spawn_blocking(|| {
+                    let _ = crab_launcher::platform::desktop::ensure_linux_desktop_integration(
+                        include_bytes!("../packaging/linux/org.crablauncher.Crab.png"),
+                        include_bytes!("../assets/branding/logo-icon.svg"),
+                    );
+                })
+                .await;
             }
-            let _ = tokio::task::spawn_blocking(|| {
-                let _ = crab_launcher::platform::desktop::ensure_linux_desktop_integration(
-                    include_bytes!("../packaging/linux/org.crablauncher.Crab.png"),
-                    include_bytes!("../assets/branding/logo-icon.svg"),
-                );
-            })
-            .await;
-        });
+            .instrument(stage("bg.prepare_directories_and_desktop")),
+        );
     }
 
     // 2. Catálogo completo de temas (14+ temas oficiais + customizados) em background
     {
         let svc = services.clone();
-        services.rt.spawn(async move {
-            let themes_dir = svc.paths.themes_dir();
-            if let Ok(themes) =
-                tokio::task::spawn_blocking(move || discover_and_load_themes(&themes_dir)).await
-            {
-                if let Ok(mut guard) = svc.state.lock() {
-                    guard.themes = themes;
-                    guard.themes_loaded = true;
+        services.rt.spawn(
+            async move {
+                let themes_dir = svc.paths.themes_dir();
+                if let Ok(themes) =
+                    tokio::task::spawn_blocking(move || discover_and_load_themes(&themes_dir)).await
+                {
+                    if let Ok(mut guard) = svc.state.lock() {
+                        guard.themes = themes;
+                        guard.themes_loaded = true;
+                    }
                 }
             }
-        });
+            .instrument(stage("bg.discover_themes")),
+        );
     }
 
     // 3. Avatares de contas em cache (sem bloquear o primeiro frame)
     {
         let svc = services.clone();
         let main_weak = main_weak_opt.clone();
-        services.rt.spawn(async move {
-            reload_account_state(&svc).await;
-            let settings = svc.settings_window();
-            let _ = slint::invoke_from_event_loop(move || {
-                if let Some(win) = main_weak.as_ref().and_then(|w| w.upgrade()) {
-                    update_active_account_label(&win, &svc.state);
-                }
-                if let Some(win) = settings.upgrade().filter(|win| win.window().is_visible()) {
-                    sync_settings_accounts_ui(&win, &svc);
-                }
-            });
-        });
+        services.rt.spawn(
+            async move {
+                reload_account_state(&svc).await;
+                let settings = svc.settings_window();
+                let _ = slint::invoke_from_event_loop(move || {
+                    let _update = stage("ui.apply_account_snapshot").entered();
+                    if let Some(win) = main_weak.as_ref().and_then(|w| w.upgrade()) {
+                        update_active_account_label(&win, &svc.state);
+                    }
+                    if let Some(win) = settings.upgrade().filter(|win| win.window().is_visible()) {
+                        sync_settings_accounts_ui(&win, &svc);
+                    }
+                });
+            }
+            .instrument(stage("bg.load_local_account_avatars")),
+        );
     }
 
     // 4. Detecção de capacidades do sistema (GPU, Vulkan, GameMode -s, MangoHud, resolução) em background
     {
         let svc = services.clone();
-        services.rt.spawn(async move {
-            let t = Instant::now();
-            let result = tokio::task::spawn_blocking(|| {
-                let caps = detect_system_capabilities();
-                let native_res = detect_native_monitor_resolution();
-                (caps, native_res)
-            })
-            .await;
-            if let Ok((caps, native_res)) = result {
-                info!(
-                    "[startup] +{:>5}ms | step={:>4}ms | bg detect_system_capabilities",
-                    started_at.elapsed().as_millis(),
-                    t.elapsed().as_millis()
-                );
-                if let Ok(mut guard) = svc.state.lock() {
-                    guard.capabilities = caps.clone();
-                    guard.capabilities_ready = true;
-                    guard.native_resolution = native_res;
-                }
-                let sw_weak = svc.settings_window();
-                let _ = slint::invoke_from_event_loop(move || {
-                    if let Some(sw) = sw_weak.upgrade() {
-                        apply_capabilities_to_settings(&sw, &caps);
+        services.rt.spawn(
+            async move {
+                let t = Instant::now();
+                let result = tokio::task::spawn_blocking(|| {
+                    let caps =
+                        stage("bg.probe_system_capabilities").in_scope(detect_system_capabilities);
+                    let native_res = stage("bg.probe_monitor_resolution")
+                        .in_scope(detect_native_monitor_resolution);
+                    (caps, native_res)
+                })
+                .await;
+                if let Ok((caps, native_res)) = result {
+                    info!(
+                        "[startup] +{:>5}ms | step={:>4}ms | bg detect_system_capabilities",
+                        started_at.elapsed().as_millis(),
+                        t.elapsed().as_millis()
+                    );
+                    if let Ok(mut guard) = svc.state.lock() {
+                        guard.capabilities = caps.clone();
+                        guard.capabilities_ready = true;
+                        guard.native_resolution = native_res;
                     }
-                });
+                    let sw_weak = svc.settings_window();
+                    let _ = slint::invoke_from_event_loop(move || {
+                        let _update = stage("ui.apply_system_capabilities").entered();
+                        if let Some(sw) = sw_weak.upgrade().filter(|sw| sw.window().is_visible()) {
+                            apply_capabilities_to_settings(&sw, &caps);
+                        }
+                    });
+                }
             }
-        });
+            .instrument(stage("bg.system_profile")),
+        );
     }
 
     // 5. Detecção de instalações Java em background (nunca bloqueia a exibição da UI)
     {
         let svc = services.clone();
         let custom_paths = cfg_snapshot.java.custom_paths.clone();
-        services.rt.spawn(async move {
-            let t = Instant::now();
-            let runtimes = discover_java_runtimes(&svc.paths, &custom_paths).await;
-            let count = runtimes.len();
-            info!(
+        services.rt.spawn(
+            async move {
+                let t = Instant::now();
+                let runtimes = discover_java_runtimes(&svc.paths, &custom_paths).await;
+                let count = runtimes.len();
+                info!(
                 "[startup] +{:>5}ms | step={:>4}ms | bg discover_java_runtimes ({count} runtimes)",
                 started_at.elapsed().as_millis(),
                 t.elapsed().as_millis()
             );
-            if let Ok(mut guard) = svc.state.lock() {
-                guard.java_runtimes = runtimes;
-                guard.java_discovery_done = true;
-            }
-            let sw_weak = svc.settings_window();
-            let svc_ui = svc.clone();
-            let _ = slint::invoke_from_event_loop(move || {
-                if let Some(sw) = sw_weak.upgrade() {
-                    if sw.window().is_visible() {
-                        populate_settings_window(&sw, &svc_ui.state);
-                    }
+                if let Ok(mut guard) = svc.state.lock() {
+                    guard.java_runtimes = runtimes;
+                    guard.java_discovery_done = true;
                 }
-                SETUP_WIN.with(|cell| {
-                    if let Some(setup) = cell.borrow().as_ref().and_then(|w| w.upgrade()) {
-                        if setup.window().is_visible() && setup.get_current_step() >= 3 {
-                            setup_ui::sync_setup_window(&setup, &svc_ui);
+                let sw_weak = svc.settings_window();
+                let svc_ui = svc.clone();
+                let _ = slint::invoke_from_event_loop(move || {
+                    let _update = stage("ui.apply_java_discovery").entered();
+                    if let Some(sw) = sw_weak.upgrade() {
+                        if sw.window().is_visible() {
+                            populate_java_list(&sw, &svc_ui.state);
                         }
                     }
+                    SETUP_WIN.with(|cell| {
+                        if let Some(setup) = cell.borrow().as_ref().and_then(|w| w.upgrade()) {
+                            if setup.window().is_visible() && setup.get_current_step() >= 3 {
+                                setup_ui::sync_setup_window(&setup, &svc_ui);
+                            }
+                        }
+                    });
                 });
-            });
-        });
+            }
+            .instrument(stage("bg.java_discovery")),
+        );
     }
 }
 

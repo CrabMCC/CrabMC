@@ -796,7 +796,7 @@ dependencies = [
 
 [[package]]
 name = "crab-launcher"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "arboard",
  "chrono",
@@ -1935,8 +1935,6 @@ dependencies = [
 [[package]]
 name = "i-slint-backend-winit"
 version = "1.19.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ecb1104c0220c068772ff60912a3dac80b95e1d491d801836256c870245a2162"
 dependencies = [
  "arboard",
  "block2 0.6.2",
@@ -1968,6 +1966,7 @@ dependencies = [
  "smithay-clipboard",
  "softbuffer",
  "strum",
+ "tracing",
  "vtable",
  "wasm-bindgen",
  "web-sys",

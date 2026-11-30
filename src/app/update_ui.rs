@@ -85,6 +85,7 @@ pub(super) fn wire(main: &MainWindow, themes: &ThemeBroadcaster, services: &Serv
     main.on_search_launcher_updates(|| with_ui(|ui| ui.check(true)));
     // Este ponto já acontece após o primeiro frame; o atraso também deixa o primeiro uso livre.
     slint::Timer::single_shot(std::time::Duration::from_secs(2), || {
+        let _startup = crate::startup_diagnostics::stage("ui.automatic_update_dispatch").entered();
         with_ui(|ui| {
             if let Some(file) = std::env::var_os("CRAB_UPDATE_FAILED") {
                 tracing::error!(
@@ -195,7 +196,8 @@ impl UpdateUi {
                     return false;
                 }
             };
-            self.themes.apply_cached_to_theme(&window.global::<Theme>(), false);
+            self.themes
+                .apply_cached_to_theme(&window.global::<Theme>(), false);
             self.themes.inner.borrow_mut().launcher_update_check = Some(window.as_weak());
             window.on_cancel(|| with_ui(UpdateUi::cancel_check));
             window.window().on_close_requested(|| {
@@ -251,10 +253,11 @@ impl UpdateUi {
         self.check = Some(cancel.clone());
         let client = self.services.http_client.clone();
         self.services.rt.spawn(async move {
+            use tracing::Instrument;
             let result = tokio::select! {
                 biased;
                 _ = cancel.cancelled() => Err(UpdateError::Cancelled),
-                result = updates::check(&client) => result.map(|update| {
+                result = updates::check(&client).instrument(crate::startup_diagnostics::stage("bg.github_update_request")) => result.map(|update| {
                     update.map(|update| {
                         let package = update.package();
                         (update, package)
@@ -295,7 +298,7 @@ impl UpdateUi {
                 dialog.set_new_version(update.version.to_string().into());
                 dialog.set_heading(localization::message("A new update is available!"));
                 dialog.set_description(localization::message(if self.package.is_some() {
-                    "A fresh version of Crab Launcher is ready to download."
+                    "A new version of Crab Launcher is ready to download and install."
                 } else {
                     "No matching package was found. See the release notes for installation options."
                 }));
@@ -308,11 +311,7 @@ impl UpdateUi {
                 true,
             ),
             Err(error) if manual => {
-                self.show_message(
-                    "Could not check for updates",
-                    error_message(&error),
-                    false,
-                );
+                self.show_message("Could not check for updates", error_message(&error), false);
             }
             _ => {}
         }
