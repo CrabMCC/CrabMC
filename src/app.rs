@@ -1724,6 +1724,13 @@ fn init_secondary_windows(
     }
 }
 
+fn set_desktop_app_id() {
+    #[cfg(target_os = "linux")]
+    if let Err(error) = slint::set_xdg_app_id(crab_launcher::platform::desktop::APP_ID) {
+        tracing::warn!("Could not register the Crab Launcher desktop app ID: {error}");
+    }
+}
+
 /// Inicializa o Crab Launcher com carregamento rápido da janela inicial, lazy loading
 /// das janelas secundárias pós-primeiro-frame e tarefas de background não bloqueantes.
 pub fn run(rt: Handle, started_at: Instant) -> Result<()> {
@@ -1843,6 +1850,7 @@ pub fn run(rt: Handle, started_at: Instant) -> Result<()> {
     if show_first_run_setup {
         let setup_window =
             Rc::new(FirstRunSetupWindow::new().expect("Failed to create FirstRunSetupWindow"));
+        set_desktop_app_id();
         apply_interface_language(&cfg_snapshot.language);
         window_sizes::remember(setup_window.window(), "first-run");
         SETUP_WIN.with(|c| *c.borrow_mut() = Some(setup_window.as_weak()));
@@ -1914,6 +1922,7 @@ pub fn run(rt: Handle, started_at: Instant) -> Result<()> {
     }
 
     let main_window = Rc::new(MainWindow::new().expect("Failed to create MainWindow"));
+    set_desktop_app_id();
     apply_interface_language(&cfg_snapshot.language);
     MAIN_WIN.with(|c| *c.borrow_mut() = Some(main_window.as_weak()));
     *main_holder.borrow_mut() = Some(Rc::clone(&main_window));
