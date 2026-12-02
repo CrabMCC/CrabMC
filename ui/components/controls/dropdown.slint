@@ -41,10 +41,16 @@ export component CrabDropdown inherits Rectangle {
         ? root.options.length * root.item-height + (root.options.length - 1) * root.item-spacing + 2 * Theme.menu-padding
         : Theme.menu-row-height + 2 * Theme.menu-padding;
     private property <length> popup-height: min(268px, root.content-height);
-    private property <length> popup-width: min(root.window-width, root.width + Theme.dropdown-extra-width);
+    private property <length> effective-window-width: root.window-width > 0px
+        ? root.window-width
+        : max(root.width + Theme.dropdown-extra-width, 320px);
+    private property <length> effective-window-height: root.window-height > 0px
+        ? root.window-height
+        : max(root.popup-height + root.height + 16px, 320px);
+    private property <length> popup-width: min(root.effective-window-width, max(root.width + Theme.dropdown-extra-width, 140px));
     private property <bool> popup-above: root.open-upward
-        || (root.absolute-position.y + root.height + root.popup-height + 2px > root.window-height
-            && root.absolute-position.y > root.window-height - root.absolute-position.y - root.height);
+        || (root.absolute-position.y + root.height + root.popup-height + 2px > root.effective-window-height
+            && root.absolute-position.y > root.effective-window-height - root.absolute-position.y - root.height);
     private property <bool> menu-revealed;
     private property <bool> menu-closing;
     private property <bool> menu-open: popup.is-open;
@@ -55,6 +61,8 @@ export component CrabDropdown inherits Rectangle {
             self.menu-revealed = false;
             self.menu-closing = false;
             trigger-focus.focus();
+        } else {
+            self.menu-revealed = true;
         }
     }
 
@@ -63,7 +71,7 @@ export component CrabDropdown inherits Rectangle {
             root.menu-closing = false;
             root.menu-revealed = true;
         } else if (!popup.is-open) {
-            root.menu-revealed = Theme.disable-special-effects;
+            root.menu-revealed = true;
             root.highlighted-index = max(0, root.current-index);
             popup.show();
         }
@@ -216,8 +224,8 @@ export component CrabDropdown inherits Rectangle {
     popup := PopupWindow {
         x: -root.absolute-position.x;
         y: -root.absolute-position.y;
-        width: root.window-width;
-        height: root.window-height;
+        width: root.effective-window-width;
+        height: root.effective-window-height;
         close-policy: no-auto-close;
         forward-focus: popup-focus;
 

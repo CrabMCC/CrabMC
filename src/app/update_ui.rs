@@ -307,7 +307,7 @@ impl UpdateUi {
             }
             Ok(None) if manual => self.show_message(
                 "You're up to date!",
-                "You already have the latest version of Crab Launcher.",
+                localization::message("You already have the latest version of Crab Launcher."),
                 true,
             ),
             Err(error) if manual => {
@@ -317,7 +317,7 @@ impl UpdateUi {
         }
     }
 
-    fn show_message(&mut self, heading: &str, description: &str, up_to_date: bool) {
+    fn show_message(&mut self, heading: &str, description: SharedString, up_to_date: bool) {
         if !self.ensure_dialog() {
             return;
         }
@@ -326,7 +326,7 @@ impl UpdateUi {
         dialog.set_up_to_date(up_to_date);
         dialog.set_manual_file(false);
         dialog.set_heading(localization::message(heading));
-        dialog.set_description(localization::message(description));
+        dialog.set_description(description);
         self.show();
     }
 
@@ -507,7 +507,7 @@ impl UpdateUi {
             Err(error) if !cancelled => {
                 tracing::warn!("Launcher update download failed: {error}");
                 if let Some(dialog) = &self.dialog {
-                    dialog.set_description(localization::message(error_message(&error)));
+                    dialog.set_description(error_message(&error));
                 }
             }
             _ => {}
@@ -515,13 +515,28 @@ impl UpdateUi {
     }
 }
 
-fn error_message(error: &UpdateError) -> &'static str {
+fn error_message(error: &UpdateError) -> SharedString {
     match error {
-        UpdateError::Connection => "Could not connect to GitHub Releases.",
-        UpdateError::Api => "GitHub Releases is temporarily unavailable.",
-        UpdateError::RateLimit => "GitHub's request limit was reached. Please try again later.",
-        UpdateError::Integrity => "The update failed its SHA-256 integrity check.",
-        UpdateError::Cancelled => "The update was cancelled.",
-        UpdateError::Io(_) => "Could not prepare or install the update.",
+        UpdateError::Connection(_) => {
+            localization::message("Could not connect to GitHub Releases.")
+        }
+        UpdateError::NotFound => localization::message(
+            "The GitHub Release or update package could not be found (HTTP 404).",
+        ),
+        UpdateError::HttpStatus(code) => localization::template(
+            "GitHub Releases returned an unexpected error (HTTP {0}).",
+            &[&code.to_string()],
+        ),
+        UpdateError::InvalidResponse(_) => {
+            localization::message("GitHub Releases returned an invalid response.")
+        }
+        UpdateError::RateLimit => {
+            localization::message("GitHub's request limit was reached. Please try again later.")
+        }
+        UpdateError::Integrity => {
+            localization::message("The update failed its SHA-256 integrity check.")
+        }
+        UpdateError::Cancelled => localization::message("The update was cancelled."),
+        UpdateError::Io(_) => localization::message("Could not prepare or install the update."),
     }
 }

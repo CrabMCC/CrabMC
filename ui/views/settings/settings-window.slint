@@ -226,6 +226,7 @@ export component SettingsWindow inherits Window {
     in-out property <int> grid-sort-by: 1; // 0=Name, 1=Creation Date, 2=Last Played, 3=Manual Order
     in-out property <bool> use-native-window-decorations;
     in property <bool> custom-titlebar-supported;
+    in-out property <bool> window-decorations-restart-needed: false;
 
     // About / Status
     in property <string> app-version: "v0.1.0";
@@ -2512,6 +2513,13 @@ export component SettingsWindow inherits Window {
                                     enabled: root.custom-titlebar-supported;
                                     model-controlled: true;
                                     toggled(value) => { root.native-window-decorations-changed(value); }
+                                }
+
+                                if root.window-decorations-restart-needed: Text {
+                                    text: @tr("Restart Crab Launcher to apply the window decoration change.");
+                                    font-size: Theme.font-xs;
+                                    color: Theme.accent;
+                                    wrap: word-wrap;
                                 }
                             }
 

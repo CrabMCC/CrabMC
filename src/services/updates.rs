@@ -11,15 +11,20 @@ use std::time::{Duration, Instant};
 use tokio::io::AsyncWriteExt;
 use tokio_util::sync::CancellationToken;
 
-const REPOSITORY: &str = "vegecederi/crablauncher";
-const RELEASE_ASSETS: &str = "https://github.com/vegecederi/crablauncher/releases/download/";
+const REPOSITORY: &str = "vegecederi/CrabLauncher";
+const RELEASE_ASSETS_PREFIX_LOWER: &str =
+    "https://github.com/vegecederi/crablauncher/releases/download/";
 
 #[derive(Debug, thiserror::Error)]
 pub enum UpdateError {
-    #[error("Could not connect to GitHub Releases.")]
-    Connection,
-    #[error("GitHub Releases is temporarily unavailable.")]
-    Api,
+    #[error("Could not connect to GitHub Releases: {0}")]
+    Connection(String),
+    #[error("GitHub Releases returned HTTP {0}.")]
+    HttpStatus(u16),
+    #[error("The GitHub Release or update package could not be found (HTTP 404).")]
+    NotFound,
+    #[error("GitHub Releases returned an unexpected response: {0}")]
+    InvalidResponse(String),
     #[error("GitHub's request limit was reached. Please try again later.")]
     RateLimit,
     #[error("The update failed its SHA-256 integrity check.")]
@@ -42,6 +47,8 @@ pub struct Asset {
 struct Release {
     tag_name: String,
     draft: bool,
+    #[serde(default)]
+    prerelease: bool,
     assets: Vec<Asset>,
 }
 
@@ -76,11 +83,44 @@ fn request(client: &Client, url: &str) -> reqwest::RequestBuilder {
         .timeout(Duration::from_secs(300))
 }
 
-async fn checked(response: Result<Response, reqwest::Error>) -> Result<Response, UpdateError> {
-    let response = response.map_err(|_| UpdateError::Connection)?;
-    match response.status() {
-        status if status.is_success() => Ok(response),
-        StatusCode::TOO_MANY_REQUESTS => Err(UpdateError::RateLimit),
+fn api_request(client: &Client, url: &str) -> reqwest::RequestBuilder {
+    request(client, url)
+        .header("Accept", "application/vnd.github+json")
+        .header("X-GitHub-Api-Version", "2022-11-28")
+        .timeout(Duration::from_secs(15))
+}
+
+fn is_trusted_release_asset_url(url: &str) -> bool {
+    let lower = url.to_ascii_lowercase();
+    lower.starts_with(RELEASE_ASSETS_PREFIX_LOWER) && !url.contains("..")
+}
+
+async fn checked(
+    url: &str,
+    response: Result<Response, reqwest::Error>,
+) -> Result<Response, UpdateError> {
+    let response = response.map_err(|err| {
+        let kind = if err.is_timeout() {
+            "request timed out"
+        } else if err.is_connect() {
+            "connection failed"
+        } else {
+            "network error"
+        };
+        tracing::warn!(url, error = %err, "Updater HTTP request failed");
+        UpdateError::Connection(kind.to_string())
+    })?;
+    let status = response.status();
+    match status {
+        s if s.is_success() => Ok(response),
+        StatusCode::TOO_MANY_REQUESTS => {
+            tracing::warn!(
+                url,
+                status = status.as_u16(),
+                "GitHub API rate limit reached"
+            );
+            Err(UpdateError::RateLimit)
+        }
         StatusCode::FORBIDDEN
             if response
                 .headers()
@@ -88,9 +128,25 @@ async fn checked(response: Result<Response, reqwest::Error>) -> Result<Response,
                 .is_some_and(|value| value == "0")
                 || response.headers().contains_key("retry-after") =>
         {
+            tracing::warn!(
+                url,
+                status = status.as_u16(),
+                "GitHub API rate limit reached (403)"
+            );
             Err(UpdateError::RateLimit)
         }
-        _ => Err(UpdateError::Api),
+        StatusCode::NOT_FOUND => {
+            tracing::warn!(url, status = 404, "GitHub Release resource not found");
+            Err(UpdateError::NotFound)
+        }
+        _ => {
+            tracing::warn!(
+                url,
+                status = status.as_u16(),
+                "Unexpected HTTP status from GitHub Releases"
+            );
+            Err(UpdateError::HttpStatus(status.as_u16()))
+        }
     }
 }
 
@@ -100,16 +156,16 @@ pub async fn check(client: &Client) -> Result<Option<Update>, UpdateError> {
     for page in 1.. {
         let url =
             format!("https://api.github.com/repos/{REPOSITORY}/releases?per_page=100&page={page}");
-        let response = checked(
-            request(client, &url)
-                .timeout(Duration::from_secs(15))
-                .send()
-                .await,
-        )
-        .await?;
-        let releases: Vec<Release> = response.json().await.map_err(|_| UpdateError::Api)?;
+        let response = checked(&url, api_request(client, &url).send().await).await?;
+        let releases: Vec<Release> = response.json().await.map_err(|err| {
+            tracing::warn!(url, error = %err, "Could not parse GitHub Releases JSON");
+            UpdateError::InvalidResponse("invalid JSON payload".to_string())
+        })?;
         let last_page = releases.len() < 100;
-        for release in releases.into_iter().filter(|release| !release.draft) {
+        for release in releases
+            .into_iter()
+            .filter(|release| !release.draft && !release.prerelease)
+        {
             let tag = &release.tag_name;
             let Ok(version) = Version::parse(tag.strip_prefix('v').unwrap_or(tag)) else {
                 continue;
@@ -194,10 +250,21 @@ impl Update {
 }
 
 async fn asset_response(client: &Client, asset: &Asset) -> Result<Response, UpdateError> {
-    if !asset.browser_download_url.starts_with(RELEASE_ASSETS) {
-        return Err(UpdateError::Api);
+    if !is_trusted_release_asset_url(&asset.browser_download_url) {
+        tracing::warn!(
+            asset = %asset.name,
+            url = %asset.browser_download_url,
+            "Rejected untrusted release asset URL"
+        );
+        return Err(UpdateError::InvalidResponse(
+            "unexpected asset download URL".to_string(),
+        ));
     }
-    checked(request(client, &asset.browser_download_url).send().await).await
+    checked(
+        &asset.browser_download_url,
+        request(client, &asset.browser_download_url).send().await,
+    )
+    .await
 }
 
 fn parse_sha256(value: &str) -> Option<[u8; 32]> {
@@ -225,11 +292,10 @@ async fn checksum(
         .ok_or(UpdateError::Integrity)?;
     let mut response = asset_response(client, sums).await?;
     let mut bytes = Vec::new();
-    while let Some(chunk) = response
-        .chunk()
-        .await
-        .map_err(|_| UpdateError::Connection)?
-    {
+    while let Some(chunk) = response.chunk().await.map_err(|err| {
+        tracing::warn!(asset = %asset.name, error = %err, "Failed while reading SHA256SUMS.txt");
+        UpdateError::Connection("interrupted while reading checksums".to_string())
+    })? {
         if bytes.len() + chunk.len() > 65_536 {
             return Err(UpdateError::Integrity);
         }
@@ -273,7 +339,10 @@ pub async fn download(
             let started = Instant::now();
             let mut last = started;
             let mut bytes = 0;
-            while let Some(chunk) = response.chunk().await.map_err(|_| UpdateError::Connection)? {
+            while let Some(chunk) = response.chunk().await.map_err(|err| {
+                tracing::warn!(asset = %asset.name, error = %err, "Interrupted while downloading update package");
+                UpdateError::Connection("download interrupted".to_string())
+            })? {
                 bytes += chunk.len() as u64;
                 if bytes > asset.size {
                     return Err(UpdateError::Integrity);
@@ -677,5 +746,29 @@ mod windows_parent {
         fn drop(&mut self) {
             unsafe { CloseHandle(self.0) };
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn trusted_release_asset_url_accepts_mixed_case_repo_and_rejects_untrusted_urls() {
+        assert!(is_trusted_release_asset_url(
+            "https://github.com/vegecederi/CrabLauncher/releases/download/v0.1.3/Crab-0.1.3-windows-x64-setup.exe"
+        ));
+        assert!(is_trusted_release_asset_url(
+            "https://github.com/vegecederi/crablauncher/releases/download/v0.1.3/Crab-0.1.3-linux-x64.AppImage"
+        ));
+        assert!(!is_trusted_release_asset_url(
+            "http://github.com/vegecederi/CrabLauncher/releases/download/v0.1.3/Crab-0.1.3-linux-x64.AppImage"
+        ));
+        assert!(!is_trusted_release_asset_url(
+            "https://evil.example/vegecederi/CrabLauncher/releases/download/v0.1.3/payload.exe"
+        ));
+        assert!(!is_trusted_release_asset_url(
+            "https://github.com/vegecederi/CrabLauncher/releases/download/../other/file"
+        ));
     }
 }

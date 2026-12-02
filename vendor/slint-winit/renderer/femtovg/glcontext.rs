@@ -75,13 +75,19 @@ impl OpenGLContext {
         #[cfg(target_os = "macos")]
         let config_template_builder = config_template_builder.with_transparency(true);
 
+        let wants_transparency = window_attributes.transparent;
         let display_builder = glutin_winit::DisplayBuilder::new()
             .with_preference(glutin_winit::ApiPreference::FallbackEgl)
             .with_window_attributes(Some(window_attributes.clone()));
         let config_picker = |it: Box<dyn Iterator<Item = glutin::config::Config> + '_>| {
             it.reduce(|accum, config| {
-                let transparency_check = config.supports_transparency().unwrap_or(false)
-                    & !accum.supports_transparency().unwrap_or(false);
+                let transparency_check = if cfg!(target_os = "windows") && !wants_transparency {
+                    !config.supports_transparency().unwrap_or(false)
+                        & accum.supports_transparency().unwrap_or(false)
+                } else {
+                    config.supports_transparency().unwrap_or(false)
+                        & !accum.supports_transparency().unwrap_or(false)
+                };
 
                 if transparency_check || config.num_samples() < accum.num_samples() {
                     config
@@ -91,15 +97,24 @@ impl OpenGLContext {
             })
             .expect("internal error: Could not find any matching GL configuration")
         };
-        let (window, gl_config) = display_builder
-            .build(active_event_loop, config_template_builder, config_picker)
-            .map_err(|glutin_err| {
-                format!(
-                    "Error creating OpenGL display ({:?}) with glutin: {}",
-                    active_event_loop.display_handle(),
-                    glutin_err
-                )
-            })?;
+        let (window, gl_config) = {
+            #[cfg(target_os = "windows")]
+            let _span = tracing::info_span!(
+                target: "crab_launcher::startup",
+                "winit.gl_display_build",
+                transparent = wants_transparency,
+            )
+            .entered();
+            display_builder
+                .build(active_event_loop, config_template_builder, config_picker)
+                .map_err(|glutin_err| {
+                    format!(
+                        "Error creating OpenGL display ({:?}) with glutin: {}",
+                        active_event_loop.display_handle(),
+                        glutin_err
+                    )
+                })?
+        };
 
         let gl_display = gl_config.display();
 
@@ -114,8 +129,14 @@ impl OpenGLContext {
             })?
             .map(|h| h.as_raw());
 
-        let requested_opengl_version =
-            requested_opengl_version.unwrap_or(RequestedOpenGLVersion::OpenGLES(Some((2, 0))));
+        // On Windows WGL, requesting desktop OpenGL first avoids a guaranteed failed GLES 2.0
+        // `wglCreateContextAttribsARB` driver round-trip on every secondary window open.
+        let default_api = if cfg!(target_os = "windows") {
+            RequestedOpenGLVersion::OpenGL(None)
+        } else {
+            RequestedOpenGLVersion::OpenGLES(Some((2, 0)))
+        };
+        let requested_opengl_version = requested_opengl_version.unwrap_or(default_api);
         let preferred_context_attributes = match requested_opengl_version {
             RequestedOpenGLVersion::OpenGL(version) => {
                 let version =
@@ -136,11 +157,19 @@ impl OpenGLContext {
 
         let fallback_context_attributes = ContextAttributesBuilder::new().build(raw_window_handle);
 
-        let not_current_gl_context = unsafe {
-            gl_display
-                .create_context(&gl_config, &preferred_context_attributes)
-                .or_else(|_| gl_display.create_context(&gl_config, &fallback_context_attributes))
-                .map_err(|glutin_err| format!("Cannot create OpenGL context: {glutin_err}"))?
+        let not_current_gl_context = {
+            #[cfg(target_os = "windows")]
+            let _span = tracing::info_span!(
+                target: "crab_launcher::startup",
+                "winit.gl_context_create",
+            )
+            .entered();
+            unsafe {
+                gl_display
+                    .create_context(&gl_config, &preferred_context_attributes)
+                    .or_else(|_| gl_display.create_context(&gl_config, &fallback_context_attributes))
+                    .map_err(|glutin_err| format!("Cannot create OpenGL context: {glutin_err}"))?
+            }
         };
 
         let window = match window {

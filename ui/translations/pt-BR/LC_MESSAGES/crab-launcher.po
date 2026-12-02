@@ -3215,3 +3215,15 @@ msgstr "Quando desativado, esta instância usa a conta padrão global."
 
 msgid "No accounts configured. Add a Microsoft or Offline account in Settings → Accounts."
 msgstr "Nenhuma conta configurada. Adicione uma conta Microsoft ou Offline em Configurações → Contas."
+
+msgid "Restart Crab Launcher to apply the window decoration change."
+msgstr "Reinicie o Crab Launcher para aplicar a alteração na barra de título."
+
+msgid "The GitHub Release or update package could not be found (HTTP 404)."
+msgstr "A Release ou o pacote de atualização no GitHub não foi encontrado (HTTP 404)."
+
+msgid "GitHub Releases returned an unexpected error (HTTP {0})."
+msgstr "O GitHub Releases retornou um erro inesperado (HTTP {0})."
+
+msgid "GitHub Releases returned an invalid response."
+msgstr "O GitHub Releases retornou uma resposta inválida."

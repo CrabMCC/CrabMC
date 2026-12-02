@@ -413,17 +413,28 @@ mod windows_impl {
     }
 
     unsafe fn query_monitor_scale_factor(monitor: HMonitor) -> f32 {
-        // Resolve `GetDpiForMonitor` dinamicamente em `shcore.dll` para obter DPI por monitor no Windows 8.1+.
-        let shcore = LoadLibraryA(b"shcore.dll\0".as_ptr());
-        if !shcore.is_null() {
+        // Resolve `GetDpiForMonitor` uma única vez em `shcore.dll` para evitar `LoadLibraryA`
+        // repetido (e vazamento de handle) na thread principal ao abrir janelas secundárias.
+        static GET_DPI_FOR_MONITOR: std::sync::OnceLock<Option<GetDpiForMonitorFn>> =
+            std::sync::OnceLock::new();
+        let func = *GET_DPI_FOR_MONITOR.get_or_init(|| {
+            let shcore = LoadLibraryA(b"shcore.dll\0".as_ptr());
+            if shcore.is_null() {
+                return None;
+            }
             let sym = GetProcAddress(shcore, b"GetDpiForMonitor\0".as_ptr());
-            if !sym.is_null() {
-                let func: GetDpiForMonitorFn = std::mem::transmute(sym);
-                let mut dpi_x: u32 = 96;
-                let mut dpi_y: u32 = 96;
-                if func(monitor, MDT_EFFECTIVE_DPI, &mut dpi_x, &mut dpi_y) == 0 && dpi_x >= 48 {
-                    return (dpi_x as f32 / 96.0).max(1.0);
-                }
+            if sym.is_null() {
+                return None;
+            }
+            Some(std::mem::transmute::<*const c_void, GetDpiForMonitorFn>(
+                sym,
+            ))
+        });
+        if let Some(func) = func {
+            let mut dpi_x: u32 = 96;
+            let mut dpi_y: u32 = 96;
+            if func(monitor, MDT_EFFECTIVE_DPI, &mut dpi_x, &mut dpi_y) == 0 && dpi_x >= 48 {
+                return (dpi_x as f32 / 96.0).max(1.0);
             }
         }
 

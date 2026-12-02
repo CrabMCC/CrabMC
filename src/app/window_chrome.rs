@@ -14,14 +14,29 @@ use super::MainWindow;
 pub(super) const CUSTOM_TITLEBAR_SUPPORTED: bool =
     cfg!(any(target_os = "windows", target_os = "linux"));
 
-pub(super) fn set_native_decorations(window: &MainWindow, use_native: bool) {
+/// On Windows, switching a live OpenGL/FemtoVG HWND between undecorated (`WS_POPUP` +
+/// DWM extended shadow frame) and native (`WS_CAPTION`) desyncs Win32 non-client/client
+/// metrics and can display both title bars simultaneously. Persist the preference and
+/// apply it cleanly on next startup instead.
+pub(super) const DECORATION_TOGGLE_REQUIRES_RESTART: bool = cfg!(target_os = "windows");
+
+/// Applies the decoration preference to `MainWindow`.
+/// Returns `true` if a launcher restart is required for the visual change to take effect.
+pub(super) fn set_native_decorations(window: &MainWindow, use_native: bool) -> bool {
     let custom = CUSTOM_TITLEBAR_SUPPORTED && !use_native;
+    if DECORATION_TOGGLE_REQUIRES_RESTART {
+        return window.get_custom_titlebar() != custom;
+    }
+
     window.set_custom_titlebar(custom);
 
     #[cfg(windows)]
-    let _ = window
-        .window()
-        .with_winit_window(|native| apply_corner_preference(native, custom));
+    let _ = window.window().with_winit_window(|native| {
+        native.set_undecorated_shadow(custom);
+        apply_corner_preference(native, custom);
+    });
+
+    false
 }
 
 #[cfg(windows)]
@@ -35,7 +50,8 @@ fn apply_corner_preference(window: &Window, custom: bool) {
 }
 
 pub(super) fn configure(window: &MainWindow, use_native: bool) {
-    set_native_decorations(window, use_native);
+    let custom = CUSTOM_TITLEBAR_SUPPORTED && !use_native;
+    window.set_custom_titlebar(custom);
 
     window.window().on_close_requested(|| {
         if let Err(error) = slint::quit_event_loop() {
@@ -75,12 +91,14 @@ pub(super) fn configure(window: &MainWindow, use_native: bool) {
     #[cfg(windows)]
     {
         // A janela Win32 pode só ser criada na primeira exibição.
+        // Aplica sombra sem bordas apenas quando a barra de título customizada está ativa.
         let weak = window.as_weak();
         if let Err(error) = slint::spawn_local(async move {
             if let Some(window) = weak.upgrade() {
                 if let Ok(native) = window.window().winit_window().await {
-                    native.set_undecorated_shadow(true);
-                    apply_corner_preference(&native, window.get_custom_titlebar());
+                    let custom = window.get_custom_titlebar();
+                    native.set_undecorated_shadow(custom);
+                    apply_corner_preference(&native, custom);
                 }
             }
         }) {

@@ -2502,6 +2502,8 @@ fn wire_main_callbacks(
             }
             settings_win.set_active_tab(0);
             populate_settings_window(&settings_win, &svc.state);
+            sync_settings_accounts_ui(&settings_win, &svc);
+            sync_settings_icon_packs_ui_async(&settings_win, &svc);
             if let Some(p) = main_weak.upgrade() {
                 window_positioning::show_centered_over(
                     settings_win.window(),
@@ -2522,8 +2524,15 @@ fn wire_main_callbacks(
         let svc = svc.clone();
         main_window.on_accounts_clicked(move || {
             let _opening = crate::startup_diagnostics::window_open("Settings: Accounts").entered();
+            if window_positioning::present_if_visible(settings_win.window()) {
+                settings_win.set_active_tab(6);
+                sync_settings_accounts_ui(&settings_win, &svc);
+                return;
+            }
             settings_win.set_active_tab(6);
+            populate_settings_window(&settings_win, &svc.state);
             sync_settings_accounts_ui(&settings_win, &svc);
+            sync_settings_icon_packs_ui_async(&settings_win, &svc);
             if let Some(p) = main_weak.upgrade() {
                 window_positioning::show_centered_over(
                     settings_win.window(),
@@ -5130,6 +5139,8 @@ fn wire_edit_instance_callbacks(
         edit_window.on_open_global_settings_clicked(move || {
             let _opening = crate::startup_diagnostics::window_open("Settings").entered();
             populate_settings_window(&sw, &svc.state);
+            sync_settings_accounts_ui(&sw, &svc);
+            sync_settings_icon_packs_ui_async(&sw, &svc);
             if let Some(p) = ew_weak.upgrade() {
                 window_positioning::show_centered_over(sw.window(), p.window(), 820.0, 720.0);
             } else {
@@ -14384,6 +14395,37 @@ fn sync_settings_icon_packs_ui(win: &SettingsWindow, svc: &Services) {
     ));
 }
 
+/// Discovers icon packs on a background worker thread so opening Settings never stalls
+/// the UI thread with synchronous directory scans or image decoding, then updates the model.
+fn sync_settings_icon_packs_ui_async(win: &SettingsWindow, svc: &Services) {
+    let weak = win.as_weak();
+    let dir = svc.paths.icon_packs_dir();
+    let active_id = svc
+        .state
+        .lock()
+        .map(|g| g.config.appearance.icon_pack_id.clone())
+        .unwrap_or_else(|_| DEFAULT_ICON_PACK_ID.to_string());
+    win.set_active_icon_pack_id(SharedString::from(&active_id));
+    svc.rt.clone().spawn_blocking(move || {
+        let packs = discover_icon_packs(&dir);
+        let _ = slint::invoke_from_event_loop(move || {
+            let Some(win) = weak.upgrade() else { return };
+            let items: Vec<IconPackItem> = packs
+                .into_iter()
+                .map(|p| IconPackItem {
+                    is_active: p.id == active_id,
+                    id: SharedString::from(p.id),
+                    name: SharedString::from(p.name),
+                    author: SharedString::from(p.author),
+                })
+                .collect();
+            win.set_active_icon_pack_id(SharedString::from(&active_id));
+            win.set_icon_packs(ModelRc::from(Rc::new(VecModel::from(items))));
+            win.set_icon_pack_preview_images(icon_pack_ui::build_preview_images(&active_id, &dir));
+        });
+    });
+}
+
 async fn publish_account_change(
     svc: Services,
     main: Weak<MainWindow>,
@@ -14907,11 +14949,13 @@ fn wire_rename_change_version_and_settings_accounts(
             if let Ok(mut state) = svc.state.lock() {
                 state.config.appearance.use_native_window_decorations = use_native;
             }
+            let mut restart_needed = false;
+            if let Some(main) = main.upgrade() {
+                restart_needed = window_chrome::set_native_decorations(&main, use_native);
+            }
             if let Some(settings) = settings.upgrade() {
                 settings.set_use_native_window_decorations(use_native);
-            }
-            if let Some(main) = main.upgrade() {
-                window_chrome::set_native_decorations(&main, use_native);
+                settings.set_window_decorations_restart_needed(restart_needed);
             }
 
             let svc = svc.clone();

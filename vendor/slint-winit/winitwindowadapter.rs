@@ -579,6 +579,9 @@ pub struct WinitWindowAdapter {
 
     /// Last seen cursor position.
     cursor_pos: Cell<LogicalPoint>,
+    /// Tracks the last decoration state applied to winit so redundant `set_decorations`
+    /// calls are avoided on Windows/X11/Wayland.
+    decorations: Cell<Option<bool>>,
     /// Whether a *mouse* button is currently pressed. Touch input is handled
     /// separately via `process_touch_input` and does not affect this flag.
     pressed: Cell<bool>,
@@ -606,6 +609,7 @@ impl WinitWindowAdapter {
             constraints: Default::default(),
             shown: Default::default(),
             window_level: Default::default(),
+            decorations: Cell::new(None),
             maximized: Cell::default(),
             minimized: Cell::default(),
             fullscreen: Cell::default(),
@@ -726,14 +730,28 @@ impl WinitWindowAdapter {
             }
         }
 
-        if let Some(window_item) = WindowInner::from_pub(self.window()).window_item()
-            && let Some(icon) = icon_to_winit(
-                window_item.as_pin_ref().icon(),
+        if let Some(window_item) = WindowInner::from_pub(self.window()).window_item() {
+            let window_item_ref = window_item.as_pin_ref();
+            let desired_decorations = !window_item_ref.no_frame();
+            window_attributes.decorations = desired_decorations;
+            self.decorations.set(Some(desired_decorations));
+
+            // On Windows, opaque windows must not request a transparent DWM layered surface:
+            // avoiding `with_transparent(true)` prevents DWM redirection stalls when opening
+            // secondary windows and avoids Win32 frame/client-rect corruption on decorated windows.
+            #[cfg(target_os = "windows")]
+            {
+                let needs_transparency = !window_item_ref.background().is_opaque();
+                window_attributes = window_attributes.with_transparent(needs_transparency);
+            }
+
+            if let Some(icon) = icon_to_winit(
+                window_item_ref.icon(),
                 i_slint_core::lengths::LogicalSize::new(64., 64.)
                     * ScaleFactor::new(self.window().scale_factor()),
-            )
-        {
-            window_attributes.window_icon = Some(icon);
+            ) {
+                window_attributes.window_icon = Some(icon);
+            }
         }
 
         #[cfg(all(target_os = "linux", any(feature = "wayland", feature = "x11")))]
@@ -2190,7 +2208,10 @@ impl WindowAdapter for WinitWindowAdapter {
             ));
         }
         winit_window_or_none.set_title(&properties.title());
-        winit_window_or_none.set_decorations(!window_item.no_frame());
+        let desired_decorations = !window_item.no_frame();
+        if self.decorations.replace(Some(desired_decorations)) != Some(desired_decorations) {
+            winit_window_or_none.set_decorations(desired_decorations);
+        }
 
         // Follow a background brush that changes while the window is up. The renderer has to
         // come along: its surface keeps or discards the scene's alpha to match the window.
