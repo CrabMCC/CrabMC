@@ -2033,6 +2033,7 @@ fn display_version() -> &'static str {
     match env!("CARGO_PKG_VERSION") {
         "0.1.2" => "0.1.0_02",
         "0.1.3" => "0.1.1",
+        "0.1.4" => "0.1.1_02",
         version => version,
     }
 }
