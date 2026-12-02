@@ -68,6 +68,7 @@ export global Theme {
 
     // Espaçamentos compactos
     out property <length> space-xs: 4px;
+    out property <length> titlebar-height: 34px;
     out property <length> space-sm: 6px;
     out property <length> space-md: 10px;
     out property <length> space-lg: 14px;
@@ -79,15 +80,19 @@ export global Theme {
     out property <length> statusbar-height: 28px;
     out property <length> sidebar-width: 184px;
     out property <length> button-height: 30px;
-    out property <length> menu-row-height: 28px;
-    out property <length> menu-header-height: 22px;
+    out property <length> menu-row-height: 31px;
+    out property <length> menu-header-height: 24px;
     out property <length> menu-divider-height: 5px;
     out property <length> menu-icon-size: 14px;
-    out property <length> menu-padding: 4px;
-    out property <length> menu-row-gap: 2px;
-    out property <length> menu-item-padding: 8px;
-    out property <length> menu-min-width: 128px;
-    out property <length> menu-max-width: 420px;
+    out property <length> menu-padding: 5px;
+    out property <length> menu-row-gap: 3px;
+    out property <length> menu-item-padding: 10px;
+    out property <length> menu-min-width: 148px;
+    out property <length> menu-max-width: 440px;
+    out property <length> java-versions-width: 156px;
+    out property <length> dropdown-extra-width: 12px;
+    out property <duration> menu-transition: disable-special-effects ? 0ms : 120ms;
+    out property <length> menu-motion-offset: disable-special-effects ? 0px : 4px;
 
     in-out property <string> font-family: "Geist";
     out property <length> font-xs: 12px;
@@ -113,6 +118,7 @@ export global Theme {
     in-out property <image> icon-edit: @image-url("../assets/icons/ui/lucide/icons/edit.svg");
     in-out property <image> icon-external-link: @image-url("../assets/icons/ui/lucide/icons/external-link.svg");
     in-out property <image> icon-file-text: @image-url("../assets/icons/ui/lucide/icons/file-text.svg");
+    in-out property <image> icon-languages: @image-url("../assets/icons/ui/lucide/icons/languages.svg");
     in-out property <image> icon-flask-conical: @image-url("../assets/icons/ui/lucide/icons/flask-conical.svg");
     in-out property <image> icon-folder-plus: @image-url("../assets/icons/ui/lucide/icons/folder-plus.svg");
     in-out property <image> icon-folder: @image-url("../assets/icons/ui/lucide/icons/folder.svg");
@@ -131,6 +137,15 @@ export global Theme {
     in-out property <image> icon-sliders-horizontal: @image-url("../assets/icons/ui/lucide/icons/sliders-horizontal.svg");
     in-out property <image> icon-square: @image-url("../assets/icons/ui/lucide/icons/square.svg");
     in-out property <image> icon-star: @image-url("../assets/icons/ui/lucide/icons/star.svg");
+    out property <image> offline-account-avatar: @image-url("../assets/icons/misc/steve-head.png");
+    out property <length> instance-card-width: 112px;
+    out property <length> instance-label-height: 2 * font-sm + 10px;
+    out property <length> instance-version-height: font-xs + 4px;
+    public pure function instance-card-height(icon: length, show-name: bool, show-version: bool) -> length {
+        return icon + 2 * Theme.space-xs
+            + (show-name ? Theme.instance-label-height + Theme.space-xs : 0px)
+            + (show-version ? Theme.instance-version-height + Theme.space-xs : 0px);
+    }
     in-out property <image> icon-terminal: @image-url("../assets/icons/ui/lucide/icons/terminal.svg");
     in-out property <image> icon-trash: @image-url("../assets/icons/ui/lucide/icons/trash.svg");
     in-out property <image> icon-user-plus: @image-url("../assets/icons/ui/lucide/icons/user-plus.svg");

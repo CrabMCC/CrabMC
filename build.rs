@@ -17,6 +17,7 @@ fn main() {
         .expect("Failed to bundle pt-BR catalog for Rust");
 
     bundle_instance_icons(&out_dir);
+    bundle_legacy_fix_agent(&out_dir);
 
     let config = slint_build::CompilerConfiguration::new()
         .with_bundled_translations("ui/translations")
@@ -84,4 +85,22 @@ fn bundle_instance_icons(out_dir: &std::path::Path) {
     catalog.push_str("]\n");
     std::fs::write(out_dir.join("instance_icons.rs"), catalog)
         .expect("Failed to bundle instance icons");
+}
+
+fn bundle_legacy_fix_agent(out_dir: &std::path::Path) {
+    let jar = std::path::Path::new("legacy-fix/build/libs/crab-legacy-fix.jar");
+    println!("cargo:rerun-if-changed={}", jar.display());
+    let contents = if jar.is_file() {
+        let absolute = jar
+            .canonicalize()
+            .expect("Failed to resolve crab-legacy-fix.jar path");
+        format!(
+            "pub const BUNDLED_LEGACY_FIX_JAR: Option<&[u8]> = Some(include_bytes!({:?}));\n",
+            absolute
+        )
+    } else {
+        "pub const BUNDLED_LEGACY_FIX_JAR: Option<&[u8]> = None;\n".to_string()
+    };
+    std::fs::write(out_dir.join("legacy_fix_agent.rs"), contents)
+        .expect("Failed to write legacy_fix_agent.rs");
 }

@@ -1,0 +1,296 @@
+import { Theme } from "../../theme.slint";
+
+/// Container centralizado de menu de contexto com dimensionamento intrínseco pelo conteúdo.
+/// Evita herdar a altura da janela pai e elimina overflow ou espaço vazio excessivo.
+export component CrabContextMenu inherits Rectangle {
+    out property <length> content-preferred-width: max(menu-layout.preferred-width, Theme.menu-min-width);
+    in property <length> menu-width: min(root.content-preferred-width, Theme.menu-max-width);
+    in property <length> menu-max-height: 520px;
+
+    width: root.menu-width;
+    height: min(root.menu-max-height, menu-layout.preferred-height);
+    vertical-stretch: 0;
+    border-radius: Theme.radius-sm;
+    background: Theme.bg-secondary;
+    border-width: 1px;
+    border-color: Theme.border;
+    clip: true;
+
+    // Só captura gestos de rolagem quando as opções não cabem na área visível.
+    Flickable {
+        width: parent.width;
+        height: parent.height;
+        content-width: self.width;
+        content-height: menu-layout.preferred-height;
+        interactive: self.content-height > self.height;
+        menu-layout := VerticalLayout {
+            padding: Theme.menu-padding;
+            spacing: Theme.menu-row-gap;
+            @children
+        }
+    }
+}
+
+export component CrabMenuOverlay inherits Rectangle {
+    in property <length> anchor-x;
+    in property <length> anchor-y;
+    in property <bool> align-end;
+    in property <bool> open-above;
+    in property <bool> opened;
+    in property <bool> focus-on-open;
+    callback dismissed();
+
+    x: 0px;
+    y: 0px;
+
+    changed opened => {
+        if (root.opened && root.focus-on-open) {
+            menu-focus.focus();
+        }
+    }
+
+    TouchArea {
+        enabled: root.opened;
+        clicked => { root.dismissed(); }
+    }
+
+    menu-focus := FocusScope {
+        visible: root.opened || menu.opacity > 0;
+        enabled: root.opened;
+        width: root.width;
+        height: root.height;
+        focus-on-click: false;
+        focus-on-tab-navigation: false;
+        key-pressed(event) => {
+            if (event.text == Key.Escape) {
+                root.dismissed();
+                return accept;
+            }
+            reject
+        }
+
+        menu := CrabContextMenu {
+            private property <length> slide: root.opened ? 0px
+                : root.open-above ? Theme.menu-motion-offset : -Theme.menu-motion-offset;
+            menu-width: min(self.content-preferred-width, Theme.menu-max-width, max(0px, root.width - 2 * Theme.space-sm));
+            menu-max-height: max(0px, root.height - 2 * Theme.space-sm);
+            x: clamp(root.anchor-x - (root.align-end ? self.width : 0px),
+                Theme.space-sm, max(Theme.space-sm, root.width - self.width - Theme.space-sm));
+            y: clamp(root.anchor-y - (root.open-above ? self.height : 0px) + self.slide,
+                Theme.space-sm, max(Theme.space-sm, root.height - self.height - Theme.space-sm));
+            opacity: root.opened ? 1 : 0;
+            animate slide, opacity { duration: Theme.menu-transition; easing: ease-out; }
+            @children
+        }
+
+        TouchArea {
+            x: menu.x;
+            y: menu.y;
+            width: menu.width;
+            height: menu.height;
+            enabled: !root.opened;
+        }
+    }
+}
+
+/// Cabeçalho informativo não clicável para menus de contexto.
+export component ContextMenuHeader inherits Rectangle {
+    in property <string> text;
+    height: Theme.menu-header-height;
+    preferred-width: header-layout.preferred-width;
+
+    header-layout := HorizontalLayout {
+        padding-left: Theme.menu-item-padding;
+        padding-right: Theme.menu-item-padding;
+        Text {
+            text: root.text;
+            font-size: Theme.font-xs;
+            font-weight: 600;
+            color: Theme.text-secondary;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+    }
+}
+
+/// Divisor horizontal discreto para menus de contexto.
+export component ContextMenuDivider inherits Rectangle {
+    height: Theme.menu-divider-height;
+    Rectangle {
+        y: (parent.height - self.height) / 2;
+        x: Theme.menu-item-padding;
+        height: 1px;
+        width: parent.width - 2 * self.x;
+        background: Theme.border-subtle;
+    }
+}
+
+/// Item reutilizável de menu de contexto com ícone Lucide, texto e atalho alinhado à direita.
+export component ContextMenuItem inherits Rectangle {
+    in property <string> text;
+    in property <string> shortcut: "";
+    in property <image> icon;
+    in property <bool> preserve-icon-colors: false;
+    in property <bool> has-icon: true;
+    in property <bool> enabled: true;
+    in property <bool> danger: false;
+    in property <bool> selected: false;
+    in property <bool> pixelated-icon: false;
+
+    callback clicked();
+
+    height: Theme.menu-row-height;
+    preferred-width: item-layout.preferred-width;
+    border-radius: Theme.radius-sm;
+    background: !root.enabled
+        ? transparent
+        : item-touch.pressed
+            ? (root.danger ? Theme.danger-muted : Theme.bg-interactive-pressed)
+            : selected
+                ? Theme.accent-muted
+            : item-touch.has-hover || focus-scope.has-focus
+                ? (root.danger ? Theme.danger-muted : Theme.bg-interactive-hover)
+                : transparent;
+
+    focus-scope := FocusScope {
+        enabled: root.enabled;
+        key-pressed(ev) => {
+            if (ev.text == Key.Return || ev.text == " ") {
+                root.clicked();
+                return accept;
+            }
+            reject
+        }
+    }
+
+    item-touch := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: root.enabled ? pointer : default;
+        clicked => { root.clicked(); }
+    }
+
+    item-layout := HorizontalLayout {
+        padding-left: Theme.menu-item-padding;
+        padding-right: Theme.menu-item-padding;
+        spacing: Theme.menu-item-padding;
+
+        if root.has-icon: VerticalLayout {
+            alignment: center;
+            Image {
+                source: root.icon;
+                width: Theme.menu-icon-size;
+                height: Theme.menu-icon-size;
+                image-rendering: root.pixelated-icon ? pixelated : smooth;
+                colorize: root.preserve-icon-colors ? transparent : !root.enabled
+                    ? Theme.text-disabled
+                    : root.danger
+                        ? (item-touch.has-hover ? Theme.error-text : Theme.icon-secondary)
+                        : Theme.icon-primary;
+            }
+        }
+
+        Text {
+            text: root.text;
+            font-size: Theme.font-sm;
+            font-weight: root.selected ? 600 : 500;
+            color: !root.enabled
+                ? Theme.text-disabled
+                : root.danger
+                    ? (item-touch.has-hover ? Theme.error-text : Theme.text-secondary)
+                    : root.selected ? Theme.accent : Theme.text-primary;
+            horizontal-stretch: 1;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+
+        if root.shortcut != "": Text {
+            text: root.shortcut;
+            font-size: Theme.font-xs;
+            color: !root.enabled ? Theme.text-disabled : Theme.text-secondary;
+            vertical-alignment: center;
+        }
+        if root.selected: VerticalLayout {
+            alignment: center;
+            Image {
+                source: Theme.icon-check;
+                width: Theme.menu-icon-size;
+                height: Theme.menu-icon-size;
+                colorize: Theme.accent;
+            }
+        }
+    }
+}
+
+/// Item de menu de contexto com indicador de seleção (checkbox) para opções de alternância.
+export component ContextMenuCheckItem inherits Rectangle {
+    in property <string> text;
+    in property <bool> checked: false;
+    in property <bool> enabled: true;
+
+    callback toggled();
+
+    height: Theme.menu-row-height;
+    preferred-width: check-layout.preferred-width;
+    border-radius: Theme.radius-sm;
+    background: !root.enabled
+        ? transparent
+        : item-touch.pressed
+            ? Theme.bg-interactive-pressed
+            : item-touch.has-hover || focus-scope.has-focus
+                ? Theme.bg-interactive-hover
+                : transparent;
+
+    focus-scope := FocusScope {
+        enabled: root.enabled;
+        key-pressed(ev) => {
+            if (ev.text == Key.Return || ev.text == " ") {
+                root.toggled();
+                return accept;
+            }
+            reject
+        }
+    }
+
+    item-touch := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: root.enabled ? pointer : default;
+        clicked => { root.toggled(); }
+    }
+
+    check-layout := HorizontalLayout {
+        padding-left: Theme.menu-item-padding;
+        padding-right: Theme.menu-item-padding;
+        spacing: Theme.menu-item-padding;
+
+        VerticalLayout {
+            alignment: center;
+            Rectangle {
+                width: Theme.menu-icon-size;
+                height: Theme.menu-icon-size;
+                border-radius: 3px;
+                border-width: 1px;
+                background: root.checked ? Theme.accent : Theme.bg-primary;
+                border-color: root.checked ? Theme.accent : Theme.border;
+
+                if root.checked: Image {
+                    source: Theme.icon-check;
+                    width: 11px;
+                    height: 11px;
+                    x: 1.5px;
+                    y: 1.5px;
+                    colorize: Theme.text-on-accent;
+                }
+            }
+        }
+
+        Text {
+            text: root.text;
+            font-size: Theme.font-sm;
+            font-weight: 500;
+            color: root.enabled ? Theme.text-primary : Theme.text-disabled;
+            horizontal-stretch: 1;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+    }
+}

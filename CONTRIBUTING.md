@@ -39,6 +39,13 @@ cargo build --release
   ```
 - Never commit API keys, tokens, credentials, personal data, or build artifacts.
 
+### Slint UI structure
+
+`ui/app.slint` is the Slint build entry point. It assembles the main window and re-exports the interfaces used by Rust. Shared theme tokens and localized strings live in `ui/theme.slint` and `ui/strings.slint`.
+
+- `ui/views/` contains windows by domain: `accounts`, `instances`, `mods`, `java`, `launch`, `updates`, `settings`, `dialogs`, and `launcher`.
+- `ui/components/` contains reusable pieces: `controls`, `navigation`, `feedback`, `layout`, `accounts`, `instances`, `settings`, and `icons`. The instance sidebar is in `components/navigation/` alongside the toolbar and context menus.
+
 ## Commit Messages
 
 Commit messages should be written in English, concise, and start with a single relevant emoji:

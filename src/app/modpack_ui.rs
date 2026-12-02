@@ -137,25 +137,7 @@ fn build_pack_list_model(projects: &[Project], cache_dir: &Path) -> ModelRc<Pack
     ModelRc::from(Rc::new(VecModel::from(items)))
 }
 
-fn preview(win: &AddInstanceWindow, bytes: Option<&[u8]>) {
-    win.set_has_pack_icon(false);
-    if let Some(img) = bytes.and_then(decode_slint_image) {
-        win.set_pack_icon(img);
-        win.set_has_pack_icon(true);
-    }
-}
-
-pub(super) fn decode_slint_image(bytes: &[u8]) -> Option<Image> {
-    let buffer = decode_icon(bytes)?;
-    let pixels = slint::SharedPixelBuffer::clone_from_slice(
-        buffer.as_raw(),
-        buffer.width(),
-        buffer.height(),
-    );
-    Some(Image::from_rgba8(pixels))
-}
-
-fn decode_icon(bytes: &[u8]) -> Option<image::RgbaImage> {
+pub(super) fn decode_icon(bytes: &[u8]) -> Option<image::RgbaImage> {
     let format = image::guess_format(bytes).ok()?;
     if !matches!(
         format,
@@ -355,7 +337,10 @@ fn inspect(win: &AddInstanceWindow, svc: &Services, browse: bool) {
             };
             let Some(path) = path else { return Ok(None) };
             let pack = modpack::inspect(&path)?;
-            Ok(Some((path, pack)))
+            let icon = pack.icon.as_deref().and_then(decode_icon).map(|buffer| {
+                SharedPixelBuffer::clone_from_slice(buffer.as_raw(), buffer.width(), buffer.height())
+            });
+            Ok(Some((path, pack, icon)))
         })
         .await
         .map_err(|e| LauncherError::Launch(e.to_string()))
@@ -367,10 +352,13 @@ fn inspect(win: &AddInstanceWindow, svc: &Services, browse: bool) {
             win.set_pack_loading(false);
             win.set_pack_message("".into());
             match result {
-                Ok(Some((path, pack))) => {
+                Ok(Some((path, pack, icon))) => {
                     win.set_pack_path(path.to_string_lossy().as_ref().into());
-                    win.set_instance_name(pack.name.as_str().into());
-                    preview(&win, pack.icon.as_deref());
+                    if !win.get_user_edited_name() || win.get_instance_name().trim().is_empty() {
+                        win.set_instance_name(pack.name.as_str().into());
+                    }
+                    win.set_has_pack_icon(icon.is_some());
+                    win.set_pack_icon(icon.map(Image::from_rgba8).unwrap_or_default());
                     win.set_pack_message(
                         format!(
                             "Minecraft {}{}",

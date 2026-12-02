@@ -1,48 +1,50 @@
 import { Theme } from "theme.slint";
-import { UnsavedSettingsWindow } from "views/unsaved-settings-window.slint";
-import { ContextMenuWindow, FloatingMenuEntry } from "views/context-menu-window.slint";
+import { UnsavedSettingsWindow } from "views/settings/unsaved-settings-window.slint";
 import { Strings } from "strings.slint";
-import { CrabButton } from "components/button.slint";
-import { CrabToolbar } from "components/toolbar.slint";
-import { CrabStatusBar } from "components/status-bar.slint";
-import { CrabTextInput } from "components/input.slint";
-import { ChevronIcon } from "components/chevron.slint";
-import { CrabContextMenu, ContextMenuHeader, ContextMenuDivider, ContextMenuItem, ContextMenuCheckItem } from "components/context-menu.slint";
-import { InstanceCard } from "components/instance-card.slint";
-import { InstanceSidebar } from "views/sidebar.slint";
-import { LaunchOfflineWindow, OfflineAccountEntry } from "views/launch-offline-window.slint";
-import { CopyInstanceWindow } from "views/copy-instance-dialog.slint";
-import { ExportInstanceWindow, ExportEntry } from "views/export-instance-window.slint";
-import { AddOfflineAccountWindow } from "views/add-offline-account-dialog.slint";
-import { ConfirmDialogWindow } from "views/confirm-dialog-window.slint";
-import { TextInputDialogWindow } from "views/text-input-dialog-window.slint";
-import { ServerDialogWindow } from "views/server-dialog-window.slint";
-import { ReviewModsWindow, ReviewItemEntry } from "views/review-mods-window.slint";
-import { CheckUpdatesWindow, UpdateCandidateItem } from "views/check-updates-window.slint";
-import { VerifyDependenciesWindow, DependencyIssueItem } from "views/verify-dependencies-window.slint";
-import { AddInstanceWindow, VersionItem, AddLoaderVersionItem, PackResultItem } from "views/add-instance-window.slint";
-import { SettingsWindow, JavaRuntimeItem, ThemeItem, IconPackItem, InterfaceFontOption } from "views/settings-window.slint";
-import { AccountItem } from "views/accounts-window.slint";
-import { EditInstanceWindow, GroupOption, ComponentItem, LocalModItem, PackItem, WorldItem, ServerItem, ScreenshotItem, SessionLogItem, SessionLogLine } from "views/edit-instance-window.slint";
-import { ConsoleWindow, ConsoleLogLine } from "views/console-window.slint";
-import { MicrosoftAuthWindow } from "views/microsoft-auth-window.slint";
-import { InstallJavaWindow, JavaBuildItem } from "views/install-java-window.slint";
-import { InstallLoaderWindow, LoaderVersionItem } from "views/install-loader-window.slint";
-import { ChangeGroupWindow } from "views/change-group-window.slint";
-import { SelectJavaWindow } from "views/select-java-window.slint";
-import { LaunchSummaryWindow, LaunchSummaryRowItem } from "views/launch-summary-window.slint";
-import { SelectIconWindow, SelectableIconItem } from "views/select-icon-window.slint";
-import { TaskProgressWindow, DownloadTaskRow } from "views/task-progress-window.slint";
-import { DownloadModsWindow, RemoteModListItem, ReviewModItem, DescriptionBlockItem, FilterOptionItem } from "views/download-mods-window.slint";
-import { RenameInstanceWindow } from "views/rename-instance-window.slint";
-import { RenameFolderConfirmWindow } from "views/rename-folder-confirm-window.slint";
-import { JavaIncompatibleWindow } from "views/java-incompatible-window.slint";
-import { RemoveAccountWindow } from "views/remove-account-window.slint";
-import { ChangeVersionWindow, ChangeVersionRow } from "views/change-version-window.slint";
-import { FirstRunSetupWindow, SetupLanguageOption } from "views/first-run-setup-window.slint";
-import { DropdownOption } from "components/dropdown.slint";
-import { LauncherUpdateCheckWindow, LauncherUpdateWindow } from "views/launcher-update-window.slint";
-import { AboutLauncherWindow } from "views/about-launcher-window.slint";
+import { CrabButton } from "components/controls/button.slint";
+import { CrabToolbar } from "components/navigation/toolbar.slint";
+import { CrabStatusBar } from "components/layout/status-bar.slint";
+import { CrabTitleBar } from "components/layout/title-bar.slint";
+import { CrabTextInput } from "components/controls/input.slint";
+import { ChevronIcon } from "components/icons/chevron.slint";
+import { CrabMenuOverlay, ContextMenuHeader, ContextMenuDivider, ContextMenuItem, ContextMenuCheckItem } from "components/navigation/context-menu.slint";
+import { DropdownState } from "components/controls/dropdown.slint";
+import { InstanceCard } from "components/instances/instance-card.slint";
+import { InstanceSidebar } from "components/navigation/sidebar.slint";
+import { LaunchOfflineWindow, OfflineAccountEntry } from "views/launch/launch-offline-window.slint";
+import { CopyInstanceWindow } from "views/instances/copy-instance-dialog.slint";
+import { ExportInstanceWindow, ExportEntry } from "views/instances/export-instance-window.slint";
+import { AddOfflineAccountWindow } from "views/accounts/add-offline-account-dialog.slint";
+import { ConfirmDialogWindow } from "views/dialogs/confirm-dialog-window.slint";
+import { TextInputDialogWindow } from "views/dialogs/text-input-dialog-window.slint";
+import { ServerDialogWindow } from "views/instances/server-dialog-window.slint";
+import { ReviewModsWindow, ReviewItemEntry } from "views/mods/review-mods-window.slint";
+import { CheckUpdatesWindow, UpdateCandidateItem } from "views/mods/check-updates-window.slint";
+import { VerifyDependenciesWindow, DependencyIssueItem } from "views/mods/verify-dependencies-window.slint";
+import { AddInstanceWindow, VersionItem, AddLoaderVersionItem, PackResultItem } from "views/instances/add-instance-window.slint";
+import { SettingsWindow, JavaRuntimeItem, ThemeItem, IconPackItem, InterfaceFontOption } from "views/settings/settings-window.slint";
+import { AccountItem } from "views/accounts/accounts-window.slint";
+import { EditInstanceWindow, GroupOption, ComponentItem, LocalModItem, PackItem, WorldItem, ServerItem, ScreenshotItem, SessionLogItem, SessionLogLine } from "views/instances/edit-instance-window.slint";
+import { ConsoleWindow, ConsoleLogLine } from "views/launch/console-window.slint";
+import { MicrosoftAuthWindow } from "views/accounts/microsoft-auth-window.slint";
+import { SkinManagerWindow, SkinLibraryItem } from "views/accounts/skin-manager-window.slint";
+import { InstallJavaWindow, JavaBuildItem, JavaMajorItem } from "views/java/install-java-window.slint";
+import { InstallLoaderWindow, LoaderVersionItem } from "views/mods/install-loader-window.slint";
+import { ChangeGroupWindow } from "views/instances/change-group-window.slint";
+import { SelectJavaWindow } from "views/java/select-java-window.slint";
+import { LaunchSummaryWindow, LaunchSummaryRowItem } from "views/launch/launch-summary-window.slint";
+import { SelectIconWindow, SelectableIconItem } from "views/instances/select-icon-window.slint";
+import { TaskProgressWindow, DownloadTaskRow } from "views/dialogs/task-progress-window.slint";
+import { DownloadModsWindow, RemoteModListItem, ReviewModItem, DescriptionBlockItem, FilterOptionItem } from "views/mods/download-mods-window.slint";
+import { RenameInstanceWindow } from "views/instances/rename-instance-window.slint";
+import { RenameFolderConfirmWindow } from "views/dialogs/rename-folder-confirm-window.slint";
+import { JavaIncompatibleWindow } from "views/java/java-incompatible-window.slint";
+import { RemoveAccountWindow } from "views/accounts/remove-account-window.slint";
+import { ChangeVersionWindow, ChangeVersionRow } from "views/instances/change-version-window.slint";
+import { FirstRunSetupWindow, SetupLanguageOption } from "views/launcher/first-run-setup-window.slint";
+import { DropdownOption } from "components/controls/dropdown.slint";
+import { LauncherUpdateCheckWindow, LauncherUpdateWindow } from "views/updates/launcher-update-window.slint";
+import { AboutLauncherWindow } from "views/launcher/about-launcher-window.slint";
 
 export {
     AboutLauncherWindow,
@@ -53,8 +55,6 @@ export {
     FirstRunSetupWindow,
     SetupLanguageOption,
     UnsavedSettingsWindow,
-    ContextMenuWindow,
-    FloatingMenuEntry,
     LaunchOfflineWindow,
     OfflineAccountEntry,
     AddInstanceWindow,
@@ -104,8 +104,12 @@ export {
     ConsoleWindow,
     ConsoleLogLine,
     MicrosoftAuthWindow,
+    SkinManagerWindow,
+    SkinLibraryItem,
+    DropdownState,
     InstallJavaWindow,
     JavaBuildItem,
+    JavaMajorItem,
     InstallLoaderWindow,
     LoaderVersionItem,
     ChangeGroupWindow,
@@ -166,10 +170,18 @@ export component MainWindow inherits Window {
     default-font-family: Theme.font-family;
     forward-focus: key-scope;
     preferred-width: 1060px;
-    preferred-height: 660px;
+    preferred-height: 660px + root.titlebar-inset;
     min-width: 780px;
-    min-height: 480px;
+    min-height: 480px + root.titlebar-inset;
     background: Theme.bg-primary;
+    no-frame: root.custom-titlebar;
+    resize-border-width: root.custom-titlebar && !root.maximized && !root.full-screen ? 5px : 0px;
+
+    in property <bool> custom-titlebar;
+    private property <length> titlebar-inset: root.custom-titlebar && !root.full-screen ? Theme.titlebar-height : 0px;
+    callback minimize-window();
+    callback toggle-maximize-window();
+    callback close-window();
 
     in property <[InstanceItem]> instances: [];
     in property <[GroupSectionItem]> group-sections: [];
@@ -243,6 +255,8 @@ export component MainWindow inherits Window {
     // Seletor de contas na toolbar
     in property <bool> has-active-account: false;
     in property <string> active-account-name: "";
+    in property <image> active-account-avatar;
+    in property <bool> active-account-offline;
     in property <[AccountItem]> accounts: [];
 
     // Menus suspensos e menus de contexto (apenas um aberto por vez)
@@ -323,14 +337,22 @@ export component MainWindow inherits Window {
     in-out property <length> empty-context-y: 0px;
 
     in-out property <bool> show-toolbar-context-menu: false;
+    private property <bool> show-export-menu;
+    private property <length> export-menu-x;
+    private property <length> export-menu-y;
+    private property <length> export-trigger-height;
+
+    function open-export-menu(x: length, y: length, trigger-height: length) {
+        if (!root.customize-layout-mode) {
+            root.export-menu-x = x;
+            root.export-menu-y = y;
+            root.export-trigger-height = trigger-height;
+            root.show-export-menu = true;
+            key-scope.focus();
+        }
+    }
     in-out property <length> toolbar-context-x: 0px;
     in-out property <length> toolbar-context-y: 0px;
-    in property <bool> use-floating-context-menus: false;
-    callback open-floating-instance-menu(length, length);
-    callback open-floating-group-menu(string, string, bool, length, length);
-    callback open-floating-empty-menu(length, length);
-    callback dismiss-floating-menu();
-
     // Diálogo de confirmação ao encerrar o Minecraft
     in-out property <bool> show-stop-confirm-dialog: false;
     in-out property <string> stop-confirm-instance-id: "";
@@ -370,13 +392,17 @@ export component MainWindow inherits Window {
         root.show-instance-context-menu = false;
         root.empty-context-group-id = group-id;
         root.empty-context-group-name = group-name;
-        if (root.use-floating-context-menus) {
-            root.open-floating-empty-menu(mx, my);
-        } else {
-            root.empty-context-x = mx;
-            root.empty-context-y = my;
-            root.show-empty-context-menu = true;
-        }
+        root.empty-context-x = mx;
+        root.empty-context-y = my;
+        root.show-empty-context-menu = true;
+        key-scope.focus();
+    }
+
+    function dismiss-context-menu() {
+        root.show-group-context-menu = false;
+        root.show-instance-context-menu = false;
+        root.show-empty-context-menu = false;
+        root.show-toolbar-context-menu = false;
     }
     callback instance-search-changed(string);
     callback toolbar-prefs-changed(bool, bool, bool, bool); // hide_search, show_status_bar, show_labels, compact
@@ -396,7 +422,7 @@ export component MainWindow inherits Window {
         root.show-launch-menu = false;
         root.show-group-context-menu = false;
         root.show-toolbar-context-menu = false;
-        root.dismiss-floating-menu();
+        root.dismiss-context-menu();
         root.help-x = x;
         root.help-y = y;
         root.help-height = height;
@@ -439,8 +465,22 @@ export component MainWindow inherits Window {
         enabled: !root.show-delete-dialog && !root.show-offline-account-dialog && !root.show-stop-confirm-dialog;
         key-pressed(ev) => {
             if (ev.text == Key.Escape) {
-                if (root.show-help-menu) {
+                if (root.show-export-menu) {
+                    root.show-export-menu = false;
+                    return accept;
+                }
+                if (root.show-group-context-menu || root.show-instance-context-menu
+                    || root.show-empty-context-menu || root.show-toolbar-context-menu) {
+                    root.dismiss-context-menu();
+                    return accept;
+                }
+                if (root.show-help-menu || root.show-folders-menu || root.show-groups-menu
+                    || root.show-accounts-menu || root.show-launch-menu) {
                     root.show-help-menu = false;
+                    root.show-folders-menu = false;
+                    root.show-groups-menu = false;
+                    root.show-accounts-menu = false;
+                    root.show-launch-menu = false;
                     return accept;
                 }
                 if (root.dragging-component != "") {
@@ -455,15 +495,6 @@ export component MainWindow inherits Window {
                     root.customize-layout-mode = false;
                     return accept;
                 }
-                root.show-folders-menu = false;
-                root.show-groups-menu = false;
-                root.show-accounts-menu = false;
-                root.show-launch-menu = false;
-                root.show-group-context-menu = false;
-                root.show-instance-context-menu = false;
-                root.show-empty-context-menu = false;
-                root.show-toolbar-context-menu = false;
-                root.dismiss-floating-menu();
                 if (root.instance-search-query != "") {
                     root.instance-search-query = "";
                     root.instance-search-changed("");
@@ -493,14 +524,17 @@ export component MainWindow inherits Window {
             }
             if (root.selected-instance-id != "") {
                 if (ev.text == Key.Return && !root.selected-instance-running && root.selected-instance-status-code != "installing") {
+                    root.dismiss-context-menu();
                     root.launch-instance-clicked(root.selected-instance-id);
                     return accept;
                 }
                 if (ev.text == Key.Delete && !root.selected-instance-running) {
+                    root.dismiss-context-menu();
                     root.request-delete-instance-dialog(root.selected-instance-id, root.selected-instance-name);
                     return accept;
                 }
                 if (ev.text == Key.F2) {
+                    root.dismiss-context-menu();
                     root.open-rename-instance-clicked(root.selected-instance-id);
                     return accept;
                 }
@@ -509,6 +543,7 @@ export component MainWindow inherits Window {
                         && !root.selected-instance-running
                         && root.selected-instance-status-code != "installing")
                     {
+                        root.dismiss-context-menu();
                         root.show-launch-menu = false;
                         if (ev.modifiers.shift) {
                             root.launch-offline-requested(root.selected-instance-id);
@@ -521,19 +556,23 @@ export component MainWindow inherits Window {
                     }
                     if (ev.text == "k" || ev.text == "K" || ev.text == "\u{000b}") {
                         if (root.selected-instance-running) {
+                            root.dismiss-context-menu();
                             root.stop-instance-clicked(root.selected-instance-id);
                         }
                         return accept;
                     }
                     if (ev.text == "i" || ev.text == "I" || ev.text == "\u{0009}") {
+                        root.dismiss-context-menu();
                         root.edit-instance-clicked(root.selected-instance-id);
                         return accept;
                     }
                     if (ev.text == "g" || ev.text == "G" || ev.text == "\u{0007}") {
+                        root.dismiss-context-menu();
                         root.change-group-clicked(root.selected-instance-id);
                         return accept;
                     }
                     if (ev.text == "d" || ev.text == "D" || ev.text == "\u{0004}") {
+                        root.dismiss-context-menu();
                         root.request-copy-instance-dialog(root.selected-instance-id, root.selected-instance-name);
                         return accept;
                     }
@@ -565,6 +604,15 @@ export component MainWindow inherits Window {
     }
 
     VerticalLayout {
+        if root.titlebar-inset > 0px: CrabTitleBar {
+            launcher-name: Strings.app-name;
+            version: root.app-version;
+            maximized: root.maximized;
+            minimize-requested => { root.minimize-window(); }
+            maximize-toggled => { root.toggle-maximize-window(); }
+            close-requested => { root.close-window(); }
+        }
+
         // Barra de controle do modo Customize Layout (Done / Cancel / Reset Layout)
         if root.customize-layout-mode: Rectangle {
             height: 38px;
@@ -658,7 +706,7 @@ export component MainWindow inherits Window {
             selected-instance-last-played: root.selected-instance-last-played;
             app-version: root.app-version;
             customize-layout-mode: root.customize-layout-mode;
-            blur-offset-y: 0px;
+            blur-offset-y: root.titlebar-inset;
             window-width: root.width;
             window-height: root.height;
             drag-started => {
@@ -692,9 +740,12 @@ export component MainWindow inherits Window {
             instance-search-query <=> root.instance-search-query;
             has-active-account: root.has-active-account;
             active-account-name: root.active-account-name;
+            active-account-avatar: root.active-account-avatar;
+            active-account-offline: root.active-account-offline;
             customize-layout-mode: root.customize-layout-mode;
             temp-reveal-search: root.temp-reveal-search;
-            blur-offset-y: root.show-status-bar && root.status-bar-position == "top" ? Theme.statusbar-height : 0px;
+            blur-offset-y: root.titlebar-inset
+                + (root.show-status-bar && root.status-bar-position == "top" ? Theme.statusbar-height : 0px);
             window-width: root.width;
             window-height: root.height;
 
@@ -705,7 +756,7 @@ export component MainWindow inherits Window {
                 root.show-launch-menu = false;
                 root.show-group-context-menu = false;
                 root.show-toolbar-context-menu = false;
-                root.dismiss-floating-menu();
+                root.dismiss-context-menu();
                 root.add-instance-clicked("");
             }
             help-toggled(x, y, h) => { root.toggle-help(x, y, h); }
@@ -714,7 +765,7 @@ export component MainWindow inherits Window {
                 root.show-accounts-menu = false;
                 root.show-group-context-menu = false;
                 root.show-toolbar-context-menu = false;
-                root.dismiss-floating-menu();
+                root.dismiss-context-menu();
                 root.folders-btn-x = bx;
                 root.folders-btn-y = by;
                 root.folders-btn-h = bh;
@@ -725,7 +776,7 @@ export component MainWindow inherits Window {
                 root.show-accounts-menu = false;
                 root.show-group-context-menu = false;
                 root.show-toolbar-context-menu = false;
-                root.dismiss-floating-menu();
+                root.dismiss-context-menu();
                 root.groups-btn-x = bx;
                 root.groups-btn-y = by;
                 root.groups-btn-h = bh;
@@ -738,7 +789,7 @@ export component MainWindow inherits Window {
                 root.show-launch-menu = false;
                 root.show-group-context-menu = false;
                 root.show-toolbar-context-menu = false;
-                root.dismiss-floating-menu();
+                root.dismiss-context-menu();
                 root.settings-clicked();
             }
             accounts-toggled(bx, by, bw, bh) => {
@@ -746,7 +797,7 @@ export component MainWindow inherits Window {
                 root.show-groups-menu = false;
                 root.show-group-context-menu = false;
                 root.show-toolbar-context-menu = false;
-                root.dismiss-floating-menu();
+                root.dismiss-context-menu();
                 root.accounts-btn-x = bx;
                 root.accounts-btn-y = by;
                 root.accounts-btn-w = bw;
@@ -763,9 +814,10 @@ export component MainWindow inherits Window {
                 root.show-folders-menu = false;
                 root.show-groups-menu = false;
                 root.show-accounts-menu = false;
-                root.toolbar-context-x = max(8px, min(root.width - 216px, mx));
-                root.toolbar-context-y = max(4px, min(root.height - 190px, my));
+                root.toolbar-context-x = mx;
+                root.toolbar-context-y = my;
                 root.show-toolbar-context-menu = true;
+                key-scope.focus();
             }
             drag-started => {
                 root.dragging-component = "toolbar";
@@ -847,7 +899,7 @@ export component MainWindow inherits Window {
                     window-width: root.width;
                     window-height: root.height;
                     blur-offset-x: root.sidebar-position == "right" ? (root.width - Theme.sidebar-width) : 0px;
-                    blur-offset-y: (root.toolbar-position == "top" ? root.active-toolbar-height : 0px)
+                    blur-offset-y: root.titlebar-inset + (root.toolbar-position == "top" ? root.active-toolbar-height : 0px)
                         + (root.show-status-bar && root.status-bar-position == "top" ? Theme.statusbar-height : 0px);
 
                     launch-clicked => { if (!root.customize-layout-mode) { root.show-launch-menu = false; root.launch-instance-clicked(root.selected-instance-id); } }
@@ -858,7 +910,7 @@ export component MainWindow inherits Window {
                             root.show-accounts-menu = false;
                             root.show-group-context-menu = false;
                             root.show-toolbar-context-menu = false;
-                            root.dismiss-floating-menu();
+                            root.dismiss-context-menu();
                             root.launch-menu-x = bx;
                             root.launch-menu-y = by;
                             root.launch-menu-w = bw;
@@ -868,6 +920,7 @@ export component MainWindow inherits Window {
                     }
                     copy-clicked => { if (!root.customize-layout-mode) { root.request-copy-instance-dialog(root.selected-instance-id, root.selected-instance-name); } }
                     export-clicked(modrinth) => { if (!root.customize-layout-mode) { root.request-export-instance(root.selected-instance-id, modrinth); } }
+                    export-menu-requested(x, y, h) => { root.open-export-menu(x, y, h); }
                     stop-clicked => { if (!root.customize-layout-mode) { root.stop-instance-clicked(root.selected-instance-id); } }
                     console-clicked => { if (!root.customize-layout-mode) { root.open-console-clicked(root.selected-instance-id); } }
                     install-clicked => { if (!root.customize-layout-mode) { root.install-instance-clicked(root.selected-instance-id); } }
@@ -889,7 +942,7 @@ export component MainWindow inherits Window {
                 // Clique direito em área vazia da grade abre exclusivamente "Create Instance"
                 empty-area-touch := TouchArea {
                     clicked => {
-                        root.dismiss-floating-menu();
+                        root.dismiss-context-menu();
                     }
                     pointer-event(ev) => {
                         if (ev.kind == PointerEventKind.down && ev.button == PointerEventButton.right) {
@@ -950,20 +1003,20 @@ export component MainWindow inherits Window {
                     width: parent.width;
                     height: parent.height;
 
-                    property <length> card-w: 112px;
-                    property <length> card-h: root.grid-icon-px + 58px;
+                    property <length> card-w: Theme.instance-card-width;
+                    property <length> card-h: Theme.instance-card-height(root.grid-icon-px, root.grid-show-name, root.grid-show-version);
                     property <length> gap: root.grid-gap;
                     property <length> pad: 10px;
                     property <int> columns: max(1, floor((self.width - 2 * self.pad + self.gap) / (self.card-w + self.gap)));
                     property <int> rows: ceil(root.instances.length / self.columns);
 
                     content-width: self.width;
-                    content-height: max(self.height, self.pad * 2 + self.rows * (self.card-h + self.gap));
+                    content-height: max(self.height, self.pad * 2 + self.rows * (self.card-h + self.gap) - self.gap);
 
                     TouchArea {
                         width: grid-flick.width;
                         height: grid-flick.content-height;
-                        clicked => { root.dismiss-floating-menu(); }
+                        clicked => { root.dismiss-context-menu(); }
                         pointer-event(ev) => {
                             if (ev.kind == PointerEventKind.down && ev.button == PointerEventButton.right) {
                                 root.show-empty-area-menu(self.absolute-position.x + self.mouse-x,
@@ -1000,7 +1053,7 @@ export component MainWindow inherits Window {
                         show-modloader: root.grid-show-modloader;
                         clicked => {
                             key-scope.focus();
-                            root.dismiss-floating-menu();
+                            root.dismiss-context-menu();
                             root.select-instance(inst.id);
                         }
                         double-clicked => {
@@ -1021,13 +1074,9 @@ export component MainWindow inherits Window {
                             root.show-accounts-menu = false;
                             root.show-group-context-menu = false;
                             root.show-empty-context-menu = false;
-                            if (root.use-floating-context-menus) {
-                                root.open-floating-instance-menu(mx, my);
-                            } else {
-                                root.instance-context-x = mx;
-                                root.instance-context-y = my;
-                                root.show-instance-context-menu = true;
-                            }
+                            root.instance-context-x = mx;
+                            root.instance-context-y = my;
+                            root.show-instance-context-menu = true;
                         }
                     }
                 }
@@ -1037,8 +1086,8 @@ export component MainWindow inherits Window {
                     width: parent.width;
                     height: parent.height;
 
-                    property <length> card-w: 112px;
-                    property <length> card-h: root.grid-icon-px + 58px;
+                    property <length> card-w: Theme.instance-card-width;
+                    property <length> card-h: Theme.instance-card-height(root.grid-icon-px, root.grid-show-name, root.grid-show-version);
                     property <length> gap: root.grid-gap;
                     property <int> columns: max(1, floor((self.width - 20px + self.gap) / (self.card-w + self.gap)));
 
@@ -1048,7 +1097,7 @@ export component MainWindow inherits Window {
                     TouchArea {
                         width: groups-flick.width;
                         height: groups-flick.content-height;
-                        clicked => { root.dismiss-floating-menu(); }
+                        clicked => { root.dismiss-context-menu(); }
                         pointer-event(ev) => {
                             if (ev.kind == PointerEventKind.down && ev.button == PointerEventButton.right) {
                                 root.show-empty-area-menu(self.absolute-position.x + self.mouse-x,
@@ -1090,7 +1139,7 @@ export component MainWindow inherits Window {
                             animate background { duration: Theme.disable-special-effects ? 0ms : 120ms; easing: ease-out; }
 
                             TouchArea {
-                                clicked => { root.dismiss-floating-menu(); }
+                                clicked => { root.dismiss-context-menu(); }
                                 pointer-event(ev) => {
                                     if (ev.kind == PointerEventKind.down && ev.button == PointerEventButton.right) {
                                         root.show-empty-area-menu(self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y,
@@ -1125,19 +1174,10 @@ export component MainWindow inherits Window {
                                             root.group-context-id = section.id;
                                             root.group-context-name = section.name;
                                             root.group-context-collapsed = section.collapsed;
-                                            if (root.use-floating-context-menus) {
-                                                root.open-floating-group-menu(
-                                                    section.id,
-                                                    section.name,
-                                                    section.collapsed,
-                                                    self.absolute-position.x + self.mouse-x,
-                                                    self.absolute-position.y + self.mouse-y
-                                                );
-                                            } else {
-                                                root.group-context-x = self.absolute-position.x + self.mouse-x;
-                                                root.group-context-y = self.absolute-position.y + self.mouse-y;
-                                                root.show-group-context-menu = true;
-                                            }
+                                            root.group-context-x = self.absolute-position.x + self.mouse-x;
+                                            root.group-context-y = self.absolute-position.y + self.mouse-y;
+                                            root.show-group-context-menu = true;
+                                            key-scope.focus();
                                         }
                                     }
                                 }
@@ -1201,7 +1241,7 @@ export component MainWindow inherits Window {
                                     show-modloader: root.grid-show-modloader;
                                     clicked => {
                                         key-scope.focus();
-                                        root.dismiss-floating-menu();
+                                        root.dismiss-context-menu();
                                         root.select-instance(inst.id);
                                     }
                                     double-clicked => {
@@ -1222,13 +1262,9 @@ export component MainWindow inherits Window {
                                         root.show-accounts-menu = false;
                                         root.show-group-context-menu = false;
                                         root.show-empty-context-menu = false;
-                                        if (root.use-floating-context-menus) {
-                                            root.open-floating-instance-menu(mx, my);
-                                        } else {
-                                            root.instance-context-x = mx;
-                                            root.instance-context-y = my;
-                                            root.show-instance-context-menu = true;
-                                        }
+                                        root.instance-context-x = mx;
+                                        root.instance-context-y = my;
+                                        root.show-instance-context-menu = true;
                                     }
                                     drag-started(dname, ax, ay) => {
                                         root.drag-has-valid-target = false;
@@ -1325,7 +1361,7 @@ export component MainWindow inherits Window {
                     window-width: root.width;
                     window-height: root.height;
                     blur-offset-x: root.sidebar-position == "right" ? (root.width - Theme.sidebar-width) : 0px;
-                    blur-offset-y: (root.toolbar-position == "top" ? root.active-toolbar-height : 0px)
+                    blur-offset-y: root.titlebar-inset + (root.toolbar-position == "top" ? root.active-toolbar-height : 0px)
                         + (root.show-status-bar && root.status-bar-position == "top" ? Theme.statusbar-height : 0px);
 
                     launch-clicked => { if (!root.customize-layout-mode) { root.show-launch-menu = false; root.launch-instance-clicked(root.selected-instance-id); } }
@@ -1336,7 +1372,7 @@ export component MainWindow inherits Window {
                             root.show-accounts-menu = false;
                             root.show-group-context-menu = false;
                             root.show-toolbar-context-menu = false;
-                            root.dismiss-floating-menu();
+                            root.dismiss-context-menu();
                             root.launch-menu-x = bx;
                             root.launch-menu-y = by;
                             root.launch-menu-w = bw;
@@ -1346,6 +1382,7 @@ export component MainWindow inherits Window {
                     }
                     copy-clicked => { if (!root.customize-layout-mode) { root.request-copy-instance-dialog(root.selected-instance-id, root.selected-instance-name); } }
                     export-clicked(modrinth) => { if (!root.customize-layout-mode) { root.request-export-instance(root.selected-instance-id, modrinth); } }
+                    export-menu-requested(x, y, h) => { root.open-export-menu(x, y, h); }
                     stop-clicked => { if (!root.customize-layout-mode) { root.stop-instance-clicked(root.selected-instance-id); } }
                     console-clicked => { if (!root.customize-layout-mode) { root.open-console-clicked(root.selected-instance-id); } }
                     install-clicked => { if (!root.customize-layout-mode) { root.install-instance-clicked(root.selected-instance-id); } }
@@ -1372,6 +1409,8 @@ export component MainWindow inherits Window {
             instance-search-query <=> root.instance-search-query;
             has-active-account: root.has-active-account;
             active-account-name: root.active-account-name;
+            active-account-avatar: root.active-account-avatar;
+            active-account-offline: root.active-account-offline;
             customize-layout-mode: root.customize-layout-mode;
             temp-reveal-search: root.temp-reveal-search;
             blur-offset-y: root.height - root.active-toolbar-height
@@ -1386,7 +1425,7 @@ export component MainWindow inherits Window {
                 root.show-launch-menu = false;
                 root.show-group-context-menu = false;
                 root.show-toolbar-context-menu = false;
-                root.dismiss-floating-menu();
+                root.dismiss-context-menu();
                 root.add-instance-clicked("");
             }
             help-toggled(x, y, h) => { root.toggle-help(x, y, h); }
@@ -1395,7 +1434,7 @@ export component MainWindow inherits Window {
                 root.show-accounts-menu = false;
                 root.show-group-context-menu = false;
                 root.show-toolbar-context-menu = false;
-                root.dismiss-floating-menu();
+                root.dismiss-context-menu();
                 root.folders-btn-x = bx;
                 root.folders-btn-y = by;
                 root.folders-btn-h = bh;
@@ -1406,7 +1445,7 @@ export component MainWindow inherits Window {
                 root.show-accounts-menu = false;
                 root.show-group-context-menu = false;
                 root.show-toolbar-context-menu = false;
-                root.dismiss-floating-menu();
+                root.dismiss-context-menu();
                 root.groups-btn-x = bx;
                 root.groups-btn-y = by;
                 root.groups-btn-h = bh;
@@ -1419,7 +1458,7 @@ export component MainWindow inherits Window {
                 root.show-launch-menu = false;
                 root.show-group-context-menu = false;
                 root.show-toolbar-context-menu = false;
-                root.dismiss-floating-menu();
+                root.dismiss-context-menu();
                 root.settings-clicked();
             }
             accounts-toggled(bx, by, bw, bh) => {
@@ -1427,7 +1466,7 @@ export component MainWindow inherits Window {
                 root.show-groups-menu = false;
                 root.show-group-context-menu = false;
                 root.show-toolbar-context-menu = false;
-                root.dismiss-floating-menu();
+                root.dismiss-context-menu();
                 root.accounts-btn-x = bx;
                 root.accounts-btn-y = by;
                 root.accounts-btn-w = bw;
@@ -1444,9 +1483,10 @@ export component MainWindow inherits Window {
                 root.show-folders-menu = false;
                 root.show-groups-menu = false;
                 root.show-accounts-menu = false;
-                root.toolbar-context-x = max(8px, min(root.width - 216px, mx));
-                root.toolbar-context-y = max(4px, min(root.height - 190px, my));
+                root.toolbar-context-x = mx;
+                root.toolbar-context-y = my;
                 root.show-toolbar-context-menu = true;
+                key-scope.focus();
             }
             drag-started => {
                 root.dragging-component = "toolbar";
@@ -1504,19 +1544,47 @@ export component MainWindow inherits Window {
         }
     }
 
-    // Menu suspenso de opções de Launch (Launch / Launch Offline / Launch Demo)
-    if root.show-launch-menu: Rectangle {
-        width: parent.width;
-        height: parent.height;
-        background: transparent;
+    CrabMenuOverlay {
+        opened: root.show-export-menu;
+        width: root.width;
+        height: root.height;
+        align-end: true;
+        anchor-x: root.export-menu-x;
+        open-above: root.export-menu-y + root.export-trigger-height
+            + 2 * Theme.menu-row-height + Theme.menu-row-gap + 4 * Theme.menu-padding > root.height;
+        anchor-y: self.open-above ? root.export-menu-y - Theme.menu-padding
+            : root.export-menu-y + root.export-trigger-height + Theme.menu-padding;
+        dismissed => { root.show-export-menu = false; }
 
-        TouchArea {
-            clicked => { root.show-launch-menu = false; }
+        ContextMenuItem {
+            text: @tr("Crab Launcher (.zip)");
+            icon: @image-url("../assets/branding/logo-icon.svg");
+            preserve-icon-colors: true;
+            clicked => {
+                root.show-export-menu = false;
+                root.request-export-instance(root.selected-instance-id, false);
+            }
         }
+        ContextMenuItem {
+            text: @tr("Modrinth (.mrpack)");
+            icon: @image-url("../assets/icons/providers/modrinth.svg");
+            preserve-icon-colors: true;
+            clicked => {
+                root.show-export-menu = false;
+                root.request-export-instance(root.selected-instance-id, true);
+            }
+        }
+    }
 
-        CrabContextMenu {
-            x: max(8px, min(parent.width - self.width - 8px, root.launch-menu-x + root.launch-menu-w - self.width));
-            y: min(parent.height - self.height - 8px, root.launch-menu-y + root.launch-menu-h + 6px);
+    // Menu suspenso de opções de Launch (Launch / Launch Offline / Launch Demo)
+    CrabMenuOverlay {
+            opened: root.show-launch-menu;
+            width: root.width;
+            height: root.height;
+            dismissed => { root.show-launch-menu = false; }
+            align-end: true;
+            anchor-x: root.launch-menu-x + root.launch-menu-w;
+            anchor-y: root.launch-menu-y + root.launch-menu-h + 6px;
 
             ContextMenuItem {
                 text: @tr("Launch");
@@ -1548,18 +1616,16 @@ export component MainWindow inherits Window {
                     root.launch-demo-clicked(root.selected-instance-id);
                 }
             }
-        }
     }
 
-    if root.show-help-menu: Rectangle {
-        width: parent.width;
-        height: parent.height;
-        TouchArea { clicked => { root.show-help-menu = false; } }
-        CrabContextMenu {
-            x: max(8px, min(parent.width - self.width - 8px, root.help-x));
-            y: root.toolbar-position == "bottom"
-                ? max(8px, root.help-y - self.height - 6px)
-                : min(parent.height - self.height - 8px, root.help-y + root.help-height + 6px);
+    CrabMenuOverlay {
+            opened: root.show-help-menu;
+            width: root.width;
+            height: root.height;
+            dismissed => { root.show-help-menu = false; }
+            anchor-x: root.help-x;
+            open-above: root.toolbar-position == "bottom";
+            anchor-y: self.open-above ? root.help-y - 6px : root.help-y + root.help-height + 6px;
             ContextMenuItem {
                 text: @tr("Search for Updates");
                 icon: Theme.icon-refresh;
@@ -1585,23 +1651,16 @@ export component MainWindow inherits Window {
                     root.open-launcher-about();
                 }
             }
-        }
     }
 
-    if root.show-folders-menu: Rectangle {
-        width: parent.width;
-        height: parent.height;
-        background: transparent;
-
-        TouchArea {
-            clicked => { root.show-folders-menu = false; }
-        }
-
-        CrabContextMenu {
-            x: max(8px, min(parent.width - self.width - 8px, root.folders-btn-x));
-            y: root.toolbar-position == "bottom"
-                ? max(8px, root.folders-btn-y - self.height - 6px)
-                : min(parent.height - self.height - 8px, root.folders-btn-y + root.folders-btn-h + 6px);
+    CrabMenuOverlay {
+            opened: root.show-folders-menu;
+            width: root.width;
+            height: root.height;
+            dismissed => { root.show-folders-menu = false; }
+            anchor-x: root.folders-btn-x;
+            open-above: root.toolbar-position == "bottom";
+            anchor-y: self.open-above ? root.folders-btn-y - 6px : root.folders-btn-y + root.folders-btn-h + 6px;
 
             for item in [
                 { key: "launcher", label: @tr("Launcher Folder"), icon: Theme.icon-folder },
@@ -1629,24 +1688,17 @@ export component MainWindow inherits Window {
                     }
                 }
             }
-        }
     }
 
     // Menu suspenso Groups (mesmo estilo e ancoragem limpa de 6px fora da toolbar)
-    if root.show-groups-menu: Rectangle {
-        width: parent.width;
-        height: parent.height;
-        background: transparent;
-
-        TouchArea {
-            clicked => { root.show-groups-menu = false; }
-        }
-
-        CrabContextMenu {
-            x: max(8px, min(parent.width - self.width - 8px, root.groups-btn-x));
-            y: root.toolbar-position == "bottom"
-                ? max(8px, root.groups-btn-y - self.height - 6px)
-                : min(parent.height - self.height - 8px, root.groups-btn-y + root.groups-btn-h + 6px);
+    CrabMenuOverlay {
+            opened: root.show-groups-menu;
+            width: root.width;
+            height: root.height;
+            dismissed => { root.show-groups-menu = false; }
+            anchor-x: root.groups-btn-x;
+            open-above: root.toolbar-position == "bottom";
+            anchor-y: self.open-above ? root.groups-btn-y - 6px : root.groups-btn-y + root.groups-btn-h + 6px;
 
             ContextMenuItem {
                 text: @tr("Create Group");
@@ -1664,30 +1716,25 @@ export component MainWindow inherits Window {
                     root.manage-groups-clicked();
                 }
             }
-        }
     }
 
     // Menu suspenso Account Selector (alinhado à direita do botão, 6px fora da toolbar)
-    if root.show-accounts-menu: Rectangle {
-        width: parent.width;
-        height: parent.height;
-        background: transparent;
-
-        TouchArea {
-            clicked => { root.show-accounts-menu = false; }
-        }
-
-        CrabContextMenu {
-            x: max(8px, min(parent.width - self.width - 8px, root.accounts-btn-x + root.accounts-btn-w - self.width));
-            y: root.toolbar-position == "bottom"
-                ? max(8px, root.accounts-btn-y - self.height - 6px)
-                : min(parent.height - self.height - 8px, root.accounts-btn-y + root.accounts-btn-h + 6px);
+    CrabMenuOverlay {
+            opened: root.show-accounts-menu;
+            width: root.width;
+            height: root.height;
+            dismissed => { root.show-accounts-menu = false; }
+            align-end: true;
+            anchor-x: root.accounts-btn-x + root.accounts-btn-w;
+            open-above: root.toolbar-position == "bottom";
+            anchor-y: self.open-above ? root.accounts-btn-y - 6px : root.accounts-btn-y + root.accounts-btn-h + 6px;
             for acc[idx] in root.accounts: ContextMenuItem {
                 text: acc.username;
                 shortcut: idx < 9 ? "Ctrl+" + (idx + 1) : idx == 9 ? "Ctrl+0" : "";
-                icon: @image-url("../assets/icons/misc/steve-head.png");
-                preserve-icon-colors: true;
-                pixelated-icon: true;
+                icon: acc.kind == "Offline" ? Theme.offline-account-avatar
+                    : acc.avatar.width > 0 ? acc.avatar : Theme.icon-user;
+                preserve-icon-colors: acc.kind == "Offline" || acc.avatar.width > 0;
+                pixelated-icon: self.preserve-icon-colors;
                 selected: acc.is-default;
                 clicked => {
                     root.show-accounts-menu = false;
@@ -1705,23 +1752,19 @@ export component MainWindow inherits Window {
                     root.accounts-clicked();
                 }
             }
-        }
     }
 
     // Menu de contexto de grupo (clique direito no cabeçalho do grupo)
-    if root.show-group-context-menu: Rectangle {
-        width: parent.width;
-        height: parent.height;
-        background: transparent;
+    CrabMenuOverlay {
+            opened: root.show-group-context-menu;
+            width: root.width;
+            height: root.height;
+            dismissed => { root.show-group-context-menu = false; }
+            anchor-x: root.group-context-x;
+            anchor-y: root.group-context-y;
 
-        TouchArea {
-            clicked => { root.show-group-context-menu = false; }
-        }
-
-        CrabContextMenu {
-            x: max(6px, min(parent.width - self.width - 6px, root.group-context-x));
-            y: max(6px, min(parent.height - self.height - 6px, root.group-context-y));
-
+            ContextMenuHeader { text: root.group-context-name; }
+            ContextMenuDivider {}
             ContextMenuItem {
                 text: @tr("Rename Group");
                 icon: Theme.icon-edit;
@@ -1773,22 +1816,16 @@ export component MainWindow inherits Window {
                     root.request-delete-group-dialog(root.group-context-id, root.group-context-name);
                 }
             }
-        }
     }
 
     // Menu de contexto da instância (clique direito sobre qualquer InstanceCard)
-    if root.show-instance-context-menu: Rectangle {
-        width: parent.width;
-        height: parent.height;
-        background: transparent;
-
-        TouchArea {
-            clicked => { root.show-instance-context-menu = false; }
-        }
-
-        CrabContextMenu {
-            x: max(6px, min(parent.width - self.width - 6px, root.instance-context-x));
-            y: max(6px, min(parent.height - self.height - 6px, root.instance-context-y));
+    CrabMenuOverlay {
+            opened: root.show-instance-context-menu;
+            width: root.width;
+            height: root.height;
+            dismissed => { root.show-instance-context-menu = false; }
+            anchor-x: root.instance-context-x;
+            anchor-y: root.instance-context-y;
 
             ContextMenuHeader { text: root.selected-instance-name; }
                 ContextMenuDivider { }
@@ -1804,7 +1841,8 @@ export component MainWindow inherits Window {
                 }
                 ContextMenuItem {
                     text: @tr("Change Icon");
-                    icon: Theme.icon-cube;
+                    icon: root.selected-instance-has-icon ? root.selected-instance-icon : Theme.icon-cube;
+                    preserve-icon-colors: root.selected-instance-has-icon;
                     clicked => {
                         root.show-instance-context-menu = false;
                         root.change-icon-clicked(root.selected-instance-id);
@@ -1899,37 +1937,19 @@ export component MainWindow inherits Window {
                         root.request-delete-instance-dialog(root.selected-instance-id, root.selected-instance-name);
                     }
                 }
-        }
     }
 
     // Menu de contexto de área vazia (exclusivamente "Create Instance")
-    if root.show-empty-context-menu: Rectangle {
-        width: parent.width;
-        height: parent.height;
-        background: transparent;
+    CrabMenuOverlay {
+            opened: root.show-empty-context-menu;
+            width: root.width;
+            height: root.height;
+            dismissed => { root.show-empty-context-menu = false; }
+            anchor-x: root.empty-context-x;
+            anchor-y: root.empty-context-y;
 
-        TouchArea {
-            clicked => { root.show-empty-context-menu = false; }
-        }
-
-        CrabContextMenu {
-            x: max(6px, min(parent.width - self.width - 6px, root.empty-context-x));
-            y: max(6px, min(parent.height - self.height - 6px, root.empty-context-y));
-
-            Rectangle {
-                height: 22px;
-                HorizontalLayout {
-                    padding-left: Theme.space-sm;
-                    padding-right: Theme.space-sm;
-                    Text {
-                        text: root.empty-context-group-name == "" ? "Crab Launcher" : root.empty-context-group-name;
-                        font-size: Theme.font-xs;
-                        font-weight: 600;
-                        color: Theme.text-secondary;
-                        vertical-alignment: center;
-                        overflow: elide;
-                    }
-                }
+            ContextMenuHeader {
+                text: root.empty-context-group-name == "" ? "Crab Launcher" : root.empty-context-group-name;
             }
 
             ContextMenuDivider { }
@@ -1951,22 +1971,16 @@ export component MainWindow inherits Window {
                     root.request-group-dialog("Create Group", "", "");
                 }
             }
-        }
     }
 
     // Menu de contexto da toolbar (clique direito sobre a toolbar principal)
-    if root.show-toolbar-context-menu: Rectangle {
-        width: parent.width;
-        height: parent.height;
-        background: transparent;
-
-        TouchArea {
-            clicked => { root.show-toolbar-context-menu = false; }
-        }
-
-        CrabContextMenu {
-            x: root.toolbar-context-x;
-            y: root.toolbar-context-y;
+    CrabMenuOverlay {
+            opened: root.show-toolbar-context-menu;
+            width: root.width;
+            height: root.height;
+            dismissed => { root.show-toolbar-context-menu = false; }
+            anchor-x: root.toolbar-context-x;
+            anchor-y: root.toolbar-context-y;
 
             ContextMenuItem {
                 text: @tr("Customize Layout");
@@ -2054,11 +2068,10 @@ export component MainWindow inherits Window {
                         root.layout-saved("top", "right", "bottom");
                     }
                 }
-        }
     }
 
     Rectangle {
-        width: 112px;
+        width: Theme.instance-card-width;
         height: drag-preview.height;
         x: clamp(root.drag-cursor-x + 12px, 0px, max(0px, root.width - self.width));
         y: clamp(root.drag-cursor-y + 12px, 0px, max(0px, root.height - self.height));
@@ -2082,14 +2095,14 @@ export component MainWindow inherits Window {
         private property <length> bar-height: root.dragging-component == "statusbar" ? Theme.statusbar-height : root.active-toolbar-height;
         private property <length> top-status: root.show-status-bar && root.status-bar-position == "top" ? Theme.statusbar-height : 0px;
         private property <length> bottom-status: root.show-status-bar && root.status-bar-position == "bottom" ? Theme.statusbar-height : 0px;
-        private property <length> top-of-content: 38px + top-status
+        private property <length> top-of-content: root.titlebar-inset + 38px + top-status
             + (root.toolbar-position == "top" ? root.active-toolbar-height : 0px);
         private property <length> bottom-of-content: root.height - bottom-status
             - (root.toolbar-position == "bottom" ? root.active-toolbar-height : 0px);
         x: root.drop-preview-zone == "right" ? root.width - Theme.sidebar-width + 4px : 4px;
         y: vertical-dock ? top-of-content + 4px
             : root.drop-preview-zone == "bottom" ? root.height - self.height - 4px - (toolbar-dock ? bottom-status : 0px)
-            : 42px + (toolbar-dock ? top-status : 0px);
+            : root.titlebar-inset + 42px + (toolbar-dock ? top-status : 0px);
         width: (root.drop-preview-zone == "left" || root.drop-preview-zone == "right")
             ? Theme.sidebar-width - 8px
             : root.width - 8px;

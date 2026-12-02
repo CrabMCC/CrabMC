@@ -160,5 +160,7 @@ fn has_existing_launcher_data_sync(paths: &AppPaths) -> bool {
 
 /// Persiste `config.json`.
 pub async fn save_config(paths: &AppPaths, config: &LauncherConfig) -> Result<()> {
+    static CONFIG_WRITE: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+    let _write = CONFIG_WRITE.lock().await;
     write_json_atomic(&paths.config_file(), config).await
 }

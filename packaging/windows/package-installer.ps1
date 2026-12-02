@@ -115,6 +115,11 @@ function Copy-VcRuntimeDlls {
 Copy-Item -Path $ResolvedBinary -Destination (Join-Path $StageDir "crab-launcher.exe") -Force
 Copy-VcRuntimeDlls -ExePath $ResolvedBinary -DestDir $StageDir
 
+$LegacyFixJar = Join-Path $RepoRoot "legacy-fix\build\libs\crab-legacy-fix.jar"
+if (Test-Path $LegacyFixJar) {
+    Copy-Item -Path $LegacyFixJar -Destination (Join-Path $StageDir "crab-legacy-fix.jar") -Force
+}
+
 foreach ($doc in @("LICENSE", "TERMS.md", "PRIVACY.md", "THIRD_PARTY_NOTICES.md")) {
     $src = Join-Path $RepoRoot $doc
     if (-not (Test-Path $src)) {

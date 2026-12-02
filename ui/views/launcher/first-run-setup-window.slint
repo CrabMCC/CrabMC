@@ -1,0 +1,1611 @@
+import { ListView } from "std-widgets.slint";
+import { Theme } from "../../theme.slint";
+import { Strings } from "../../strings.slint";
+import { CrabButton } from "../../components/controls/button.slint";
+import { AccountAvatar } from "../../components/accounts/account-avatar.slint";
+import { CrabRadioButton } from "../../components/controls/radio.slint";
+import { CrabStatusBanner } from "../../components/feedback/status-banner.slint";
+import { CrabLanguageRow } from "../../components/settings/language-row.slint";
+import {
+    JavaRuntimeItem,
+    ThemeItem,
+    IconPackItem,
+    InterfaceFontOption,
+} from "../settings/settings-window.slint";
+import { AccountItem } from "../accounts/accounts-window.slint";
+
+export struct SetupLanguageOption {
+    id: string,
+    label: string,
+}
+
+export component FirstRunSetupWindow inherits Window {
+    title: @tr("Crab Launcher — Setup");
+    icon: @image-url("../../../assets/branding/logo-icon.svg");
+    default-font-family: Theme.font-family;
+    preferred-width: 580px;
+    preferred-height: 680px;
+    min-width: 520px;
+    min-height: 620px;
+    background: Theme.bg-primary;
+
+    // 0: Welcome, 1: Language, 2: Appearance, 3: Java, 4: Account, 5: Finish
+    in-out property <int> current-step: 0;
+    in-out property <int> appearance-subtab: 0; // 0: Themes, 1: Icons, 2: Fonts
+
+    in property <[SetupLanguageOption]> language-options: [];
+    in-out property <string> selected-language: "en";
+    in property <string> selected-language-label: "English";
+
+    in property <[ThemeItem]> themes: [];
+    in-out property <string> selected-theme-id: "crab-dark";
+    in property <string> selected-theme-name: "Crab Dark";
+
+    in property <[IconPackItem]> icon-packs: [];
+    in-out property <string> active-icon-pack-id: "lucide";
+    in property <string> selected-icon-pack-name: "Lucide";
+    in-out property <string> hovered-icon-pack-id: "";
+    in property <[image]> icon-pack-preview-images: [];
+    private property <string> preview-pack-id: root.hovered-icon-pack-id != ""
+        ? root.hovered-icon-pack-id
+        : root.active-icon-pack-id;
+
+    in property <[InterfaceFontOption]> interface-font-options: [];
+    in-out property <int> selected-interface-font: 0;
+    in property <string> selected-font-name: "Geist Sans";
+    private property <int> hovered-interface-font: -1;
+    private property <int> preview-interface-font: root.hovered-interface-font >= 0
+        ? root.hovered-interface-font
+        : root.selected-interface-font;
+
+    // 0: Automatic (Recommended), 1: Choose detected runtime, 2: Configure later
+    in-out property <int> java-mode: 0;
+    in property <[JavaRuntimeItem]> java-runtimes: [];
+    in-out property <string> selected-java-path: "";
+    in property <bool> java-busy: false;
+    in property <string> java-status-message: "";
+    in property <string> summary-java-label: "";
+
+    in property <[AccountItem]> accounts: [];
+    in property <string> account-status-message: "";
+    in property <string> summary-account-label: "";
+
+    in-out property <string> error-message: "";
+
+    callback step-changed(int);
+    callback language-selected(string);
+    callback theme-selected(string);
+    callback icon-pack-selected(string);
+    callback icon-pack-preview-requested(string);
+    callback interface-font-selected(int);
+    callback java-mode-selected(int);
+    callback java-runtime-selected(string);
+    callback detect-java-clicked();
+    callback open-install-java-clicked();
+    callback add-microsoft-account-clicked();
+    callback add-offline-account-clicked();
+    callback skip-clicked();
+    callback finish-clicked();
+
+    changed appearance-subtab => {
+        root.hovered-interface-font = -1;
+        root.hovered-icon-pack-id = "";
+    }
+
+    private property <duration> transition-duration: Theme.disable-special-effects ? 0ms : 190ms;
+    private property <length> card-radius: Theme.radius-md + 4px;
+    private property <string> step-title:
+        root.current-step == 0 ? @tr("Welcome")
+        : root.current-step == 1 ? @tr("Language")
+        : root.current-step == 2 ? @tr("Appearance")
+        : root.current-step == 3 ? "Java"
+        : root.current-step == 4 ? @tr("Account")
+        : @tr("Finish");
+
+    VerticalLayout {
+        padding: 0px;
+        spacing: 0px;
+
+        // Cabeçalho discreto com trilha de progresso fluida
+        Rectangle {
+            height: 58px;
+            vertical-stretch: 0;
+            background: Theme.bg-secondary;
+
+            HorizontalLayout {
+                x: 0px;
+                y: 0px;
+                width: parent.width;
+                height: parent.height - 3px;
+                padding-left: 24px;
+                padding-right: 24px;
+                spacing: Theme.space-sm;
+
+                HorizontalLayout {
+                    spacing: 8px;
+                    alignment: start;
+
+                    VerticalLayout {
+                        alignment: center;
+                        Image {
+                            source: @image-url("../../../assets/branding/logo-icon.svg");
+                            width: 20px;
+                            height: 20px;
+                            image-fit: contain;
+                        }
+                    }
+
+                    Text {
+                        text: "Crab Launcher";
+                        font-size: Theme.font-md;
+                        font-weight: 600;
+                        color: Theme.text-primary;
+                        vertical-alignment: center;
+                    }
+                }
+
+                Rectangle { horizontal-stretch: 1; }
+
+                HorizontalLayout {
+                    spacing: 6px;
+                    alignment: end;
+
+                    Text {
+                        text: @tr("Step {0} of 6", root.current-step + 1);
+                        font-size: Theme.font-xs;
+                        font-weight: 500;
+                        color: Theme.text-secondary;
+                        vertical-alignment: center;
+                    }
+
+                    Text {
+                        text: "·";
+                        font-size: Theme.font-xs;
+                        color: Theme.text-disabled;
+                        vertical-alignment: center;
+                    }
+
+                    Text {
+                        text: root.step-title;
+                        font-size: Theme.font-xs;
+                        font-weight: 600;
+                        color: Theme.text-primary;
+                        vertical-alignment: center;
+                    }
+                }
+            }
+
+            // Trilha contínua com transição suave acompanhando a etapa ativa
+            Rectangle {
+                x: 0px;
+                y: parent.height - 3px;
+                width: parent.width;
+                height: 3px;
+                background: Theme.border-subtle;
+
+                Rectangle {
+                    x: 0px;
+                    y: 0px;
+                    height: parent.height;
+                    width: parent.width * ((root.current-step + 1) / 6.0);
+                    background: Theme.accent;
+
+                    animate width {
+                        duration: root.transition-duration;
+                        easing: ease-out;
+                    }
+                }
+            }
+        }
+
+        // Área principal das etapas com transição suave de opacidade e entrada vertical
+        Rectangle {
+            vertical-stretch: 1;
+            clip: true;
+
+            // Etapa 0: Welcome
+            Rectangle {
+                width: parent.width;
+                height: parent.height;
+                visible: root.current-step == 0;
+                opacity: root.current-step == 0 ? 1.0 : 0.0;
+                y: root.current-step == 0 ? 0px : 8px;
+
+                animate opacity {
+                    duration: root.transition-duration;
+                    easing: ease-out;
+                }
+                animate y {
+                    duration: root.transition-duration;
+                    easing: ease-out;
+                }
+
+                VerticalLayout {
+                    padding-left: 32px;
+                    padding-right: 32px;
+                    padding-top: 22px;
+                    padding-bottom: 18px;
+                    spacing: 22px;
+                    alignment: center;
+
+                    VerticalLayout {
+                        vertical-stretch: 0;
+                        spacing: 14px;
+
+                        HorizontalLayout {
+                            alignment: center;
+                            Image {
+                                source: @image-url("../../../assets/branding/logo-full.svg");
+                                width: 228px;
+                                height: 70px;
+                                image-fit: contain;
+                            }
+                        }
+
+                        VerticalLayout {
+                            spacing: 8px;
+
+                            Text {
+                                text: @tr("Welcome to Crab Launcher!");
+                                font-size: 22px;
+                                font-weight: 700;
+                                color: Theme.text-primary;
+                                horizontal-alignment: center;
+                            }
+
+                            Text {
+                                text: @tr("Glad to have you here! Let's personalize Crab and get everything ready for your next Minecraft adventure.");
+                                font-size: Theme.font-md;
+                                color: Theme.text-secondary;
+                                horizontal-alignment: center;
+                                wrap: word-wrap;
+                            }
+                        }
+                    }
+
+                    Rectangle {
+                        vertical-stretch: 0;
+                        border-radius: root.card-radius;
+                        background: Theme.bg-secondary;
+                        border-width: 1px;
+                        border-color: Theme.border-subtle;
+
+                        VerticalLayout {
+                            padding-left: 20px;
+                            padding-right: 20px;
+                            padding-top: 16px;
+                            padding-bottom: 16px;
+                            spacing: 14px;
+
+                            Text {
+                                text: @tr("Let's set up a few things:");
+                                font-size: Theme.font-sm;
+                                font-weight: 600;
+                                color: Theme.text-secondary;
+                            }
+
+                            for item[idx] in [
+                                {
+                                    icon: Theme.icon-file-text,
+                                    title: @tr("Language"),
+                                    desc: @tr("Use Crab in your favorite language."),
+                                },
+                                {
+                                    icon: Theme.icon-palette,
+                                    title: @tr("Appearance"),
+                                    desc: @tr("Make Crab look and feel like yours."),
+                                },
+                                {
+                                    icon: Theme.icon-coffee,
+                                    title: "Java",
+                                    desc: @tr("Get your environment ready for your adventures."),
+                                },
+                                {
+                                    icon: Theme.icon-user,
+                                    title: @tr("Account"),
+                                    desc: @tr("Connect your Microsoft account or create an offline profile."),
+                                },
+                            ]: VerticalLayout {
+                                spacing: 12px;
+
+                                HorizontalLayout {
+                                    spacing: 14px;
+
+                                    Rectangle {
+                                        width: 36px;
+                                        height: 36px;
+                                        border-radius: 8px;
+                                        background: Theme.accent-muted;
+                                        horizontal-stretch: 0;
+                                        vertical-stretch: 0;
+
+                                        Image {
+                                            source: item.icon;
+                                            width: 17px;
+                                            height: 17px;
+                                            x: (parent.width - self.width) / 2;
+                                            y: (parent.height - self.height) / 2;
+                                            colorize: Theme.accent;
+                                        }
+                                    }
+
+                                    VerticalLayout {
+                                        horizontal-stretch: 1;
+                                        alignment: center;
+                                        spacing: 2px;
+
+                                        Text {
+                                            text: item.title;
+                                            font-size: Theme.font-md;
+                                            font-weight: 600;
+                                            color: Theme.text-primary;
+                                        }
+
+                                        Text {
+                                            text: item.desc;
+                                            font-size: Theme.font-xs;
+                                            color: Theme.text-secondary;
+                                            wrap: word-wrap;
+                                        }
+                                    }
+                                }
+
+                                if idx < 3: Rectangle {
+                                    height: 1px;
+                                    background: Theme.border-subtle;
+                                }
+                            }
+                        }
+                    }
+
+                    Text {
+                        text: @tr("Don't worry, you can change these preferences whenever you want.");
+                        font-size: Theme.font-xs;
+                        color: Theme.text-secondary;
+                        horizontal-alignment: center;
+                        wrap: word-wrap;
+                    }
+                }
+            }
+
+            // Etapa 1: Language
+            Rectangle {
+                width: parent.width;
+                height: parent.height;
+                visible: root.current-step == 1;
+                opacity: root.current-step == 1 ? 1.0 : 0.0;
+                y: root.current-step == 1 ? 0px : 8px;
+
+                animate opacity {
+                    duration: root.transition-duration;
+                    easing: ease-out;
+                }
+                animate y {
+                    duration: root.transition-duration;
+                    easing: ease-out;
+                }
+
+                VerticalLayout {
+                    padding-left: 28px;
+                    padding-right: 28px;
+                    padding-top: 24px;
+                    padding-bottom: 20px;
+                    spacing: 18px;
+
+                    VerticalLayout {
+                        vertical-stretch: 0;
+                        spacing: 6px;
+
+                        Text {
+                            text: @tr("Pick your language");
+                            font-size: 20px;
+                            font-weight: 700;
+                            color: Theme.text-primary;
+                        }
+
+                        Text {
+                            text: @tr("Choose how you'd like Crab to talk to you. Everything updates right away.");
+                            font-size: Theme.font-sm;
+                            color: Theme.text-secondary;
+                            wrap: word-wrap;
+                        }
+                    }
+
+                    Rectangle {
+                        vertical-stretch: 1;
+                        border-radius: root.card-radius;
+                        background: Theme.bg-secondary;
+                        border-width: 1px;
+                        border-color: Theme.border-subtle;
+                        clip: true;
+
+                        ListView {
+                            for opt in root.language-options: CrabLanguageRow {
+                                height: 58px;
+                                locale: opt.id;
+                                label: opt.label;
+                                selected: root.selected-language == opt.id;
+                                clicked => {
+                                    root.selected-language = opt.id;
+                                    root.language-selected(opt.id);
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Etapa 2: Appearance (Themes / Icons / Fonts)
+            Rectangle {
+                width: parent.width;
+                height: parent.height;
+                visible: root.current-step == 2;
+                opacity: root.current-step == 2 ? 1.0 : 0.0;
+                y: root.current-step == 2 ? 0px : 8px;
+
+                animate opacity {
+                    duration: root.transition-duration;
+                    easing: ease-out;
+                }
+                animate y {
+                    duration: root.transition-duration;
+                    easing: ease-out;
+                }
+
+                if root.current-step == 2: VerticalLayout {
+                    padding-left: 28px;
+                    padding-right: 28px;
+                    padding-top: 24px;
+                    padding-bottom: 20px;
+                    spacing: 14px;
+
+                    VerticalLayout {
+                        vertical-stretch: 0;
+                        spacing: 6px;
+
+                        Text {
+                            text: @tr("Make it yours");
+                            font-size: 20px;
+                            font-weight: 700;
+                            color: Theme.text-primary;
+                        }
+
+                        Text {
+                            text: @tr("Choose a theme, icon pack, and font that feel right to you. You can see every change live.");
+                            font-size: Theme.font-sm;
+                            color: Theme.text-secondary;
+                            wrap: word-wrap;
+                        }
+                    }
+
+                    HorizontalLayout {
+                        vertical-stretch: 0;
+                        spacing: 6px;
+                        alignment: start;
+
+                        CrabButton {
+                            text: @tr("Themes");
+                            icon: Theme.icon-palette;
+                            has-icon: true;
+                            height: 32px;
+                            horizontal-padding: 12px;
+                            variant: root.appearance-subtab == 0 ? "primary" : "secondary";
+                            clicked => { root.appearance-subtab = 0; }
+                        }
+
+                        CrabButton {
+                            text: @tr("Icons");
+                            icon: Theme.icon-cube;
+                            has-icon: true;
+                            height: 32px;
+                            horizontal-padding: 12px;
+                            variant: root.appearance-subtab == 1 ? "primary" : "secondary";
+                            clicked => { root.appearance-subtab = 1; }
+                        }
+
+                        CrabButton {
+                            text: @tr("Fonts");
+                            icon: Theme.icon-file-text;
+                            has-icon: true;
+                            height: 32px;
+                            horizontal-padding: 12px;
+                            variant: root.appearance-subtab == 2 ? "primary" : "secondary";
+                            clicked => { root.appearance-subtab = 2; }
+                        }
+                    }
+
+                    // Sub-aba 0: Themes
+                    if root.appearance-subtab == 0: Rectangle {
+                        vertical-stretch: 1;
+                        border-radius: root.card-radius;
+                        background: Theme.bg-secondary;
+                        border-width: 1px;
+                        border-color: Theme.border-subtle;
+                        clip: true;
+
+                        ListView {
+                            for th in root.themes: Rectangle {
+                                height: 48px;
+                                background: th.is-active
+                                    ? Theme.accent-muted
+                                    : th-touch.has-hover ? Theme.bg-interactive : transparent;
+
+                                th-touch := TouchArea {
+                                    mouse-cursor: pointer;
+                                    clicked => {
+                                        root.selected-theme-id = th.id;
+                                        root.theme-selected(th.id);
+                                    }
+                                }
+
+                                if th.is-active: Rectangle {
+                                    x: 0px;
+                                    y: (parent.height - 22px) / 2;
+                                    width: 3px;
+                                    height: 22px;
+                                    border-radius: 2px;
+                                    background: Theme.accent;
+                                }
+
+                                HorizontalLayout {
+                                    padding-left: 16px;
+                                    padding-right: 16px;
+                                    spacing: Theme.space-sm;
+
+                                    HorizontalLayout {
+                                        horizontal-stretch: 1;
+                                        spacing: 6px;
+                                        alignment: start;
+
+                                        Text {
+                                            text: th.name;
+                                            font-size: Theme.font-md;
+                                            font-weight: th.is-active ? 600 : 500;
+                                            color: th.is-active ? Theme.accent : Theme.text-primary;
+                                            overflow: elide;
+                                            vertical-alignment: center;
+                                        }
+
+                                        if th.is-active: VerticalLayout {
+                                            alignment: center;
+                                            Image {
+                                                source: Theme.icon-check;
+                                                width: 14px;
+                                                height: 14px;
+                                                colorize: Theme.accent;
+                                            }
+                                        }
+                                    }
+
+                                    HorizontalLayout {
+                                        spacing: 4px;
+                                        horizontal-stretch: 0;
+                                        alignment: center;
+
+                                        for swatch in [
+                                            th.swatch-bg,
+                                            th.swatch-surface,
+                                            th.swatch-border,
+                                            th.swatch-accent,
+                                            th.swatch-text,
+                                            th.swatch-text-sec,
+                                        ]: VerticalLayout {
+                                            alignment: center;
+                                            Rectangle {
+                                                width: 15px;
+                                                height: 15px;
+                                                border-radius: 3px;
+                                                background: swatch;
+                                                border-width: 1px;
+                                                border-color: Theme.border;
+                                            }
+                                        }
+                                    }
+
+                                    Text {
+                                        text: th.is-builtin ? @tr("Official") : @tr("Custom");
+                                        font-size: Theme.font-xs;
+                                        color: Theme.text-secondary;
+                                        width: 60px;
+                                        overflow: elide;
+                                        horizontal-alignment: right;
+                                        vertical-alignment: center;
+                                    }
+                                }
+
+                                Rectangle {
+                                    y: parent.height - 1px;
+                                    height: 1px;
+                                    width: parent.width;
+                                    background: Theme.border-subtle;
+                                }
+                            }
+                        }
+                    }
+
+                    // Sub-aba 1: Icon Packs com preview fixo
+                    if root.appearance-subtab == 1: VerticalLayout {
+                        vertical-stretch: 1;
+                        spacing: 12px;
+
+                        Rectangle {
+                            vertical-stretch: 1;
+                            border-radius: root.card-radius;
+                            background: Theme.bg-secondary;
+                            border-width: 1px;
+                            border-color: Theme.border-subtle;
+                            clip: true;
+
+                            ListView {
+                                for pk in root.icon-packs: Rectangle {
+                                    height: 48px;
+                                    background: pk.is-active
+                                        ? Theme.accent-muted
+                                        : pk-touch.has-hover ? Theme.bg-interactive : transparent;
+
+                                    pk-touch := TouchArea {
+                                        mouse-cursor: pointer;
+                                        clicked => {
+                                            root.active-icon-pack-id = pk.id;
+                                            root.icon-pack-selected(pk.id);
+                                            root.icon-pack-preview-requested(pk.id);
+                                        }
+                                        changed has-hover => {
+                                            if (self.has-hover) {
+                                                root.hovered-icon-pack-id = pk.id;
+                                                root.icon-pack-preview-requested(pk.id);
+                                            } else if (root.hovered-icon-pack-id == pk.id) {
+                                                root.hovered-icon-pack-id = "";
+                                                root.icon-pack-preview-requested(root.active-icon-pack-id);
+                                            }
+                                        }
+                                    }
+
+                                    if pk.is-active: Rectangle {
+                                        x: 0px;
+                                        y: (parent.height - 22px) / 2;
+                                        width: 3px;
+                                        height: 22px;
+                                        border-radius: 2px;
+                                        background: Theme.accent;
+                                    }
+
+                                    HorizontalLayout {
+                                        padding-left: 16px;
+                                        padding-right: 16px;
+                                        spacing: Theme.space-sm;
+
+                                        HorizontalLayout {
+                                            horizontal-stretch: 1;
+                                            spacing: 6px;
+                                            alignment: start;
+
+                                            Text {
+                                                text: pk.name;
+                                                font-size: Theme.font-md;
+                                                font-weight: pk.is-active ? 600 : 500;
+                                                color: pk.is-active ? Theme.accent : Theme.text-primary;
+                                                overflow: elide;
+                                                vertical-alignment: center;
+                                            }
+
+                                            if pk.is-active: VerticalLayout {
+                                                alignment: center;
+                                                Image {
+                                                    source: Theme.icon-check;
+                                                    width: 14px;
+                                                    height: 14px;
+                                                    colorize: Theme.accent;
+                                                }
+                                            }
+                                        }
+
+                                        Text {
+                                            text: pk.author;
+                                            font-size: Theme.font-xs;
+                                            color: Theme.text-secondary;
+                                            max-width: parent.width * 0.42;
+                                            overflow: elide;
+                                            horizontal-alignment: right;
+                                            vertical-alignment: center;
+                                        }
+                                    }
+
+                                    Rectangle {
+                                        y: parent.height - 1px;
+                                        height: 1px;
+                                        width: parent.width;
+                                        background: Theme.border-subtle;
+                                    }
+                                }
+                            }
+                        }
+
+                        Rectangle {
+                            vertical-stretch: 0;
+                            border-radius: root.card-radius;
+                            border-width: 1px;
+                            border-color: Theme.border-subtle;
+                            background: Theme.bg-secondary;
+
+                            VerticalLayout {
+                                padding: 14px;
+                                spacing: 10px;
+
+                                Text {
+                                    text: @tr("Icon Preview — ") + (root.preview-pack-id == "lucide-dark"
+                                        ? "Lucide Dark"
+                                        : root.preview-pack-id == "phosphor-fill"
+                                            ? "Phosphor (Fill)"
+                                            : root.preview-pack-id == "tabler"
+                                                ? "Tabler"
+                                                : root.preview-pack-id == "fluent-system"
+                                                    ? "Fluent System"
+                                                    : root.preview-pack-id == "lucide"
+                                                        ? "Lucide"
+                                                        : root.preview-pack-id);
+                                    font-size: Theme.font-xs;
+                                    font-weight: 600;
+                                    color: Theme.text-secondary;
+                                }
+
+                                HorizontalLayout {
+                                    spacing: 8px;
+                                    alignment: start;
+
+                                    for img in root.icon-pack-preview-images: Rectangle {
+                                        width: 32px;
+                                        height: 32px;
+                                        border-radius: 6px;
+                                        background: Theme.bg-interactive;
+                                        border-width: 1px;
+                                        border-color: Theme.border-subtle;
+
+                                        Image {
+                                            source: img;
+                                            width: 16px;
+                                            height: 16px;
+                                            x: (parent.width - self.width) / 2;
+                                            y: (parent.height - self.height) / 2;
+                                            colorize: root.preview-pack-id == "lucide-dark"
+                                                ? Theme.text-primary
+                                                : Theme.icon-primary;
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // Sub-aba 2: Fonts com preview fixo
+                    if root.appearance-subtab == 2: VerticalLayout {
+                        vertical-stretch: 1;
+                        spacing: 12px;
+
+                        Rectangle {
+                            vertical-stretch: 1;
+                            border-radius: root.card-radius;
+                            background: Theme.bg-secondary;
+                            border-width: 1px;
+                            border-color: Theme.border-subtle;
+                            clip: true;
+
+                            ListView {
+                                for font[index] in root.interface-font-options: Rectangle {
+                                    height: 48px;
+                                    background: root.selected-interface-font == index
+                                        ? Theme.accent-muted
+                                        : font-touch.has-hover ? Theme.bg-interactive : transparent;
+
+                                    font-touch := TouchArea {
+                                        mouse-cursor: pointer;
+                                        clicked => { root.interface-font-selected(index); }
+                                        changed has-hover => {
+                                            if (self.has-hover) {
+                                                root.hovered-interface-font = index;
+                                            } else if (root.hovered-interface-font == index) {
+                                                root.hovered-interface-font = -1;
+                                            }
+                                        }
+                                    }
+
+                                    if root.selected-interface-font == index: Rectangle {
+                                        x: 0px;
+                                        y: (parent.height - 22px) / 2;
+                                        width: 3px;
+                                        height: 22px;
+                                        border-radius: 2px;
+                                        background: Theme.accent;
+                                    }
+
+                                    HorizontalLayout {
+                                        padding-left: 16px;
+                                        padding-right: 16px;
+                                        spacing: Theme.space-sm;
+
+                                        HorizontalLayout {
+                                            horizontal-stretch: 1;
+                                            spacing: 6px;
+                                            alignment: start;
+
+                                            Text {
+                                                text: font.label;
+                                                font-family: font.family;
+                                                font-size: Theme.font-md;
+                                                font-weight: root.selected-interface-font == index ? 600 : 500;
+                                                color: root.selected-interface-font == index ? Theme.accent : Theme.text-primary;
+                                                overflow: elide;
+                                                vertical-alignment: center;
+                                            }
+
+                                            if root.selected-interface-font == index: VerticalLayout {
+                                                alignment: center;
+                                                Image {
+                                                    source: Theme.icon-check;
+                                                    width: 14px;
+                                                    height: 14px;
+                                                    colorize: Theme.accent;
+                                                }
+                                            }
+                                        }
+
+                                        Text {
+                                            text: "Aa Bb 123";
+                                            font-family: font.family;
+                                            font-size: Theme.font-xs;
+                                            color: Theme.text-secondary;
+                                            horizontal-alignment: right;
+                                            vertical-alignment: center;
+                                        }
+                                    }
+
+                                    Rectangle {
+                                        y: parent.height - 1px;
+                                        height: 1px;
+                                        width: parent.width;
+                                        background: Theme.border-subtle;
+                                    }
+                                }
+                            }
+                        }
+
+                        if root.preview-interface-font < root.interface-font-options.length: Rectangle {
+                            vertical-stretch: 0;
+                            border-radius: root.card-radius;
+                            border-width: 1px;
+                            border-color: Theme.border-subtle;
+                            background: Theme.bg-secondary;
+
+                            VerticalLayout {
+                                padding: 14px;
+                                spacing: 8px;
+
+                                HorizontalLayout {
+                                    alignment: space-between;
+
+                                    Text {
+                                        text: @tr("Font Preview — ") + root.interface-font-options[root.preview-interface-font].label;
+                                        font-size: Theme.font-xs;
+                                        font-weight: 600;
+                                        color: Theme.text-secondary;
+                                    }
+
+                                    if root.hovered-interface-font >= 0 && root.hovered-interface-font != root.selected-interface-font: Text {
+                                        text: @tr("Hover preview (click to apply)");
+                                        font-size: Theme.font-xs;
+                                        color: Theme.accent;
+                                    }
+                                }
+
+                                Text {
+                                    text: "Lorem ipsum dolor sit amet, consectetur adipiscing elit. 0123456789";
+                                    font-family: root.interface-font-options[root.preview-interface-font].family;
+                                    font-size: Theme.font-md;
+                                    color: Theme.text-primary;
+                                    wrap: word-wrap;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Etapa 3: Java
+            Rectangle {
+                width: parent.width;
+                height: parent.height;
+                visible: root.current-step == 3;
+                opacity: root.current-step == 3 ? 1.0 : 0.0;
+                y: root.current-step == 3 ? 0px : 8px;
+
+                animate opacity {
+                    duration: root.transition-duration;
+                    easing: ease-out;
+                }
+                animate y {
+                    duration: root.transition-duration;
+                    easing: ease-out;
+                }
+
+                if root.current-step == 3: VerticalLayout {
+                    padding-left: 28px;
+                    padding-right: 28px;
+                    padding-top: 24px;
+                    padding-bottom: 20px;
+                    spacing: 14px;
+
+                    VerticalLayout {
+                        vertical-stretch: 0;
+                        spacing: 6px;
+
+                        Text {
+                            text: @tr("Set up Java");
+                            font-size: 20px;
+                            font-weight: 700;
+                            color: Theme.text-primary;
+                        }
+
+                        Text {
+                            text: @tr("Crab can take care of Java automatically, matching and downloading the right version for each Minecraft release.");
+                            font-size: Theme.font-sm;
+                            color: Theme.text-secondary;
+                            wrap: word-wrap;
+                        }
+                    }
+
+                    Rectangle {
+                        vertical-stretch: 0;
+                        border-radius: root.card-radius;
+                        background: Theme.bg-secondary;
+                        border-width: 1px;
+                        border-color: Theme.border-subtle;
+
+                        VerticalLayout {
+                            padding: 14px;
+                            spacing: 10px;
+
+                            Text {
+                                text: @tr("Java Strategy");
+                                font-size: Theme.font-sm;
+                                font-weight: 600;
+                                color: Theme.text-secondary;
+                            }
+
+                            CrabRadioButton {
+                                label: @tr("Automatic (Recommended)");
+                                description: @tr("Let Crab pick and download the right Java whenever you need it.");
+                                selected: root.java-mode == 0;
+                                clicked => {
+                                    root.java-mode = 0;
+                                    root.java-mode-selected(0);
+                                }
+                            }
+
+                            CrabRadioButton {
+                                label: @tr("Choose an installed Java");
+                                description: @tr("Pick a specific runtime from the installations found on your PC.");
+                                selected: root.java-mode == 1;
+                                clicked => {
+                                    root.java-mode = 1;
+                                    root.java-mode-selected(1);
+                                }
+                            }
+
+                            CrabRadioButton {
+                                label: @tr("Set up later");
+                                description: @tr("Skip this for now and adjust Java in Settings whenever you want.");
+                                selected: root.java-mode == 2;
+                                clicked => {
+                                    root.java-mode = 2;
+                                    root.java-mode-selected(2);
+                                }
+                            }
+                        }
+                    }
+
+                    HorizontalLayout {
+                        vertical-stretch: 0;
+                        spacing: Theme.space-sm;
+                        alignment: start;
+
+                        CrabButton {
+                            text: @tr("Auto-detect");
+                            icon: Theme.icon-scan-search;
+                            has-icon: true;
+                            height: 32px;
+                            horizontal-padding: 12px;
+                            variant: "secondary";
+                            enabled: !root.java-busy;
+                            clicked => { root.detect-java-clicked(); }
+                        }
+
+                        CrabButton {
+                            text: @tr("Install Java...");
+                            icon: Theme.icon-download;
+                            has-icon: true;
+                            height: 32px;
+                            horizontal-padding: 12px;
+                            variant: "secondary";
+                            enabled: !root.java-busy;
+                            clicked => { root.open-install-java-clicked(); }
+                        }
+                    }
+
+                    Rectangle {
+                        vertical-stretch: 1;
+                        border-radius: root.card-radius;
+                        background: Theme.bg-secondary;
+                        border-width: 1px;
+                        border-color: Theme.border-subtle;
+                        clip: true;
+
+                        if root.java-runtimes.length == 0: VerticalLayout {
+                            alignment: center;
+                            padding: Theme.space-lg;
+
+                            Text {
+                                text: root.java-busy
+                                    ? @tr("Scanning system and Crab-managed Java runtimes...")
+                                    : @tr("No Java installations found yet. Automatic mode will download what you need on launch, or you can install Java now.");
+                                font-size: Theme.font-sm;
+                                color: Theme.text-secondary;
+                                horizontal-alignment: center;
+                                wrap: word-wrap;
+                            }
+                        }
+
+                        if root.java-runtimes.length > 0: ListView {
+                            for rt in root.java-runtimes: Rectangle {
+                                height: 48px;
+                                background: root.java-mode == 1 && root.selected-java-path == rt.path
+                                    ? Theme.accent-muted
+                                    : rt-touch.has-hover ? Theme.bg-interactive : transparent;
+
+                                rt-touch := TouchArea {
+                                    mouse-cursor: pointer;
+                                    clicked => {
+                                        root.java-mode = 1;
+                                        root.selected-java-path = rt.path;
+                                        root.java-runtime-selected(rt.path);
+                                    }
+                                }
+
+                                HorizontalLayout {
+                                    padding-left: 16px;
+                                    padding-right: 16px;
+                                    spacing: 12px;
+
+                                    VerticalLayout {
+                                        alignment: center;
+                                        Image {
+                                            source: rt.provider-key == "mojang"
+                                                ? @image-url("../../../assets/icons/java-providers/mojang.png")
+                                                : rt.provider-key == "adoptium"
+                                                    ? @image-url("../../../assets/icons/java-providers/adoptium.png")
+                                                    : rt.provider-key == "azul"
+                                                        ? @image-url("../../../assets/icons/java-providers/azul-zulu.png")
+                                                        : rt.provider-key == "semeru"
+                                                            ? @image-url("../../../assets/icons/java-providers/ibm-semeru.jpg")
+                                                            : Theme.icon-coffee;
+                                            width: 18px;
+                                            height: 18px;
+                                            image-fit: contain;
+                                        }
+                                    }
+
+                                    VerticalLayout {
+                                        horizontal-stretch: 1;
+                                        alignment: center;
+                                        spacing: 2px;
+
+                                        Text {
+                                            text: rt.label;
+                                            font-size: Theme.font-sm;
+                                            font-weight: root.java-mode == 1 && root.selected-java-path == rt.path ? 600 : 500;
+                                            color: root.java-mode == 1 && root.selected-java-path == rt.path
+                                                ? Theme.accent
+                                                : Theme.text-primary;
+                                            overflow: elide;
+                                        }
+
+                                        Text {
+                                            text: rt.path;
+                                            font-size: Theme.font-xs;
+                                            color: Theme.text-secondary;
+                                            overflow: elide;
+                                        }
+                                    }
+
+                                    if root.java-mode == 1 && root.selected-java-path == rt.path: VerticalLayout {
+                                        alignment: center;
+                                        Image {
+                                            source: Theme.icon-check;
+                                            width: 15px;
+                                            height: 15px;
+                                            colorize: Theme.accent;
+                                        }
+                                    }
+                                }
+
+                                Rectangle {
+                                    y: parent.height - 1px;
+                                    height: 1px;
+                                    width: parent.width;
+                                    background: Theme.border-subtle;
+                                }
+                            }
+                        }
+                    }
+
+                    if root.java-status-message != "": Text {
+                        vertical-stretch: 0;
+                        text: root.java-status-message;
+                        font-size: Theme.font-xs;
+                        color: Theme.text-secondary;
+                        wrap: word-wrap;
+                    }
+                }
+            }
+
+            // Etapa 4: Account
+            Rectangle {
+                width: parent.width;
+                height: parent.height;
+                visible: root.current-step == 4;
+                opacity: root.current-step == 4 ? 1.0 : 0.0;
+                y: root.current-step == 4 ? 0px : 8px;
+
+                animate opacity {
+                    duration: root.transition-duration;
+                    easing: ease-out;
+                }
+                animate y {
+                    duration: root.transition-duration;
+                    easing: ease-out;
+                }
+
+                if root.current-step == 4: VerticalLayout {
+                    padding-left: 28px;
+                    padding-right: 28px;
+                    padding-top: 24px;
+                    padding-bottom: 20px;
+                    spacing: 16px;
+
+                    VerticalLayout {
+                        vertical-stretch: 0;
+                        spacing: 6px;
+
+                        Text {
+                            text: @tr("Connect your account");
+                            font-size: 20px;
+                            font-weight: 700;
+                            color: Theme.text-primary;
+                        }
+
+                        Text {
+                            text: @tr("Sign in with Microsoft to play online, or create an offline profile to jump into local worlds. You can also do this later.");
+                            font-size: Theme.font-sm;
+                            color: Theme.text-secondary;
+                            wrap: word-wrap;
+                        }
+                    }
+
+                    HorizontalLayout {
+                        vertical-stretch: 0;
+                        spacing: 10px;
+
+                        CrabButton {
+                            horizontal-stretch: 1;
+                            height: 36px;
+                            horizontal-padding: 14px;
+                            text: @tr("Add Microsoft");
+                            icon: @image-url("../../../assets/icons/providers/microsoft.svg");
+                            has-icon: true;
+                            variant: "primary";
+                            clicked => { root.add-microsoft-account-clicked(); }
+                        }
+
+                        CrabButton {
+                            horizontal-stretch: 1;
+                            height: 36px;
+                            horizontal-padding: 14px;
+                            text: @tr("Add Offline");
+                            icon: Theme.icon-user-plus;
+                            has-icon: true;
+                            variant: "secondary";
+                            clicked => { root.add-offline-account-clicked(); }
+                        }
+                    }
+
+                    Rectangle {
+                        vertical-stretch: 1;
+                        border-radius: root.card-radius;
+                        background: Theme.bg-secondary;
+                        border-width: 1px;
+                        border-color: Theme.border-subtle;
+                        clip: true;
+
+                        if root.accounts.length == 0: VerticalLayout {
+                            alignment: center;
+                            padding: 32px;
+                            spacing: 10px;
+
+                            HorizontalLayout {
+                                alignment: center;
+                                Rectangle {
+                                    width: 46px;
+                                    height: 46px;
+                                    border-radius: 12px;
+                                    background: Theme.bg-interactive;
+                                    border-width: 1px;
+                                    border-color: Theme.border-subtle;
+
+                                    Image {
+                                        source: Theme.icon-user;
+                                        width: 20px;
+                                        height: 20px;
+                                        x: (parent.width - self.width) / 2;
+                                        y: (parent.height - self.height) / 2;
+                                        colorize: Theme.icon-secondary;
+                                    }
+                                }
+                            }
+
+                            Text {
+                                text: @tr("No account connected yet");
+                                font-size: Theme.font-md;
+                                font-weight: 600;
+                                color: Theme.text-primary;
+                                horizontal-alignment: center;
+                            }
+
+                            Text {
+                                text: @tr("Choose an option above, or skip this step and add an account later.");
+                                font-size: Theme.font-sm;
+                                color: Theme.text-secondary;
+                                horizontal-alignment: center;
+                                wrap: word-wrap;
+                            }
+                        }
+
+                        if root.accounts.length > 0: ListView {
+                            for acc in root.accounts: Rectangle {
+                                height: 52px;
+                                background: acc.is-default ? Theme.accent-muted : transparent;
+
+                                HorizontalLayout {
+                                    padding-left: 16px;
+                                    padding-right: 16px;
+                                    spacing: 12px;
+
+                                    VerticalLayout {
+                                        alignment: center;
+                                        AccountAvatar {
+                                            avatar: acc.avatar;
+                                            offline: acc.kind == "Offline";
+                                            width: 26px;
+                                            height: 26px;
+                                        }
+                                    }
+
+                                    VerticalLayout {
+                                        horizontal-stretch: 1;
+                                        alignment: center;
+
+                                        Text {
+                                            text: acc.username;
+                                            font-size: Theme.font-sm;
+                                            font-weight: acc.is-default ? 600 : 500;
+                                            color: Theme.text-primary;
+                                            overflow: elide;
+                                        }
+
+                                        Text {
+                                            text: acc.kind;
+                                            font-size: Theme.font-xs;
+                                            color: Theme.text-secondary;
+                                        }
+                                    }
+
+                                    Text {
+                                        text: acc.is-default && acc.status == "Ready"
+                                            ? @tr("Default")
+                                            : Strings.status(acc.status);
+                                        font-size: Theme.font-xs;
+                                        font-weight: 600;
+                                        color: acc.status != "Ready"
+                                            ? Theme.error-text
+                                            : acc.is-default ? Theme.accent : Theme.success;
+                                        vertical-alignment: center;
+                                    }
+                                }
+
+                                Rectangle {
+                                    y: parent.height - 1px;
+                                    height: 1px;
+                                    width: parent.width;
+                                    background: Theme.border-subtle;
+                                }
+                            }
+                        }
+                    }
+
+                    if root.account-status-message != "": Text {
+                        vertical-stretch: 0;
+                        text: root.account-status-message;
+                        font-size: Theme.font-xs;
+                        color: Theme.text-secondary;
+                        wrap: word-wrap;
+                    }
+                }
+            }
+
+            // Etapa 5: Finish
+            Rectangle {
+                width: parent.width;
+                height: parent.height;
+                visible: root.current-step == 5;
+                opacity: root.current-step == 5 ? 1.0 : 0.0;
+                y: root.current-step == 5 ? 0px : 8px;
+
+                animate opacity {
+                    duration: root.transition-duration;
+                    easing: ease-out;
+                }
+                animate y {
+                    duration: root.transition-duration;
+                    easing: ease-out;
+                }
+
+                VerticalLayout {
+                    padding-left: 32px;
+                    padding-right: 32px;
+                    padding-top: 22px;
+                    padding-bottom: 18px;
+                    spacing: 20px;
+                    alignment: center;
+
+                    VerticalLayout {
+                        vertical-stretch: 0;
+                        spacing: 12px;
+
+                        HorizontalLayout {
+                            alignment: center;
+                            Rectangle {
+                                width: 54px;
+                                height: 54px;
+                                border-radius: 16px;
+                                background: Theme.accent-muted;
+                                border-width: 1px;
+                                border-color: Theme.accent;
+
+                                Image {
+                                    source: Theme.icon-check;
+                                    width: 24px;
+                                    height: 24px;
+                                    x: (parent.width - self.width) / 2;
+                                    y: (parent.height - self.height) / 2;
+                                    colorize: Theme.accent;
+                                }
+                            }
+                        }
+
+                        VerticalLayout {
+                            spacing: 6px;
+
+                            Text {
+                                text: @tr("All set for your next adventure!");
+                                font-size: 22px;
+                                font-weight: 700;
+                                color: Theme.text-primary;
+                                horizontal-alignment: center;
+                                wrap: word-wrap;
+                            }
+
+                            Text {
+                                text: @tr("Crab is ready for you. Have fun and explore new worlds!");
+                                font-size: Theme.font-md;
+                                color: Theme.text-secondary;
+                                horizontal-alignment: center;
+                                wrap: word-wrap;
+                            }
+                        }
+                    }
+
+                    Rectangle {
+                        vertical-stretch: 0;
+                        border-radius: root.card-radius;
+                        background: Theme.bg-secondary;
+                        border-width: 1px;
+                        border-color: Theme.border-subtle;
+                        clip: true;
+
+                        VerticalLayout {
+                            padding: 0px;
+                            spacing: 0px;
+
+                            Rectangle {
+                                height: 38px;
+                                background: Theme.bg-interactive;
+
+                                HorizontalLayout {
+                                    padding-left: 18px;
+                                    padding-right: 18px;
+
+                                    Text {
+                                        text: @tr("Your setup summary");
+                                        font-size: Theme.font-xs;
+                                        font-weight: 600;
+                                        color: Theme.text-secondary;
+                                        vertical-alignment: center;
+                                    }
+                                }
+
+                                Rectangle {
+                                    y: parent.height - 1px;
+                                    width: parent.width;
+                                    height: 1px;
+                                    background: Theme.border-subtle;
+                                }
+                            }
+
+                            for row[idx] in [
+                                { label: @tr("Language"), value: root.selected-language-label },
+                                { label: @tr("Theme"), value: root.selected-theme-name },
+                                { label: @tr("Icon Pack"), value: root.selected-icon-pack-name },
+                                { label: @tr("Font"), value: root.selected-font-name },
+                                { label: "Java", value: root.summary-java-label },
+                                { label: @tr("Account"), value: root.summary-account-label },
+                            ]: Rectangle {
+                                min-height: 42px;
+
+                                HorizontalLayout {
+                                    padding-left: 18px;
+                                    padding-right: 18px;
+                                    padding-top: 9px;
+                                    padding-bottom: 9px;
+                                    spacing: 12px;
+
+                                    Text {
+                                        text: row.label;
+                                        width: 124px;
+                                        font-size: Theme.font-sm;
+                                        color: Theme.text-secondary;
+                                        vertical-alignment: center;
+                                    }
+
+                                    Text {
+                                        text: row.value;
+                                        font-size: Theme.font-sm;
+                                        font-weight: 600;
+                                        color: Theme.text-primary;
+                                        horizontal-stretch: 1;
+                                        vertical-alignment: center;
+                                        horizontal-alignment: right;
+                                        wrap: word-wrap;
+                                    }
+                                }
+
+                                if idx < 5: Rectangle {
+                                    y: parent.height - 1px;
+                                    width: parent.width;
+                                    height: 1px;
+                                    background: Theme.border-subtle;
+                                }
+                            }
+                        }
+                    }
+
+                    Text {
+                        text: @tr("Whenever you want to revisit this setup, you'll find it in Settings → General.");
+                        font-size: Theme.font-xs;
+                        color: Theme.text-secondary;
+                        horizontal-alignment: center;
+                        wrap: word-wrap;
+                    }
+                }
+            }
+        }
+
+        if root.error-message != "": VerticalLayout {
+            vertical-stretch: 0;
+            padding-left: 24px;
+            padding-right: 24px;
+            padding-bottom: Theme.space-sm;
+
+            CrabStatusBanner {
+                is-error: true;
+                text: root.error-message;
+                dismissed => { root.error-message = ""; }
+            }
+        }
+
+        // Rodapé fixo com botões proporcionais e ícones direcionais
+        Rectangle {
+            height: 64px;
+            vertical-stretch: 0;
+            background: Theme.bg-secondary;
+
+            Rectangle {
+                y: 0px;
+                width: parent.width;
+                height: 1px;
+                background: Theme.border-subtle;
+            }
+
+            HorizontalLayout {
+                padding-left: 24px;
+                padding-right: 24px;
+                spacing: 10px;
+
+                if root.current-step > 0: CrabButton {
+                    text: @tr("Back");
+                    icon: Theme.icon-chevron-left;
+                    has-icon: true;
+                    icon-size: 15px;
+                    height: 36px;
+                    horizontal-padding: 14px;
+                    variant: "secondary";
+                    y: (parent.height - self.height) / 2;
+                    clicked => {
+                        root.current-step = max(0, root.current-step - 1);
+                        root.step-changed(root.current-step);
+                    }
+                }
+
+                Rectangle { horizontal-stretch: 1; }
+
+                if root.current-step == 3 || root.current-step == 4: CrabButton {
+                    text: @tr("Skip");
+                    height: 36px;
+                    horizontal-padding: 14px;
+                    variant: "ghost";
+                    y: (parent.height - self.height) / 2;
+                    clicked => { root.skip-clicked(); }
+                }
+
+                if root.current-step == 0: CrabButton {
+                    text: @tr("Let's get started!");
+                    trailing-icon: Theme.icon-chevron-right;
+                    has-trailing-icon: true;
+                    icon-size: 15px;
+                    height: 36px;
+                    horizontal-padding: 16px;
+                    variant: "primary";
+                    y: (parent.height - self.height) / 2;
+                    clicked => {
+                        root.current-step = 1;
+                        root.step-changed(1);
+                    }
+                }
+
+                if root.current-step > 0 && root.current-step < 5: CrabButton {
+                    text: @tr("Next");
+                    trailing-icon: Theme.icon-chevron-right;
+                    has-trailing-icon: true;
+                    icon-size: 15px;
+                    height: 36px;
+                    horizontal-padding: 16px;
+                    variant: "primary";
+                    y: (parent.height - self.height) / 2;
+                    clicked => {
+                        root.current-step = min(5, root.current-step + 1);
+                        root.step-changed(root.current-step);
+                    }
+                }
+
+                if root.current-step == 5: CrabButton {
+                    text: @tr("Start playing");
+                    icon: Theme.icon-play;
+                    has-icon: true;
+                    icon-size: 14px;
+                    height: 36px;
+                    horizontal-padding: 16px;
+                    variant: "primary";
+                    y: (parent.height - self.height) / 2;
+                    clicked => { root.finish-clicked(); }
+                }
+            }
+        }
+    }
+}

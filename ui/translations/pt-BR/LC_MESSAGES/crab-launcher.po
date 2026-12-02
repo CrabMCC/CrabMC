@@ -201,6 +201,24 @@ msgstr "Erro de autenticação"
 msgid "Authenticating..."
 msgstr "Autenticando..."
 
+msgid "Authenticating with Microsoft..."
+msgstr "Autenticando com a Microsoft..."
+
+msgid "Connecting to Xbox Live..."
+msgstr "Conectando ao Xbox Live..."
+
+msgid "Authenticating with Minecraft Services..."
+msgstr "Autenticando com os serviços do Minecraft..."
+
+msgid "Retrieving Minecraft profile..."
+msgstr "Buscando o perfil do Minecraft..."
+
+msgid "Saving account..."
+msgstr "Salvando a conta..."
+
+msgid "Scan the QR code or open your browser and enter the code below."
+msgstr "Escaneie o código QR ou abra o navegador e digite o código abaixo."
+
 msgid "Authentication interrupted."
 msgstr "Autenticação interrompida."
 
@@ -2673,6 +2691,24 @@ msgstr "Sempre que quiser refazer este assistente, ele estará em Configuraçõe
 msgid "Width (px)"
 msgstr "Largura (px)"
 
+msgid "Window Decorations"
+msgstr "Decorações da janela"
+
+msgid "Use native window decorations"
+msgstr "Usar decorações nativas da janela"
+
+msgid "Minimize"
+msgstr "Minimizar"
+
+msgid "Maximize"
+msgstr "Maximizar"
+
+msgid "Restore"
+msgstr "Restaurar"
+
+msgid "Could not save the window decorations preference."
+msgstr "Não foi possível salvar a preferência de decorações da janela."
+
 msgid "Window Height (px)"
 msgstr "Altura da janela (px)"
 
@@ -2987,3 +3023,171 @@ msgstr "Instale manualmente o arquivo verificado: {0}"
 
 msgid "Could not save the automatic updates preference."
 msgstr "Não foi possível salvar a preferência de atualizações automáticas."
+
+msgid "Manage Skins"
+msgstr "Gerenciar Skins"
+
+msgid "Skin Manager — Crab Launcher"
+msgstr "Gerenciador de Skins — Crab Launcher"
+
+msgid "Skin Manager"
+msgstr "Gerenciador de Skins"
+
+msgid "Loading 3D preview..."
+msgstr "Carregando prévia 3D..."
+
+msgid "Drag to rotate · Scroll to zoom"
+msgstr "Arraste para girar · Role para aproximar"
+
+msgid "Player Model"
+msgstr "Modelo do Jogador"
+
+msgid "Classic"
+msgstr "Clássico"
+
+msgid "Slim"
+msgstr "Fino (Slim)"
+
+msgid "Capes & Elytra"
+msgstr "Capas e Elytra"
+
+msgid "No Cape"
+msgstr "Sem Capa"
+
+msgid "Equipped"
+msgstr "Equipada"
+
+msgid "Equip Cape"
+msgstr "Equipar Capa"
+
+msgid "Remove Cape"
+msgstr "Remover Capa"
+
+msgid "Preview Elytra"
+msgstr "Visualizar Elytra"
+
+msgid "Skin Library"
+msgstr "Biblioteca de Skins"
+
+msgid "Import PNG"
+msgstr "Importar PNG"
+
+msgid "Import URL / Player"
+msgstr "Importar URL / Jogador"
+
+msgid "Open Skins Folder"
+msgstr "Abrir Pasta de Skins"
+
+msgid "Restore Default Skin"
+msgstr "Restaurar Skin Padrão"
+
+msgid "Skin PNG URL or Minecraft username..."
+msgstr "URL da skin PNG ou nome de jogador..."
+
+msgid "New skin name..."
+msgstr "Novo nome da skin..."
+
+msgid "No skins in your library yet."
+msgstr "Nenhuma skin na biblioteca ainda."
+
+msgid "Import a PNG file or fetch a skin by URL or Minecraft username."
+msgstr "Importe um arquivo PNG ou busque uma skin por URL ou nome de jogador."
+
+msgid "Select a skin from the library to apply"
+msgstr "Selecione uma skin da biblioteca para aplicar"
+
+msgid "Apply Skin"
+msgstr "Aplicar Skin"
+
+msgid "Loading Minecraft Profile"
+msgstr "Carregando Perfil Minecraft"
+
+msgid "Fetching skin and capes..."
+msgstr "Buscando skin e capas..."
+
+msgid "Import Skin PNG"
+msgstr "Importar Skin PNG"
+
+msgid "Importing Skin"
+msgstr "Importando Skin"
+
+msgid "Downloading skin texture..."
+msgstr "Baixando textura da skin..."
+
+msgid "Imported skin '{0}'."
+msgstr "Skin '{0}' importada."
+
+msgid "Applying Skin"
+msgstr "Aplicando Skin"
+
+msgid "Uploading skin to Minecraft Services..."
+msgstr "Enviando skin para o Minecraft Services..."
+
+msgid "Skin applied to your Microsoft account."
+msgstr "Skin aplicada à sua conta Microsoft."
+
+msgid "Restoring Default Skin"
+msgstr "Restaurando Skin Padrão"
+
+msgid "Updating Minecraft profile..."
+msgstr "Atualizando perfil do Minecraft..."
+
+msgid "Restored default Minecraft skin."
+msgstr "Skin padrão do Minecraft restaurada."
+
+msgid "Updating Cape"
+msgstr "Atualizando Capa"
+
+msgid "Equipping cape on Minecraft Services..."
+msgstr "Equipando capa no Minecraft Services..."
+
+msgid "Removing cape on Minecraft Services..."
+msgstr "Removendo capa no Minecraft Services..."
+
+msgid "Cape equipped successfully."
+msgstr "Capa equipada com sucesso."
+
+msgid "Cape removed successfully."
+msgstr "Capa removida com sucesso."
+
+msgid "Reset view"
+msgstr "Redefinir visualização"
+
+msgid "Rename skin"
+msgstr "Renomear skin"
+
+msgid "Remove skin"
+msgstr "Remover skin"
+
+msgid "Remove Skin — Crab Launcher"
+msgstr "Remover Skin — Crab Launcher"
+
+msgid "Remove Skin"
+msgstr "Remover Skin"
+
+msgid "Are you sure you want to remove '{0}' from your local skin library?"
+msgstr "Tem certeza de que deseja remover '{0}' da sua biblioteca local de skins?"
+
+msgid "Skin renamed."
+msgstr "Skin renomeada."
+
+msgid "Removed skin '{0}'."
+msgstr "Skin '{0}' removida."
+
+msgid "List View"
+msgstr "Visualização em Lista"
+
+msgid "Grid View"
+msgstr "Visualização em Grade"
+
+msgid "Capes"
+msgstr "Capas"
+
+msgid "Legacy Tweaks"
+msgstr "Ajustes Legados"
+
+msgid "Online fixes (experimental)"
+msgstr "Correções online (experimental)"
+
+msgid "Restores discontinued online services, including skins and capes, in legacy Minecraft versions."
+msgstr "Restaura serviços online descontinuados, incluindo skins e capas, em versões antigas do Minecraft."

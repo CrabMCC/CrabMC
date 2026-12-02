@@ -36,6 +36,11 @@ mkdir -p \
 
 install -m 0755 "${BINARY_PATH}" "${APPDIR}/usr/bin/crab-launcher"
 
+LEGACY_FIX_JAR="${REPO_ROOT}/legacy-fix/build/libs/crab-legacy-fix.jar"
+if [[ -f "${LEGACY_FIX_JAR}" ]]; then
+    install -m 0644 "${LEGACY_FIX_JAR}" "${APPDIR}/usr/bin/crab-legacy-fix.jar"
+fi
+
 # Empacota bibliotecas opcionais de entrada X11 como fallback no AppImage (usadas apenas
 # quando ausentes no sistema hospedeiro, mantendo compatibilidade com distros minimalistas).
 for lib_name in libxkbcommon-x11.so.0 libxkbcommon.so.0 libxcb-xkb.so.1; do

@@ -1,0 +1,72 @@
+import { Theme } from "../../theme.slint";
+
+export component CrabPanelState inherits Rectangle {
+    in property <string> title;
+    in property <string> detail;
+    in property <image> icon: Theme.icon-info;
+    in property <color> tone: Theme.accent;
+    in property <bool> loading: false;
+
+    VerticalLayout {
+        alignment: center;
+        padding: Theme.space-md;
+        spacing: Theme.space-sm;
+
+        HorizontalLayout {
+            alignment: center;
+            Rectangle {
+                width: 34px;
+                height: 34px;
+                border-radius: 17px;
+                background: Theme.bg-interactive;
+
+                if root.loading: spinner := Rectangle {
+                    x: 3px;
+                    y: 3px;
+                    width: 28px;
+                    height: 28px;
+                    border-radius: 14px;
+                    border-width: 2px;
+                    border-color: Theme.border;
+                    private property <angle> angle: Theme.disable-special-effects ? -90deg
+                        : mod(animation-tick() / 1ms, 900) / 900.0 * 360deg;
+
+                    Rectangle {
+                        x: 11px + 11px * Math.cos(spinner.angle);
+                        y: 11px + 11px * Math.sin(spinner.angle);
+                        width: 6px;
+                        height: 6px;
+                        border-radius: 3px;
+                        background: root.tone;
+                    }
+                }
+
+                if !root.loading: Image {
+                    x: 7.5px;
+                    y: 7.5px;
+                    width: 19px;
+                    height: 19px;
+                    source: root.icon;
+                    colorize: root.tone;
+                }
+            }
+        }
+
+        Text {
+            text: root.title;
+            color: Theme.text-primary;
+            font-size: Theme.font-md;
+            font-weight: 600;
+            horizontal-alignment: center;
+            wrap: word-wrap;
+        }
+
+        if root.detail != "": Text {
+            text: root.detail;
+            color: Theme.text-secondary;
+            font-size: Theme.font-xs;
+            horizontal-alignment: center;
+            wrap: word-wrap;
+        }
+    }
+}

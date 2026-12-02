@@ -503,6 +503,8 @@ pub struct WinitWindowAdapter {
     window: corelib::api::Window,
     pub(crate) self_weak: Weak<Self>,
     pending_redraw: Cell<bool>,
+    #[cfg(target_os = "windows")]
+    opening_started_at: Cell<Option<std::time::Instant>>,
     constraints: Cell<corelib::window::LayoutConstraints>,
     /// Indicates if the window is shown, from the perspective of the API user.
     shown: Cell<WindowVisibility>,
@@ -599,6 +601,8 @@ impl WinitWindowAdapter {
             window: corelib::api::Window::new(self_weak.clone() as _),
             self_weak: self_weak.clone(),
             pending_redraw: Default::default(),
+            #[cfg(target_os = "windows")]
+            opening_started_at: Default::default(),
             constraints: Default::default(),
             shown: Default::default(),
             window_level: Default::default(),
@@ -1035,6 +1039,15 @@ impl WinitWindowAdapter {
         }
         if matches!(outcome?, DrawOutcome::Success) {
             self.has_presentable_frame.set(true);
+            #[cfg(target_os = "windows")]
+            if let Some(started_at) = self.opening_started_at.take() {
+                tracing::info!(
+                    target: "crab_launcher::startup",
+                    window = self.winit_window().map(|window| window.title()).as_deref(),
+                    elapsed_ms = started_at.elapsed().as_secs_f64() * 1000.0,
+                    "winit.first_frame_after_show"
+                );
+            }
         } else {
             // Frame was skipped (e.g. surface occluded). pending_redraw was already
             // cleared above, so re-arm it so we try again.
@@ -1934,7 +1947,11 @@ impl WinitWindowAdapter {
             // Pre-render the first frame before mapping the window to avoid a flash of
             // uninitialized VRAM on X11 (no background_pixmap). Skipped on Wayland, where
             // rendering before the initial configure makes the compositor mis-size the window.
-            if !self.has_presentable_frame.get() && !self.shared_backend_data.is_wayland {
+            // O Win32 descarta o frame desenhado enquanto a janela está oculta.
+            if !cfg!(target_os = "windows")
+                && !self.has_presentable_frame.get()
+                && !self.shared_backend_data.is_wayland
+            {
                 let _ = self.draw();
                 #[cfg(target_os = "macos")]
                 if !self.has_presentable_frame.get() {
@@ -1974,7 +1991,7 @@ impl WinitWindowAdapter {
             // winit doesn't guarantee a RedrawRequested for a window shown after the event loop
             // started: on iOS the only initial one is delivered during `resumed`, and on Wayland
             // none comes when the initial configure matches the requested size and scale.
-            if !self.has_presentable_frame.get() {
+            if cfg!(target_os = "windows") || !self.has_presentable_frame.get() {
                 self.request_redraw();
             }
 
@@ -2077,6 +2094,13 @@ impl WindowAdapter for WinitWindowAdapter {
     }
 
     fn set_visible(&self, visible: bool) -> Result<(), PlatformError> {
+        #[cfg(target_os = "windows")]
+        if !visible || matches!(self.shown.get(), WindowVisibility::Hidden) {
+            self.opening_started_at.set(
+                (visible && std::env::var_os("CRAB_STARTUP_LOG").is_some())
+                    .then(std::time::Instant::now),
+            );
+        }
         self.set_visibility(if visible {
             WindowVisibility::Shown
         } else {

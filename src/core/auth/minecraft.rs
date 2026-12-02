@@ -101,6 +101,67 @@ impl AccountManager {
         self.token_store.is_persistent()
     }
 
+    pub(crate) fn http_client(&self) -> &Client {
+        &self.client
+    }
+
+    /// Ensures a valid Minecraft Services access token for a Microsoft account,
+    /// renewing expired sessions automatically and never logging tokens.
+    pub(crate) async fn ensure_microsoft_access_token(
+        &self,
+        account_id: &str,
+        force_refresh: bool,
+    ) -> Result<(MinecraftAccount, String)> {
+        let _lock = self.changes.lock().await;
+        let mut accounts = self.read_accounts().await?;
+        let index = accounts
+            .iter()
+            .position(|a| a.id == account_id)
+            .ok_or_else(|| {
+                LauncherError::Auth("The selected account is no longer available.".into())
+            })?;
+        if accounts[index].kind != AccountKind::Microsoft {
+            return Err(LauncherError::Auth(
+                "Skin management is only available for Microsoft accounts.".into(),
+            ));
+        }
+        let result = self
+            .refresh_session(&mut accounts[index], force_refresh)
+            .await;
+        self.save_accounts(&accounts).await?;
+        let access_token = result?;
+        Ok((accounts[index].clone(), access_token))
+    }
+
+    /// Persists updated skin/cape URLs from Minecraft Services and refreshes the account's cached avatar.
+    pub(crate) async fn apply_profile_state_to_account(
+        &self,
+        account_id: &str,
+        profile: &crate::core::auth::skins::MinecraftProfileState,
+    ) -> Result<()> {
+        let (uuid, skin_url) = {
+            let _lock = self.changes.lock().await;
+            let mut accounts = self.read_accounts().await?;
+            let Some(account) = accounts.iter_mut().find(|a| a.id == account_id) else {
+                return Ok(());
+            };
+            if !profile.username.trim().is_empty() {
+                account.username = profile.username.clone();
+            }
+            account.skin_url = profile.active_skin_url.clone();
+            account.cape_url = profile.active_cape_url();
+            account.status = AccountStatus::Authenticated;
+            let uuid = account.uuid.clone();
+            let skin_url = account.skin_url.clone();
+            self.save_accounts(&accounts).await?;
+            (uuid, skin_url)
+        };
+        if let Some(url) = skin_url {
+            self.cache_avatar(&uuid, &url).await;
+        }
+        Ok(())
+    }
+
     pub async fn request_device_code(
         &self,
         cancel: &CancellationToken,
@@ -158,6 +219,7 @@ impl AccountManager {
         cancel: &CancellationToken,
         progress: impl Fn(&'static str),
     ) -> Result<MinecraftAccount> {
+        progress("Authenticating with Microsoft...");
         if ms_refresh_token.is_empty() {
             return Err(LauncherError::Auth(
                 "Microsoft did not provide a renewable session. Please sign in again.".into(),
@@ -198,7 +260,7 @@ impl AccountManager {
         if cancel.is_cancelled() {
             return Err(LauncherError::Cancelled);
         }
-        progress("Saving your account securely...");
+        progress("Saving account...");
         self.store_tokens(&account.id, &tokens).await?;
         let result = if cancel.is_cancelled() {
             Err(LauncherError::Cancelled)
@@ -226,7 +288,7 @@ impl AccountManager {
             self.endpoint(url)
         })
         .await?;
-        progress("Signing in to Minecraft Services...");
+        progress("Authenticating with Minecraft Services...");
         let mc_login = self.login_minecraft_with_xbox(&xsts).await?;
         if mc_login.expires_in <= 0 || mc_login.access_token.is_empty() {
             return Err(LauncherError::Auth(
@@ -234,10 +296,9 @@ impl AccountManager {
             ));
         }
         let expires_at = Utc::now() + Duration::seconds(mc_login.expires_in.min(86_400));
-        progress("Checking Minecraft: Java Edition ownership...");
         self.verify_minecraft_entitlement(&mc_login.access_token)
             .await?;
-        progress("Loading your Minecraft profile...");
+        progress("Retrieving Minecraft profile...");
         let profile = self.fetch_minecraft_profile(&mc_login.access_token).await?;
         let uuid = uuid::Uuid::parse_str(&profile.id)
             .map_err(|_| LauncherError::Auth("Minecraft returned an invalid profile UUID.".into()))?
@@ -488,19 +549,31 @@ impl AccountManager {
         vault_task(move || store.delete_tokens(&id)).await
     }
 
-    async fn cache_avatar(&self, uuid: &str, texture: &str) {
+    pub async fn refresh_cached_avatars(&self) -> bool {
+        let mut updated = false;
+        for account in self.load_accounts().await {
+            if account.kind == AccountKind::Microsoft {
+                if let Some(texture) = &account.skin_url {
+                    updated |= self.cache_avatar(&account.uuid, texture).await;
+                }
+            }
+        }
+        updated
+    }
+
+    async fn cache_avatar(&self, uuid: &str, texture: &str) -> bool {
         let path = avatar_path(&self.paths, uuid, texture);
         if tokio::fs::metadata(&path)
             .await
             .is_ok_and(|metadata| metadata.len() == 8 * 8 * 4)
         {
-            return;
+            return false;
         }
         let Ok(mut url) = reqwest::Url::parse(texture) else {
-            return;
+            return false;
         };
         if url.host_str() != Some("textures.minecraft.net") || url.set_scheme("https").is_err() {
-            return;
+            return false;
         }
         let Ok(mut response) = self
             .client
@@ -509,17 +582,20 @@ impl AccountManager {
             .send()
             .await
         else {
-            return;
+            return false;
         };
         if !response.status().is_success() {
-            return;
+            return false;
         }
         let mut bytes = Vec::new();
-        while let Ok(Some(chunk)) = response.chunk().await {
-            if bytes.len() + chunk.len() > 256 * 1024 {
-                return;
+        loop {
+            match response.chunk().await {
+                Ok(Some(chunk)) if bytes.len() + chunk.len() <= 256 * 1024 => {
+                    bytes.extend_from_slice(&chunk);
+                }
+                Ok(None) => break,
+                _ => return false,
             }
-            bytes.extend_from_slice(&chunk);
         }
         let result = tokio::task::spawn_blocking(move || -> Option<()> {
             let mut reader = image::ImageReader::with_format(
@@ -534,18 +610,20 @@ impl AccountManager {
             if skin.width() != 64 || !matches!(skin.height(), 32 | 64) {
                 return None;
             }
-            let mut face = image::imageops::crop_imm(&skin, 8, 8, 8, 8).to_image();
-            if skin.height() == 64 {
-                let overlay = image::imageops::crop_imm(&skin, 40, 8, 8, 8).to_image();
-                image::imageops::overlay(&mut face, &overlay, 0, 0);
-            }
-            std::fs::create_dir_all(path.parent()?).ok()?;
-            std::fs::write(path, face.into_raw()).ok()
+            let face = skin_head(&skin);
+            let parent = path.parent()?;
+            std::fs::create_dir_all(parent).ok()?;
+            let mut file = tempfile::NamedTempFile::new_in(parent).ok()?;
+            std::io::Write::write_all(&mut file, face.as_raw()).ok()?;
+            file.persist(path).ok()?;
+            Some(())
         })
         .await;
-        if !matches!(result, Ok(Some(()))) {
-            tracing::debug!("Minecraft account avatar unavailable; using the default icon.");
+        let updated = matches!(result, Ok(Some(())));
+        if !updated {
+            tracing::debug!("Minecraft account skin avatar unavailable.");
         }
+        updated
     }
 
     pub async fn publish_snapshot(
@@ -644,10 +722,26 @@ impl AccountManager {
 
 fn avatar_path(paths: &AppPaths, uuid: &str, texture: &str) -> std::path::PathBuf {
     let mut hash = Sha1::new();
+    hash.update(b"skin-head-v2");
     hash.update(uuid.as_bytes());
     hash.update(texture.as_bytes());
     let file = format!("{:x}.rgba", hash.finalize());
     paths.cache_dir.join("account-avatars").join(file)
+}
+
+fn skin_head(skin: &image::RgbaImage) -> image::RgbaImage {
+    let mut face = image::imageops::crop_imm(skin, 8, 8, 8, 8).to_image();
+    for pixel in face.pixels_mut() {
+        pixel.0[3] = 255;
+    }
+    // Skins antigas tratam a região da camada externa como vazia se ela for toda opaca.
+    let legacy_without_alpha = skin.height() == 32
+        && (0..32).all(|y| (32..64).all(|x| skin.get_pixel(x, y).0[3] >= 128));
+    if !legacy_without_alpha {
+        let hat = image::imageops::crop_imm(skin, 40, 8, 8, 8).to_image();
+        image::imageops::overlay(&mut face, &hat, 0, 0);
+    }
+    face
 }
 
 async fn vault_task<T: Send + 'static>(

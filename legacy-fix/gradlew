@@ -1,0 +1,15 @@
+#!/usr/bin/env sh
+set -eu
+
+APP_HOME="$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)"
+WRAPPER_JAR="$APP_HOME/gradle/wrapper/gradle-wrapper.jar"
+
+if [ -f "$WRAPPER_JAR" ]; then
+    exec "${JAVA_HOME:+$JAVA_HOME/bin/}java" -jar "$WRAPPER_JAR" "$@"
+elif command -v gradle >/dev/null 2>&1; then
+    exec gradle -p "$APP_HOME" "$@"
+else
+    echo "Neither gradle/wrapper/gradle-wrapper.jar nor a system 'gradle' executable was found." >&2
+    echo "Install Gradle or run 'gradle wrapper' inside legacy-fix/." >&2
+    exit 1
+fi

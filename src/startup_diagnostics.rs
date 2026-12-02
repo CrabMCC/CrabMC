@@ -85,6 +85,14 @@ pub fn stage(name: &'static str) -> tracing::Span {
     }
 }
 
+pub fn window_open(window: &'static str) -> tracing::Span {
+    if enabled() {
+        tracing::info_span!(target: "crab_launcher::startup", "ui.open_window", window)
+    } else {
+        tracing::Span::none()
+    }
+}
+
 pub fn monitor(
     rt: &tokio::runtime::Handle,
     label: &'static str,

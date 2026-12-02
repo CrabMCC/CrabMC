@@ -66,7 +66,7 @@ use crab_launcher::core::resources::logs::{
 };
 use crab_launcher::core::resources::packs::{
     check_resource_pack_compatibility, has_known_shader_mod, import_pack, list_packs, remove_pack,
-    shader_packs_dir, texture_packs_dir, PackCompatibility,
+    shader_packs_dir, texture_packs_dir, LocalPackInfo, PackCompatibility,
 };
 use crab_launcher::core::resources::screenshots::{
     delete_screenshot, list_screenshots, rename_screenshot, screenshots_dir,
@@ -74,7 +74,7 @@ use crab_launcher::core::resources::screenshots::{
 use crab_launcher::core::resources::servers::{load_servers, save_servers, MinecraftServerEntry};
 use crab_launcher::core::resources::worlds::{
     backup_world_copy, delete_world, export_world_zip, import_world_zip, list_worlds,
-    read_world_seed, rename_world, reset_world_icon, saves_dir,
+    read_world_seed, rename_world, reset_world_icon, saves_dir, LocalWorldInfo,
 };
 use crab_launcher::core::themes::loader::{
     discover_and_load_themes, import_theme_zip, load_theme_by_id,
@@ -96,8 +96,8 @@ use crab_launcher::platform::{
 use crab_launcher::services::download::{DownloadManager, DEFAULT_MAX_CONCURRENT_DOWNLOADS};
 use crab_launcher::services::http::{build_auth_http_client, build_http_client};
 use std::time::{Duration, Instant};
-#[path = "app/context_menu_ui.rs"]
-mod context_menu_ui;
+#[path = "app/accounts/mod.rs"]
+mod accounts;
 #[path = "app/export_instance_ui.rs"]
 mod export_instance_ui;
 #[path = "app/icon_pack_ui.rs"]
@@ -111,6 +111,8 @@ mod setup_ui;
 mod task_progress_ui;
 #[path = "app/update_ui.rs"]
 mod update_ui;
+#[path = "app/window_chrome.rs"]
+mod window_chrome;
 #[path = "app/window_positioning.rs"]
 mod window_positioning;
 #[path = "app/window_sizes.rs"]
@@ -628,11 +630,14 @@ struct BroadcasterInner {
     wallpaper_opacity_pct: u32,
     setup: Option<Weak<FirstRunSetupWindow>>,
     unsaved_settings: Option<Weak<UnsavedSettingsWindow>>,
-    context_menu: Option<Weak<ContextMenuWindow>>,
     main: Option<Weak<MainWindow>>,
     add: Option<Weak<AddInstanceWindow>>,
     settings: Option<Weak<SettingsWindow>>,
     ms_auth: Option<Weak<MicrosoftAuthWindow>>,
+    ms_auth_progress: Option<Weak<TaskProgressWindow>>,
+    skin_manager: Option<Weak<SkinManagerWindow>>,
+    skin_manager_progress: Option<Weak<TaskProgressWindow>>,
+    skin_manager_confirm: Option<Weak<ConfirmDialogWindow>>,
     install_java: Option<Weak<InstallJavaWindow>>,
     install_loader: Option<Weak<InstallLoaderWindow>>,
     change_group: Option<Weak<ChangeGroupWindow>>,
@@ -689,7 +694,19 @@ impl ThemeBroadcaster {
         self.inner.borrow_mut().setup = Some(setup);
     }
 
-    fn apply_cached_to_theme(&self, global: &Theme, apply_effects: bool) {
+    fn set_skin_manager(&self, win: Weak<SkinManagerWindow>) {
+        self.inner.borrow_mut().skin_manager = Some(win);
+    }
+
+    fn set_skin_manager_progress(&self, win: Weak<TaskProgressWindow>) {
+        self.inner.borrow_mut().skin_manager_progress = Some(win);
+    }
+
+    fn set_skin_manager_confirm(&self, win: Weak<ConfirmDialogWindow>) {
+        self.inner.borrow_mut().skin_manager_confirm = Some(win);
+    }
+
+    fn apply_cached_to_theme(&self, global: &Theme, apply_wallpaper_opacity: bool) {
         let inner = self.inner.borrow();
         if let Some(ref theme) = inner.active_theme {
             apply_theme_to_global(global, theme);
@@ -700,8 +717,8 @@ impl ThemeBroadcaster {
         if let Some(ref pack_id) = inner.active_icon_pack_id {
             icon_pack_ui::apply_icon_pack_to_global(global, pack_id, &inner.icon_packs_dir);
         }
-        if apply_effects {
-            global.set_disable_special_effects(inner.disable_special_effects);
+        global.set_disable_special_effects(inner.disable_special_effects);
+        if apply_wallpaper_opacity {
             global.set_wallpaper_opacity((inner.wallpaper_opacity_pct.min(100) as f32) / 100.0);
         }
     }
@@ -730,11 +747,14 @@ impl ThemeBroadcaster {
         apply_to_windows!(
             setup,
             unsaved_settings,
-            context_menu,
             main,
             add,
             settings,
             ms_auth,
+            ms_auth_progress,
+            skin_manager,
+            skin_manager_progress,
+            skin_manager_confirm,
             install_java,
             install_loader,
             change_group,
@@ -785,27 +805,10 @@ impl ThemeBroadcaster {
             inner.wallpaper_opacity_pct = wallpaper_opacity_pct;
         }
         let opacity = (wallpaper_opacity_pct.min(100) as f32) / 100.0;
-        let inner = self.inner.borrow();
-        if let Some(w) = inner.main.as_ref().and_then(|w| w.upgrade()) {
-            let t = w.global::<Theme>();
+        self.for_each_theme(|t| {
             t.set_disable_special_effects(disable_special_effects);
             t.set_wallpaper_opacity(opacity);
-        }
-        if let Some(w) = inner.settings.as_ref().and_then(|w| w.upgrade()) {
-            let t = w.global::<Theme>();
-            t.set_disable_special_effects(disable_special_effects);
-            t.set_wallpaper_opacity(opacity);
-        }
-        if let Some(w) = inner.setup.as_ref().and_then(|w| w.upgrade()) {
-            let t = w.global::<Theme>();
-            t.set_disable_special_effects(disable_special_effects);
-            t.set_wallpaper_opacity(opacity);
-        }
-        if let Some(w) = inner.ms_auth.as_ref().and_then(|w| w.upgrade()) {
-            let t = w.global::<Theme>();
-            t.set_disable_special_effects(disable_special_effects);
-            t.set_wallpaper_opacity(opacity);
-        }
+        });
     }
 }
 
@@ -846,6 +849,7 @@ struct SecondaryWindowSet {
     setup: Rc<FirstRunSetupWindow>,
     add: Rc<AddInstanceWindow>,
     ms_auth: Rc<MicrosoftAuthWindow>,
+    ms_auth_progress: Rc<TaskProgressWindow>,
     install_java: Rc<InstallJavaWindow>,
     install_loader: Rc<InstallLoaderWindow>,
     change_group: Rc<ChangeGroupWindow>,
@@ -871,7 +875,6 @@ struct SecondaryWindowSet {
     check_updates: Rc<CheckUpdatesWindow>,
     verify_dependencies: Rc<VerifyDependenciesWindow>,
     unsaved_settings: Rc<UnsavedSettingsWindow>,
-    context_menu: Rc<ContextMenuWindow>,
 }
 
 fn init_secondary_windows(
@@ -898,6 +901,8 @@ fn init_secondary_windows(
     let add_window = Rc::new(AddInstanceWindow::new().expect("Failed to create AddInstanceWindow"));
     let ms_auth_window =
         Rc::new(MicrosoftAuthWindow::new().expect("Failed to create MicrosoftAuthWindow"));
+    let ms_auth_progress =
+        Rc::new(TaskProgressWindow::new().expect("Failed to create Microsoft sign-in progress"));
     let install_java_window =
         Rc::new(InstallJavaWindow::new().expect("Failed to create InstallJavaWindow"));
     let install_loader_window =
@@ -1008,6 +1013,12 @@ fn init_secondary_windows(
     );
     let weak = settings_window.as_weak();
     window_sizes::remember_with_escape(settings_window.window(), "settings", move |_| {
+        if weak
+            .upgrade()
+            .is_some_and(|window| window.global::<DropdownState>().get_open())
+        {
+            return false;
+        }
         let weak = weak.clone();
         slint::Timer::single_shot(Duration::ZERO, move || {
             if let Some(window) = weak.upgrade() {
@@ -1019,6 +1030,9 @@ fn init_secondary_windows(
     let weak = add_window.as_weak();
     window_sizes::remember_with_escape(add_window.window(), "create-instance", move |_| {
         if let Some(window) = weak.upgrade() {
+            if window.global::<DropdownState>().get_open() {
+                return false;
+            }
             if window.get_show_pack_filters() {
                 window.set_show_pack_filters(false);
             } else if !window.get_is_creating() {
@@ -1133,19 +1147,15 @@ fn init_secondary_windows(
             slint::CloseRequestResponse::KeepWindowShown
         });
     }
-    let context_menu_window =
-        Rc::new(ContextMenuWindow::new().expect("Failed to create ContextMenuWindow"));
-    context_menu_ui::wire(main_window, &context_menu_window);
-
     // Registra todas as janelas secundárias no ThemeBroadcaster e sincroniza o tema/fonte/ícones ativos.
     {
         let mut inner = theme_broadcaster.inner.borrow_mut();
         inner.setup = Some(setup_window.as_weak());
         inner.unsaved_settings = Some(unsaved_settings_window.as_weak());
-        inner.context_menu = Some(context_menu_window.as_weak());
         inner.add = Some(add_window.as_weak());
         inner.settings = Some(settings_window.as_weak());
         inner.ms_auth = Some(ms_auth_window.as_weak());
+        inner.ms_auth_progress = Some(ms_auth_progress.as_weak());
         inner.install_java = Some(install_java_window.as_weak());
         inner.install_loader = Some(install_loader_window.as_weak());
         inner.change_group = Some(change_group_window.as_weak());
@@ -1177,9 +1187,9 @@ fn init_secondary_windows(
     theme_broadcaster.apply_cached_to_theme(&settings_window.global::<Theme>(), true);
     theme_broadcaster.apply_cached_to_theme(&setup_window.global::<Theme>(), true);
     theme_broadcaster.apply_cached_to_theme(&ms_auth_window.global::<Theme>(), true);
+    theme_broadcaster.apply_cached_to_theme(&ms_auth_progress.global::<Theme>(), true);
     for apply_target in [
         &unsaved_settings_window.global::<Theme>(),
-        &context_menu_window.global::<Theme>(),
         &add_window.global::<Theme>(),
         &install_java_window.global::<Theme>(),
         &install_loader_window.global::<Theme>(),
@@ -1248,6 +1258,7 @@ fn init_secondary_windows(
     );
     export_instance_ui::wire(main_window, theme_broadcaster, services);
     update_ui::wire(main_window, theme_broadcaster, services);
+    accounts::skin_manager_ui::wire(main_window, &settings_window, theme_broadcaster, services);
     wire_launcher_about(main_window, theme_broadcaster, &services.rt);
     wire_add_window_callbacks(main_window, &add_window, &select_icon_window, services);
     wire_settings_callbacks(
@@ -1260,7 +1271,13 @@ fn init_secondary_windows(
         services,
     );
     wire_install_java_callbacks(&settings_window, &install_java_window, services);
-    wire_microsoft_auth_callbacks(main_window, &settings_window, &ms_auth_window, services);
+    wire_microsoft_auth_callbacks(
+        main_window,
+        &settings_window,
+        &ms_auth_window,
+        &ms_auth_progress,
+        services,
+    );
     wire_edit_instance_callbacks(
         main_window,
         &edit_window,
@@ -1695,6 +1712,7 @@ fn init_secondary_windows(
         setup: setup_window,
         add: add_window,
         ms_auth: ms_auth_window,
+        ms_auth_progress,
         install_java: install_java_window,
         install_loader: install_loader_window,
         change_group: change_group_window,
@@ -1720,7 +1738,6 @@ fn init_secondary_windows(
         check_updates: check_updates_window,
         verify_dependencies: verify_dependencies_window,
         unsaved_settings: unsaved_settings_window,
-        context_menu: context_menu_window,
     }
 }
 
@@ -1882,10 +1899,6 @@ pub fn run(rt: Handle, started_at: Instant) -> Result<()> {
                 let main_win = Rc::new(MainWindow::new().expect("Failed to create MainWindow"));
                 MAIN_WIN.with(|c| *c.borrow_mut() = Some(main_win.as_weak()));
                 configure_main_window(&main_win, &cfg_lazy, &tb_lazy, &svc_lazy, None);
-                main_win.window().on_close_requested(|| {
-                    let _ = slint::quit_event_loop();
-                    slint::CloseRequestResponse::HideWindow
-                });
                 let setup = setup_for_lazy.upgrade().map(Rc::new);
                 *main_holder_lazy.borrow_mut() = Some(Rc::clone(&main_win));
                 let secondary =
@@ -1933,10 +1946,6 @@ pub fn run(rt: Handle, started_at: Instant) -> Result<()> {
         &services,
         selected_id.as_deref(),
     );
-    main_window.window().on_close_requested(|| {
-        let _ = slint::quit_event_loop();
-        slint::CloseRequestResponse::HideWindow
-    });
     log_step("MainWindow::new+sync", t_win);
 
     // Após o primeiro frame pintado na tela, inicializa e conecta as janelas secundárias em idle.
@@ -2120,6 +2129,7 @@ fn configure_main_window(
     selected_id: Option<&str>,
 ) {
     window_sizes::remember(main_window.window(), "main");
+    window_chrome::configure(main_window, cfg.appearance.use_native_window_decorations);
     theme_broadcaster.set_main(main_window.as_weak());
     if let Some(active_theme) = svc
         .state
@@ -2210,6 +2220,12 @@ fn spawn_background_startup_tasks(
                         guard.themes = themes;
                         guard.themes_loaded = true;
                     }
+                    let state = svc.state.clone();
+                    let _ = svc.settings_window().upgrade_in_event_loop(move |win| {
+                        if win.window().is_visible() {
+                            populate_themes_list(&win, &state);
+                        }
+                    });
                 }
             }
             .instrument(stage("bg.discover_themes")),
@@ -2223,16 +2239,11 @@ fn spawn_background_startup_tasks(
         services.rt.spawn(
             async move {
                 reload_account_state(&svc).await;
-                let settings = svc.settings_window();
-                let _ = slint::invoke_from_event_loop(move || {
-                    let _update = stage("ui.apply_account_snapshot").entered();
-                    if let Some(win) = main_weak.as_ref().and_then(|w| w.upgrade()) {
-                        update_active_account_label(&win, &svc.state);
-                    }
-                    if let Some(win) = settings.upgrade().filter(|win| win.window().is_visible()) {
-                        sync_settings_accounts_ui(&win, &svc);
-                    }
-                });
+                update_account_avatar_views(svc.clone(), main_weak.clone());
+                if svc.account_manager.refresh_cached_avatars().await {
+                    reload_account_state(&svc).await;
+                    update_account_avatar_views(svc, main_weak);
+                }
             }
             .instrument(stage("bg.load_local_account_avatars")),
         );
@@ -2338,6 +2349,7 @@ fn wire_main_callbacks(
         let svc = svc.clone();
 
         main_window.on_add_instance_clicked(move |group_id| {
+            let _opening = crate::startup_diagnostics::window_open("Add Instance").entered();
             if window_positioning::present_if_visible(add_win.window()) {
                 return;
             }
@@ -2477,10 +2489,10 @@ fn wire_main_callbacks(
         let main_weak = main_window.as_weak();
         let svc = svc.clone();
         main_window.on_settings_clicked(move || {
+            let _opening = crate::startup_diagnostics::window_open("Settings").entered();
             if window_positioning::present_if_visible(settings_win.window()) {
                 return;
             }
-            ensure_all_themes_loaded(&svc);
             settings_win.set_active_tab(0);
             populate_settings_window(&settings_win, &svc.state);
             if let Some(p) = main_weak.upgrade() {
@@ -2502,7 +2514,7 @@ fn wire_main_callbacks(
         let main_weak = main_window.as_weak();
         let svc = svc.clone();
         main_window.on_accounts_clicked(move || {
-            ensure_all_themes_loaded(&svc);
+            let _opening = crate::startup_diagnostics::window_open("Settings: Accounts").entered();
             settings_win.set_active_tab(6);
             sync_settings_accounts_ui(&settings_win, &svc);
             if let Some(p) = main_weak.upgrade() {
@@ -2812,6 +2824,7 @@ fn wire_main_callbacks(
         let main_weak = main_window.as_weak();
         let svc = svc.clone();
         main_window.on_edit_instance_clicked(move |id| {
+            let _opening = crate::startup_diagnostics::window_open("Edit Instance").entered();
             if edit_win.get_instance_id() == id
                 && window_positioning::present_if_visible(edit_win.window())
             {
@@ -2901,6 +2914,8 @@ fn wire_main_callbacks(
         main_window.on_change_group_clicked(move |id| {
             if populate_change_group_window(&cg_win, &svc.state, &id) {
                 if let Some(p) = main_weak.upgrade() {
+                    cg_win.set_instance_icon(p.get_selected_instance_icon());
+                    cg_win.set_has_instance_icon(p.get_selected_instance_has_icon());
                     window_positioning::show_centered_over(
                         cg_win.window(),
                         p.window(),
@@ -4429,6 +4444,7 @@ fn wire_settings_callbacks(
                 enable_mangohud: win.get_enable_mangohud(),
                 use_discrete_gpu: win.get_use_discrete_gpu(),
                 use_zink: win.get_use_zink(),
+                legacy_online_fixes: win.get_legacy_online_fixes(),
             };
 
             updated.downloads.max_concurrent = max_dl;
@@ -4486,7 +4502,7 @@ fn wire_settings_callbacks(
     }
 }
 
-fn render_qr_slint_image(content: &str) -> Option<Image> {
+fn render_qr_pixels(content: &str) -> Option<SharedPixelBuffer<Rgb8Pixel>> {
     let (width, modules) = generate_qr_matrix(content).ok()?;
     let quiet = 4usize;
     let total = width + quiet * 2;
@@ -4507,20 +4523,27 @@ fn render_qr_slint_image(content: &str) -> Option<Image> {
             };
         }
     }
-    Some(Image::from_rgb8(buf))
+    Some(buf)
 }
 
 fn wire_microsoft_auth_callbacks(
     main_window: &MainWindow,
     settings_window: &Rc<SettingsWindow>,
     ms_auth_window: &Rc<MicrosoftAuthWindow>,
+    progress_window: &TaskProgressWindow,
     svc: &Services,
 ) {
+    progress_window.set_task_title(localization::message("Sign in with Microsoft"));
+    progress_window.set_task_kind("microsoft-auth".into());
+    progress_window.set_can_pause(false);
+    progress_window.set_indeterminate(true);
+    progress_window.set_is_finished(true);
     // Add Microsoft Account (abre janela dedicada com QR Code local e Device Code Flow)
     {
         let main_weak = main_window.as_weak();
         let sw_weak = settings_window.as_weak();
         let auth_weak = ms_auth_window.as_weak();
+        let progress_weak = progress_window.as_weak();
         let svc = svc.clone();
         settings_window.on_add_microsoft_account_clicked(move || {
             let Some(auth_win) = auth_weak.upgrade() else {
@@ -4538,6 +4561,12 @@ fn wire_microsoft_auth_callbacks(
                     old.cancel();
                 }
             }
+            if let Some(progress) = progress_weak.upgrade() {
+                progress.set_is_finished(true);
+                if progress.window().is_visible() {
+                    window_sizes::hide(progress.window());
+                }
+            }
 
             if let Some(sw) = sw_weak.upgrade() {
                 sw.set_accounts_error_message(SharedString::new());
@@ -4549,8 +4578,8 @@ fn wire_microsoft_auth_callbacks(
                         window_positioning::show_centered_over(
                             auth_win.window(),
                             setup.window(),
-                            580.0,
-                            420.0,
+                            440.0,
+                            550.0,
                         );
                         return true;
                     }
@@ -4562,15 +4591,15 @@ fn wire_microsoft_auth_callbacks(
                     window_positioning::show_centered_over(
                         auth_win.window(),
                         sw.window(),
-                        580.0,
-                        420.0,
+                        440.0,
+                        550.0,
                     );
                 } else if let Some(main) = main_weak.upgrade() {
                     window_positioning::show_centered_over(
                         auth_win.window(),
                         main.window(),
-                        580.0,
-                        420.0,
+                        440.0,
+                        550.0,
                     );
                 } else {
                     let _ = auth_win.show();
@@ -4579,6 +4608,7 @@ fn wire_microsoft_auth_callbacks(
 
             let main_weak = main_weak.clone();
             let auth_weak = auth_weak.clone();
+            let progress_weak = progress_weak.clone();
             let sw_weak = sw_weak.clone();
             let svc = svc.clone();
             let rt = svc.rt.clone();
@@ -4588,6 +4618,7 @@ fn wire_microsoft_auth_callbacks(
                     let device = svc.account_manager.request_device_code(&cancel).await?;
                     let code = device.user_code.clone();
                     let qr_url = device.qr_target_url().to_owned();
+                    let qr = render_qr_pixels(&qr_url);
                     let weak = auth_weak.clone();
                     let pending = cancel.clone();
                     let _ = slint::invoke_from_event_loop(move || {
@@ -4595,8 +4626,8 @@ fn wire_microsoft_auth_callbacks(
                             if let Some(aw) = weak.upgrade() {
                                 aw.set_user_code(code.into());
                                 aw.set_verification_url(qr_url.as_str().into());
-                                if let Some(img) = render_qr_slint_image(&qr_url) {
-                                    aw.set_qr_image(img);
+                                if let Some(pixels) = qr {
+                                    aw.set_qr_image(Image::from_rgb8(pixels));
                                     aw.set_has_qr(true);
                                 }
                                 aw.set_status_message(localization::message(
@@ -4609,19 +4640,41 @@ fn wire_microsoft_auth_callbacks(
                         .account_manager
                         .await_device_sign_in(&device, &cancel)
                         .await?;
+                    let weak = auth_weak.clone();
+                    let progress = progress_weak.clone();
+                    let pending = cancel.clone();
+                    let _ = slint::invoke_from_event_loop(move || {
+                        if pending.is_cancelled() {
+                            return;
+                        }
+                        if let (Some(auth), Some(progress)) = (weak.upgrade(), progress.upgrade()) {
+                            progress.set_error_message(SharedString::new());
+                            progress.set_is_finished(false);
+                            progress.set_elapsed_seconds(0);
+                            progress.set_step_text(localization::message("Authenticating with Microsoft..."));
+                            window_positioning::show_centered_over(
+                                progress.window(), auth.window(), 420.0, 270.0,
+                            );
+                            if progress.window().is_visible() {
+                                window_sizes::hide(auth.window());
+                            }
+                        }
+                    });
                     svc.account_manager
                         .complete_microsoft_login(
                             &tokens.access_token,
                             tokens.refresh_token.as_deref().unwrap_or_default(),
                             &cancel,
                             |step| {
-                                let weak = auth_weak.clone();
+                                let weak = progress_weak.clone();
+                                let auth = auth_weak.clone();
                                 let pending = cancel.clone();
                                 let _ = slint::invoke_from_event_loop(move || {
                                     if !pending.is_cancelled() {
-                                        if let Some(aw) = weak.upgrade() {
-                                            aw.set_status_message(step.into());
-                                            aw.set_verification_url(SharedString::new());
+                                        if let Some(progress) = weak.upgrade().filter(|w| w.window().is_visible()) {
+                                            progress.set_step_text(localization::message(step));
+                                        } else if let Some(auth) = auth.upgrade() {
+                                            auth.set_status_message(localization::message(step));
                                         }
                                     }
                                 });
@@ -4636,7 +4689,11 @@ fn wire_microsoft_auth_callbacks(
                         let state = svc.state.clone();
                         let _ = slint::invoke_from_event_loop(move || {
                             if !cancel.is_cancelled() {
-                                if let Some(aw) = auth_weak.upgrade() {
+                                if let Some(progress) = progress_weak.upgrade().filter(|w| w.window().is_visible()) {
+                                    progress.set_is_finished(true);
+                                    window_sizes::hide(progress.window());
+                                }
+                                if let Some(aw) = auth_weak.upgrade().filter(|w| w.window().is_visible()) {
                                     window_sizes::hide(aw.window());
                                 }
                             }
@@ -4647,13 +4704,12 @@ fn wire_microsoft_auth_callbacks(
                             if let Some(main) = main_weak.upgrade() {
                                 update_active_account_label(&main, &state);
                             }
-                            SETUP_WIN.with(|cell| {
-                                if let Some(setup) =
-                                    cell.borrow().as_ref().and_then(|w| w.upgrade())
-                                {
-                                    setup_ui::sync_setup_window(&setup, &svc);
+                            let setup = SETUP_WIN.with(|cell| cell.borrow().as_ref().and_then(Weak::upgrade));
+                            if let Some(setup) = setup {
+                                if let Ok(state) = state.lock() {
+                                    setup_ui::sync_setup_accounts(&setup, &state);
                                 }
-                            });
+                            }
                         });
                     }
                     Err(LauncherError::Cancelled) => {}
@@ -4661,9 +4717,14 @@ fn wire_microsoft_auth_callbacks(
                         let msg = err.to_string();
                         let _ = slint::invoke_from_event_loop(move || {
                             if !cancel.is_cancelled() {
-                                if let Some(aw) = auth_weak.upgrade() {
+                                if let Some(progress) = progress_weak.upgrade().filter(|w| w.window().is_visible()) {
+                                    progress.set_step_text(localization::message("Authentication interrupted."));
+                                    progress.set_error_message(localization::message(&msg));
+                                    progress.set_is_finished(true);
+                                } else if let Some(aw) = auth_weak.upgrade() {
                                     aw.set_status_message(SharedString::new());
                                     aw.set_verification_url(SharedString::new());
+                                    aw.set_user_code(SharedString::new());
                                     aw.set_error_message(localization::message(&msg));
                                 }
                             }
@@ -4705,29 +4766,58 @@ fn wire_microsoft_auth_callbacks(
         });
     }
 
+    let state = svc.state.clone();
+    let cancel_auth = move || {
+        if let Ok(mut guard) = state.lock() {
+            if let Some(token) = guard.auth_cancel.take() {
+                token.cancel();
+            }
+        }
+    };
     {
         let auth_weak = ms_auth_window.as_weak();
-        let svc = svc.clone();
+        let cancel_auth = cancel_auth.clone();
         ms_auth_window.on_cancel_clicked(move || {
-            if let Ok(mut guard) = svc.state.lock() {
-                if let Some(c) = guard.auth_cancel.take() {
-                    c.cancel();
-                }
-            }
+            cancel_auth();
             if let Some(aw) = auth_weak.upgrade() {
                 window_sizes::hide(aw.window());
             }
         });
     }
     {
-        let weak = ms_auth_window.as_weak();
+        let cancel_auth = cancel_auth.clone();
         ms_auth_window.window().on_close_requested(move || {
-            if let Some(window) = weak.upgrade() {
-                window.invoke_cancel_clicked();
-            }
+            cancel_auth();
             slint::CloseRequestResponse::HideWindow
         });
     }
+    {
+        let progress = progress_window.as_weak();
+        let cancel_auth = cancel_auth.clone();
+        progress_window.on_abort_confirmed(move || {
+            cancel_auth();
+            if let Some(window) = progress.upgrade() {
+                window.set_is_finished(true);
+                window_sizes::hide(window.window());
+            }
+        });
+    }
+    {
+        let progress = progress_window.as_weak();
+        progress_window.on_hide_clicked(move || {
+            if let Some(window) = progress.upgrade() {
+                window_sizes::hide(window.window());
+            }
+        });
+    }
+    let progress = progress_window.as_weak();
+    progress_window.window().on_close_requested(move || {
+        cancel_auth();
+        if let Some(window) = progress.upgrade() {
+            window.set_is_finished(true);
+        }
+        slint::CloseRequestResponse::HideWindow
+    });
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -4986,6 +5076,7 @@ fn wire_edit_instance_callbacks(
             w.set_enable_mangohud(global_mc.tweaks.enable_mangohud);
             w.set_use_discrete_gpu(global_mc.tweaks.use_discrete_gpu);
             w.set_use_zink(global_mc.tweaks.use_zink);
+            w.set_legacy_online_fixes(global_mc.tweaks.legacy_online_fixes);
         });
     }
 
@@ -4995,7 +5086,7 @@ fn wire_edit_instance_callbacks(
         let ew_weak = edit_window.as_weak();
         let svc = svc.clone();
         edit_window.on_open_global_settings_clicked(move || {
-            ensure_all_themes_loaded(&svc);
+            let _opening = crate::startup_diagnostics::window_open("Settings").entered();
             populate_settings_window(&sw, &svc.state);
             if let Some(p) = ew_weak.upgrade() {
                 window_positioning::show_centered_over(sw.window(), p.window(), 820.0, 720.0);
@@ -5013,6 +5104,8 @@ fn wire_edit_instance_callbacks(
         edit_window.on_change_group_clicked(move || {
             if let Some(ew) = edit_weak.upgrade() {
                 if populate_change_group_window(&cg_win, &svc.state, &ew.get_instance_id()) {
+                    cg_win.set_instance_icon(ew.get_instance_icon());
+                    cg_win.set_has_instance_icon(ew.get_has_instance_icon());
                     window_positioning::show_centered_over(
                         cg_win.window(),
                         ew.window(),
@@ -5422,6 +5515,7 @@ fn wire_edit_instance_callbacks(
                     enable_mangohud: win.get_enable_mangohud(),
                     use_discrete_gpu: win.get_use_discrete_gpu(),
                     use_zink: win.get_use_zink(),
+                legacy_online_fixes: win.get_legacy_online_fixes(),
                 }),
             };
 
@@ -7279,26 +7373,18 @@ fn update_active_account_label(win: &MainWindow, state: &Arc<Mutex<AppState>>) {
             Some(acc) => {
                 win.set_has_active_account(true);
                 win.set_active_account_name(SharedString::from(&acc.username));
+                win.set_active_account_avatar(account_avatar(&guard, acc));
+                win.set_active_account_offline(acc.kind == AccountKind::Offline);
             }
             None => {
                 win.set_has_active_account(false);
                 win.set_active_account_name(SharedString::new());
+                win.set_active_account_avatar(Image::default());
+                win.set_active_account_offline(false);
             }
         }
 
-        let items: Vec<AccountItem> = guard
-            .accounts
-            .iter()
-            .map(|a| AccountItem {
-                id: SharedString::from(&a.id),
-                username: SharedString::from(&a.username),
-                kind: SharedString::from(a.kind.label()),
-                status: SharedString::from(a.status.label()),
-                is_default: a.is_default,
-                avatar: Image::default(),
-            })
-            .collect();
-        win.set_accounts(ModelRc::from(Rc::new(VecModel::from(items))));
+        win.set_accounts(account_items(&guard));
     }
 }
 
@@ -7486,6 +7572,8 @@ fn populate_settings_window(win: &SettingsWindow, state: &Arc<Mutex<AppState>>) 
         win.set_grid_show_version(cfg.appearance.show_mc_version);
         win.set_grid_show_modloader(cfg.appearance.show_modloader_badge);
         win.set_disable_special_effects(cfg.appearance.disable_special_effects);
+        win.set_custom_titlebar_supported(window_chrome::CUSTOM_TITLEBAR_SUPPORTED);
+        win.set_use_native_window_decorations(cfg.appearance.use_native_window_decorations);
         win.set_wallpaper_opacity_text(SharedString::from(
             cfg.appearance.wallpaper_opacity.min(100).to_string(),
         ));
@@ -7528,6 +7616,7 @@ fn populate_settings_window(win: &SettingsWindow, state: &Arc<Mutex<AppState>>) 
         win.set_enable_mangohud(cfg.minecraft.tweaks.enable_mangohud);
         win.set_use_discrete_gpu(cfg.minecraft.tweaks.use_discrete_gpu);
         win.set_use_zink(cfg.minecraft.tweaks.use_zink);
+        win.set_legacy_online_fixes(cfg.minecraft.tweaks.legacy_online_fixes);
         win.set_tweaks_feedback(SharedString::new());
         apply_capabilities_to_settings(win, &guard.capabilities);
 
@@ -7896,6 +7985,19 @@ fn populate_edit_instance_window(
     let caps = guard.capabilities.clone();
     drop(guard);
 
+    if win.get_instance_id() != instance_id {
+        EDIT_RESOURCE_CACHE.with(|cache| cache.borrow_mut().take());
+        EDIT_MOD_CACHE.with(|cache| cache.borrow_mut().take());
+        win.set_texture_packs(ModelRc::default());
+        win.set_shader_packs(ModelRc::default());
+        win.set_worlds(ModelRc::default());
+        win.set_servers(ModelRc::default());
+        win.set_has_shader_mod(false);
+        win.set_mods(ModelRc::default());
+        win.set_selected_mod_file(SharedString::new());
+    }
+    win.set_instance_id(SharedString::from(&inst.id));
+
     // Ícone da instância para a aba Version + recursos locais (packs, worlds, servers)
     let (inst_icon_img, has_inst_icon) =
         load_instance_icon_image(inst.icon_key.as_deref(), Some(&svc.paths.icons_dir()));
@@ -8000,105 +8102,7 @@ fn populate_edit_instance_window(
     win.set_has_modloader(inst.modloader_spec.is_some());
     win.set_is_running(is_running);
 
-    // Popula mods locais em `.minecraft/mods/` enriquecidos com metadados do ModIndex
-    let mods_dir = svc.paths.instance_game_dir(&inst.dir_name).join("mods");
-    let mod_index = ModIndex::load(&mods_dir);
-    let mod_q = win.get_mod_search_query().to_string().to_lowercase();
-    let expected_loader = inst.modloader_spec.as_ref().map(|s| s.kind);
-    let mods: Vec<LocalModItem> = list_local_mods(&mods_dir, expected_loader)
-        .into_iter()
-        .filter(|m| mod_q.is_empty() || m.name.to_lowercase().contains(&mod_q))
-        .map(|m| {
-            let rec = mod_index.find_by_file(&m.file_name);
-            let provider = rec.map(|r| r.provider.label()).unwrap_or("Local");
-            let homepage_url = rec.map(|r| r.homepage_url.clone()).unwrap_or_default();
-            let last_modified = std::fs::metadata(mods_dir.join(&m.file_name))
-                .and_then(|md| md.modified())
-                .ok()
-                .map(|st| {
-                    let dt: chrono::DateTime<chrono::Local> = st.into();
-                    dt.format("%Y-%m-%d").to_string()
-                })
-                .unwrap_or_default();
-            let (icon, has_icon) = rec
-                .and_then(|r| {
-                    let safe_id: String = r
-                        .project_id
-                        .chars()
-                        .map(|c| if c.is_ascii_alphanumeric() { c } else { '_' })
-                        .collect();
-                    let p = svc.paths.cache_dir.join("mod-icons").join(format!(
-                        "{}-{}.png",
-                        r.provider.label().to_lowercase(),
-                        safe_id
-                    ));
-                    Image::load_from_path(&p).ok()
-                })
-                .or_else(|| {
-                    m.icon_bytes
-                        .as_deref()
-                        .and_then(modpack_ui::decode_slint_image)
-                })
-                .map(|img| (img, true))
-                .unwrap_or_else(|| (Image::default(), false));
-            let name = if m.warning.as_deref() == Some("Unknown mod metadata") {
-                rec.map(|r| r.title.clone())
-                    .filter(|s| !s.is_empty())
-                    .unwrap_or_else(|| m.name.clone())
-            } else {
-                m.name.clone()
-            };
-            let version = if m.version == "Unknown" {
-                rec.map(|r| r.version_number.clone())
-                    .filter(|s| !s.is_empty())
-                    .unwrap_or_else(|| m.version.clone())
-            } else {
-                m.version.clone()
-            };
-            let author = rec
-                .map(|r| r.author.clone())
-                .filter(|s| !s.is_empty())
-                .unwrap_or_else(|| m.author.clone());
-            let description = rec
-                .map(|r| r.description.clone())
-                .filter(|s| !s.is_empty())
-                .unwrap_or_else(|| m.description.clone());
-            let warning = if rec.is_some() && m.warning.as_deref() == Some("Unknown mod metadata") {
-                String::new()
-            } else {
-                m.warning.unwrap_or_default()
-            };
-            LocalModItem {
-                file_name: SharedString::from(m.file_name),
-                name: SharedString::from(name),
-                version: SharedString::from(version),
-                loader: SharedString::from(m.loader.map(|l| l.short_name()).unwrap_or("Unknown")),
-                last_modified: SharedString::from(last_modified),
-                provider: SharedString::from(provider),
-                homepage_url: SharedString::from(homepage_url),
-                author: SharedString::from(author),
-                description: SharedString::from(description),
-                icon,
-                has_icon,
-                enabled: m.enabled,
-                selected: false,
-                warning: SharedString::from(warning),
-            }
-        })
-        .collect();
-    if let Some(first) = mods.first() {
-        win.set_selected_mod_file(first.file_name.clone());
-        win.set_selected_mod_name(first.name.clone());
-        win.set_selected_mod_author(first.author.clone());
-        win.set_selected_mod_description(first.description.clone());
-        win.set_selected_mod_url(first.homepage_url.clone());
-        win.set_selected_mod_provider(first.provider.clone());
-        win.set_selected_mod_icon(first.icon.clone());
-        win.set_selected_mod_has_icon(first.has_icon);
-    } else {
-        win.set_selected_mod_file(SharedString::new());
-    }
-    win.set_mods(ModelRc::from(Rc::new(VecModel::from(mods))));
+    refresh_edit_mods_ui(win, svc, &inst);
 
     let total_mib = detect_system_memory_mib();
     let avail_mib = detect_available_memory_mib();
@@ -8106,7 +8110,6 @@ fn populate_edit_instance_window(
     let avail_display = format_mib_display(avail_mib);
     let effective = EffectiveInstanceSettings::resolve(&global_cfg, &inst.overrides);
 
-    win.set_instance_id(SharedString::from(&inst.id));
     win.set_instance_name(SharedString::from(&inst.name));
     win.set_system_ram_display(SharedString::from(ram_display));
     win.set_system_avail_ram_display(SharedString::from(avail_display));
@@ -8178,6 +8181,7 @@ fn populate_edit_instance_window(
     win.set_enable_mangohud(effective.tweaks.enable_mangohud);
     win.set_use_discrete_gpu(effective.tweaks.use_discrete_gpu);
     win.set_use_zink(effective.tweaks.use_zink);
+    win.set_legacy_online_fixes(effective.tweaks.legacy_online_fixes);
     win.set_gamemode_available(caps.gamemode.is_available());
     win.set_gamemode_status(localization::message(&caps.gamemode.short_label()));
     win.set_mangohud_available(caps.mangohud.is_available());
@@ -8189,6 +8193,160 @@ fn populate_edit_instance_window(
 
     win.set_error_message(SharedString::new());
     true
+}
+
+struct EditModSnapshot {
+    metadata: crab_launcher::core::mods::metadata::LocalMod,
+    last_modified: String,
+    icon: Option<EditIconPixels>,
+}
+
+struct EditMods {
+    index: ModIndex,
+    entries: Vec<EditModSnapshot>,
+}
+
+thread_local! {
+    static EDIT_MOD_CACHE: std::cell::RefCell<Option<EditMods>> =
+        const { std::cell::RefCell::new(None) };
+}
+
+fn refresh_edit_mods_ui(win: &EditInstanceWindow, svc: &Services, inst: &InstanceMetadata) {
+    let request = win.get_mods_request().wrapping_add(1);
+    win.set_mods_request(request);
+    let weak = win.as_weak();
+    let id = inst.id.clone();
+    let mods_dir = svc.paths.instance_game_dir(&inst.dir_name).join("mods");
+    let cache_dir = svc.paths.cache_dir.join("mod-icons");
+    let expected_loader = inst.modloader_spec.as_ref().map(|s| s.kind);
+    svc.rt.spawn_blocking(move || {
+        let _scan = crate::startup_diagnostics::stage("bg.edit_instance_mods").entered();
+        let index = ModIndex::load(&mods_dir);
+        let mods: Vec<_> = list_local_mods(&mods_dir, expected_loader)
+            .into_iter()
+            .map(|m| {
+                let rec = index.find_by_file(&m.file_name);
+                let last_modified = std::fs::metadata(mods_dir.join(&m.file_name))
+                    .and_then(|md| md.modified())
+                    .ok()
+                    .map(|st| {
+                        let dt: chrono::DateTime<chrono::Local> = st.into();
+                        dt.format("%Y-%m-%d").to_string()
+                    })
+                    .unwrap_or_default();
+                let icon = rec
+                    .and_then(|record| {
+                        let safe_id: String = record
+                            .project_id
+                            .chars()
+                            .map(|c| if c.is_ascii_alphanumeric() { c } else { '_' })
+                            .collect();
+                        let path = cache_dir.join(format!(
+                            "{}-{}.png",
+                            record.provider.label().to_lowercase(),
+                            safe_id
+                        ));
+                        image::open(path).ok().map(|image| image.into_rgba8())
+                    })
+                    .or_else(|| m.icon_bytes.as_deref().and_then(modpack_ui::decode_icon));
+                EditModSnapshot {
+                    metadata: m,
+                    last_modified,
+                    icon: icon.map(rgba_pixels),
+                }
+            })
+            .collect();
+        let _ = weak.upgrade_in_event_loop(move |win| {
+            if win.get_instance_id() != id || win.get_mods_request() != request {
+                return;
+            }
+            let snapshot = EditMods {
+                index,
+                entries: mods,
+            };
+            apply_edit_mods(&win, &snapshot);
+            EDIT_MOD_CACHE.with(|cache| *cache.borrow_mut() = Some(snapshot));
+        });
+    });
+}
+
+fn apply_edit_mods(win: &EditInstanceWindow, snapshot: &EditMods) {
+    let _apply = crate::startup_diagnostics::stage("ui.edit_instance_mods").entered();
+    let query = win.get_mod_search_query().to_lowercase();
+    let mods: Vec<_> = snapshot
+        .entries
+        .iter()
+        .filter(|entry| query.is_empty() || entry.metadata.name.to_lowercase().contains(&query))
+        .map(|entry| {
+            let m = &entry.metadata;
+            let rec = snapshot.index.find_by_file(&m.file_name);
+            let unknown = m.warning.as_deref() == Some("Unknown mod metadata");
+            let name = rec
+                .filter(|_| unknown)
+                .map(|r| r.title.as_str())
+                .filter(|title| !title.is_empty())
+                .unwrap_or(&m.name);
+            let version = rec
+                .filter(|_| m.version == "Unknown")
+                .map(|r| r.version_number.as_str())
+                .filter(|v| !v.is_empty())
+                .unwrap_or(&m.version);
+            let author = rec
+                .map(|r| r.author.as_str())
+                .filter(|a| !a.is_empty())
+                .unwrap_or(&m.author);
+            let description = rec
+                .map(|r| r.description.as_str())
+                .filter(|d| !d.is_empty())
+                .unwrap_or(&m.description);
+            let warning = if rec.is_some() && unknown {
+                ""
+            } else {
+                m.warning.as_deref().unwrap_or("")
+            };
+            let has_icon = entry.icon.is_some();
+            let icon = entry
+                .icon
+                .clone()
+                .map(Image::from_rgba8)
+                .unwrap_or_default();
+            LocalModItem {
+                file_name: m.file_name.as_str().into(),
+                name: name.into(),
+                version: version.into(),
+                loader: m.loader.map(|l| l.short_name()).unwrap_or("Unknown").into(),
+                last_modified: entry.last_modified.as_str().into(),
+                provider: rec.map(|r| r.provider.label()).unwrap_or("Local").into(),
+                homepage_url: rec.map(|r| r.homepage_url.as_str()).unwrap_or("").into(),
+                author: author.into(),
+                description: description.into(),
+                icon,
+                has_icon,
+                enabled: m.enabled,
+                selected: false,
+                warning: warning.into(),
+            }
+        })
+        .collect();
+    if let Some(first) = mods.first() {
+        win.set_selected_mod_file(first.file_name.clone());
+        win.set_selected_mod_name(first.name.clone());
+        win.set_selected_mod_author(first.author.clone());
+        win.set_selected_mod_description(first.description.clone());
+        win.set_selected_mod_url(first.homepage_url.clone());
+        win.set_selected_mod_provider(first.provider.clone());
+        win.set_selected_mod_icon(first.icon.clone());
+        win.set_selected_mod_has_icon(first.has_icon);
+    } else {
+        win.set_selected_mod_file(SharedString::new());
+    }
+    win.set_mods(ModelRc::new(VecModel::from(mods)));
+}
+
+type EditIconPixels = SharedPixelBuffer<slint::Rgba8Pixel>;
+
+fn rgba_pixels(image: image::RgbaImage) -> EditIconPixels {
+    SharedPixelBuffer::clone_from_slice(image.as_raw(), image.width(), image.height())
 }
 
 fn populate_launch_summary_window(
@@ -8689,6 +8847,8 @@ fn trigger_java_catalog_fetch(
     win.set_has_available_builds(false);
     win.set_error_message(SharedString::new());
     win.set_selected_build_index(-1);
+    win.set_preferred_build_index(-1);
+    win.set_preferred_major(0);
     win.set_status_message(localization::template(
         "Loading {0} catalog...",
         &[&provider.label()],
@@ -8722,7 +8882,14 @@ fn trigger_java_catalog_fetch(
                     let count = builds.len();
                     state.java_catalog = builds;
                     win.set_has_available_builds(count > 0);
-                    win.set_selected_major(preferred.unwrap_or(0) as i32);
+                    let preferred = preferred
+                        .and_then(|required| {
+                            state.java_catalog.iter().map(|build| build.major_version)
+                                .filter(|major| *major >= required).min()
+                        })
+                        .unwrap_or(0) as i32;
+                    win.set_preferred_major(preferred);
+                    win.set_selected_major(preferred);
                     win.set_status_message(localization::template(
                         "{0} build(s) available.",
                         &[&count],
@@ -8759,22 +8926,27 @@ fn refresh_install_java_ui(
         return;
     };
 
-    let mut majors: Vec<i32> = guard
-        .java_catalog
-        .iter()
-        .map(|b| b.major_version as i32)
-        .collect();
-    majors.sort_by(|a, b| b.cmp(a));
-    majors.dedup();
-    if !major_query.is_empty() {
-        majors.retain(|m| m.to_string().contains(&major_query));
+    let mut by_major = std::collections::BTreeMap::<_, (bool, bool)>::new();
+    for build in &guard.java_catalog {
+        let recommendation = by_major.entry(build.major_version as i32).or_default();
+        recommendation.0 |= build.is_recommended;
+        recommendation.1 |= build.is_recommended && match build.package_type {
+            JavaPackageType::Jre => want_jre,
+            JavaPackageType::Jdk => want_jdk,
+        };
     }
-
-    let selected_major = if reset_major || !majors.contains(&win.get_selected_major()) {
-        majors.first().copied().unwrap_or(0)
-    } else {
-        win.get_selected_major()
-    };
+    let majors: Vec<_> = by_major.into_iter().rev()
+        .filter(|(major, (_, recommended_package))| {
+            (!only_rec || *recommended_package)
+                && (major_query.is_empty() || major.to_string().contains(&major_query))
+        })
+        .map(|(major, (is_recommended, _))| JavaMajorItem { major, is_recommended })
+        .collect();
+    let selected_major = [win.get_preferred_major(), win.get_selected_major()]
+        .into_iter()
+        .find(|candidate| !reset_major && majors.iter().any(|item| item.major == *candidate))
+        .or_else(|| majors.first().map(|item| item.major))
+        .unwrap_or(0);
 
     let items: Vec<JavaBuildItem> = guard
         .java_catalog
@@ -8806,12 +8978,11 @@ fn refresh_install_java_ui(
         })
         .collect();
 
-    if !items
+    let selected_build = items
         .iter()
-        .any(|item| item.index == win.get_selected_build_index())
-    {
-        win.set_selected_build_index(-1);
-    }
+        .find(|item| item.index == win.get_preferred_build_index())
+        .map_or(-1, |item| item.index);
+    win.set_selected_build_index(selected_build);
     win.set_major_versions(ModelRc::from(Rc::new(VecModel::from(majors))));
     win.set_selected_major(selected_major);
     win.set_builds(ModelRc::from(Rc::new(VecModel::from(items))));
@@ -10293,44 +10464,138 @@ fn load_pack_icon(
     cache_dir: &std::path::Path,
     rec: Option<&crab_launcher::core::mods::platform::InstalledModRecord>,
     icon_png: Option<&[u8]>,
-) -> (Image, bool) {
+) -> Option<image::RgbaImage> {
     if let Some(r) = rec {
         let icon_file = cache_dir.join("mod-icons").join(format!(
             "{}-{}.png",
             r.provider.label().to_lowercase(),
             r.project_id
         ));
-        if icon_file.is_file() {
-            if let Ok(img) = Image::load_from_path(&icon_file) {
-                return (img, true);
-            }
+        if let Ok(image) = image::open(&icon_file) {
+            return Some(image.into_rgba8());
         }
     }
-    if let Some(bytes) = icon_png {
-        if let Ok(dyn_img) = image::load_from_memory(bytes) {
-            let rgba = dyn_img.to_rgba8();
-            let (w, h) = rgba.dimensions();
-            let buf = slint::SharedPixelBuffer::<slint::Rgba8Pixel>::clone_from_slice(
-                rgba.as_raw(),
-                w,
-                h,
-            );
-            return (Image::from_rgba8(buf), true);
-        }
+    icon_png
+        .and_then(|bytes| image::load_from_memory(bytes).ok())
+        .map(|image| image.into_rgba8())
+}
+
+struct ScannedPacks {
+    index: ModIndex,
+    entries: Vec<(LocalPackInfo, Option<EditIconPixels>)>,
+}
+
+impl ScannedPacks {
+    fn load(dir: &std::path::Path, cache_dir: &std::path::Path) -> Self {
+        let index = ModIndex::load(dir);
+        let entries = list_packs(dir)
+            .into_iter()
+            .map(|mut pack| {
+                let icon = load_pack_icon(
+                    cache_dir,
+                    index.find_by_file(&pack.file_name),
+                    pack.icon_png.take().as_deref(),
+                );
+                (pack, icon.map(rgba_pixels))
+            })
+            .collect();
+        Self { index, entries }
     }
-    (Image::default(), false)
+}
+
+struct EditResources {
+    textures: ScannedPacks,
+    shaders: ScannedPacks,
+    has_shader_mod: bool,
+    worlds: Vec<(LocalWorldInfo, String, Option<EditIconPixels>)>,
+    servers: Vec<(MinecraftServerEntry, Option<EditIconPixels>)>,
+}
+
+thread_local! {
+    static EDIT_RESOURCE_CACHE: std::cell::RefCell<Option<(String, EditResources)>> =
+        const { std::cell::RefCell::new(None) };
 }
 
 fn refresh_edit_resources_ui(win: &EditInstanceWindow, svc: &Services, inst: &InstanceMetadata) {
+    if win.get_instance_id() != inst.id.as_str() {
+        return;
+    }
+    let request = win.get_resources_request().wrapping_add(1);
+    win.set_resources_request(request);
+    let weak = win.as_weak();
+    let id = inst.id.clone();
+    let version = inst.minecraft_version.clone();
     let mc_dir = svc.paths.instance_game_dir(&inst.dir_name);
+    let cache_dir = svc.paths.cache_dir.clone();
+    svc.rt.spawn_blocking(move || {
+        let _scan = crate::startup_diagnostics::stage("bg.edit_instance_resources").entered();
+        let textures = ScannedPacks::load(&texture_packs_dir(&mc_dir, &version), &cache_dir);
+        let shaders = ScannedPacks::load(&shader_packs_dir(&mc_dir), &cache_dir);
+        let worlds = list_worlds(&mc_dir)
+            .into_iter()
+            .map(|mut world| {
+                let icon = world
+                    .icon_png
+                    .take()
+                    .and_then(|bytes| image::load_from_memory(&bytes).ok())
+                    .map(|image| image.into_rgba8());
+                let date = if world.last_played_ms > 0 {
+                    chrono::DateTime::from_timestamp_millis(world.last_played_ms)
+                        .map(|date| date.with_timezone(&chrono::Local))
+                } else {
+                    std::fs::metadata(world.path.join("level.dat"))
+                        .and_then(|m| m.modified())
+                        .ok()
+                        .map(chrono::DateTime::from)
+                };
+                let last_modified = date
+                    .map(|date| date.format("%Y-%m-%d %H:%M").to_string())
+                    .unwrap_or_default();
+                (world, last_modified, icon.map(rgba_pixels))
+            })
+            .collect();
+        let servers = load_servers(&mc_dir)
+            .unwrap_or_default()
+            .into_iter()
+            .map(|server| {
+                let icon = server
+                    .icon_base64
+                    .as_deref()
+                    .and_then(decode_base64_bytes)
+                    .and_then(|bytes| image::load_from_memory(&bytes).ok())
+                    .map(|image| image.into_rgba8());
+                (server, icon.map(rgba_pixels))
+            })
+            .collect();
+        let resources = EditResources {
+            textures,
+            shaders,
+            has_shader_mod: has_known_shader_mod(&mc_dir),
+            worlds,
+            servers,
+        };
+        let _ = weak.upgrade_in_event_loop(move |win| {
+            if win.get_instance_id() == id && win.get_resources_request() == request {
+                apply_edit_resources(&win, &version, &resources);
+                EDIT_RESOURCE_CACHE.with(|cache| {
+                    *cache.borrow_mut() = Some((version, resources));
+                });
+            }
+        });
+    });
+}
 
+fn apply_edit_resources(win: &EditInstanceWindow, version: &str, resources: &EditResources) {
+    let _apply = crate::startup_diagnostics::stage("ui.edit_instance_resources").entered();
     // Texture Packs / Resource Packs
     let tp_q = win.get_texture_pack_search().to_string().to_lowercase();
-    let tp_dir = texture_packs_dir(&mc_dir, &inst.minecraft_version);
-    let tp_index = ModIndex::load(&tp_dir);
-    let tp_items: Vec<PackItem> = list_packs(&tp_dir)
-        .into_iter()
-        .filter(|p| {
+    let ScannedPacks {
+        index: tp_index,
+        entries: textures,
+    } = &resources.textures;
+    let tp_items: Vec<PackItem> = textures
+        .iter()
+        .filter(|(p, _)| {
             let rec = tp_index.find_by_file(&p.file_name);
             let name = rec
                 .map(|r| r.title.as_str())
@@ -10340,7 +10605,7 @@ fn refresh_edit_resources_ui(win: &EditInstanceWindow, svc: &Services, inst: &In
                 || name.to_lowercase().contains(&tp_q)
                 || p.file_name.to_lowercase().contains(&tp_q)
         })
-        .map(|p| {
+        .map(|(p, image)| {
             let rec = tp_index.find_by_file(&p.file_name);
             let display_name = rec
                 .map(|r| r.title.as_str())
@@ -10365,11 +10630,12 @@ fn refresh_edit_resources_ui(win: &EditInstanceWindow, svc: &Services, inst: &In
             } else {
                 rec.map(|r| r.description.as_str()).unwrap_or("")
             };
-            let (icon, has_icon) = load_pack_icon(&svc.paths.cache_dir, rec, p.icon_png.as_deref());
+            let has_icon = image.is_some();
+            let icon = image.clone().map(Image::from_rgba8).unwrap_or_default();
             let (incompatible, incompatibility_reason) = match check_resource_pack_compatibility(
                 p.pack_format,
                 p.supported_formats,
-                &inst.minecraft_version,
+                version,
             ) {
                 PackCompatibility::Incompatible { reason } => (true, reason),
                 PackCompatibility::Compatible | PackCompatibility::Unknown => {
@@ -10398,11 +10664,13 @@ fn refresh_edit_resources_ui(win: &EditInstanceWindow, svc: &Services, inst: &In
 
     // Shader Packs
     let sp_q = win.get_shader_pack_search().to_string().to_lowercase();
-    let sp_dir = shader_packs_dir(&mc_dir);
-    let sp_index = ModIndex::load(&sp_dir);
-    let sp_items: Vec<PackItem> = list_packs(&sp_dir)
-        .into_iter()
-        .filter(|p| {
+    let ScannedPacks {
+        index: sp_index,
+        entries: shaders,
+    } = &resources.shaders;
+    let sp_items: Vec<PackItem> = shaders
+        .iter()
+        .filter(|(p, _)| {
             let rec = sp_index.find_by_file(&p.file_name);
             let name = rec
                 .map(|r| r.title.as_str())
@@ -10412,7 +10680,7 @@ fn refresh_edit_resources_ui(win: &EditInstanceWindow, svc: &Services, inst: &In
                 || name.to_lowercase().contains(&sp_q)
                 || p.file_name.to_lowercase().contains(&sp_q)
         })
-        .map(|p| {
+        .map(|(p, image)| {
             let rec = sp_index.find_by_file(&p.file_name);
             let display_name = rec
                 .map(|r| r.title.as_str())
@@ -10430,7 +10698,8 @@ fn refresh_edit_resources_ui(win: &EditInstanceWindow, svc: &Services, inst: &In
                 .map(|r| r.description.as_str())
                 .filter(|d| !d.is_empty())
                 .unwrap_or(p.description.as_str());
-            let (icon, has_icon) = load_pack_icon(&svc.paths.cache_dir, rec, p.icon_png.as_deref());
+            let has_icon = image.is_some();
+            let icon = image.clone().map(Image::from_rgba8).unwrap_or_default();
             PackItem {
                 file_name: SharedString::from(&p.file_name),
                 display_name: SharedString::from(display_name),
@@ -10449,42 +10718,18 @@ fn refresh_edit_resources_ui(win: &EditInstanceWindow, svc: &Services, inst: &In
             }
         })
         .collect();
-    win.set_has_shader_mod(has_known_shader_mod(&mc_dir));
+    win.set_has_shader_mod(resources.has_shader_mod);
     win.set_shader_packs(ModelRc::from(Rc::new(VecModel::from(sp_items))));
 
     // Worlds (com ícone real icon.png e última modificação)
     let w_q = win.get_world_search().to_string().to_lowercase();
-    let w_items: Vec<WorldItem> = list_worlds(&mc_dir)
-        .into_iter()
-        .filter(|w| w_q.is_empty() || w.display_name.to_lowercase().contains(&w_q))
-        .map(|w| {
-            let icon_path = w.path.join("icon.png");
-            let (icon, has_icon) = if icon_path.is_file() {
-                match Image::load_from_path(&icon_path) {
-                    Ok(img) => (img, true),
-                    Err(_) => (Image::default(), false),
-                }
-            } else {
-                (Image::default(), false)
-            };
-            let last_modified = if w.last_played_ms > 0 {
-                chrono::DateTime::from_timestamp_millis(w.last_played_ms)
-                    .map(|dt| {
-                        dt.with_timezone(&chrono::Local)
-                            .format("%Y-%m-%d %H:%M")
-                            .to_string()
-                    })
-                    .unwrap_or_default()
-            } else {
-                std::fs::metadata(w.path.join("level.dat"))
-                    .and_then(|m| m.modified())
-                    .ok()
-                    .map(|st| {
-                        let dt: chrono::DateTime<chrono::Local> = st.into();
-                        dt.format("%Y-%m-%d %H:%M").to_string()
-                    })
-                    .unwrap_or_default()
-            };
+    let w_items: Vec<WorldItem> = resources
+        .worlds
+        .iter()
+        .filter(|(w, _, _)| w_q.is_empty() || w.display_name.to_lowercase().contains(&w_q))
+        .map(|(w, last_modified, image)| {
+            let has_icon = image.is_some();
+            let icon = image.clone().map(Image::from_rgba8).unwrap_or_default();
             WorldItem {
                 folder_name: SharedString::from(&w.folder_name),
                 display_name: SharedString::from(&w.display_name),
@@ -10500,27 +10745,13 @@ fn refresh_edit_resources_ui(win: &EditInstanceWindow, svc: &Services, inst: &In
     win.set_worlds(ModelRc::from(Rc::new(VecModel::from(w_items))));
 
     // Servers (servers.dat NBT com ícone real decodificado de base64)
-    let srv_items: Vec<ServerItem> = load_servers(&mc_dir)
-        .unwrap_or_default()
-        .into_iter()
+    let srv_items: Vec<ServerItem> = resources
+        .servers
+        .iter()
         .enumerate()
-        .map(|(idx, s)| {
-            let (icon, has_icon) = s
-                .icon_base64
-                .as_deref()
-                .and_then(decode_base64_bytes)
-                .and_then(|bytes| image::load_from_memory(&bytes).ok())
-                .map(|dyn_img| {
-                    let rgba = dyn_img.to_rgba8();
-                    let (w, h) = rgba.dimensions();
-                    let buf = slint::SharedPixelBuffer::<slint::Rgba8Pixel>::clone_from_slice(
-                        rgba.as_raw(),
-                        w,
-                        h,
-                    );
-                    (Image::from_rgba8(buf), true)
-                })
-                .unwrap_or_else(|| (Image::default(), false));
+        .map(|(idx, (s, image))| {
+            let has_icon = image.is_some();
+            let icon = image.clone().map(Image::from_rgba8).unwrap_or_default();
             ServerItem {
                 index: idx as i32,
                 name: SharedString::from(&s.name),
@@ -10556,6 +10787,26 @@ fn pick_zip_dialog(title: &str, save_mode: bool) -> Option<PathBuf> {
 }
 
 fn wire_edit_resources_callbacks(edit_window: &Rc<EditInstanceWindow>, svc: &Services) {
+    let weak = edit_window.as_weak();
+    edit_window.on_filter_local_mods(move || {
+        let Some(win) = weak.upgrade() else { return };
+        EDIT_MOD_CACHE.with(|cache| {
+            if let Some(snapshot) = cache.borrow().as_ref() {
+                apply_edit_mods(&win, snapshot);
+            }
+        });
+    });
+
+    let weak = edit_window.as_weak();
+    edit_window.on_filter_local_resources(move || {
+        let Some(win) = weak.upgrade() else { return };
+        EDIT_RESOURCE_CACHE.with(|cache| {
+            if let Some((version, resources)) = cache.borrow().as_ref() {
+                apply_edit_resources(&win, version, resources);
+            }
+        });
+    });
+
     // Refresh helpers
     for kind in 0..4 {
         let ew = edit_window.as_weak();
@@ -14018,6 +14269,25 @@ async fn reload_account_state(svc: &Services) {
         .await;
 }
 
+fn update_account_avatar_views(svc: Services, main: Option<Weak<MainWindow>>) {
+    let settings = svc.settings_window();
+    let _ = slint::invoke_from_event_loop(move || {
+        if let Some(win) = main.as_ref().and_then(Weak::upgrade) {
+            update_active_account_label(&win, &svc.state);
+        }
+        if let Some(win) = settings.upgrade().filter(|win| win.window().is_visible()) {
+            sync_settings_accounts_ui(&win, &svc);
+        }
+        SETUP_WIN.with(|cell| {
+            if let Some(win) = cell.borrow().as_ref().and_then(Weak::upgrade) {
+                if let Ok(state) = svc.state.lock() {
+                    win.set_accounts(account_items(&state));
+                }
+            }
+        });
+    });
+}
+
 async fn resolve_launch_account(
     svc: &Services,
     main: &Weak<MainWindow>,
@@ -14042,11 +14312,17 @@ async fn resolve_launch_account(
     result
 }
 
-fn sync_settings_accounts_ui(win: &SettingsWindow, svc: &Services) {
-    let Ok(guard) = svc.state.lock() else {
-        return;
-    };
-    let items: Vec<AccountItem> = guard
+fn account_avatar(state: &AppState, account: &MinecraftAccount) -> Image {
+    state
+        .account_avatars
+        .get(&account.id)
+        .filter(|pixels| pixels.len() == 8 * 8 * 4)
+        .map(|pixels| Image::from_rgba8(SharedPixelBuffer::clone_from_slice(pixels, 8, 8)))
+        .unwrap_or_default()
+}
+
+fn account_items(state: &AppState) -> ModelRc<AccountItem> {
+    let items: Vec<AccountItem> = state
         .accounts
         .iter()
         .map(|a| AccountItem {
@@ -14063,26 +14339,25 @@ fn sync_settings_accounts_ui(win: &SettingsWindow, svc: &Services) {
                 },
             ),
             is_default: a.is_default,
-            avatar: guard
-                .account_avatars
-                .get(&a.id)
-                .map(|pixels| {
-                    Image::from_rgba8(
-                        slint::SharedPixelBuffer::<slint::Rgba8Pixel>::clone_from_slice(
-                            pixels, 8, 8,
-                        ),
-                    )
-                })
-                .unwrap_or_else(|| win.get_default_account_avatar()),
+            avatar: account_avatar(state, a),
         })
         .collect();
-    win.set_accounts(ModelRc::from(Rc::new(VecModel::from(items))));
-    if !guard
-        .accounts
-        .iter()
-        .any(|a| a.id == win.get_selected_account_id().as_str())
-    {
+    ModelRc::new(VecModel::from(items))
+}
+
+fn sync_settings_accounts_ui(win: &SettingsWindow, svc: &Services) {
+    let Ok(guard) = svc.state.lock() else {
+        return;
+    };
+    win.set_accounts(account_items(&guard));
+    let selected_id = win.get_selected_account_id().to_string();
+    if let Some(selected) = guard.accounts.iter().find(|a| a.id == selected_id) {
+        win.set_selected_account_can_manage_skins(
+            crab_launcher::core::auth::skins::is_valid_microsoft_account(selected),
+        );
+    } else {
         win.set_selected_account_id(SharedString::new());
+        win.set_selected_account_can_manage_skins(false);
     }
 }
 
@@ -14190,12 +14465,13 @@ fn wire_rename_change_version_and_settings_accounts(
                 g.accounts
                     .iter()
                     .find(|a| a.id == aid)
-                    .map(|a| (a.id.clone(), a.username.clone(), a.kind.label().to_string()))
+                    .map(|a| (a.id.clone(), a.username.clone(), a.kind.label(), account_avatar(&g, a)))
             });
-            if let Some((id, username, kind_label)) = info {
+            if let Some((id, username, kind_label, avatar)) = info {
                 raw_open.set_account_id(SharedString::from(id));
                 raw_open.set_account_username(SharedString::from(username));
                 raw_open.set_account_type(SharedString::from(kind_label));
+                raw_open.set_account_avatar(avatar);
                 if let Some(sw) = sw_open.upgrade() {
                     window_positioning::show_centered_over(
                         raw_open.window(),
@@ -14468,6 +14744,42 @@ fn wire_rename_change_version_and_settings_accounts(
             svc.rt.clone().spawn(async move {
                 let result = svc.account_manager.set_default_account("").await;
                 publish_account_change(svc, main, settings, result.map(|_| String::new())).await;
+            });
+        });
+    }
+
+    {
+        let main = main_window.as_weak();
+        let settings = settings_window.as_weak();
+        let svc = svc.clone();
+        let saves = Arc::new(tokio::sync::Mutex::new(()));
+        settings_window.on_native_window_decorations_changed(move |use_native| {
+            if let Ok(mut state) = svc.state.lock() {
+                state.config.appearance.use_native_window_decorations = use_native;
+            }
+            if let Some(settings) = settings.upgrade() {
+                settings.set_use_native_window_decorations(use_native);
+            }
+            if let Some(main) = main.upgrade() {
+                window_chrome::set_native_decorations(&main, use_native);
+            }
+
+            let svc = svc.clone();
+            let saves = saves.clone();
+            let settings = settings.clone();
+            svc.rt.clone().spawn(async move {
+                let _save = saves.lock().await;
+                let snapshot = svc.state.lock().ok().map(|state| state.config.clone());
+                if let Some(config) = snapshot {
+                    if let Err(error) = save_config(&svc.paths, &config).await {
+                        tracing::warn!(%error, "Could not save the window decorations preference");
+                        let _ = settings.upgrade_in_event_loop(|settings| {
+                            settings.set_error_message(localization::message(
+                                "Could not save the window decorations preference.",
+                            ));
+                        });
+                    }
+                }
             });
         });
     }

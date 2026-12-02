@@ -334,6 +334,25 @@ pub fn build_launch_plan_with_options(
     jvm_args.extend(comp_manifest.java_agent_args(&instance_dir));
 
     let mut warnings = Vec::new();
+    if settings.tweaks.legacy_online_fixes
+        && crate::core::launch::legacy_fix::is_legacy_online_fix_version(
+            &version.id,
+            &version.version_type,
+        )
+    {
+        if let Some(agent_jar) = crate::core::launch::legacy_fix::resolve_legacy_fix_jar(paths) {
+            jvm_args.extend(crate::core::launch::legacy_fix::build_legacy_fix_jvm_args(
+                &agent_jar,
+                &version.id,
+                paths,
+            ));
+        } else {
+            warnings.push(
+                "Legacy online fixes (experimental) is enabled, but crab-legacy-fix.jar was not found."
+                    .to_string(),
+            );
+        }
+    }
     if !settings.use_default_jvm_args {
         let (clean_custom, stripped) = strip_conflicting_memory_args(&settings.jvm_args);
         if !stripped.is_empty() {

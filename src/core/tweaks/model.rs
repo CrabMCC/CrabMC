@@ -14,11 +14,17 @@ pub struct PerformanceTweaks {
     pub use_discrete_gpu: bool,
     #[serde(default)]
     pub use_zink: bool,
+    #[serde(default)]
+    pub legacy_online_fixes: bool,
 }
 
 impl PerformanceTweaks {
     pub fn any_enabled(&self) -> bool {
-        self.enable_gamemode || self.enable_mangohud || self.use_discrete_gpu || self.use_zink
+        self.enable_gamemode
+            || self.enable_mangohud
+            || self.use_discrete_gpu
+            || self.use_zink
+            || self.legacy_online_fixes
     }
 }
 

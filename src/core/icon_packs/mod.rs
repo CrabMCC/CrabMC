@@ -50,6 +50,7 @@ pub const THEMED_ICON_KEYS: &[&str] = &[
     "folder-plus",
     "folder",
     "info",
+    "languages",
     "layers",
     "layout-grid",
     "palette",
@@ -154,6 +155,11 @@ macro_rules! match_pack_icons {
                 "../../../assets/icons/ui/",
                 $dir,
                 "/icons/file-text.svg"
+            ))),
+            "languages" => Some(include_bytes!(concat!(
+                "../../../assets/icons/ui/",
+                $dir,
+                "/icons/languages.svg"
             ))),
             "flask-conical" => Some(include_bytes!(concat!(
                 "../../../assets/icons/ui/",

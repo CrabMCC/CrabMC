@@ -469,6 +469,7 @@ struct Hashes {
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct Index {
+    #[serde(default)]
     name: String,
     game: String,
     format_version: u32,
@@ -497,7 +498,7 @@ pub struct Pack {
     pub loader: Option<(ModloaderKind, String)>,
     pub icon: Option<Vec<u8>>,
     files: Vec<PackFile>,
-    prism_prefix: Option<String>,
+    override_prefixes: [String; 2],
 }
 
 fn safe_path(raw: &str) -> Result<PathBuf> {
@@ -553,7 +554,24 @@ fn entry(zip: &mut ZipArchive<File>, name: &str, limit: u64) -> Result<Option<Ve
 
 pub fn inspect(path: &Path) -> Result<Pack> {
     let mut zip = archive(path)?;
-    if let Some(raw) = entry(&mut zip, "modrinth.index.json", 8 * 1024 * 1024)? {
+    let archive_name = path
+        .file_stem()
+        .and_then(|name| name.to_str())
+        .map(str::trim)
+        .filter(|name| !name.is_empty())
+        .unwrap_or("Imported Instance");
+    let modrinth_index = zip
+        .file_names()
+        .filter(|name| {
+            (*name == "modrinth.index.json" || name.ends_with("/modrinth.index.json"))
+                && safe_path(name).is_ok()
+        })
+        .min_by_key(|name| name.matches('/').count())
+        .map(str::to_owned);
+    if let Some(index_path) = modrinth_index {
+        let raw = entry(&mut zip, &index_path, 8 * 1024 * 1024)?
+            .ok_or_else(|| error("Missing modrinth.index.json."))?;
+        let prefix = index_path.strip_suffix("modrinth.index.json").unwrap_or_default();
         let mut index: Index = serde_json::from_slice(&raw).map_err(error)?;
         if index.game != "minecraft" || index.format_version != 1 {
             return Err(error("Unsupported Modrinth pack format."));
@@ -572,24 +590,24 @@ pub fn inspect(path: &Path) -> Result<Pack> {
                 return Err(error("Multiple modloaders are not supported."));
             }
         }
-        let mut icon = None;
-        for name in [
-            "icon.png",
-            "client-overrides/icon.png",
-            "overrides/icon.png",
-        ] {
-            if let Some(data) = entry(&mut zip, name, ICON_LIMIT)? {
-                icon = Some(data);
-                break;
-            }
-        }
+        let overrides = format!("{prefix}overrides/");
+        let client_overrides = format!("{prefix}client-overrides/");
+        let icon = pack_icon(
+            &mut zip,
+            &[prefix, &client_overrides, &overrides],
+            &["icon", "logo"],
+        )?;
         return validate(Pack {
-            name: index.name,
+            name: if index.name.trim().is_empty() {
+                archive_name.to_owned()
+            } else {
+                index.name.trim().to_owned()
+            },
             minecraft,
             loader,
             icon,
             files: index.files,
-            prism_prefix: None,
+            override_prefixes: [overrides, client_overrides],
         });
     }
 
@@ -620,12 +638,12 @@ pub fn inspect(path: &Path) -> Result<Pack> {
         config_text
             .lines()
             .filter_map(|line| line.split_once('='))
-            .find(|(k, _)| *k == key)
+            .find(|(k, _)| k.trim().trim_start_matches('\u{feff}').eq_ignore_ascii_case(key))
             .map(|(_, v)| v.trim())
     };
     let name = setting("name")
         .filter(|s| !s.is_empty())
-        .unwrap_or("Imported Instance")
+        .unwrap_or(archive_name)
         .to_owned();
     let raw = entry(&mut zip, &format!("{prefix}mmc-pack.json"), 1024 * 1024)?
         .ok_or_else(|| error("Missing mmc-pack.json."))?;
@@ -664,23 +682,38 @@ pub fn inspect(path: &Path) -> Result<Pack> {
             )));
         }
     }
-    let icon = if let Some(key) = setting("iconKey").filter(|k| safe_version(k)) {
-        entry(&mut zip, &format!("{prefix}{key}.png"), ICON_LIMIT)?
-    } else {
-        None
-    };
-    let icon = match icon {
-        Some(data) => Some(data),
-        None => entry(&mut zip, &format!("{prefix}icon.png"), ICON_LIMIT)?,
-    };
+    let icons_folder = format!("{prefix}icons/");
+    let mut icon_names = Vec::with_capacity(3);
+    icon_names.extend(setting("iconKey").filter(|key| safe_version(key)));
+    icon_names.extend(["icon", "logo"]);
+    let icon = pack_icon(&mut zip, &[&prefix, &icons_folder], &icon_names)?;
     validate(Pack {
         name,
         minecraft,
         loader,
         icon,
         files: Vec::new(),
-        prism_prefix: Some(prefix),
+        override_prefixes: [format!("{prefix}.minecraft/"), format!("{prefix}minecraft/")],
     })
+}
+
+fn pack_icon(
+    zip: &mut ZipArchive<File>,
+    folders: &[&str],
+    names: &[&str],
+) -> Result<Option<Vec<u8>>> {
+    for name in names {
+        for folder in folders {
+            for extension in ["png", "jpg", "jpeg", "webp"] {
+                if let Some(bytes) = entry(zip, &format!("{folder}{name}.{extension}"), ICON_LIMIT)? {
+                    if image::guess_format(&bytes).is_ok() {
+                        return Ok(Some(bytes));
+                    }
+                }
+            }
+        }
+    }
+    Ok(None)
 }
 
 fn validate(pack: Pack) -> Result<Pack> {
@@ -869,14 +902,7 @@ where
         indeterminate: true,
     });
 
-    let prefixes = if let Some(prefix) = &pack.prism_prefix {
-        vec![
-            format!("{prefix}.minecraft/"),
-            format!("{prefix}minecraft/"),
-        ]
-    } else {
-        vec!["overrides/".into(), "client-overrides/".into()]
-    };
+    let prefixes = pack.override_prefixes.clone();
     let override_files = tokio::task::spawn_blocking(move || -> Result<Vec<String>> {
         let mut zip = archive(&source)?;
         let mut total = 0u64;
@@ -1221,6 +1247,28 @@ mod tests {
         "name":"Test Pack","game":"minecraft","formatVersion":1,
         "dependencies":{"minecraft":"1.20.1","fabric-loader":"0.16.10"},"files":[]
     }"#;
+
+    #[test]
+    fn zip_metadata_loads_the_prism_icon_from_the_icons_folder() {
+        let tmp = tempfile::tempdir().unwrap();
+        let bundle = tmp.path().join("Imported Pack.zip");
+        let mut icon = std::io::Cursor::new(Vec::new());
+        image::RgbaImage::from_pixel(2, 2, image::Rgba([24, 48, 72, 255]))
+            .write_to(&mut icon, image::ImageFormat::Png)
+            .unwrap();
+        make_zip(
+            &bundle,
+            &[
+                ("pack/instance.cfg", b"[General]\nName = The Modpack\niconKey=crest\n"),
+                ("pack/mmc-pack.json", br#"{"components":[{"uid":"net.minecraft","version":"1.20.1"}]}"#),
+                ("pack/icons/crest.png", icon.get_ref()),
+            ],
+        );
+
+        let pack = inspect(&bundle).unwrap();
+        assert_eq!(pack.name, "The Modpack");
+        assert_eq!(pack.icon.as_deref(), Some(icon.get_ref().as_slice()));
+    }
 
     #[test]
     fn exports_selected_files_and_importable_metadata_in_both_formats() {

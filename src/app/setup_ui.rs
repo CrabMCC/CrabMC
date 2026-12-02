@@ -141,48 +141,20 @@ pub(super) fn sync_setup_window(win: &FirstRunSetupWindow, svc: &Services) {
         };
         win.set_summary_java_label(java_summary);
 
-        let account_items: Vec<AccountItem> = guard
-            .accounts
-            .iter()
-            .map(|a| AccountItem {
-                id: SharedString::from(&a.id),
-                username: SharedString::from(&a.username),
-                kind: SharedString::from(a.kind.label()),
-                status: SharedString::from(
-                    if a.status == crab_launcher::core::auth::account::AccountStatus::Authenticated
-                        && a.is_token_expired()
-                    {
-                        "Refresh needed"
-                    } else {
-                        a.status.label()
-                    },
-                ),
-                is_default: a.is_default,
-                avatar: guard
-                    .account_avatars
-                    .get(&a.id)
-                    .map(|pixels| {
-                        let mut buf = slint::SharedPixelBuffer::<slint::Rgba8Pixel>::new(32, 32);
-                        buf.make_mut_bytes().copy_from_slice(pixels);
-                        Image::from_rgba8(buf)
-                    })
-                    .unwrap_or_default(),
-            })
-            .collect();
-        win.set_accounts(ModelRc::from(Rc::new(VecModel::from(account_items))));
-
-        let account_summary = if let Some(acc) = guard
-            .accounts
-            .iter()
-            .find(|a| a.is_default)
-            .or_else(|| guard.accounts.first())
-        {
-            SharedString::from(format!("{} ({})", acc.username, acc.kind.label()))
-        } else {
-            localization::message("Configure later")
-        };
-        win.set_summary_account_label(account_summary);
+        sync_setup_accounts(win, &guard);
     }
+}
+
+pub(super) fn sync_setup_accounts(win: &FirstRunSetupWindow, state: &AppState) {
+    win.set_accounts(account_items(state));
+    let account_summary = state
+        .accounts
+        .iter()
+        .find(|account| account.is_default)
+        .or_else(|| state.accounts.first())
+        .map(|account| SharedString::from(format!("{} ({})", account.username, account.kind.label())))
+        .unwrap_or_else(|| localization::message("Configure later"));
+    win.set_summary_account_label(account_summary);
 }
 
 fn persist_config_change(

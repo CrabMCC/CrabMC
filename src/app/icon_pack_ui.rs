@@ -87,6 +87,7 @@ pub(super) fn apply_icon_pack_to_global(theme_global: &Theme, pack_id: &str, use
     set_icon!("edit", set_icon_edit);
     set_icon!("external-link", set_icon_external_link);
     set_icon!("file-text", set_icon_file_text);
+    set_icon!("languages", set_icon_languages);
     set_icon!("flask-conical", set_icon_flask_conical);
     set_icon!("folder-plus", set_icon_folder_plus);
     set_icon!("folder", set_icon_folder);

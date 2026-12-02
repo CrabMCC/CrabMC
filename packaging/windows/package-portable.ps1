@@ -117,6 +117,11 @@ function Copy-VcRuntimeDlls {
 Copy-Item -Path $ResolvedBinary -Destination (Join-Path $PackageDir "crab-launcher.exe") -Force
 Copy-VcRuntimeDlls -ExePath $ResolvedBinary -DestDir $PackageDir
 
+$LegacyFixJar = Join-Path $RepoRoot "legacy-fix\build\libs\crab-legacy-fix.jar"
+if (Test-Path $LegacyFixJar) {
+    Copy-Item -Path $LegacyFixJar -Destination (Join-Path $PackageDir "crab-legacy-fix.jar") -Force
+}
+
 @(
     "Crab Launcher Portable Mode"
     ""

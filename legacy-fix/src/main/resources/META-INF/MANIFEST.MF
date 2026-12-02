@@ -1,0 +1,7 @@
+Manifest-Version: 1.0
+Premain-Class: crab.legacyfix.LegacyFixAgent
+Agent-Class: crab.legacyfix.LegacyFixAgent
+Can-Redefine-Classes: false
+Can-Retransform-Classes: true
+Implementation-Title: Crab Legacy Fix
+Implementation-Version: 0.1.0

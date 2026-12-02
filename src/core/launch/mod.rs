@@ -3,6 +3,7 @@ pub mod classpath;
 pub mod command_builder;
 pub mod console;
 pub mod environment;
+pub mod legacy_fix;
 pub mod planner;
 pub mod process;
 pub mod supervisor;

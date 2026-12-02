@@ -33,6 +33,11 @@ mkdir -p \
     "${PKG_DIR}/share/metainfo"
 
 install -m 0755 "${BINARY_PATH}" "${PKG_DIR}/crab-launcher"
+
+LEGACY_FIX_JAR="${REPO_ROOT}/legacy-fix/build/libs/crab-legacy-fix.jar"
+if [[ -f "${LEGACY_FIX_JAR}" ]]; then
+    install -m 0644 "${LEGACY_FIX_JAR}" "${PKG_DIR}/crab-legacy-fix.jar"
+fi
 install -m 0644 "${SCRIPT_DIR}/org.crablauncher.Crab.desktop" "${PKG_DIR}/share/applications/org.crablauncher.Crab.desktop"
 install -m 0644 "${SCRIPT_DIR}/org.crablauncher.Crab.png" "${PKG_DIR}/share/icons/hicolor/256x256/apps/org.crablauncher.Crab.png"
 install -m 0644 "${REPO_ROOT}/assets/branding/logo-icon.svg" "${PKG_DIR}/share/icons/hicolor/scalable/apps/org.crablauncher.Crab.svg"

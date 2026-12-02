@@ -1,0 +1,145 @@
+import { Theme } from "../../theme.slint";
+
+export component CrabCheckbox inherits Rectangle {
+    in-out property <bool> checked: false;
+    in property <string> label;
+    in property <bool> enabled: true;
+    in property <bool> model-controlled: false;
+    in property <bool> mixed: false;
+    in property <string> tooltip: "";
+
+    private property <bool> tip-shown: false;
+    private property <length> tip-x: 0px;
+    private property <length> tip-y: 0px;
+
+    callback toggled(bool);
+
+    function toggle() {
+        let next = root.mixed || !root.checked;
+        if (!root.model-controlled) { root.checked = next; }
+        root.toggled(next);
+    }
+
+    height: root.label == "" ? 16px : 28px;
+    width: root.label == "" ? 16px : self.preferred-width;
+    border-radius: Theme.radius-sm;
+    background: root.label == ""
+        ? transparent
+        : (touch.has-hover && root.enabled ? Theme.bg-interactive : transparent);
+
+    focus-scope := FocusScope {
+        enabled: root.enabled;
+        key-pressed(event) => {
+            if (event.text == Key.Return || event.text == " ") {
+                root.toggle();
+                return accept;
+            }
+            reject
+        }
+    }
+
+    tip-timer := Timer {
+        interval: 800ms;
+        running: touch.has-hover && !touch.pressed && root.tooltip != "" && !root.tip-shown;
+        triggered => {
+            root.tip-x = touch.mouse-x;
+            root.tip-y = touch.mouse-y;
+            root.tip-shown = true;
+            tip-popup.show();
+        }
+    }
+
+    touch := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: root.enabled ? pointer : default;
+        moved => {
+            root.tip-x = self.mouse-x;
+            root.tip-y = self.mouse-y;
+        }
+        clicked => {
+            if (root.tip-shown) {
+                root.tip-shown = false;
+                tip-popup.close();
+            }
+            root.toggle();
+        }
+        changed has-hover => {
+            if (!self.has-hover && root.tip-shown) {
+                root.tip-shown = false;
+                tip-popup.close();
+            }
+        }
+        changed pressed => {
+            if (self.pressed && root.tip-shown) {
+                root.tip-shown = false;
+                tip-popup.close();
+            }
+        }
+    }
+
+    HorizontalLayout {
+        padding-left: root.label == "" ? 0px : Theme.space-xs;
+        padding-right: root.label == "" ? 0px : Theme.space-sm;
+        spacing: root.label == "" ? 0px : Theme.space-sm;
+        alignment: start;
+
+        Rectangle {
+            width: 16px;
+            height: 16px;
+            y: (parent.height - self.height) / 2;
+            border-radius: 3px;
+            border-width: 1px;
+            background: root.checked || root.mixed ? Theme.accent : Theme.bg-primary;
+            border-color: focus-scope.has-focus
+                ? Theme.accent
+                : root.checked || root.mixed
+                    ? Theme.accent
+                    : Theme.border;
+
+            if root.checked || root.mixed: Text {
+                text: root.mixed ? "−" : "✓";
+                color: Theme.text-on-accent;
+                font-size: 11px;
+                font-weight: 700;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+        }
+
+        Text {
+            text: root.label;
+            font-size: Theme.font-md;
+            color: root.enabled ? Theme.text-primary : Theme.text-disabled;
+            vertical-alignment: center;
+        }
+    }
+
+    tip-popup := PopupWindow {
+        close-policy: no-auto-close;
+        x: root.tip-x + 12px;
+        y: root.tip-y + 18px;
+        width: tip-box.preferred-width;
+        height: tip-box.preferred-height;
+
+        tip-box := Rectangle {
+            border-radius: Theme.radius-sm;
+            background: Theme.bg-secondary;
+            border-width: 1px;
+            border-color: Theme.border;
+
+            HorizontalLayout {
+                padding-left: 8px;
+                padding-right: 8px;
+                padding-top: 4px;
+                padding-bottom: 4px;
+
+                Text {
+                    text: root.tooltip;
+                    font-size: 11px;
+                    color: Theme.text-primary;
+                    vertical-alignment: center;
+                }
+            }
+        }
+    }
+}

@@ -1,0 +1,52 @@
+plugins {
+    id 'java'
+}
+
+group = 'crab.legacyfix'
+version = '0.1.0'
+
+java {
+    sourceCompatibility = JavaVersion.VERSION_1_8
+    targetCompatibility = JavaVersion.VERSION_1_8
+}
+
+repositories {
+    mavenCentral()
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+    if (JavaVersion.current().isJava9Compatible()) {
+        options.release = 8
+    }
+}
+
+jar {
+    archiveFileName = 'crab-legacy-fix.jar'
+    manifest {
+        attributes(
+            'Premain-Class': 'crab.legacyfix.LegacyFixAgent',
+            'Agent-Class': 'crab.legacyfix.LegacyFixAgent',
+            'Can-Redefine-Classes': 'false',
+            'Can-Retransform-Classes': 'true',
+            'Implementation-Title': 'Crab Legacy Fix',
+            'Implementation-Version': project.version
+        )
+    }
+}
+
+test {
+    useJUnitPlatform()
+    // Fallback standalone test runner when running offline without JUnit dependencies
+    enabled = false
+}
+
+tasks.register('runSelfTests', JavaExec) {
+    dependsOn compileTestJava
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'crab.legacyfix.LegacyFixTests'
+}
+
+tasks.named('check') {
+    dependsOn 'runSelfTests'
+}

@@ -393,16 +393,24 @@ pub struct AppearanceSettings {
     pub compact_toolbar: bool,
     #[serde(default)]
     pub disable_special_effects: bool,
+    #[serde(default)]
+    pub use_native_window_decorations: bool,
     #[serde(default = "default_wallpaper_opacity")]
     pub wallpaper_opacity: u32,
+    #[serde(default = "default_skin_library_view_mode")]
+    pub skin_library_view_mode: String,
 }
 
 fn default_wallpaper_opacity() -> u32 {
     100
 }
 
+fn default_skin_library_view_mode() -> String {
+    "list".to_string()
+}
+
 fn default_theme_id() -> String {
-    "crab-dark".to_string()
+    "crab-light".to_string()
 }
 
 fn default_icon_pack_id() -> String {
@@ -429,7 +437,9 @@ impl Default for AppearanceSettings {
             show_toolbar_labels: true,
             compact_toolbar: false,
             disable_special_effects: false,
+            use_native_window_decorations: false,
             wallpaper_opacity: default_wallpaper_opacity(),
+            skin_library_view_mode: default_skin_library_view_mode(),
         }
     }
 }
