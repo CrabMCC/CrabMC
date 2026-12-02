@@ -9,8 +9,6 @@
   <a href="https://slint.dev/"><img src="https://img.shields.io/badge/Slint-1.19-2379F4?style=flat&logoColor=white" alt="Slint" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-GPL--3.0-blue?style=flat" alt="License: GPL-3.0" /></a>
   <img src="https://img.shields.io/badge/Platform-Windows%20%7C%20Linux-lightgrey?style=flat" alt="Platform: Windows | Linux" />
-  <a href="https://github.com/vegecederi/crablauncher/releases"><img src="https://img.shields.io/github/v/release/vegecederi/crablauncher?include_prereleases&style=flat&label=Release" alt="Latest Release" /></a>
-  <a href="https://github.com/vegecederi/crablauncher/stargazers"><img src="https://img.shields.io/github/stars/vegecederi/crablauncher?style=flat&label=Stars" alt="GitHub Stars" /></a>
 </p>
 
 </div>
