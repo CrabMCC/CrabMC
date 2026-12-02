@@ -166,6 +166,7 @@ pub(super) fn show_centered_over(
     }
     position_over_parent_before_show(child, parent, logical_width, logical_height);
     let _ = child.show();
+    super::window_sizes::apply_min_size(child);
 }
 
 pub(super) fn present_if_visible(window: &slint::Window) -> bool {
@@ -205,6 +206,7 @@ pub(super) fn show_centered_on_screen(
         super::window_sizes::saved_size(key).unwrap_or((logical_width, logical_height));
     position_on_screen_before_show(win, key, logical_width, logical_height, saved_position);
     let _ = win.show();
+    super::window_sizes::apply_min_size(win);
 }
 
 fn read_window_outer_rect(win: &slint::Window) -> (i32, i32, i32, i32, f32) {

@@ -117,9 +117,14 @@ function Copy-VcRuntimeDlls {
 Copy-Item -Path $ResolvedBinary -Destination (Join-Path $PackageDir "crab-launcher.exe") -Force
 Copy-VcRuntimeDlls -ExePath $ResolvedBinary -DestDir $PackageDir
 
-$LegacyFixJar = Join-Path $RepoRoot "legacy-fix\build\libs\crab-legacy-fix.jar"
+$LegacyFixJar = Join-Path $RepoRoot "assets\tweaks\legacy-fix\crab-legacy-fix.jar"
 if (Test-Path $LegacyFixJar) {
     Copy-Item -Path $LegacyFixJar -Destination (Join-Path $PackageDir "crab-legacy-fix.jar") -Force
+}
+
+$LocalSkinsJar = Join-Path $RepoRoot "assets\tweaks\local-skins\crab-local-skins.jar"
+if (Test-Path $LocalSkinsJar) {
+    Copy-Item -Path $LocalSkinsJar -Destination (Join-Path $PackageDir "crab-local-skins.jar") -Force
 }
 
 @(

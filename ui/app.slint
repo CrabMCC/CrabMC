@@ -429,6 +429,7 @@ export component MainWindow inherits Window {
         root.show-help-menu = !root.show-help-menu;
     }
     callback accounts-clicked();
+    callback manage-skins-clicked();
     callback open-system-folder(string); // "launcher" | "instances" | "libraries" | "assets" | "runtimes" | "logs"
     callback select-account(string);
     callback select-account-by-index(int);
@@ -1731,9 +1732,9 @@ export component MainWindow inherits Window {
             for acc[idx] in root.accounts: ContextMenuItem {
                 text: acc.username;
                 shortcut: idx < 9 ? "Ctrl+" + (idx + 1) : idx == 9 ? "Ctrl+0" : "";
-                icon: acc.kind == "Offline" ? Theme.offline-account-avatar
-                    : acc.avatar.width > 0 ? acc.avatar : Theme.icon-user;
-                preserve-icon-colors: acc.kind == "Offline" || acc.avatar.width > 0;
+                icon: acc.avatar.width > 0 ? acc.avatar
+                    : acc.kind == "Offline" ? Theme.offline-account-avatar : Theme.icon-user;
+                preserve-icon-colors: acc.avatar.width > 0 || acc.kind == "Offline";
                 pixelated-icon: self.preserve-icon-colors;
                 selected: acc.is-default;
                 clicked => {
@@ -1743,6 +1744,15 @@ export component MainWindow inherits Window {
             }
 
             if root.accounts.length > 0: ContextMenuDivider { }
+
+            if root.accounts.length > 0: ContextMenuItem {
+                text: @tr("Manage Skins");
+                icon: Theme.icon-palette;
+                clicked => {
+                    root.show-accounts-menu = false;
+                    root.manage-skins-clicked();
+                }
+            }
 
             ContextMenuItem {
                 text: @tr("Manage Accounts");

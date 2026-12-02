@@ -571,7 +571,9 @@ pub fn inspect(path: &Path) -> Result<Pack> {
     if let Some(index_path) = modrinth_index {
         let raw = entry(&mut zip, &index_path, 8 * 1024 * 1024)?
             .ok_or_else(|| error("Missing modrinth.index.json."))?;
-        let prefix = index_path.strip_suffix("modrinth.index.json").unwrap_or_default();
+        let prefix = index_path
+            .strip_suffix("modrinth.index.json")
+            .unwrap_or_default();
         let mut index: Index = serde_json::from_slice(&raw).map_err(error)?;
         if index.game != "minecraft" || index.format_version != 1 {
             return Err(error("Unsupported Modrinth pack format."));
@@ -638,7 +640,11 @@ pub fn inspect(path: &Path) -> Result<Pack> {
         config_text
             .lines()
             .filter_map(|line| line.split_once('='))
-            .find(|(k, _)| k.trim().trim_start_matches('\u{feff}').eq_ignore_ascii_case(key))
+            .find(|(k, _)| {
+                k.trim()
+                    .trim_start_matches('\u{feff}')
+                    .eq_ignore_ascii_case(key)
+            })
             .map(|(_, v)| v.trim())
     };
     let name = setting("name")
@@ -693,7 +699,10 @@ pub fn inspect(path: &Path) -> Result<Pack> {
         loader,
         icon,
         files: Vec::new(),
-        override_prefixes: [format!("{prefix}.minecraft/"), format!("{prefix}minecraft/")],
+        override_prefixes: [
+            format!("{prefix}.minecraft/"),
+            format!("{prefix}minecraft/"),
+        ],
     })
 }
 
@@ -705,7 +714,8 @@ fn pack_icon(
     for name in names {
         for folder in folders {
             for extension in ["png", "jpg", "jpeg", "webp"] {
-                if let Some(bytes) = entry(zip, &format!("{folder}{name}.{extension}"), ICON_LIMIT)? {
+                if let Some(bytes) = entry(zip, &format!("{folder}{name}.{extension}"), ICON_LIMIT)?
+                {
                     if image::guess_format(&bytes).is_ok() {
                         return Ok(Some(bytes));
                     }
@@ -1259,8 +1269,14 @@ mod tests {
         make_zip(
             &bundle,
             &[
-                ("pack/instance.cfg", b"[General]\nName = The Modpack\niconKey=crest\n"),
-                ("pack/mmc-pack.json", br#"{"components":[{"uid":"net.minecraft","version":"1.20.1"}]}"#),
+                (
+                    "pack/instance.cfg",
+                    b"[General]\nName = The Modpack\niconKey=crest\n",
+                ),
+                (
+                    "pack/mmc-pack.json",
+                    br#"{"components":[{"uid":"net.minecraft","version":"1.20.1"}]}"#,
+                ),
                 ("pack/icons/crest.png", icon.get_ref()),
             ],
         );

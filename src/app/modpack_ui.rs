@@ -338,7 +338,11 @@ fn inspect(win: &AddInstanceWindow, svc: &Services, browse: bool) {
             let Some(path) = path else { return Ok(None) };
             let pack = modpack::inspect(&path)?;
             let icon = pack.icon.as_deref().and_then(decode_icon).map(|buffer| {
-                SharedPixelBuffer::clone_from_slice(buffer.as_raw(), buffer.width(), buffer.height())
+                SharedPixelBuffer::clone_from_slice(
+                    buffer.as_raw(),
+                    buffer.width(),
+                    buffer.height(),
+                )
             });
             Ok(Some((path, pack, icon)))
         })

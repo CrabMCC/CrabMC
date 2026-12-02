@@ -4,6 +4,7 @@ pub mod command_builder;
 pub mod console;
 pub mod environment;
 pub mod legacy_fix;
+pub mod local_skins;
 pub mod planner;
 pub mod process;
 pub mod supervisor;

@@ -3191,3 +3191,27 @@ msgstr "Correções online (experimental)"
 
 msgid "Restores discontinued online services, including skins and capes, in legacy Minecraft versions."
 msgstr "Restaura serviços online descontinuados, incluindo skins e capas, em versões antigas do Minecraft."
+
+msgid "Import Cape PNG"
+msgstr "Importar Capa PNG"
+
+msgid "Imported cape '{0}'."
+msgstr "Capa '{0}' importada."
+
+msgid "Cape associated with this skin."
+msgstr "Capa associada a esta skin."
+
+msgid "Removed cape from this skin."
+msgstr "Capa removida desta skin."
+
+msgid "Override Global Legacy Tweaks"
+msgstr "Sobrescrever ajustes legados globais"
+
+msgid "Override Default Account"
+msgstr "Sobrescrever conta padrão"
+
+msgid "When disabled, this instance uses the global default account."
+msgstr "Quando desativado, esta instância usa a conta padrão global."
+
+msgid "No accounts configured. Add a Microsoft or Offline account in Settings → Accounts."
+msgstr "Nenhuma conta configurada. Adicione uma conta Microsoft ou Offline em Configurações → Contas."

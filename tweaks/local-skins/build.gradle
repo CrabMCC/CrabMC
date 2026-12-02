@@ -1,0 +1,60 @@
+plugins {
+    id 'java'
+}
+
+group = 'crab.localskins'
+version = '0.1.0'
+
+java {
+    sourceCompatibility = JavaVersion.VERSION_1_8
+    targetCompatibility = JavaVersion.VERSION_1_8
+}
+
+repositories {
+    mavenCentral()
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+    if (JavaVersion.current().isJava9Compatible()) {
+        options.release = 8
+    }
+}
+
+jar {
+    archiveFileName = 'crab-local-skins.jar'
+    manifest {
+        attributes(
+            'Premain-Class': 'crab.localskins.LocalSkinsAgent',
+            'Agent-Class': 'crab.localskins.LocalSkinsAgent',
+            'Can-Redefine-Classes': 'false',
+            'Can-Retransform-Classes': 'true',
+            'Implementation-Title': 'Crab Local Skins',
+            'Implementation-Version': project.version
+        )
+    }
+}
+
+test {
+    enabled = false
+}
+
+tasks.register('runSelfTests', JavaExec) {
+    dependsOn compileTestJava
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'crab.localskins.LocalSkinsTests'
+}
+
+tasks.named('check') {
+    dependsOn 'runSelfTests'
+}
+
+tasks.register('copyJarToAssets', Copy) {
+    dependsOn jar
+    from layout.buildDirectory.file('libs/crab-local-skins.jar')
+    into file('../../assets/tweaks/local-skins')
+}
+
+tasks.named('build') {
+    finalizedBy 'copyJarToAssets'
+}

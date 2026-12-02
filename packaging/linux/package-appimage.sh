@@ -36,9 +36,14 @@ mkdir -p \
 
 install -m 0755 "${BINARY_PATH}" "${APPDIR}/usr/bin/crab-launcher"
 
-LEGACY_FIX_JAR="${REPO_ROOT}/legacy-fix/build/libs/crab-legacy-fix.jar"
+LEGACY_FIX_JAR="${REPO_ROOT}/assets/tweaks/legacy-fix/crab-legacy-fix.jar"
 if [[ -f "${LEGACY_FIX_JAR}" ]]; then
     install -m 0644 "${LEGACY_FIX_JAR}" "${APPDIR}/usr/bin/crab-legacy-fix.jar"
+fi
+
+LOCAL_SKINS_JAR="${REPO_ROOT}/assets/tweaks/local-skins/crab-local-skins.jar"
+if [[ -f "${LOCAL_SKINS_JAR}" ]]; then
+    install -m 0644 "${LOCAL_SKINS_JAR}" "${APPDIR}/usr/bin/crab-local-skins.jar"
 fi
 
 # Empacota bibliotecas opcionais de entrada X11 como fallback no AppImage (usadas apenas

@@ -41,7 +41,7 @@ export component AddInstanceWindow inherits Window {
     default-font-family: Theme.font-family;
     preferred-width: root.active-source == 2 ? 860px : 720px;
     preferred-height: 720px;
-    min-width: 690px;
+    min-width: root.active-source == 2 ? 780px : 700px;
     min-height: 620px;
     background: Theme.bg-primary;
 

@@ -4,13 +4,14 @@ use crate::app::{
     DropdownOption, MainWindow, Services, SettingsWindow, SkinLibraryItem, SkinManagerWindow,
     TaskProgressWindow, Theme, ThemeBroadcaster,
 };
+use crab_launcher::core::auth::account::AccountKind;
 use crab_launcher::core::auth::skin_renderer::{
     placeholder_mannequin_skin, render_cape_thumbnail, render_skin_card_thumbnail,
     shortest_angle_delta_deg, PreviewCamera, RenderedFrame, SkinPreviewRenderer,
 };
 use crab_launcher::core::auth::skins::{
-    decode_cape_png, is_valid_microsoft_account, sha256_hex, validate_skin_png, LocalSkinEntry,
-    MinecraftProfileState, SkinLibrary, SkinVariant,
+    decode_cape_png, is_valid_microsoft_account, sha256_hex, validate_skin_png, CapeLibrary,
+    LocalCapeEntry, LocalSkinEntry, MinecraftProfileState, SkinLibrary, SkinVariant,
 };
 use crab_launcher::error::LauncherError;
 use image::RgbaImage;
@@ -52,11 +53,16 @@ struct SkinManagerUi {
 
     account_id: String,
     account_username: String,
+    account_kind: AccountKind,
     profile: Option<MinecraftProfileState>,
     active_skin_sha256: Option<String>,
     active_skin_image: Option<RgbaImage>,
+    equipped_local_skin_id: Option<String>,
+    equipped_local_cape_id: Option<String>,
+    equipped_variant: SkinVariant,
     local_skins: Vec<LocalSkinEntry>,
     local_skin_images: HashMap<String, RgbaImage>,
+    local_capes: Vec<LocalCapeEntry>,
     cape_images: HashMap<String, RgbaImage>,
 
     selected_skin_id: Option<String>,
@@ -94,11 +100,16 @@ pub(crate) fn wire(
             pending_delete_skin_id: None,
             account_id: String::new(),
             account_username: String::new(),
+            account_kind: AccountKind::Microsoft,
             profile: None,
             active_skin_sha256: None,
             active_skin_image: None,
+            equipped_local_skin_id: None,
+            equipped_local_cape_id: None,
+            equipped_variant: SkinVariant::Classic,
             local_skins: Vec::new(),
             local_skin_images: HashMap::new(),
+            local_capes: Vec::new(),
             cape_images: HashMap::new(),
             selected_skin_id: None,
             selected_variant: SkinVariant::Classic,
@@ -113,6 +124,20 @@ pub(crate) fn wire(
     settings.on_manage_skins_clicked(move |account_id| {
         let id = account_id.to_string();
         with_ui(|ui| ui.open_for_account(&id));
+    });
+
+    let services_for_main = services.clone();
+    main.on_manage_skins_clicked(move || {
+        let active_id = services_for_main.state.lock().ok().and_then(|g| {
+            g.accounts
+                .iter()
+                .find(|a| a.is_default)
+                .or_else(|| g.accounts.first())
+                .map(|a| a.id.clone())
+        });
+        if let Some(id) = active_id {
+            with_ui(|ui| ui.open_for_account(&id));
+        }
     });
 }
 
@@ -129,6 +154,7 @@ impl SkinManagerUi {
             self.themes.set_skin_manager(win.as_weak());
             self.themes
                 .apply_cached_to_theme(&win.global::<Theme>(), false);
+            window_sizes::remember(win.window(), "skin-manager");
             wire_window_callbacks(&win);
             self.window = Some(win);
         }
@@ -187,10 +213,25 @@ impl SkinManagerUi {
             let view_mode = g.config.appearance.skin_library_view_mode.clone();
             g.accounts
                 .iter()
-                .find(|a| a.id == account_id && is_valid_microsoft_account(a))
-                .map(|a| (a.id.clone(), a.username.clone(), view_mode))
+                .find(|a| {
+                    a.id == account_id
+                        && (a.kind == AccountKind::Offline || is_valid_microsoft_account(a))
+                })
+                .map(|a| {
+                    (
+                        a.id.clone(),
+                        a.username.clone(),
+                        a.kind,
+                        a.local_skin_id.clone(),
+                        a.local_skin_variant.clone(),
+                        a.local_cape_id.clone(),
+                        view_mode,
+                    )
+                })
         });
-        let Some((id, username, view_mode)) = account_info else {
+        let Some((id, username, kind, local_skin_id, local_skin_variant, local_cape_id, view_mode)) =
+            account_info
+        else {
             return;
         };
 
@@ -198,22 +239,36 @@ impl SkinManagerUi {
             return;
         }
 
+        let is_offline = kind == AccountKind::Offline;
         self.cancel_active_op();
         self.cancel_camera_transition();
         self.pending_delete_skin_id = None;
         self.account_id = id.clone();
         self.account_username = username.clone();
+        self.account_kind = kind;
         self.profile = None;
         self.active_skin_sha256 = None;
         self.active_skin_image = None;
+        self.equipped_local_skin_id = if is_offline { local_skin_id } else { None };
+        self.equipped_local_cape_id = if is_offline { local_cape_id } else { None };
+        self.local_capes.clear();
         self.cape_images.clear();
         self.selected_skin_id = None;
         self.selected_cape_id = None;
-        self.selected_variant = SkinVariant::Classic;
+        self.selected_variant = if is_offline {
+            local_skin_variant
+                .as_deref()
+                .map(SkinVariant::from_api)
+                .unwrap_or(SkinVariant::Classic)
+        } else {
+            SkinVariant::Classic
+        };
+        self.equipped_variant = self.selected_variant;
         self.camera = PreviewCamera::default();
 
         if let Some(win) = &self.window {
             let normalized_mode = if view_mode == "grid" { "grid" } else { "list" };
+            win.set_is_offline_account(is_offline);
             win.set_library_view_mode(SharedString::from(normalized_mode));
             win.set_notice_text(SharedString::new());
             win.set_notice_kind(SharedString::from("info"));
@@ -221,8 +276,9 @@ impl SkinManagerUi {
             win.set_import_input(SharedString::new());
             win.set_editing_skin_id(SharedString::new());
             win.set_editing_skin_name(SharedString::new());
-            win.set_selected_variant(SharedString::from("Classic"));
+            win.set_selected_variant(SharedString::from(self.selected_variant.label()));
             win.set_can_apply_skin(false);
+            win.set_can_equip_cape(false);
             win.set_has_capes(false);
             win.set_has_cape_preview(false);
             win.set_equipped_cape_id(SharedString::new());
@@ -231,7 +287,7 @@ impl SkinManagerUi {
             win.set_selected_cape_icon(win.global::<Theme>().get_icon_x());
             win.set_selected_skin_id(SharedString::new());
 
-            if let Some(sw) = self.settings.upgrade() {
+            if let Some(sw) = self.settings.upgrade().filter(|w| w.window().is_visible()) {
                 window_positioning::show_centered_over(win.window(), sw.window(), 900.0, 620.0);
             } else if let Some(mw) = self.main.upgrade() {
                 window_positioning::show_centered_over(win.window(), mw.window(), 900.0, 620.0);
@@ -241,7 +297,11 @@ impl SkinManagerUi {
         }
 
         self.render_preview();
-        self.load_profile_and_library();
+        if is_offline {
+            self.load_offline_library();
+        } else {
+            self.load_profile_and_library();
+        }
     }
 
     fn set_library_view_mode(&self, mode: String) {
@@ -315,8 +375,7 @@ impl SkinManagerUi {
         let raw_t = (elapsed_ms / tr.duration_ms).clamp(0.0, 1.0);
         // Smooth cubic ease-out
         let eased_t = 1.0 - (1.0 - raw_t).powi(3);
-        self.camera =
-            PreviewCamera::lerp_angles(tr.start, tr.target_yaw, tr.target_pitch, eased_t);
+        self.camera = PreviewCamera::lerp_angles(tr.start, tr.target_yaw, tr.target_pitch, eased_t);
         self.render_preview();
 
         if raw_t >= 1.0 {
@@ -430,9 +489,152 @@ impl SkinManagerUi {
         }
     }
 
+    fn load_offline_library(&mut self) {
+        let account_id = self.account_id.clone();
+        let services = self.services.clone();
+
+        services.rt.clone().spawn(async move {
+            let skin_library = SkinLibrary::new(services.paths.clone());
+            let cape_library = CapeLibrary::new(services.paths.clone());
+
+            let entries: Vec<LocalSkinEntry> =
+                skin_library.load_entries().await.unwrap_or_default();
+            let mut decoded_locals: HashMap<String, RgbaImage> = HashMap::new();
+            for entry in &entries {
+                let path = skin_library.skin_file_path(entry);
+                if let Ok(bytes) = tokio::fs::read(&path).await {
+                    if let Ok(img) = validate_skin_png(&bytes) {
+                        decoded_locals.insert(entry.id.clone(), img);
+                    }
+                }
+            }
+
+            let capes: Vec<LocalCapeEntry> = cape_library.load_entries().await.unwrap_or_default();
+            let mut decoded_capes: HashMap<String, RgbaImage> = HashMap::new();
+            for cape in &capes {
+                let path = cape_library.cape_file_path(cape);
+                if let Ok(bytes) = tokio::fs::read(&path).await {
+                    if let Ok(img) = decode_cape_png(&bytes) {
+                        decoded_capes.insert(cape.id.clone(), img);
+                    }
+                }
+            }
+
+            let _ = slint::invoke_from_event_loop(move || {
+                with_ui(|ui| {
+                    if ui.account_id != account_id || ui.account_kind != AccountKind::Offline {
+                        return;
+                    }
+                    ui.local_skins = entries;
+                    ui.local_skin_images = decoded_locals;
+                    ui.local_capes = capes;
+                    ui.cape_images = decoded_capes;
+
+                    if let Some(ref equipped_id) = ui.equipped_local_skin_id.clone() {
+                        if let Some(matched) = ui.local_skins.iter().find(|s| s.id == *equipped_id)
+                        {
+                            ui.selected_skin_id = Some(matched.id.clone());
+                            ui.active_skin_image = ui.local_skin_images.get(&matched.id).cloned();
+                            if matched.cape_id.is_some() {
+                                ui.selected_cape_id = matched.cape_id.clone();
+                            } else {
+                                ui.selected_cape_id = ui.equipped_local_cape_id.clone();
+                            }
+                        } else {
+                            ui.selected_cape_id = ui.equipped_local_cape_id.clone();
+                        }
+                    } else {
+                        ui.selected_cape_id = ui.equipped_local_cape_id.clone();
+                    }
+
+                    // Ensure selected_cape_id still exists in local_capes
+                    if let Some(ref cid) = ui.selected_cape_id {
+                        if !ui.local_capes.iter().any(|c| c.id == *cid) {
+                            ui.selected_cape_id = None;
+                        }
+                    }
+
+                    ui.sync_library_model();
+                    ui.sync_capes_model();
+                    ui.sync_selection_ui();
+                    ui.render_preview();
+                });
+            });
+        });
+    }
+
+    fn import_cape_png_file(&mut self) {
+        if self.account_kind != AccountKind::Offline {
+            return;
+        }
+        let services = self.services.clone();
+        let account_id = self.account_id.clone();
+
+        services.rt.clone().spawn(async move {
+            let picked = tokio::task::spawn_blocking(|| {
+                pick_file_with_filter("Import Cape PNG", "PNG Images|*.png")
+            })
+            .await
+            .ok()
+            .flatten();
+
+            let Some(path) = picked else {
+                return;
+            };
+
+            let cape_library = CapeLibrary::new(services.paths.clone());
+            let result = async {
+                let entry = cape_library.import_from_file(&path).await?;
+                let cape_path = cape_library.cape_file_path(&entry);
+                let bytes =
+                    tokio::fs::read(&cape_path)
+                        .await
+                        .map_err(|source| LauncherError::Io {
+                            path: cape_path,
+                            source,
+                        })?;
+                let img = decode_cape_png(&bytes)?;
+                Ok::<_, LauncherError>((entry, img))
+            }
+            .await;
+
+            let _ = slint::invoke_from_event_loop(move || {
+                with_ui(|ui| {
+                    if ui.account_id != account_id || ui.account_kind != AccountKind::Offline {
+                        return;
+                    }
+                    match result {
+                        Ok((entry, img)) => {
+                            let cape_id = entry.id.clone();
+                            let cape_name = entry.name.clone();
+                            ui.cape_images.insert(cape_id.clone(), img);
+                            if !ui.local_capes.iter().any(|c| c.id == cape_id) {
+                                ui.local_capes.push(entry);
+                            }
+                            ui.selected_cape_id = Some(cape_id);
+                            ui.sync_capes_model();
+                            ui.sync_selection_ui();
+                            ui.render_preview();
+                            ui.animate_camera_to(
+                                PreviewCamera::BACK_YAW,
+                                PreviewCamera::BACK_PITCH,
+                            );
+                            ui.show_notice(
+                                "success",
+                                localization::template("Imported cape '{0}'.", &[&cape_name]),
+                            );
+                        }
+                        Err(error) => {
+                            ui.show_notice("error", SharedString::from(error.to_string()));
+                        }
+                    }
+                });
+            });
+        });
+    }
+
     fn load_profile_and_library(&mut self) {
-        let cancel =
-            self.show_progress("Loading Minecraft Profile", "Fetching skin and capes...");
+        let cancel = self.show_progress("Loading Minecraft Profile", "Fetching skin and capes...");
         let account_id = self.account_id.clone();
         let services = self.services.clone();
 
@@ -515,13 +717,13 @@ impl SkinManagerUi {
                                     ui.local_skins.iter().find(|s| s.sha256 == *hash)
                                 {
                                     ui.selected_skin_id = Some(matched.id.clone());
+                                    if matched.cape_id.is_some() {
+                                        ui.selected_cape_id = matched.cape_id.clone();
+                                    }
                                 }
                             }
                             ui.refresh_account_header_avatar();
-                            update_account_avatar_views(
-                                ui.services.clone(),
-                                Some(ui.main.clone()),
-                            );
+                            update_account_avatar_views(ui.services.clone(), Some(ui.main.clone()));
                         }
                         Err(LauncherError::Cancelled) => {}
                         Err(error) => {
@@ -732,10 +934,7 @@ impl SkinManagerUi {
                             if !removed_name.is_empty() {
                                 ui.show_notice(
                                     "info",
-                                    localization::template(
-                                        "Removed skin '{0}'.",
-                                        &[&removed_name],
-                                    ),
+                                    localization::template("Removed skin '{0}'.", &[&removed_name]),
                                 );
                             }
                         }
@@ -748,7 +947,39 @@ impl SkinManagerUi {
         });
     }
 
+    fn equip_cape_locally(&mut self) {
+        let Some(skin_id) = self.selected_skin_id.clone() else {
+            return;
+        };
+        let chosen = self.selected_cape_id.clone();
+        if let Some(entry) = self.local_skins.iter_mut().find(|s| s.id == skin_id) {
+            entry.cape_id = chosen.clone();
+        }
+        let paths = self.services.paths.clone();
+        let chosen_for_save = chosen.clone();
+        self.services.rt.clone().spawn(async move {
+            let library = SkinLibrary::new(paths);
+            let _ = library.set_skin_cape(&skin_id, chosen_for_save).await;
+        });
+        self.sync_capes_model();
+        self.sync_selection_ui();
+        if chosen.is_some() {
+            self.show_notice(
+                "success",
+                localization::message("Cape associated with this skin."),
+            );
+        } else {
+            self.show_notice(
+                "info",
+                localization::message("Removed cape from this skin."),
+            );
+        }
+    }
+
     fn apply_selected_skin(&mut self) {
+        if !self.has_pending_changes() {
+            return;
+        }
         let Some(skin_id) = self.selected_skin_id.clone() else {
             return;
         };
@@ -757,8 +988,89 @@ impl SkinManagerUi {
         };
 
         let variant = self.selected_variant;
-        let cancel =
-            self.show_progress("Applying Skin", "Uploading skin to Minecraft Services...");
+        let desired_cape_id = self.selected_cape_id.clone();
+
+        if self.account_kind == AccountKind::Offline {
+            let services = self.services.clone();
+            let account_id = self.account_id.clone();
+
+            services.rt.clone().spawn(async move {
+                let library = SkinLibrary::new(services.paths.clone());
+                let path = library.skin_file_path(&entry);
+                let result = async {
+                    let bytes = tokio::fs::read(&path)
+                        .await
+                        .map_err(|source| LauncherError::Io { path, source })?;
+                    let img = validate_skin_png(&bytes)?;
+                    let _ = library.set_skin_variant(&entry.id, variant).await;
+                    let _ = library
+                        .set_skin_cape(&entry.id, desired_cape_id.clone())
+                        .await;
+                    services
+                        .account_manager
+                        .apply_offline_skin_and_cape(
+                            &account_id,
+                            Some(entry.id.clone()),
+                            variant,
+                            desired_cape_id.clone(),
+                            Some(&bytes),
+                        )
+                        .await?;
+                    reload_account_state(&services).await;
+                    Ok::<_, LauncherError>((entry.id, desired_cape_id, img))
+                }
+                .await;
+
+                let _ = slint::invoke_from_event_loop(move || {
+                    with_ui(|ui| {
+                        if ui.account_id != account_id {
+                            return;
+                        }
+                        match result {
+                            Ok((applied_skin_id, applied_cape_id, img)) => {
+                                if let Some(entry) =
+                                    ui.local_skins.iter_mut().find(|s| s.id == applied_skin_id)
+                                {
+                                    entry.variant = variant;
+                                    entry.cape_id = applied_cape_id.clone();
+                                }
+                                ui.equipped_local_skin_id = Some(applied_skin_id);
+                                ui.equipped_local_cape_id = applied_cape_id;
+                                ui.equipped_variant = variant;
+                                ui.active_skin_image = Some(img);
+                                ui.refresh_account_header_avatar();
+                                update_account_avatar_views(
+                                    ui.services.clone(),
+                                    Some(ui.main.clone()),
+                                );
+                                ui.sync_library_model();
+                                ui.sync_capes_model();
+                                ui.sync_selection_ui();
+                                ui.render_preview();
+                                ui.cancel_camera_transition();
+                                if let Some(win) = &ui.window {
+                                    window_sizes::hide(win.window());
+                                }
+                            }
+                            Err(error) => {
+                                ui.show_notice("error", SharedString::from(error.to_string()));
+                            }
+                        }
+                    });
+                });
+            });
+            return;
+        }
+
+        let has_capes = self.profile.as_ref().is_some_and(|p| !p.capes.is_empty());
+        let current_equipped_cape = self
+            .profile
+            .as_ref()
+            .and_then(|p| p.active_cape())
+            .map(|c| c.id.clone());
+        let should_update_cape = has_capes && desired_cape_id != current_equipped_cape;
+
+        let cancel = self.show_progress("Applying Skin", "Uploading skin to Minecraft Services...");
         let services = self.services.clone();
         let account_id = self.account_id.clone();
 
@@ -771,11 +1083,20 @@ impl SkinManagerUi {
                     .map_err(|source| LauncherError::Io { path, source })?;
                 let hash = sha256_hex(&bytes);
                 let img = validate_skin_png(&bytes)?;
-                let profile = services
+                let mut profile = services
                     .account_manager
                     .upload_account_skin(&account_id, &bytes, variant, &cancel)
                     .await?;
                 let _ = library.set_skin_variant(&entry.id, variant).await;
+                let _ = library
+                    .set_skin_cape(&entry.id, desired_cape_id.clone())
+                    .await;
+                if should_update_cape {
+                    profile = services
+                        .account_manager
+                        .set_account_cape(&account_id, desired_cape_id.as_deref(), &cancel)
+                        .await?;
+                }
                 reload_account_state(&services).await;
                 Ok::<_, LauncherError>((profile, hash, img))
             }
@@ -789,15 +1110,23 @@ impl SkinManagerUi {
                     ui.finish_progress();
                     match result {
                         Ok((profile, hash, img)) => {
+                            if let Some(ref sel_id) = ui.selected_skin_id {
+                                if let Some(entry) =
+                                    ui.local_skins.iter_mut().find(|s| s.id == *sel_id)
+                                {
+                                    entry.variant = profile.active_skin_variant;
+                                    entry.cape_id = profile.active_cape().map(|c| c.id.clone());
+                                }
+                            }
+                            ui.selected_variant = profile.active_skin_variant;
+                            ui.selected_cape_id = profile.active_cape().map(|c| c.id.clone());
                             ui.profile = Some(profile);
                             ui.active_skin_sha256 = Some(hash);
                             ui.active_skin_image = Some(img);
                             ui.refresh_account_header_avatar();
-                            update_account_avatar_views(
-                                ui.services.clone(),
-                                Some(ui.main.clone()),
-                            );
+                            update_account_avatar_views(ui.services.clone(), Some(ui.main.clone()));
                             ui.sync_library_model();
+                            ui.sync_capes_model();
                             ui.sync_selection_ui();
                             ui.render_preview();
                             ui.cancel_camera_transition();
@@ -816,8 +1145,70 @@ impl SkinManagerUi {
     }
 
     fn reset_default_skin(&mut self) {
-        let cancel =
-            self.show_progress("Restoring Default Skin", "Updating Minecraft profile...");
+        if self.account_kind == AccountKind::Offline {
+            let services = self.services.clone();
+            let account_id = self.account_id.clone();
+
+            services.rt.clone().spawn(async move {
+                let result = async {
+                    services
+                        .account_manager
+                        .apply_offline_skin_and_cape(
+                            &account_id,
+                            None,
+                            SkinVariant::Classic,
+                            None,
+                            None,
+                        )
+                        .await?;
+                    reload_account_state(&services).await;
+                    Ok::<_, LauncherError>(())
+                }
+                .await;
+
+                let _ = slint::invoke_from_event_loop(move || {
+                    with_ui(|ui| {
+                        if ui.account_id != account_id {
+                            return;
+                        }
+                        match result {
+                            Ok(()) => {
+                                ui.selected_variant = SkinVariant::Classic;
+                                ui.equipped_variant = SkinVariant::Classic;
+                                ui.equipped_local_skin_id = None;
+                                ui.equipped_local_cape_id = None;
+                                ui.active_skin_image = None;
+                                ui.selected_skin_id = None;
+                                ui.selected_cape_id = None;
+                                ui.refresh_account_header_avatar();
+                                update_account_avatar_views(
+                                    ui.services.clone(),
+                                    Some(ui.main.clone()),
+                                );
+                                ui.sync_library_model();
+                                ui.sync_capes_model();
+                                ui.sync_selection_ui();
+                                ui.render_preview();
+                                ui.animate_camera_to(
+                                    PreviewCamera::FRONT_YAW,
+                                    PreviewCamera::FRONT_PITCH,
+                                );
+                                ui.show_notice(
+                                    "success",
+                                    localization::message("Restored default Minecraft skin."),
+                                );
+                            }
+                            Err(error) => {
+                                ui.show_notice("error", SharedString::from(error.to_string()));
+                            }
+                        }
+                    });
+                });
+            });
+            return;
+        }
+
+        let cancel = self.show_progress("Restoring Default Skin", "Updating Minecraft profile...");
         let services = self.services.clone();
         let account_id = self.account_id.clone();
 
@@ -858,10 +1249,7 @@ impl SkinManagerUi {
                             ui.active_skin_image = img;
                             ui.selected_skin_id = None;
                             ui.refresh_account_header_avatar();
-                            update_account_avatar_views(
-                                ui.services.clone(),
-                                Some(ui.main.clone()),
-                            );
+                            update_account_avatar_views(ui.services.clone(), Some(ui.main.clone()));
                             ui.sync_library_model();
                             ui.sync_selection_ui();
                             ui.render_preview();
@@ -872,66 +1260,6 @@ impl SkinManagerUi {
                             ui.show_notice(
                                 "success",
                                 localization::message("Restored default Minecraft skin."),
-                            );
-                        }
-                        Err(LauncherError::Cancelled) => {}
-                        Err(error) => {
-                            ui.show_notice("error", SharedString::from(error.to_string()));
-                        }
-                    }
-                });
-            });
-        });
-    }
-
-    fn apply_selected_cape(&mut self) {
-        let cape_id = self.selected_cape_id.clone();
-        let step = if cape_id.is_some() {
-            "Equipping cape on Minecraft Services..."
-        } else {
-            "Removing cape on Minecraft Services..."
-        };
-        let cancel = self.show_progress("Updating Cape", step);
-        let services = self.services.clone();
-        let account_id = self.account_id.clone();
-
-        services.rt.clone().spawn(async move {
-            let result = async {
-                let profile = services
-                    .account_manager
-                    .set_account_cape(&account_id, cape_id.as_deref(), &cancel)
-                    .await?;
-                reload_account_state(&services).await;
-                Ok::<_, LauncherError>(profile)
-            }
-            .await;
-
-            let _ = slint::invoke_from_event_loop(move || {
-                with_ui(|ui| {
-                    if ui.account_id != account_id {
-                        return;
-                    }
-                    ui.finish_progress();
-                    match result {
-                        Ok(profile) => {
-                            let equipped_any = profile.active_cape().is_some();
-                            ui.selected_cape_id = profile.active_cape().map(|c| c.id.clone());
-                            ui.profile = Some(profile);
-                            ui.sync_capes_model();
-                            ui.render_preview();
-                            if equipped_any {
-                                ui.animate_camera_to(
-                                    PreviewCamera::BACK_YAW,
-                                    PreviewCamera::BACK_PITCH,
-                                );
-                            }
-                            ui.show_notice(
-                                "success",
-                                localization::message(if cape_id.is_some() {
-                                    "Cape equipped successfully."
-                                } else {
-                                    "Cape removed successfully."
-                                }),
                             );
                         }
                         Err(LauncherError::Cancelled) => {}
@@ -960,7 +1288,9 @@ impl SkinManagerUi {
         let Some(win) = &self.window else {
             return;
         };
+        let is_offline = self.account_kind == AccountKind::Offline;
         let equipped_hash = self.active_skin_sha256.as_deref();
+        let equipped_local_id = self.equipped_local_skin_id.as_deref();
         let items: Vec<SkinLibraryItem> = self
             .local_skins
             .iter()
@@ -968,10 +1298,15 @@ impl SkinManagerUi {
                 let thumb = self
                     .local_skin_images
                     .get(&entry.id)
-                    .map(|img| frame_to_slint_image(&render_skin_card_thumbnail(img, entry.variant)))
+                    .map(|img| {
+                        frame_to_slint_image(&render_skin_card_thumbnail(img, entry.variant))
+                    })
                     .unwrap_or_default();
-                let is_equipped =
-                    equipped_hash.is_some_and(|h| !h.is_empty() && h == entry.sha256);
+                let is_equipped = if is_offline {
+                    equipped_local_id.is_some_and(|id| id == entry.id)
+                } else {
+                    equipped_hash.is_some_and(|h| !h.is_empty() && h == entry.sha256)
+                };
                 SkinLibraryItem {
                     id: SharedString::from(&entry.id),
                     name: SharedString::from(&entry.name),
@@ -988,19 +1323,9 @@ impl SkinManagerUi {
         let Some(win) = &self.window else {
             return;
         };
-        let capes = self
-            .profile
-            .as_ref()
-            .map(|p| p.capes.as_slice())
-            .unwrap_or(&[]);
-        let equipped_id = capes
-            .iter()
-            .find(|c| c.active)
-            .map(|c| c.id.as_str())
-            .unwrap_or("");
-
+        let is_offline = self.account_kind == AccountKind::Offline;
         let no_cape_icon = win.global::<Theme>().get_icon_x();
-        let mut options = Vec::with_capacity(capes.len() + 1);
+        let mut options = Vec::new();
         options.push(DropdownOption {
             id: SharedString::new(),
             label: localization::message("No Cape"),
@@ -1009,26 +1334,63 @@ impl SkinManagerUi {
             icon: no_cape_icon.clone(),
             has_icon: true,
         });
-        for cape in capes {
-            let cape_icon = self
-                .cape_images
-                .get(&cape.id)
-                .map(|img| frame_to_slint_image(&render_cape_thumbnail(img)))
-                .unwrap_or_default();
-            let has_icon = cape_icon.size().width > 0;
-            options.push(DropdownOption {
-                id: SharedString::from(&cape.id),
-                label: SharedString::from(&cape.alias),
-                detail: if cape.active {
-                    localization::message("Equipped")
-                } else {
-                    SharedString::new()
-                },
-                enabled: true,
-                icon: cape_icon,
-                has_icon,
-            });
-        }
+
+        let (has_capes, equipped_id): (bool, &str) = if is_offline {
+            let eq = self.equipped_local_cape_id.as_deref().unwrap_or("");
+            for cape in &self.local_capes {
+                let cape_icon = self
+                    .cape_images
+                    .get(&cape.id)
+                    .map(|img| frame_to_slint_image(&render_cape_thumbnail(img)))
+                    .unwrap_or_default();
+                let has_icon = cape_icon.size().width > 0;
+                options.push(DropdownOption {
+                    id: SharedString::from(&cape.id),
+                    label: SharedString::from(&cape.name),
+                    detail: if !eq.is_empty() && eq == cape.id {
+                        localization::message("Equipped")
+                    } else {
+                        SharedString::new()
+                    },
+                    enabled: true,
+                    icon: cape_icon,
+                    has_icon,
+                });
+            }
+            (!self.local_capes.is_empty(), eq)
+        } else {
+            let capes = self
+                .profile
+                .as_ref()
+                .map(|p| p.capes.as_slice())
+                .unwrap_or(&[]);
+            let eq = capes
+                .iter()
+                .find(|c| c.active)
+                .map(|c| c.id.as_str())
+                .unwrap_or("");
+            for cape in capes {
+                let cape_icon = self
+                    .cape_images
+                    .get(&cape.id)
+                    .map(|img| frame_to_slint_image(&render_cape_thumbnail(img)))
+                    .unwrap_or_default();
+                let has_icon = cape_icon.size().width > 0;
+                options.push(DropdownOption {
+                    id: SharedString::from(&cape.id),
+                    label: SharedString::from(&cape.alias),
+                    detail: if cape.active {
+                        localization::message("Equipped")
+                    } else {
+                        SharedString::new()
+                    },
+                    enabled: true,
+                    icon: cape_icon,
+                    has_icon,
+                });
+            }
+            (!capes.is_empty(), eq)
+        };
 
         let sel_id = self.selected_cape_id.as_deref().unwrap_or("");
         let sel_idx = options
@@ -1044,7 +1406,7 @@ impl SkinManagerUi {
             .map(|o| o.icon.clone())
             .unwrap_or(no_cape_icon);
 
-        win.set_has_capes(!capes.is_empty());
+        win.set_has_capes(has_capes);
         win.set_cape_options(ModelRc::from(Rc::new(VecModel::from(options))));
         win.set_equipped_cape_id(SharedString::from(equipped_id));
         win.set_selected_cape_id(SharedString::from(sel_id));
@@ -1066,6 +1428,42 @@ impl SkinManagerUi {
         }
     }
 
+    fn has_pending_changes(&self) -> bool {
+        let Some(skin_id) = self.selected_skin_id.as_deref() else {
+            return false;
+        };
+        let Some(entry) = self.local_skins.iter().find(|s| s.id == skin_id) else {
+            return false;
+        };
+        if self.account_kind == AccountKind::Offline {
+            let skin_changed = self.equipped_local_skin_id.as_deref() != Some(entry.id.as_str());
+            let variant_changed = self.selected_variant != self.equipped_variant;
+            let cape_changed = self.selected_cape_id != self.equipped_local_cape_id;
+            skin_changed || variant_changed || cape_changed
+        } else {
+            let Some(profile) = self.profile.as_ref() else {
+                return false;
+            };
+            let skin_changed = self.active_skin_sha256.as_deref() != Some(entry.sha256.as_str());
+            let variant_changed = self.selected_variant != profile.active_skin_variant;
+            let applied_cape = profile.active_cape().map(|c| c.id.as_str());
+            let cape_changed = self.selected_cape_id.as_deref() != applied_cape;
+            skin_changed || variant_changed || cape_changed
+        }
+    }
+
+    fn can_equip_cape(&self) -> bool {
+        let Some(skin_id) = self.selected_skin_id.as_deref() else {
+            return false;
+        };
+        let Some(entry) = self.local_skins.iter().find(|s| s.id == skin_id) else {
+            return false;
+        };
+        let has_any_cape_option = self.account_kind == AccountKind::Offline
+            || self.profile.as_ref().is_some_and(|p| !p.capes.is_empty());
+        has_any_cape_option && entry.cape_id != self.selected_cape_id
+    }
+
     fn sync_selection_ui(&self) {
         let Some(win) = &self.window else {
             return;
@@ -1073,7 +1471,8 @@ impl SkinManagerUi {
         let sel_id = self.selected_skin_id.as_deref().unwrap_or("");
         win.set_selected_skin_id(SharedString::from(sel_id));
         win.set_selected_variant(SharedString::from(self.selected_variant.label()));
-        win.set_can_apply_skin(self.selected_skin_id.is_some());
+        win.set_can_apply_skin(self.has_pending_changes());
+        win.set_can_equip_cape(self.can_equip_cape());
     }
 
     fn render_preview(&self) {
@@ -1131,7 +1530,7 @@ fn wire_window_callbacks(win: &SkinManagerWindow) {
 
     win.on_preview_reset_clicked(|| {
         with_ui(|ui| {
-            ui.camera.zoom = 1.0;
+            ui.camera.zoom = PreviewCamera::DEFAULT_ZOOM;
             ui.render_preview();
             ui.animate_camera_to(PreviewCamera::FRONT_YAW, PreviewCamera::FRONT_PITCH);
         });
@@ -1160,9 +1559,11 @@ fn wire_window_callbacks(win: &SkinManagerWindow) {
     win.on_cape_selected(|cape_id| {
         with_ui(|ui| {
             let id = cape_id.to_string();
-            let has_cape = !id.is_empty();
-            ui.selected_cape_id = if has_cape { Some(id) } else { None };
+            let chosen = if id.is_empty() { None } else { Some(id) };
+            let has_cape = chosen.is_some();
+            ui.selected_cape_id = chosen;
             ui.sync_capes_model();
+            ui.sync_selection_ui();
             ui.render_preview();
             if has_cape {
                 ui.animate_camera_to(PreviewCamera::BACK_YAW, PreviewCamera::BACK_PITCH);
@@ -1170,16 +1571,18 @@ fn wire_window_callbacks(win: &SkinManagerWindow) {
         });
     });
 
-    win.on_apply_cape_clicked(|| {
-        with_ui(|ui| ui.apply_selected_cape());
+    win.on_equip_cape_clicked(|| {
+        with_ui(|ui| ui.equip_cape_locally());
     });
 
     win.on_select_skin_clicked(|skin_id| {
         with_ui(|ui| {
             let id = skin_id.to_string();
-            if let Some(entry) = ui.local_skins.iter().find(|s| s.id == id) {
+            if let Some(entry) = ui.local_skins.iter().find(|s| s.id == id).cloned() {
                 ui.selected_skin_id = Some(id);
                 ui.selected_variant = entry.variant;
+                ui.selected_cape_id = entry.cape_id;
+                ui.sync_capes_model();
                 ui.sync_selection_ui();
                 ui.render_preview();
                 ui.animate_camera_to(PreviewCamera::FRONT_YAW, PreviewCamera::FRONT_PITCH);
@@ -1193,6 +1596,10 @@ fn wire_window_callbacks(win: &SkinManagerWindow) {
 
     win.on_import_png_clicked(|| {
         with_ui(|ui| ui.import_png_file());
+    });
+
+    win.on_import_cape_clicked(|| {
+        with_ui(|ui| ui.import_cape_png_file());
     });
 
     win.on_import_remote_submitted(|input| {

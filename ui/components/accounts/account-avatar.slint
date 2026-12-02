@@ -5,7 +5,7 @@ export component AccountAvatar inherits Image {
     in property <bool> offline;
     private property <bool> has-skin: root.avatar.width > 0;
 
-    source: root.offline ? Theme.offline-account-avatar : root.has-skin ? root.avatar : Theme.icon-user;
+    source: root.has-skin ? root.avatar : root.offline ? Theme.offline-account-avatar : Theme.icon-user;
     image-rendering: root.offline || root.has-skin ? pixelated : smooth;
     image-fit: contain;
     colorize: root.offline || root.has-skin ? transparent : Theme.icon-secondary;

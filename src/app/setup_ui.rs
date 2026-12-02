@@ -152,7 +152,9 @@ pub(super) fn sync_setup_accounts(win: &FirstRunSetupWindow, state: &AppState) {
         .iter()
         .find(|account| account.is_default)
         .or_else(|| state.accounts.first())
-        .map(|account| SharedString::from(format!("{} ({})", account.username, account.kind.label())))
+        .map(|account| {
+            SharedString::from(format!("{} ({})", account.username, account.kind.label()))
+        })
         .unwrap_or_else(|| localization::message("Configure later"));
     win.set_summary_account_label(account_summary);
 }

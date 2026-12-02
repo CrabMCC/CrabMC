@@ -1,0 +1,7 @@
+Manifest-Version: 1.0
+Premain-Class: crab.localskins.LocalSkinsAgent
+Agent-Class: crab.localskins.LocalSkinsAgent
+Can-Redefine-Classes: false
+Can-Retransform-Classes: true
+Implementation-Title: Crab Local Skins
+Implementation-Version: 0.1.0

@@ -2032,6 +2032,7 @@ fn schedule_secondary_windows(
 fn display_version() -> &'static str {
     match env!("CARGO_PKG_VERSION") {
         "0.1.2" => "0.1.0_02",
+        "0.1.3" => "0.1.1",
         version => version,
     }
 }
@@ -2092,6 +2093,7 @@ fn wire_launcher_about(main: &MainWindow, themes: &ThemeBroadcaster, rt: &Handle
             };
             themes.apply_cached_to_theme(&window.global::<Theme>(), false);
             themes.inner.borrow_mut().about_launcher = Some(window.as_weak());
+            window_sizes::remember(window.window(), "about-launcher");
             window.set_version(display_version().into());
             window.set_license(env!("CARGO_PKG_LICENSE").into());
             window.set_notices(launcher_notices());
@@ -2115,7 +2117,12 @@ fn wire_launcher_about(main: &MainWindow, themes: &ThemeBroadcaster, rt: &Handle
         if let Some(window) = &dialog {
             if !window_positioning::present_if_visible(window.window()) {
                 window.set_show_credits(false);
-                window_positioning::show_centered_over(window.window(), main.window(), 400.0, 438.0);
+                window_positioning::show_centered_over(
+                    window.window(),
+                    main.window(),
+                    400.0,
+                    438.0,
+                );
             }
         }
     });
@@ -4651,9 +4658,14 @@ fn wire_microsoft_auth_callbacks(
                             progress.set_error_message(SharedString::new());
                             progress.set_is_finished(false);
                             progress.set_elapsed_seconds(0);
-                            progress.set_step_text(localization::message("Authenticating with Microsoft..."));
+                            progress.set_step_text(localization::message(
+                                "Authenticating with Microsoft...",
+                            ));
                             window_positioning::show_centered_over(
-                                progress.window(), auth.window(), 420.0, 270.0,
+                                progress.window(),
+                                auth.window(),
+                                420.0,
+                                270.0,
                             );
                             if progress.window().is_visible() {
                                 window_sizes::hide(auth.window());
@@ -4671,7 +4683,9 @@ fn wire_microsoft_auth_callbacks(
                                 let pending = cancel.clone();
                                 let _ = slint::invoke_from_event_loop(move || {
                                     if !pending.is_cancelled() {
-                                        if let Some(progress) = weak.upgrade().filter(|w| w.window().is_visible()) {
+                                        if let Some(progress) =
+                                            weak.upgrade().filter(|w| w.window().is_visible())
+                                        {
                                             progress.set_step_text(localization::message(step));
                                         } else if let Some(auth) = auth.upgrade() {
                                             auth.set_status_message(localization::message(step));
@@ -4689,11 +4703,15 @@ fn wire_microsoft_auth_callbacks(
                         let state = svc.state.clone();
                         let _ = slint::invoke_from_event_loop(move || {
                             if !cancel.is_cancelled() {
-                                if let Some(progress) = progress_weak.upgrade().filter(|w| w.window().is_visible()) {
+                                if let Some(progress) =
+                                    progress_weak.upgrade().filter(|w| w.window().is_visible())
+                                {
                                     progress.set_is_finished(true);
                                     window_sizes::hide(progress.window());
                                 }
-                                if let Some(aw) = auth_weak.upgrade().filter(|w| w.window().is_visible()) {
+                                if let Some(aw) =
+                                    auth_weak.upgrade().filter(|w| w.window().is_visible())
+                                {
                                     window_sizes::hide(aw.window());
                                 }
                             }
@@ -4704,7 +4722,8 @@ fn wire_microsoft_auth_callbacks(
                             if let Some(main) = main_weak.upgrade() {
                                 update_active_account_label(&main, &state);
                             }
-                            let setup = SETUP_WIN.with(|cell| cell.borrow().as_ref().and_then(Weak::upgrade));
+                            let setup = SETUP_WIN
+                                .with(|cell| cell.borrow().as_ref().and_then(Weak::upgrade));
                             if let Some(setup) = setup {
                                 if let Ok(state) = state.lock() {
                                     setup_ui::sync_setup_accounts(&setup, &state);
@@ -4717,8 +4736,12 @@ fn wire_microsoft_auth_callbacks(
                         let msg = err.to_string();
                         let _ = slint::invoke_from_event_loop(move || {
                             if !cancel.is_cancelled() {
-                                if let Some(progress) = progress_weak.upgrade().filter(|w| w.window().is_visible()) {
-                                    progress.set_step_text(localization::message("Authentication interrupted."));
+                                if let Some(progress) =
+                                    progress_weak.upgrade().filter(|w| w.window().is_visible())
+                                {
+                                    progress.set_step_text(localization::message(
+                                        "Authentication interrupted.",
+                                    ));
                                     progress.set_error_message(localization::message(&msg));
                                     progress.set_is_finished(true);
                                 } else if let Some(aw) = auth_weak.upgrade() {
@@ -5076,7 +5099,26 @@ fn wire_edit_instance_callbacks(
             w.set_enable_mangohud(global_mc.tweaks.enable_mangohud);
             w.set_use_discrete_gpu(global_mc.tweaks.use_discrete_gpu);
             w.set_use_zink(global_mc.tweaks.use_zink);
+            w.set_override_legacy_tweaks(false);
             w.set_legacy_online_fixes(global_mc.tweaks.legacy_online_fixes);
+            w.set_override_account(false);
+            if let Ok(g) = svc.state.lock() {
+                sync_edit_account_override_dropdown(&w, &g, None);
+            }
+        });
+    }
+
+    // Account override dropdown selection
+    {
+        let edit_weak = edit_window.as_weak();
+        let svc = svc.clone();
+        edit_window.on_account_override_selected(move |selected_id| {
+            let Some(w) = edit_weak.upgrade() else {
+                return;
+            };
+            if let Ok(g) = svc.state.lock() {
+                sync_edit_account_override_dropdown(&w, &g, Some(selected_id.as_str()));
+            }
         });
     }
 
@@ -5515,8 +5557,19 @@ fn wire_edit_instance_callbacks(
                     enable_mangohud: win.get_enable_mangohud(),
                     use_discrete_gpu: win.get_use_discrete_gpu(),
                     use_zink: win.get_use_zink(),
-                legacy_online_fixes: win.get_legacy_online_fixes(),
+                    legacy_online_fixes: win.get_legacy_online_fixes(),
                 }),
+                override_legacy_tweaks: win.get_override_legacy_tweaks(),
+                legacy_online_fixes: Some(win.get_legacy_online_fixes()),
+                override_account: win.get_override_account(),
+                account_id: {
+                    let s = win.get_account_override_id().trim().to_string();
+                    if s.is_empty() {
+                        None
+                    } else {
+                        Some(s)
+                    }
+                },
             };
 
             win.set_error_message(SharedString::new());
@@ -5892,6 +5945,17 @@ fn start_launch_flow_with_mode(
             });
 
         let effective = EffectiveInstanceSettings::resolve(&config, &instance.overrides);
+        let account_id = effective
+            .account_id
+            .as_ref()
+            .filter(|id| {
+                svc.state
+                    .lock()
+                    .ok()
+                    .is_some_and(|g| g.accounts.iter().any(|a| a.id == **id))
+            })
+            .cloned()
+            .or(account_id);
         if !caps_ready && effective.tweaks.any_enabled() {
             if let Ok(detected) = tokio::task::spawn_blocking(detect_system_capabilities).await {
                 caps = detected.clone();
@@ -8181,7 +8245,23 @@ fn populate_edit_instance_window(
     win.set_enable_mangohud(effective.tweaks.enable_mangohud);
     win.set_use_discrete_gpu(effective.tweaks.use_discrete_gpu);
     win.set_use_zink(effective.tweaks.use_zink);
+    win.set_override_legacy_tweaks(inst.overrides.override_legacy_tweaks);
     win.set_legacy_online_fixes(effective.tweaks.legacy_online_fixes);
+    if let Ok(g) = svc.state.lock() {
+        let valid_override = inst.overrides.override_account
+            && inst
+                .overrides
+                .account_id
+                .as_deref()
+                .is_some_and(|id| g.accounts.iter().any(|a| a.id == id));
+        win.set_override_account(valid_override);
+        let chosen_id = if valid_override {
+            inst.overrides.account_id.as_deref()
+        } else {
+            None
+        };
+        sync_edit_account_override_dropdown(win, &g, chosen_id);
+    }
     win.set_gamemode_available(caps.gamemode.is_available());
     win.set_gamemode_status(localization::message(&caps.gamemode.short_label()));
     win.set_mangohud_available(caps.mangohud.is_available());
@@ -8193,6 +8273,61 @@ fn populate_edit_instance_window(
 
     win.set_error_message(SharedString::new());
     true
+}
+
+fn sync_edit_account_override_dropdown(
+    win: &EditInstanceWindow,
+    state: &AppState,
+    selected_id: Option<&str>,
+) {
+    let theme = win.global::<Theme>();
+    let offline_fallback = theme.get_offline_account_avatar();
+    let user_fallback = theme.get_icon_user();
+
+    let options: Vec<DropdownOption> = state
+        .accounts
+        .iter()
+        .map(|acc| {
+            let av = account_avatar(state, acc);
+            let icon = if av.size().width > 0 {
+                av
+            } else if acc.kind == crab_launcher::core::auth::account::AccountKind::Offline {
+                offline_fallback.clone()
+            } else {
+                user_fallback.clone()
+            };
+            DropdownOption {
+                id: SharedString::from(&acc.id),
+                label: SharedString::from(&acc.username),
+                detail: SharedString::from(acc.kind.label()),
+                enabled: true,
+                icon,
+                has_icon: true,
+            }
+        })
+        .collect();
+
+    win.set_has_accounts(!options.is_empty());
+
+    let selected_idx = selected_id
+        .and_then(|id| options.iter().position(|o| o.id.as_str() == id))
+        .or_else(|| state.accounts.iter().position(|a| a.is_default))
+        .unwrap_or(0);
+
+    if let Some(opt) = options.get(selected_idx) {
+        win.set_account_override_id(opt.id.clone());
+        win.set_account_override_label(opt.label.clone());
+        win.set_account_override_icon(opt.icon.clone());
+        win.set_account_override_has_icon(opt.has_icon);
+        win.set_account_override_index(selected_idx as i32);
+    } else {
+        win.set_account_override_id(SharedString::new());
+        win.set_account_override_label(localization::message("No account"));
+        win.set_account_override_icon(Image::default());
+        win.set_account_override_has_icon(false);
+        win.set_account_override_index(0);
+    }
+    win.set_account_override_options(ModelRc::new(VecModel::from(options)));
 }
 
 struct EditModSnapshot {
@@ -8884,8 +9019,12 @@ fn trigger_java_catalog_fetch(
                     win.set_has_available_builds(count > 0);
                     let preferred = preferred
                         .and_then(|required| {
-                            state.java_catalog.iter().map(|build| build.major_version)
-                                .filter(|major| *major >= required).min()
+                            state
+                                .java_catalog
+                                .iter()
+                                .map(|build| build.major_version)
+                                .filter(|major| *major >= required)
+                                .min()
                         })
                         .unwrap_or(0) as i32;
                     win.set_preferred_major(preferred);
@@ -8930,17 +9069,23 @@ fn refresh_install_java_ui(
     for build in &guard.java_catalog {
         let recommendation = by_major.entry(build.major_version as i32).or_default();
         recommendation.0 |= build.is_recommended;
-        recommendation.1 |= build.is_recommended && match build.package_type {
-            JavaPackageType::Jre => want_jre,
-            JavaPackageType::Jdk => want_jdk,
-        };
+        recommendation.1 |= build.is_recommended
+            && match build.package_type {
+                JavaPackageType::Jre => want_jre,
+                JavaPackageType::Jdk => want_jdk,
+            };
     }
-    let majors: Vec<_> = by_major.into_iter().rev()
+    let majors: Vec<_> = by_major
+        .into_iter()
+        .rev()
         .filter(|(major, (_, recommended_package))| {
             (!only_rec || *recommended_package)
                 && (major_query.is_empty() || major.to_string().contains(&major_query))
         })
-        .map(|(major, (is_recommended, _))| JavaMajorItem { major, is_recommended })
+        .map(|(major, (is_recommended, _))| JavaMajorItem {
+            major,
+            is_recommended,
+        })
         .collect();
     let selected_major = [win.get_preferred_major(), win.get_selected_major()]
         .into_iter()
@@ -14353,7 +14498,8 @@ fn sync_settings_accounts_ui(win: &SettingsWindow, svc: &Services) {
     let selected_id = win.get_selected_account_id().to_string();
     if let Some(selected) = guard.accounts.iter().find(|a| a.id == selected_id) {
         win.set_selected_account_can_manage_skins(
-            crab_launcher::core::auth::skins::is_valid_microsoft_account(selected),
+            selected.kind == crab_launcher::core::auth::account::AccountKind::Offline
+                || crab_launcher::core::auth::skins::is_valid_microsoft_account(selected),
         );
     } else {
         win.set_selected_account_id(SharedString::new());
@@ -14462,10 +14608,14 @@ fn wire_rename_change_version_and_settings_accounts(
         let open_remove_dialog = move |account_id: SharedString| {
             let aid = account_id.to_string();
             let info = svc_open.state.lock().ok().and_then(|g| {
-                g.accounts
-                    .iter()
-                    .find(|a| a.id == aid)
-                    .map(|a| (a.id.clone(), a.username.clone(), a.kind.label(), account_avatar(&g, a)))
+                g.accounts.iter().find(|a| a.id == aid).map(|a| {
+                    (
+                        a.id.clone(),
+                        a.username.clone(),
+                        a.kind.label(),
+                        account_avatar(&g, a),
+                    )
+                })
             });
             if let Some((id, username, kind_label, avatar)) = info {
                 raw_open.set_account_id(SharedString::from(id));

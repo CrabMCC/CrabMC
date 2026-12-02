@@ -317,6 +317,9 @@ impl AccountManager {
             xuid: xsts.xuid,
             skin_url,
             cape_url,
+            local_skin_id: None,
+            local_skin_variant: None,
+            local_cape_id: None,
             is_default: false,
             status: AccountStatus::Authenticated,
             created_at: Some(Utc::now()),
@@ -357,6 +360,9 @@ impl AccountManager {
             xuid: None,
             skin_url: None,
             cape_url: None,
+            local_skin_id: None,
+            local_skin_variant: None,
+            local_cape_id: None,
             is_default,
             status: AccountStatus::Authenticated,
             created_at: Some(Utc::now()),
@@ -636,10 +642,69 @@ impl AccountManager {
         publish(accounts, avatars);
     }
 
+    /// Persists local skin, model variant, and cape selection for an offline account (client-side only,
+    /// zero network requests) and updates its cached 8x8 head avatar.
+    pub async fn apply_offline_skin_and_cape(
+        &self,
+        account_id: &str,
+        local_skin_id: Option<String>,
+        variant: crate::core::auth::skins::SkinVariant,
+        local_cape_id: Option<String>,
+        skin_png_bytes: Option<&[u8]>,
+    ) -> Result<()> {
+        let _lock = self.changes.lock().await;
+        let mut accounts = self.read_accounts().await?;
+        let Some(account) = accounts.iter_mut().find(|a| a.id == account_id) else {
+            return Err(LauncherError::Auth(
+                "The selected account is no longer available.".into(),
+            ));
+        };
+        if account.kind != AccountKind::Offline {
+            return Err(LauncherError::Auth(
+                "Local offline skins can only be applied to offline accounts.".into(),
+            ));
+        }
+        account.local_skin_id = local_skin_id.clone();
+        account.local_skin_variant = local_skin_id
+            .as_ref()
+            .map(|_| variant.api_value().to_string());
+        account.local_cape_id = local_skin_id.as_ref().and(local_cape_id);
+        let acc_id = account.id.clone();
+        self.save_accounts(&accounts).await?;
+
+        let av_path = offline_avatar_path(&self.paths, &acc_id);
+        if let Some(bytes) = skin_png_bytes {
+            let bytes_owned = bytes.to_vec();
+            let _ = tokio::task::spawn_blocking(move || -> Option<()> {
+                let skin = crate::core::auth::skins::validate_skin_png(&bytes_owned).ok()?;
+                let face = skin_head(&skin);
+                let parent = av_path.parent()?;
+                std::fs::create_dir_all(parent).ok()?;
+                let mut file = tempfile::NamedTempFile::new_in(parent).ok()?;
+                std::io::Write::write_all(&mut file, face.as_raw()).ok()?;
+                file.persist(av_path).ok()?;
+                Some(())
+            })
+            .await;
+        } else if av_path.exists() {
+            let _ = tokio::fs::remove_file(&av_path).await;
+        }
+        Ok(())
+    }
+
     async fn load_avatars(&self, accounts: &[MinecraftAccount]) -> HashMap<String, Vec<u8>> {
         let mut avatars = HashMap::new();
         for account in accounts {
-            if let Some(texture) = &account.skin_url {
+            if account.kind == AccountKind::Offline {
+                if account.local_skin_id.is_some() {
+                    let path = offline_avatar_path(&self.paths, &account.id);
+                    if let Ok(pixels) = tokio::fs::read(path).await {
+                        if pixels.len() == 8 * 8 * 4 {
+                            avatars.insert(account.id.clone(), pixels);
+                        }
+                    }
+                }
+            } else if let Some(texture) = &account.skin_url {
                 let path = avatar_path(&self.paths, &account.uuid, texture);
                 if let Ok(pixels) = tokio::fs::read(path).await {
                     if pixels.len() == 8 * 8 * 4 {
@@ -729,14 +794,22 @@ fn avatar_path(paths: &AppPaths, uuid: &str, texture: &str) -> std::path::PathBu
     paths.cache_dir.join("account-avatars").join(file)
 }
 
+fn offline_avatar_path(paths: &AppPaths, account_id: &str) -> std::path::PathBuf {
+    let mut hash = Sha1::new();
+    hash.update(b"offline-skin-head-v1:");
+    hash.update(account_id.as_bytes());
+    let file = format!("{:x}.rgba", hash.finalize());
+    paths.cache_dir.join("account-avatars").join(file)
+}
+
 fn skin_head(skin: &image::RgbaImage) -> image::RgbaImage {
     let mut face = image::imageops::crop_imm(skin, 8, 8, 8, 8).to_image();
     for pixel in face.pixels_mut() {
         pixel.0[3] = 255;
     }
     // Skins antigas tratam a região da camada externa como vazia se ela for toda opaca.
-    let legacy_without_alpha = skin.height() == 32
-        && (0..32).all(|y| (32..64).all(|x| skin.get_pixel(x, y).0[3] >= 128));
+    let legacy_without_alpha =
+        skin.height() == 32 && (0..32).all(|y| (32..64).all(|x| skin.get_pixel(x, y).0[3] >= 128));
     if !legacy_without_alpha {
         let hat = image::imageops::crop_imm(skin, 40, 8, 8, 8).to_image();
         image::imageops::overlay(&mut face, &hat, 0, 0);

@@ -57,6 +57,12 @@ pub struct MinecraftAccount {
     #[serde(default)]
     pub cape_url: Option<String>,
     #[serde(default)]
+    pub local_skin_id: Option<String>,
+    #[serde(default)]
+    pub local_skin_variant: Option<String>,
+    #[serde(default)]
+    pub local_cape_id: Option<String>,
+    #[serde(default)]
     pub is_default: bool,
     #[serde(default)]
     pub status: AccountStatus,

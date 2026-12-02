@@ -334,7 +334,42 @@ pub fn build_launch_plan_with_options(
     jvm_args.extend(comp_manifest.java_agent_args(&instance_dir));
 
     let mut warnings = Vec::new();
-    if settings.tweaks.legacy_online_fixes
+    let mut local_skins_attached = false;
+
+    // Crab Local Skins: activated ONLY for offline accounts that have a custom local skin configured.
+    // Never loaded for Microsoft accounts.
+    if credentials.is_offline {
+        if let Some(local_textures) =
+            crate::core::launch::local_skins::resolve_offline_textures_for_launch(
+                paths,
+                &credentials.uuid,
+                &credentials.username,
+            )
+        {
+            if let Some(agent_jar) =
+                crate::core::launch::local_skins::resolve_local_skins_jar(paths)
+            {
+                jvm_args.extend(
+                    crate::core::launch::local_skins::build_local_skins_jvm_args(
+                        &agent_jar,
+                        &version.id,
+                        &credentials.username,
+                        &credentials.uuid,
+                        &local_textures,
+                    ),
+                );
+                local_skins_attached = true;
+            } else {
+                warnings.push(
+                    "Offline custom skin is configured, but crab-local-skins.jar was not found."
+                        .to_string(),
+                );
+            }
+        }
+    }
+
+    if !local_skins_attached
+        && settings.tweaks.legacy_online_fixes
         && crate::core::launch::legacy_fix::is_legacy_online_fix_version(
             &version.id,
             &version.version_type,
@@ -344,6 +379,7 @@ pub fn build_launch_plan_with_options(
             jvm_args.extend(crate::core::launch::legacy_fix::build_legacy_fix_jvm_args(
                 &agent_jar,
                 &version.id,
+                &credentials.username,
                 paths,
             ));
         } else {

@@ -17,7 +17,7 @@ fn main() {
         .expect("Failed to bundle pt-BR catalog for Rust");
 
     bundle_instance_icons(&out_dir);
-    bundle_legacy_fix_agent(&out_dir);
+    bundle_tweak_agents(&out_dir);
 
     let config = slint_build::CompilerConfiguration::new()
         .with_bundled_translations("ui/translations")
@@ -87,20 +87,51 @@ fn bundle_instance_icons(out_dir: &std::path::Path) {
         .expect("Failed to bundle instance icons");
 }
 
-fn bundle_legacy_fix_agent(out_dir: &std::path::Path) {
-    let jar = std::path::Path::new("legacy-fix/build/libs/crab-legacy-fix.jar");
-    println!("cargo:rerun-if-changed={}", jar.display());
-    let contents = if jar.is_file() {
+fn bundle_tweak_agents(out_dir: &std::path::Path) {
+    bundle_single_agent(
+        out_dir,
+        "legacy_fix_agent.rs",
+        "BUNDLED_LEGACY_FIX_JAR",
+        &[
+            "assets/tweaks/legacy-fix/crab-legacy-fix.jar",
+            "tweaks/legacy-fix/build/libs/crab-legacy-fix.jar",
+        ],
+    );
+    bundle_single_agent(
+        out_dir,
+        "local_skins_agent.rs",
+        "BUNDLED_LOCAL_SKINS_JAR",
+        &[
+            "assets/tweaks/local-skins/crab-local-skins.jar",
+            "tweaks/local-skins/build/libs/crab-local-skins.jar",
+        ],
+    );
+}
+
+fn bundle_single_agent(
+    out_dir: &std::path::Path,
+    out_file: &str,
+    const_name: &str,
+    candidates: &[&str],
+) {
+    for candidate in candidates {
+        println!("cargo:rerun-if-changed={candidate}");
+    }
+    let found = candidates
+        .iter()
+        .map(std::path::Path::new)
+        .find(|path| path.is_file());
+    let contents = if let Some(jar) = found {
         let absolute = jar
             .canonicalize()
-            .expect("Failed to resolve crab-legacy-fix.jar path");
+            .expect("Failed to resolve tweak agent JAR path");
         format!(
-            "pub const BUNDLED_LEGACY_FIX_JAR: Option<&[u8]> = Some(include_bytes!({:?}));\n",
+            "pub const {const_name}: Option<&[u8]> = Some(include_bytes!({:?}));\n",
             absolute
         )
     } else {
-        "pub const BUNDLED_LEGACY_FIX_JAR: Option<&[u8]> = None;\n".to_string()
+        format!("pub const {const_name}: Option<&[u8]> = None;\n")
     };
-    std::fs::write(out_dir.join("legacy_fix_agent.rs"), contents)
-        .expect("Failed to write legacy_fix_agent.rs");
+    std::fs::write(out_dir.join(out_file), contents)
+        .expect("Failed to write bundled tweak agent descriptor");
 }

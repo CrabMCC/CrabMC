@@ -19,7 +19,8 @@ const MC_SKINS_URL: &str = "https://api.minecraftservices.com/minecraft/profile/
 const MC_ACTIVE_SKIN_URL: &str = "https://api.minecraftservices.com/minecraft/profile/skins/active";
 const MC_ACTIVE_CAPE_URL: &str = "https://api.minecraftservices.com/minecraft/profile/capes/active";
 const MOJANG_USERNAME_URL: &str = "https://api.mojang.com/users/profiles/minecraft";
-const MOJANG_SESSION_PROFILE_URL: &str = "https://sessionserver.mojang.com/session/minecraft/profile";
+const MOJANG_SESSION_PROFILE_URL: &str =
+    "https://sessionserver.mojang.com/session/minecraft/profile";
 
 /// Maximum accepted skin/cape image file size (512 KiB).
 const MAX_TEXTURE_BYTES: usize = 512 * 1024;
@@ -96,6 +97,8 @@ pub struct LocalSkinEntry {
     #[serde(default)]
     pub variant: SkinVariant,
     #[serde(default)]
+    pub cape_id: Option<String>,
+    #[serde(default)]
     pub sha256: String,
     #[serde(default)]
     pub width: u32,
@@ -109,6 +112,28 @@ pub struct LocalSkinEntry {
 struct SkinLibraryFile {
     #[serde(default)]
     skins: Vec<LocalSkinEntry>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LocalCapeEntry {
+    pub id: String,
+    pub name: String,
+    /// Filename inside `paths.data_dir.join("capes")`.
+    pub file_name: String,
+    #[serde(default)]
+    pub sha256: String,
+    #[serde(default)]
+    pub width: u32,
+    #[serde(default)]
+    pub height: u32,
+    #[serde(default)]
+    pub created_at: Option<DateTime<Utc>>,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+struct CapeLibraryFile {
+    #[serde(default)]
+    capes: Vec<LocalCapeEntry>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -234,7 +259,9 @@ pub fn decode_cape_png(bytes: &[u8]) -> Result<RgbaImage> {
         .map_err(|_| LauncherError::Auth("Could not decode the cape texture.".into()))?
         .into_rgba8();
     if img.width() < 64 || img.height() < 32 {
-        return Err(LauncherError::Auth("Invalid cape texture dimensions.".into()));
+        return Err(LauncherError::Auth(
+            "Invalid cape texture dimensions.".into(),
+        ));
     }
     Ok(img)
 }
@@ -374,6 +401,7 @@ impl SkinLibrary {
                         name: stem,
                         file_name: file_name.clone(),
                         variant: SkinVariant::Classic,
+                        cape_id: None,
                         sha256: sha256_hex(&bytes),
                         width: img.width(),
                         height: img.height(),
@@ -463,7 +491,8 @@ impl SkinLibrary {
                 resp.map_err(|err| LauncherError::Auth(format!("Could not reach Mojang API: {err}")))?
             }
         };
-        if user_resp.status() == StatusCode::NOT_FOUND || user_resp.status() == StatusCode::NO_CONTENT
+        if user_resp.status() == StatusCode::NOT_FOUND
+            || user_resp.status() == StatusCode::NO_CONTENT
         {
             return Err(LauncherError::Auth(format!(
                 "Minecraft player '{trimmed}' was not found."
@@ -514,7 +543,10 @@ impl SkinLibrary {
             LauncherError::Auth("Invalid texture metadata returned by Mojang.".into())
         })?;
         let skin_tex = payload.textures.skin.ok_or_else(|| {
-            LauncherError::Auth(format!("Player '{}' does not have a custom skin.", user.name))
+            LauncherError::Auth(format!(
+                "Player '{}' does not have a custom skin.",
+                user.name
+            ))
         })?;
 
         let variant = skin_tex
@@ -569,6 +601,7 @@ impl SkinLibrary {
             name: clean_name,
             file_name,
             variant,
+            cape_id: None,
             sha256: hash,
             width: img.width(),
             height: img.height(),
@@ -601,6 +634,19 @@ impl SkinLibrary {
         let mut entries = self.load_entries().await?;
         if let Some(entry) = entries.iter_mut().find(|e| e.id == skin_id) {
             entry.variant = variant;
+            self.save_entries(&entries).await?;
+        }
+        Ok(entries)
+    }
+
+    pub async fn set_skin_cape(
+        &self,
+        skin_id: &str,
+        cape_id: Option<String>,
+    ) -> Result<Vec<LocalSkinEntry>> {
+        let mut entries = self.load_entries().await?;
+        if let Some(entry) = entries.iter_mut().find(|e| e.id == skin_id) {
+            entry.cape_id = cape_id;
             self.save_entries(&entries).await?;
         }
         Ok(entries)
@@ -670,7 +716,9 @@ impl AccountManager {
         account_id: &str,
         cancel: &CancellationToken,
     ) -> Result<MinecraftProfileState> {
-        let (account, token) = self.ensure_microsoft_access_token(account_id, false).await?;
+        let (account, token) = self
+            .ensure_microsoft_access_token(account_id, false)
+            .await?;
         let result = self.get_full_profile_with_token(&token, cancel).await;
         let profile = match result {
             Err(LauncherError::AuthSignInRequired) => {
@@ -700,7 +748,9 @@ impl AccountManager {
             ));
         }
 
-        let (account, token) = self.ensure_microsoft_access_token(account_id, false).await?;
+        let (account, token) = self
+            .ensure_microsoft_access_token(account_id, false)
+            .await?;
         let attempt = self
             .post_skin_multipart(&token, png_bytes, variant, cancel)
             .await;
@@ -724,7 +774,9 @@ impl AccountManager {
         account_id: &str,
         cancel: &CancellationToken,
     ) -> Result<MinecraftProfileState> {
-        let (_, token) = self.ensure_microsoft_access_token(account_id, false).await?;
+        let (_, token) = self
+            .ensure_microsoft_access_token(account_id, false)
+            .await?;
         let attempt = self.delete_active_skin(&token, cancel).await;
         match attempt {
             Err(LauncherError::AuthSignInRequired) => {
@@ -743,7 +795,9 @@ impl AccountManager {
         cape_id: Option<&str>,
         cancel: &CancellationToken,
     ) -> Result<MinecraftProfileState> {
-        let (account, token) = self.ensure_microsoft_access_token(account_id, false).await?;
+        let (account, token) = self
+            .ensure_microsoft_access_token(account_id, false)
+            .await?;
         let attempt = self.update_active_cape(&token, cape_id, cancel).await;
         let maybe_profile = match attempt {
             Err(LauncherError::AuthSignInRequired) => {
@@ -981,9 +1035,7 @@ async fn download_texture_bytes(
     url: &str,
     cancel: &CancellationToken,
 ) -> Result<Vec<u8>> {
-    let req = client
-        .get(url)
-        .timeout(std::time::Duration::from_secs(12));
+    let req = client.get(url).timeout(std::time::Duration::from_secs(12));
     let mut resp = tokio::select! {
         biased;
         _ = cancel.cancelled() => return Err(LauncherError::Cancelled),
@@ -1108,4 +1160,188 @@ fn decode_base64(input: &str) -> Option<Vec<u8>> {
 
 pub fn is_valid_microsoft_account(account: &MinecraftAccount) -> bool {
     account.kind == AccountKind::Microsoft && !account.uuid.trim().is_empty()
+}
+
+/// Manages local custom cape PNGs stored in `paths.data_dir.join("capes")` for offline accounts.
+#[derive(Clone)]
+pub struct CapeLibrary {
+    paths: AppPaths,
+}
+
+impl CapeLibrary {
+    pub fn new(paths: AppPaths) -> Self {
+        Self { paths }
+    }
+
+    pub fn capes_dir(&self) -> PathBuf {
+        self.paths.data_dir.join("capes")
+    }
+
+    fn index_file(&self) -> PathBuf {
+        self.capes_dir().join("library.json")
+    }
+
+    pub fn cape_file_path(&self, entry: &LocalCapeEntry) -> PathBuf {
+        self.capes_dir().join(&entry.file_name)
+    }
+
+    pub async fn load_entries(&self) -> Result<Vec<LocalCapeEntry>> {
+        let dir = self.capes_dir();
+        tokio::fs::create_dir_all(&dir)
+            .await
+            .map_err(|source| LauncherError::Io {
+                path: dir.clone(),
+                source,
+            })?;
+
+        let mut stored = match read_json::<CapeLibraryFile>(&self.index_file()).await {
+            Ok(file) => file.capes,
+            Err(LauncherError::Io { source, .. })
+                if source.kind() == std::io::ErrorKind::NotFound =>
+            {
+                Vec::new()
+            }
+            Err(_) => Vec::new(),
+        };
+
+        let mut changed = false;
+        let mut valid = Vec::with_capacity(stored.len());
+        let mut known_files = HashSet::new();
+
+        for mut entry in stored.drain(..) {
+            let path = dir.join(&entry.file_name);
+            let Ok(bytes) = tokio::fs::read(&path).await else {
+                changed = true;
+                continue;
+            };
+            if entry.sha256.is_empty() || entry.width == 0 || entry.height == 0 {
+                if let Ok(img) = decode_cape_png(&bytes) {
+                    entry.sha256 = sha256_hex(&bytes);
+                    entry.width = img.width();
+                    entry.height = img.height();
+                    changed = true;
+                } else {
+                    changed = true;
+                    continue;
+                }
+            }
+            known_files.insert(entry.file_name.clone());
+            valid.push(entry);
+        }
+
+        let mut rd = tokio::fs::read_dir(&dir)
+            .await
+            .map_err(|source| LauncherError::Io {
+                path: dir.clone(),
+                source,
+            })?;
+        while let Ok(Some(item)) = rd.next_entry().await {
+            let path = item.path();
+            if !path.is_file() {
+                continue;
+            }
+            let Some(ext) = path.extension().and_then(|e| e.to_str()) else {
+                continue;
+            };
+            if !ext.eq_ignore_ascii_case("png") {
+                continue;
+            }
+            let Some(file_name) = path
+                .file_name()
+                .and_then(|n| n.to_str())
+                .map(ToOwned::to_owned)
+            else {
+                continue;
+            };
+            if known_files.contains(&file_name) {
+                continue;
+            }
+            if let Ok(bytes) = tokio::fs::read(&path).await {
+                if let Ok(img) = decode_cape_png(&bytes) {
+                    let stem = path
+                        .file_stem()
+                        .and_then(|s| s.to_str())
+                        .unwrap_or("Cape")
+                        .to_string();
+                    valid.push(LocalCapeEntry {
+                        id: uuid::Uuid::new_v4().to_string(),
+                        name: stem,
+                        file_name: file_name.clone(),
+                        sha256: sha256_hex(&bytes),
+                        width: img.width(),
+                        height: img.height(),
+                        created_at: Some(Utc::now()),
+                    });
+                    known_files.insert(file_name);
+                    changed = true;
+                }
+            }
+        }
+
+        if changed {
+            let _ = self.save_entries(&valid).await;
+        }
+        Ok(valid)
+    }
+
+    async fn save_entries(&self, entries: &[LocalCapeEntry]) -> Result<()> {
+        let file = CapeLibraryFile {
+            capes: entries.to_vec(),
+        };
+        write_json_atomic(&self.index_file(), &file).await
+    }
+
+    pub async fn import_from_file(&self, source_path: &Path) -> Result<LocalCapeEntry> {
+        let bytes = tokio::fs::read(source_path)
+            .await
+            .map_err(|source| LauncherError::Io {
+                path: source_path.to_path_buf(),
+                source,
+            })?;
+        let img = decode_cape_png(&bytes)?;
+        let hash = sha256_hex(&bytes);
+        let dir = self.capes_dir();
+        tokio::fs::create_dir_all(&dir)
+            .await
+            .map_err(|source| LauncherError::Io {
+                path: dir.clone(),
+                source,
+            })?;
+
+        let mut entries = self.load_entries().await?;
+        let raw_name = source_path
+            .file_stem()
+            .and_then(|s| s.to_str())
+            .filter(|s| !s.trim().is_empty())
+            .unwrap_or("Imported Cape");
+        let clean_name = sanitize_display_name(raw_name);
+        let file_name = unique_file_name(&dir, &clean_name);
+        let dest = dir.join(&file_name);
+
+        let bytes_owned = bytes.clone();
+        let dest_clone = dest.clone();
+        tokio::task::spawn_blocking(move || -> std::io::Result<()> {
+            let parent = dest_clone.parent().unwrap_or_else(|| Path::new("."));
+            let mut tmp = tempfile::NamedTempFile::new_in(parent)?;
+            std::io::Write::write_all(&mut tmp, &bytes_owned)?;
+            tmp.persist(&dest_clone).map_err(|e| e.error)?;
+            Ok(())
+        })
+        .await
+        .map_err(|_| LauncherError::Auth("Could not write cape file.".into()))?
+        .map_err(|source| LauncherError::Io { path: dest, source })?;
+
+        let entry = LocalCapeEntry {
+            id: uuid::Uuid::new_v4().to_string(),
+            name: clean_name,
+            file_name,
+            sha256: hash,
+            width: img.width(),
+            height: img.height(),
+            created_at: Some(Utc::now()),
+        };
+        entries.push(entry.clone());
+        self.save_entries(&entries).await?;
+        Ok(entry)
+    }
 }

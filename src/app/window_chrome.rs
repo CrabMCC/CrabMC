@@ -2,11 +2,11 @@ use slint::{CloseRequestResponse, ComponentHandle};
 
 #[cfg(windows)]
 use slint::winit_030::{
-    WinitWindowAccessor,
     winit::{
         platform::windows::{CornerPreference, WindowExtWindows},
         window::Window,
     },
+    WinitWindowAccessor,
 };
 
 use super::MainWindow;

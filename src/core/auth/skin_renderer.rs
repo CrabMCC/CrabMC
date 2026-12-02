@@ -16,14 +16,15 @@ pub struct PreviewCamera {
 impl Default for PreviewCamera {
     fn default() -> Self {
         Self {
-            yaw_deg: -26.0,
-            pitch_deg: 12.0,
-            zoom: 1.0,
+            yaw_deg: Self::FRONT_YAW,
+            pitch_deg: Self::FRONT_PITCH,
+            zoom: Self::DEFAULT_ZOOM,
         }
     }
 }
 
 impl PreviewCamera {
+    pub const DEFAULT_ZOOM: f32 = 0.88;
     pub const FRONT_YAW: f32 = -26.0;
     pub const FRONT_PITCH: f32 = 12.0;
     pub const BACK_YAW: f32 = 154.0;
@@ -90,8 +91,8 @@ impl SkinPreviewRenderer {
         let mut depth_buf = vec![f32::INFINITY; w * h];
 
         let is_legacy = skin.height() == 32;
-        let legacy_opaque_hat = is_legacy
-            && (0..32).all(|y| (32..64).all(|x| skin.get_pixel(x, y).0[3] >= 128));
+        let legacy_opaque_hat =
+            is_legacy && (0..32).all(|y| (32..64).all(|x| skin.get_pixel(x, y).0[3] >= 128));
 
         let mut opaque_tris: Vec<Triangle> = Vec::with_capacity(140);
         let mut overlay_tris: Vec<Triangle> = Vec::with_capacity(140);
@@ -384,8 +385,8 @@ impl SkinPreviewRenderer {
 pub fn render_skin_card_thumbnail(skin: &RgbaImage, variant: SkinVariant) -> RenderedFrame {
     let mut canvas = RgbaImage::from_pixel(16, 32, Rgba([0, 0, 0, 0]));
     let is_legacy = skin.height() == 32;
-    let legacy_opaque_hat = is_legacy
-        && (0..32).all(|y| (32..64).all(|x| skin.get_pixel(x, y).0[3] >= 128));
+    let legacy_opaque_hat =
+        is_legacy && (0..32).all(|y| (32..64).all(|x| skin.get_pixel(x, y).0[3] >= 128));
     let arm_w = match variant {
         SkinVariant::Classic => 4,
         SkinVariant::Slim => 3,
@@ -405,9 +406,31 @@ pub fn render_skin_card_thumbnail(skin: &RgbaImage, variant: SkinVariant) -> Ren
 
     // Right arm front (viewer left) at (4 - arm_w, 8)
     let right_arm_x = 4 - arm_w;
-    blit_region(&mut canvas, skin, 44, 20, arm_w, 12, right_arm_x, 8, false, true);
+    blit_region(
+        &mut canvas,
+        skin,
+        44,
+        20,
+        arm_w,
+        12,
+        right_arm_x,
+        8,
+        false,
+        true,
+    );
     if !is_legacy {
-        blit_region(&mut canvas, skin, 44, 36, arm_w, 12, right_arm_x, 8, false, false);
+        blit_region(
+            &mut canvas,
+            skin,
+            44,
+            36,
+            arm_w,
+            12,
+            right_arm_x,
+            8,
+            false,
+            false,
+        );
     }
 
     // Left arm front (viewer right) at (12, 8)
@@ -467,15 +490,16 @@ pub fn placeholder_mannequin_skin() -> RgbaImage {
         }
     };
     // Base-layer regions only (outer layers stay transparent so the mannequin silhouette stays clean)
-    fill(0, 0, 32, 16);   // Head
+    fill(0, 0, 32, 16); // Head
     fill(16, 16, 24, 16); // Body
     fill(40, 16, 16, 16); // Right arm
     fill(32, 48, 16, 16); // Left arm
-    fill(0, 16, 16, 16);  // Right leg
+    fill(0, 16, 16, 16); // Right leg
     fill(16, 48, 16, 16); // Left leg
     img
 }
 
+#[allow(clippy::too_many_arguments)]
 fn blit_region(
     dst: &mut RgbaImage,
     src: &RgbaImage,
@@ -732,13 +756,8 @@ fn push_cape_box(out: &mut Vec<Triangle>) {
     let hz = 0.5;
     let tilt_x = 0.16;
 
-    let transform = |local: Vec3| -> Vec3 {
-        center
-            .add(local)
-            .sub(pivot)
-            .rotate_x(tilt_x)
-            .add(pivot)
-    };
+    let transform =
+        |local: Vec3| -> Vec3 { center.add(local).sub(pivot).rotate_x(tilt_x).add(pivot) };
 
     let p000 = transform(Vec3::new(-hx, -hy, -hz));
     let p100 = transform(Vec3::new(hx, -hy, -hz));
@@ -759,16 +778,52 @@ fn push_cape_box(out: &mut Vec<Triangle>) {
     };
 
     // Outer back face of cape (-Z, visible from behind) maps to Minecraft cape front (1, 1, 10x16)
-    push_quad(out, [p110, p010, p000, p100], uv(1.0, 1.0, 10.0, 16.0), TexId::Cape, true);
+    push_quad(
+        out,
+        [p110, p010, p000, p100],
+        uv(1.0, 1.0, 10.0, 16.0),
+        TexId::Cape,
+        true,
+    );
     // Inner face (+Z, facing player's back) maps to (12, 1, 10x16)
-    push_quad(out, [p011, p111, p101, p001], uv(12.0, 1.0, 10.0, 16.0), TexId::Cape, true);
+    push_quad(
+        out,
+        [p011, p111, p101, p001],
+        uv(12.0, 1.0, 10.0, 16.0),
+        TexId::Cape,
+        true,
+    );
     // Right edge (-X, viewer's right when looking from behind)
-    push_quad(out, [p010, p011, p001, p000], uv(11.0, 1.0, 1.0, 16.0), TexId::Cape, true);
+    push_quad(
+        out,
+        [p010, p011, p001, p000],
+        uv(11.0, 1.0, 1.0, 16.0),
+        TexId::Cape,
+        true,
+    );
     // Left edge (+X, viewer's left when looking from behind)
-    push_quad(out, [p111, p110, p100, p101], uv(0.0, 1.0, 1.0, 16.0), TexId::Cape, true);
+    push_quad(
+        out,
+        [p111, p110, p100, p101],
+        uv(0.0, 1.0, 1.0, 16.0),
+        TexId::Cape,
+        true,
+    );
     // Top (+Y) & Bottom (-Y)
-    push_quad(out, [p010, p110, p111, p011], uv(1.0, 0.0, 10.0, 1.0), TexId::Cape, true);
-    push_quad(out, [p001, p101, p100, p000], uv(11.0, 0.0, 10.0, 1.0), TexId::Cape, true);
+    push_quad(
+        out,
+        [p010, p110, p111, p011],
+        uv(1.0, 0.0, 10.0, 1.0),
+        TexId::Cape,
+        true,
+    );
+    push_quad(
+        out,
+        [p001, p101, p100, p000],
+        uv(11.0, 0.0, 10.0, 1.0),
+        TexId::Cape,
+        true,
+    );
 }
 
 fn push_quad(

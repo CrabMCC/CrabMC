@@ -116,10 +116,15 @@ fn register(window: &slint::Window, key: &'static str, escape: Option<Escape>) {
         }
     });
     restore(window);
+    apply_min_size(window);
 
     window.on_winit_window_event(move |window, event| {
         match event {
-            WindowEvent::Resized(size) if window.is_visible() => capture(window, key, Some(*size)),
+            WindowEvent::Focused(true) => apply_min_size(window),
+            WindowEvent::Resized(size) if window.is_visible() => {
+                apply_min_size(window);
+                capture(window, key, Some(*size));
+            }
             WindowEvent::CloseRequested => capture(window, key, None),
             WindowEvent::KeyboardInput { event, .. }
                 if event.state == ElementState::Pressed
@@ -133,6 +138,90 @@ fn register(window: &slint::Window, key: &'static str, escape: Option<Escape>) {
         }
         EventResult::Propagate
     });
+}
+
+/// Authoritative minimum logical inner sizes `(width, height)` enforced at the native
+/// winit/OS window level so essential footers and controls (OK, Cancel, Close, Launch, Apply)
+/// can never be clipped or hidden on X11, Wayland, or Windows.
+pub(super) fn min_size_for_key(key: &str) -> Option<(f32, f32)> {
+    match key {
+        "main" => Some((780.0, 480.0)),
+        "settings" => Some((740.0, 540.0)),
+        "edit-instance" => Some((840.0, 560.0)),
+        "create-instance" => Some((700.0, 620.0)),
+        "skin-manager" => Some((820.0, 540.0)),
+        "console" => Some((680.0, 420.0)),
+        "download-content" => Some((780.0, 540.0)),
+        "install-java" => Some((640.0, 460.0)),
+        "install-loader" => Some((520.0, 400.0)),
+        "select-java" => Some((560.0, 400.0)),
+        "select-icon" => Some((560.0, 420.0)),
+        "change-group" => Some((380.0, 360.0)),
+        "change-version" => Some((520.0, 440.0)),
+        "export-instance" => Some((540.0, 420.0)),
+        "review-mods" => Some((620.0, 440.0)),
+        "check-updates" => Some((600.0, 440.0)),
+        "verify-dependencies" => Some((600.0, 440.0)),
+        "launch-summary" => Some((520.0, 400.0)),
+        "launch-offline" => Some((420.0, 320.0)),
+        "first-run" => Some((520.0, 620.0)),
+        "microsoft-login" => Some((380.0, 520.0)),
+        "about-launcher" => Some((380.0, 360.0)),
+        "accounts" => Some((520.0, 360.0)),
+        "copy-instance" => Some((360.0, 276.0)),
+        "add-offline-account" => Some((350.0, 176.0)),
+        "rename-instance" => Some((340.0, 156.0)),
+        "remove-account" => Some((380.0, 210.0)),
+        "server-dialog" => Some((360.0, 200.0)),
+        "confirm-dialog" => Some((360.0, 160.0)),
+        "text-input-dialog" => Some((360.0, 160.0)),
+        "task-progress" | "export-progress" => Some((380.0, 240.0)),
+        "unsaved-settings" | "rename-folder" => Some((380.0, 160.0)),
+        "java-incompatible" => Some((420.0, 220.0)),
+        _ => None,
+    }
+}
+
+fn clamp_to_min_size(key: &str, width: f32, height: f32) -> (f32, f32) {
+    match min_size_for_key(key) {
+        Some((min_w, min_h)) => (width.max(min_w), height.max(min_h)),
+        None => (width, height),
+    }
+}
+
+/// Applies the native OS minimum inner size (`WM_NORMAL_HINTS` / `xdg_toplevel.set_min_size` /
+/// `WM_GETMINMAXINFO`) to the underlying winit window and clamps the current size if needed.
+pub(super) fn apply_min_size(window: &slint::Window) {
+    let Some(key) = key_for(window) else { return };
+    let Some((min_w, min_h)) = min_size_for_key(key) else {
+        return;
+    };
+    let clamped_target = window
+        .with_winit_window(|native| {
+            native.set_min_inner_size(Some(winit::dpi::LogicalSize::new(
+                f64::from(min_w),
+                f64::from(min_h),
+            )));
+            if native.is_maximized()
+                || native.is_minimized() == Some(true)
+                || native.fullscreen().is_some()
+            {
+                return None;
+            }
+            let current = native.inner_size().to_logical::<f32>(native.scale_factor());
+            if current.width > 0.0
+                && current.height > 0.0
+                && (current.width + 0.5 < min_w || current.height + 0.5 < min_h)
+            {
+                Some((current.width.max(min_w), current.height.max(min_h)))
+            } else {
+                None
+            }
+        })
+        .flatten();
+    if let Some((w, h)) = clamped_target {
+        window.set_size(slint::LogicalSize::new(w, h));
+    }
 }
 
 fn key_for(window: &slint::Window) -> Option<&'static str> {
@@ -158,7 +247,11 @@ fn capture(window: &slint::Window, key: &'static str, size: Option<winit::dpi::P
             let size = size
                 .unwrap_or_else(|| native.inner_size())
                 .to_logical::<f32>(native.scale_factor());
-            valid_size(size.width, size.height).then_some((size.width, size.height))
+            valid_size(size.width, size.height).then_some(clamp_to_min_size(
+                key,
+                size.width,
+                size.height,
+            ))
         })
         .flatten();
     let Some(size) = size else { return };
@@ -173,8 +266,11 @@ fn capture(window: &slint::Window, key: &'static str, size: Option<winit::dpi::P
 }
 
 pub(super) fn restore(window: &slint::Window) {
-    if let Some((width, height)) = key_for(window).and_then(saved_size) {
-        window.set_size(slint::LogicalSize::new(width, height));
+    if let Some(key) = key_for(window) {
+        if let Some((width, height)) = saved_size(key) {
+            let (width, height) = clamp_to_min_size(key, width, height);
+            window.set_size(slint::LogicalSize::new(width, height));
+        }
     }
 }
 
@@ -194,6 +290,7 @@ pub(super) fn saved_size(key: &str) -> Option<(f32, f32)> {
     STORE
         .with(|store| store.borrow().as_ref()?.sizes.get(key).copied())
         .filter(|&(width, height)| valid_size(width, height))
+        .map(|(width, height)| clamp_to_min_size(key, width, height))
 }
 
 fn valid_size(width: f32, height: f32) -> bool {
@@ -222,5 +319,23 @@ mod tests {
         assert_eq!(saved_size("settings"), Some((880.0, 760.0)));
         assert_eq!(saved_size("console"), Some((900.0, 550.0)));
         assert!(saved_size("main").is_none());
+    }
+
+    #[test]
+    fn saved_sizes_are_clamped_to_minimum_window_dimensions() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("window-sizes.json");
+        let session = Session::open(path.clone());
+        STORE.with(|store| {
+            let store = store.borrow();
+            let writer = &store.as_ref().unwrap().writer;
+            writer.send(("skin-manager", (300.0, 200.0))).unwrap();
+            writer.send(("edit-instance", (400.0, 300.0))).unwrap();
+        });
+        drop(session);
+
+        let _session = Session::open(path);
+        assert_eq!(saved_size("skin-manager"), Some((820.0, 540.0)));
+        assert_eq!(saved_size("edit-instance"), Some((840.0, 560.0)));
     }
 }

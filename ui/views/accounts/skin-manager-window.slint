@@ -22,8 +22,11 @@ export component SkinManagerWindow inherits Window {
     preferred-width: 900px;
     preferred-height: 620px;
     min-width: 820px;
-    min-height: 560px;
+    min-height: 540px;
     background: Theme.bg-primary;
+
+    // Account mode
+    in property <bool> is-offline-account: false;
 
     // 3D Preview state
     in property <image> preview-image;
@@ -40,6 +43,7 @@ export component SkinManagerWindow inherits Window {
     in property <image> cape-preview-image;
     in property <bool> has-cape-preview: false;
     in property <bool> has-capes: false;
+    in property <bool> can-equip-cape: false;
 
     // Skin library state
     in property <[SkinLibraryItem]> skins: [];
@@ -73,11 +77,12 @@ export component SkinManagerWindow inherits Window {
     callback preview-reset-clicked();
     callback variant-changed(string);
     callback cape-selected(string);
-    callback apply-cape-clicked();
+    callback equip-cape-clicked();
 
     callback select-skin-clicked(string);
     callback view-mode-changed(string);
     callback import-png-clicked();
+    callback import-cape-clicked();
     callback import-remote-submitted(string);
     callback rename-skin-submitted(string, string);
     callback remove-skin-clicked(string);
@@ -282,7 +287,8 @@ export component SkinManagerWindow inherits Window {
                         spacing: Theme.space-sm;
 
                         HorizontalLayout {
-                            spacing: Theme.space-sm;
+                            height: 24px;
+                            spacing: Theme.space-xs;
                             Text {
                                 text: @tr("Capes");
                                 font-size: Theme.font-xs;
@@ -291,24 +297,44 @@ export component SkinManagerWindow inherits Window {
                                 horizontal-stretch: 1;
                                 vertical-alignment: center;
                             }
-                            if root.equipped-cape-id != "" && root.selected-cape-id == root.equipped-cape-id: Rectangle {
+                            if root.equipped-cape-id != "" && root.selected-cape-id == root.equipped-cape-id: VerticalLayout {
                                 horizontal-stretch: 0;
-                                width: cape-eq-layout.preferred-width;
-                                height: 18px;
-                                border-radius: Theme.radius-sm;
-                                background: Theme.accent-muted;
-                                border-width: 1px;
-                                border-color: Theme.accent;
-                                cape-eq-layout := HorizontalLayout {
-                                    padding-left: 6px;
-                                    padding-right: 6px;
-                                    Text {
-                                        text: @tr("Equipped");
-                                        font-size: 10px;
-                                        font-weight: 600;
-                                        color: Theme.accent;
-                                        vertical-alignment: center;
+                                alignment: center;
+                                Rectangle {
+                                    width: cape-eq-layout.preferred-width;
+                                    height: 20px;
+                                    border-radius: Theme.radius-sm;
+                                    background: Theme.accent-muted;
+                                    border-width: 1px;
+                                    border-color: Theme.accent;
+                                    cape-eq-layout := HorizontalLayout {
+                                        padding-left: 7px;
+                                        padding-right: 7px;
+                                        Text {
+                                            text: @tr("Equipped");
+                                            font-size: 10px;
+                                            font-weight: 600;
+                                            color: Theme.accent;
+                                            vertical-alignment: center;
+                                        }
                                     }
+                                }
+                            }
+                            if root.is-offline-account: VerticalLayout {
+                                horizontal-stretch: 0;
+                                alignment: center;
+                                CrabButton {
+                                    width: 24px;
+                                    height: 24px;
+                                    horizontal-padding: 0px;
+                                    icon: Theme.icon-plus;
+                                    icon-size: 13px;
+                                    has-icon: true;
+                                    variant: "secondary";
+                                    tooltip: @tr("Import Cape PNG");
+                                    tooltip-align: "end";
+                                    enabled: !root.busy;
+                                    clicked => { root.import-cape-clicked(); }
                                 }
                             }
                         }
@@ -318,8 +344,8 @@ export component SkinManagerWindow inherits Window {
 
                             // Crisp cape texture thumbnail (10:16 aspect ratio)
                             Rectangle {
-                                width: 42px;
-                                height: 64px;
+                                width: 44px;
+                                height: 68px;
                                 border-radius: Theme.radius-sm;
                                 background: Theme.bg-primary;
                                 border-width: 1px;
@@ -348,6 +374,7 @@ export component SkinManagerWindow inherits Window {
                             VerticalLayout {
                                 horizontal-stretch: 1;
                                 spacing: Theme.space-xs;
+                                alignment: center;
 
                                 CrabDropdown {
                                     options: root.cape-options;
@@ -357,7 +384,7 @@ export component SkinManagerWindow inherits Window {
                                     has-selected-icon: true;
                                     pixelated-icons: true;
                                     current-index <=> root.selected-cape-index;
-                                    enabled: !root.busy && root.has-capes;
+                                    enabled: !root.busy && (root.has-capes || root.is-offline-account);
                                     open-upward: true;
                                     window-width: root.width;
                                     window-height: root.height;
@@ -367,13 +394,11 @@ export component SkinManagerWindow inherits Window {
                                 }
 
                                 CrabButton {
-                                    full-width: true;
-                                    text: root.selected-cape-id == "" ? @tr("Remove Cape") : @tr("Equip Cape");
+                                    text: @tr("Equip Cape");
                                     variant: "secondary";
-                                    enabled: !root.busy && root.has-capes && root.selected-cape-id != root.equipped-cape-id;
-                                    clicked => {
-                                        root.apply-cape-clicked();
-                                    }
+                                    height: 28px;
+                                    enabled: !root.busy && root.can-equip-cape;
+                                    clicked => { root.equip-cape-clicked(); }
                                 }
                             }
                         }

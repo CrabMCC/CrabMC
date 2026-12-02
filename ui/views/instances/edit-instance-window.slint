@@ -104,8 +104,8 @@ export component EditInstanceWindow inherits Window {
     default-font-family: Theme.font-family;
     preferred-width: 980px;
     preferred-height: 740px;
-    min-width: 800px;
-    min-height: 520px;
+    min-width: 840px;
+    min-height: 560px;
     background: Theme.bg-primary;
 
     // 0=Version, 1=Mods, 2=Texture Packs, 3=Shader Packs, 4=Worlds, 5=Servers, 6=Settings
@@ -331,9 +331,20 @@ export component EditInstanceWindow inherits Window {
     in-out property <bool> show-console-on-crash: true;
     in-out property <bool> close-console-on-exit: false;
 
+    // Settings page — General (Account override)
+    in-out property <bool> override-account: false;
+    in property <[DropdownOption]> account-override-options: [];
+    in-out property <string> account-override-id: "";
+    in-out property <string> account-override-label: "";
+    in property <image> account-override-icon;
+    in property <bool> account-override-has-icon: false;
+    in-out property <int> account-override-index: 0;
+    in property <bool> has-accounts: false;
+
     // Settings page — Tweaks
     in property <bool> is-linux: true;
     in-out property <bool> override-tweaks: false;
+    in-out property <bool> override-legacy-tweaks: false;
     in-out property <bool> enable-gamemode: false;
     in property <bool> gamemode-available: false;
     in property <string> gamemode-status: @tr("Not Installed");
@@ -380,6 +391,7 @@ export component EditInstanceWindow inherits Window {
     callback test-jvm-args-clicked(string, string, string, string);
     callback copy-jvm-args-clicked(string);
     callback open-mangohud-config-clicked();
+    callback account-override-selected(string);
     callback launch-clicked();
     callback stop-clicked();
     in-out property <bool> has-unsaved-changes: false;
@@ -411,11 +423,13 @@ export component EditInstanceWindow inherits Window {
     private property <int> active-override-count:
         (root.override-window ? 1 : 0)
         + (root.override-launcher-behavior ? 1 : 0)
+        + (root.override-account ? 1 : 0)
         + (root.override-java ? 1 : 0)
         + (root.override-memory ? 1 : 0)
         + (root.override-jvm-args ? 1 : 0)
         + (root.override-console ? 1 : 0)
-        + (root.override-tweaks ? 1 : 0);
+        + (root.override-tweaks ? 1 : 0)
+        + (root.override-legacy-tweaks ? 1 : 0);
 
     VerticalLayout {
         HorizontalLayout {
@@ -1158,6 +1172,7 @@ export component EditInstanceWindow inherits Window {
                                     height: parent.height;
 
                                     for pk[idx] in root.texture-packs: Rectangle {
+                                        private property <bool> x-hovered: false;
                                         height: 50px;
                                         background: (pk.selected || pk.file-name == root.selected-texture-pack)
                                             ? (pk.incompatible ? #ef444438 : Theme.accent-muted)
@@ -1222,13 +1237,24 @@ export component EditInstanceWindow inherits Window {
                                             }
 
                                             if pk.incompatible: VerticalLayout {
-                                                width: 16px;
+                                                width: 18px;
                                                 alignment: center;
-                                                Image {
-                                                    source: Theme.icon-x;
-                                                    width: 14px;
-                                                    height: 14px;
-                                                    colorize: Theme.danger;
+                                                Rectangle {
+                                                    width: 18px;
+                                                    height: 18px;
+                                                    tp-x-touch := TouchArea {
+                                                        changed has-hover => {
+                                                            x-hovered = self.has-hover;
+                                                        }
+                                                    }
+                                                    Image {
+                                                        x: 2px;
+                                                        y: 2px;
+                                                        source: Theme.icon-x;
+                                                        width: 14px;
+                                                        height: 14px;
+                                                        colorize: Theme.danger;
+                                                    }
                                                 }
                                             }
                                         }
@@ -1260,8 +1286,8 @@ export component EditInstanceWindow inherits Window {
                                         }
                                     }
 
-                                    // Tooltip informativo ao passar o cursor sobre um pack incompatível
-                                    if pk.incompatible && tp-touch.has-hover && pk.incompatibility-reason != "": Rectangle {
+                                    // Tooltip informativo exclusivamente ao passar o cursor sobre o ícone de X
+                                    if pk.incompatible && x-hovered && pk.incompatibility-reason != "": Rectangle {
                                         x: 56px;
                                         y: 2px;
                                         height: 22px;
@@ -2319,11 +2345,50 @@ export component EditInstanceWindow inherits Window {
                             spacing: 12px;
                             alignment: start;
 
-                            // Sub-aba 0: janela do jogo e comportamento do launcher.
+                            // Sub-aba 0: janela do jogo, conta e comportamento do launcher.
                             if root.settings-subtab == 0: VerticalLayout {
                                 horizontal-stretch: 1;
                                 max-width: 99999px;
                                 spacing: 12px;
+
+                                SettingsSection {
+                                    title: @tr("Account");
+
+                                    CrabCheckbox {
+                                        label: @tr("Override Default Account");
+                                        checked <=> root.override-account;
+                                        toggled => { root.has-unsaved-changes = true; }
+                                    }
+
+                                    VerticalLayout {
+                                        spacing: 4px;
+                                        CrabDropdown {
+                                            window-width: root.width;
+                                            window-height: root.height;
+                                            width: 300px;
+                                            options: root.account-override-options;
+                                            selected-id <=> root.account-override-id;
+                                            selected-label: root.account-override-label;
+                                            selected-icon: root.account-override-icon;
+                                            has-selected-icon: root.account-override-has-icon;
+                                            pixelated-icons: true;
+                                            current-index <=> root.account-override-index;
+                                            enabled: root.override-account && root.has-accounts;
+                                            selected(id) => {
+                                                root.has-unsaved-changes = true;
+                                                root.account-override-selected(id);
+                                            }
+                                        }
+                                        Text {
+                                            text: root.has-accounts
+                                                ? @tr("When disabled, this instance uses the global default account.")
+                                                : @tr("No accounts configured. Add a Microsoft or Offline account in Settings → Accounts.");
+                                            font-size: Theme.font-xs;
+                                            color: Theme.text-secondary;
+                                            wrap: word-wrap;
+                                        }
+                                    }
+                                }
 
                                 SettingsSection {
                                     title: @tr("Game Window");
@@ -2723,141 +2788,145 @@ export component EditInstanceWindow inherits Window {
                             }
 
                             // Sub-aba 3: Tweaks (Instance Overrides)
-                            if root.settings-subtab == 3: SettingsSection {
-                                title: @tr("Performance");
+                            if root.settings-subtab == 3: VerticalLayout {
+                                horizontal-stretch: 1;
+                                max-width: 99999px;
+                                spacing: 12px;
 
-                                CrabCheckbox {
-                                    label: @tr("Override Global Performance Tweaks");
-                                    checked <=> root.override-tweaks;
-                                    toggled => { root.has-unsaved-changes = true; }
-                                }
+                                SettingsSection {
+                                    title: @tr("Performance");
 
-                                if !root.is-linux: Text {
-                                    text: @tr("Linux performance tweaks are only available on Linux.");
-                                    font-size: Theme.font-xs;
-                                    color: Theme.text-secondary;
-                                }
-
-                                HorizontalLayout {
-                                    spacing: Theme.space-sm;
                                     CrabCheckbox {
-                                        horizontal-stretch: 1;
-                                        label: @tr("Enable Feral GameMode");
-                                        checked <=> root.enable-gamemode;
-                                        enabled: root.override-tweaks && root.is-linux && root.gamemode-available;
+                                        label: @tr("Override Global Performance Tweaks");
+                                        checked <=> root.override-tweaks;
                                         toggled => { root.has-unsaved-changes = true; }
                                     }
-                                    Text {
-                                        text: root.gamemode-available
-                                            ? (root.enable-gamemode ? @tr("Enabled") : @tr("Available"))
-                                            : root.gamemode-status;
-                                        font-size: Theme.font-xs;
-                                        color: root.gamemode-available ? Theme.success : Theme.text-secondary;
-                                        vertical-alignment: center;
-                                    }
-                                }
 
-                                HorizontalLayout {
-                                    spacing: Theme.space-sm;
-                                    CrabCheckbox {
-                                        horizontal-stretch: 1;
-                                        label: @tr("Enable MangoHud");
-                                        checked <=> root.enable-mangohud;
-                                        enabled: root.override-tweaks && root.is-linux && root.mangohud-available;
-                                        toggled => { root.has-unsaved-changes = true; }
-                                    }
-                                    Text {
-                                        text: root.mangohud-available
-                                            ? (root.enable-mangohud ? @tr("Enabled") : @tr("Available"))
-                                            : root.mangohud-status;
-                                        font-size: Theme.font-xs;
-                                        color: root.mangohud-available ? Theme.success : Theme.text-secondary;
-                                        vertical-alignment: center;
-                                    }
-                                }
-
-                                HorizontalLayout {
-                                    alignment: start;
-                                    CrabButton {
-                                        text: @tr("Open MangoHud Configuration");
-                                        icon: Theme.icon-external-link;
-                                        has-icon: true;
-                                        variant: "secondary";
-                                        enabled: root.is-linux && root.mangohud-available;
-                                        clicked => { root.open-mangohud-config-clicked(); }
-                                    }
-                                }
-
-                                VerticalLayout {
-                                    spacing: 2px;
-                                    CrabCheckbox {
-                                        label: @tr("Use Discrete GPU");
-                                        checked <=> root.use-discrete-gpu;
-                                        enabled: root.override-tweaks && root.is-linux && root.discrete-gpu-available;
-                                        toggled => { root.has-unsaved-changes = true; }
-                                    }
-                                    Text {
-                                        text: root.gpu-detail;
+                                    if !root.is-linux: Text {
+                                        text: @tr("Linux performance tweaks are only available on Linux.");
                                         font-size: Theme.font-xs;
                                         color: Theme.text-secondary;
-                                        wrap: word-wrap;
                                     }
-                                }
 
-                                VerticalLayout {
-                                    spacing: 2px;
                                     HorizontalLayout {
                                         spacing: Theme.space-sm;
                                         CrabCheckbox {
                                             horizontal-stretch: 1;
-                                            label: @tr("Use Zink");
-                                            checked <=> root.use-zink;
-                                            enabled: root.override-tweaks && root.is-linux;
+                                            label: @tr("Enable Feral GameMode");
+                                            checked <=> root.enable-gamemode;
+                                            enabled: root.override-tweaks && root.is-linux && root.gamemode-available;
                                             toggled => { root.has-unsaved-changes = true; }
                                         }
                                         Text {
-                                            text: root.zink-available
-                                                ? (root.use-zink ? @tr("Enabled") : @tr("Available"))
-                                                : root.zink-status;
+                                            text: root.gamemode-available
+                                                ? (root.enable-gamemode ? @tr("Enabled") : @tr("Available"))
+                                                : root.gamemode-status;
                                             font-size: Theme.font-xs;
-                                            color: root.zink-available ? Theme.success : Theme.warning-text;
+                                            color: root.gamemode-available ? Theme.success : Theme.text-secondary;
                                             vertical-alignment: center;
                                         }
                                     }
-                                    Text {
-                                        text: @tr("Runs OpenGL through Vulkan using Mesa Zink. Compatibility and performance may vary.");
-                                        font-size: Theme.font-xs;
-                                        color: Theme.text-secondary;
-                                        wrap: word-wrap;
+
+                                    HorizontalLayout {
+                                        spacing: Theme.space-sm;
+                                        CrabCheckbox {
+                                            horizontal-stretch: 1;
+                                            label: @tr("Enable MangoHud");
+                                            checked <=> root.enable-mangohud;
+                                            enabled: root.override-tweaks && root.is-linux && root.mangohud-available;
+                                            toggled => { root.has-unsaved-changes = true; }
+                                        }
+                                        Text {
+                                            text: root.mangohud-available
+                                                ? (root.enable-mangohud ? @tr("Enabled") : @tr("Available"))
+                                                : root.mangohud-status;
+                                            font-size: Theme.font-xs;
+                                            color: root.mangohud-available ? Theme.success : Theme.text-secondary;
+                                            vertical-alignment: center;
+                                        }
+                                    }
+
+                                    HorizontalLayout {
+                                        alignment: start;
+                                        CrabButton {
+                                            text: @tr("Open MangoHud Configuration");
+                                            icon: Theme.icon-external-link;
+                                            has-icon: true;
+                                            variant: "secondary";
+                                            enabled: root.is-linux && root.mangohud-available;
+                                            clicked => { root.open-mangohud-config-clicked(); }
+                                        }
+                                    }
+
+                                    VerticalLayout {
+                                        spacing: 2px;
+                                        CrabCheckbox {
+                                            label: @tr("Use Discrete GPU");
+                                            checked <=> root.use-discrete-gpu;
+                                            enabled: root.override-tweaks && root.is-linux && root.discrete-gpu-available;
+                                            toggled => { root.has-unsaved-changes = true; }
+                                        }
+                                        Text {
+                                            text: root.gpu-detail;
+                                            font-size: Theme.font-xs;
+                                            color: Theme.text-secondary;
+                                            wrap: word-wrap;
+                                        }
+                                    }
+
+                                    VerticalLayout {
+                                        spacing: 2px;
+                                        HorizontalLayout {
+                                            spacing: Theme.space-sm;
+                                            CrabCheckbox {
+                                                horizontal-stretch: 1;
+                                                label: @tr("Use Zink");
+                                                checked <=> root.use-zink;
+                                                enabled: root.override-tweaks && root.is-linux;
+                                                toggled => { root.has-unsaved-changes = true; }
+                                            }
+                                            Text {
+                                                text: root.zink-available
+                                                    ? (root.use-zink ? @tr("Enabled") : @tr("Available"))
+                                                    : root.zink-status;
+                                                font-size: Theme.font-xs;
+                                                color: root.zink-available ? Theme.success : Theme.warning-text;
+                                                vertical-alignment: center;
+                                            }
+                                        }
+                                        Text {
+                                            text: @tr("Runs OpenGL through Vulkan using Mesa Zink. Compatibility and performance may vary.");
+                                            font-size: Theme.font-xs;
+                                            color: Theme.text-secondary;
+                                            wrap: word-wrap;
+                                        }
                                     }
                                 }
 
-                                Rectangle {
-                                    height: 1px;
-                                    background: Theme.border-subtle;
-                                }
+                                SettingsSection {
+                                    title: @tr("Legacy Tweaks");
 
-                                Text {
-                                    text: @tr("Legacy Tweaks");
-                                    font-size: Theme.font-sm;
-                                    font-weight: 600;
-                                    color: Theme.text-primary;
-                                }
-
-                                VerticalLayout {
-                                    spacing: 2px;
                                     CrabCheckbox {
-                                        label: @tr("Online fixes (experimental)");
-                                        tooltip: @tr("Restores discontinued online services, including skins and capes, in legacy Minecraft versions.");
-                                        checked <=> root.legacy-online-fixes;
-                                        enabled: root.override-tweaks;
+                                        label: @tr("Override Global Legacy Tweaks");
+                                        checked <=> root.override-legacy-tweaks;
                                         toggled => { root.has-unsaved-changes = true; }
                                     }
-                                    Text {
-                                        text: @tr("Restores discontinued online services, including skins and capes, in legacy Minecraft versions.");
-                                        font-size: Theme.font-xs;
-                                        color: Theme.text-secondary;
-                                        wrap: word-wrap;
+
+                                    VerticalLayout {
+                                        spacing: 2px;
+                                        CrabCheckbox {
+                                            label: @tr("Online fixes (experimental)");
+                                            tooltip: @tr("Restores discontinued online services, including skins and capes, in legacy Minecraft versions.");
+                                            checked <=> root.legacy-online-fixes;
+                                            enabled: root.override-legacy-tweaks;
+                                            toggled => { root.has-unsaved-changes = true; }
+                                        }
+                                        Text {
+                                            text: @tr("Restores discontinued online services, including skins and capes, in legacy Minecraft versions.");
+                                            font-size: Theme.font-xs;
+                                            color: Theme.text-secondary;
+                                            wrap: word-wrap;
+                                        }
                                     }
                                 }
                             }

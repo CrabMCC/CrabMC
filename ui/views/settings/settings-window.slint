@@ -56,8 +56,8 @@ export component SettingsWindow inherits Window {
     default-font-family: Theme.font-family;
     preferred-width: 820px;
     preferred-height: 720px;
-    min-width: 680px;
-    min-height: 480px;
+    min-width: 740px;
+    min-height: 540px;
     background: Theme.bg-primary;
 
     in-out property <int> active-tab: 0; // 0=General, 1=Java, 2=Minecraft, 3=Downloads, 4=About, 5=Appearance, 6=Accounts, 7=Language
@@ -2645,7 +2645,7 @@ export component SettingsWindow inherits Window {
                                             mouse-cursor: pointer;
                                             clicked => {
                                                 root.selected-account-id = acc.id;
-                                                root.selected-account-can-manage-skins = acc.kind == "Microsoft";
+                                                root.selected-account-can-manage-skins = acc.kind == "Microsoft" || acc.kind == "Offline";
                                             }
                                         }
 

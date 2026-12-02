@@ -171,6 +171,18 @@ pub struct InstanceOverrides {
     pub override_tweaks: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tweaks: Option<PerformanceTweaks>,
+
+    // Legacy Tweaks
+    #[serde(default)]
+    pub override_legacy_tweaks: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub legacy_online_fixes: Option<bool>,
+
+    // Per-instance Account Override
+    #[serde(default)]
+    pub override_account: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub account_id: Option<String>,
 }
 
 impl InstanceOverrides {
@@ -184,6 +196,8 @@ impl InstanceOverrides {
             self.override_launcher_behavior,
             self.override_console,
             self.override_tweaks,
+            self.override_legacy_tweaks,
+            self.override_account,
         ]
         .into_iter()
         .filter(|b| *b)
@@ -237,6 +251,10 @@ pub struct EffectiveInstanceSettings {
 
     pub tweaks: PerformanceTweaks,
     pub tweaks_source: SettingSource,
+    pub legacy_tweaks_source: SettingSource,
+
+    pub account_id: Option<String>,
+    pub account_source: SettingSource,
 }
 
 impl EffectiveInstanceSettings {
@@ -379,7 +397,7 @@ impl EffectiveInstanceSettings {
                 )
             };
 
-        let (tweaks, tweaks_source) = if overrides.override_tweaks {
+        let (mut tweaks, tweaks_source) = if overrides.override_tweaks {
             (
                 overrides
                     .tweaks
@@ -389,6 +407,35 @@ impl EffectiveInstanceSettings {
             )
         } else {
             (global.minecraft.tweaks.clone(), SettingSource::Global)
+        };
+
+        let (legacy_online_fixes, legacy_tweaks_source) = if overrides.override_legacy_tweaks {
+            let value = overrides.legacy_online_fixes.unwrap_or_else(|| {
+                overrides
+                    .tweaks
+                    .as_ref()
+                    .map(|t| t.legacy_online_fixes)
+                    .unwrap_or(global.minecraft.tweaks.legacy_online_fixes)
+            });
+            (value, SettingSource::InstanceOverride)
+        } else {
+            (
+                global.minecraft.tweaks.legacy_online_fixes,
+                SettingSource::Global,
+            )
+        };
+        tweaks.legacy_online_fixes = legacy_online_fixes;
+
+        let (account_id, account_source) = if overrides.override_account {
+            (
+                overrides
+                    .account_id
+                    .clone()
+                    .filter(|id| !id.trim().is_empty()),
+                SettingSource::InstanceOverride,
+            )
+        } else {
+            (None, SettingSource::Global)
         };
 
         Self {
@@ -427,6 +474,9 @@ impl EffectiveInstanceSettings {
             confirm_before_stopping: global.minecraft.confirm_before_stopping,
             tweaks,
             tweaks_source,
+            legacy_tweaks_source,
+            account_id,
+            account_source,
         }
     }
 }

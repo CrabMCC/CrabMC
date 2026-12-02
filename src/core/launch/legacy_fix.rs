@@ -58,13 +58,21 @@ pub fn resolve_legacy_fix_jar(paths: &AppPaths) -> Option<PathBuf> {
         }
     }
 
-    // Development fallback inside repository checkout
-    let dev_candidate = Path::new("legacy-fix")
-        .join("build")
-        .join("libs")
-        .join(AGENT_JAR_NAME);
-    if dev_candidate.is_file() {
-        return dev_candidate.canonicalize().ok().or(Some(dev_candidate));
+    // Development fallbacks inside repository checkout
+    for dev_candidate in [
+        Path::new("assets")
+            .join("tweaks")
+            .join("legacy-fix")
+            .join(AGENT_JAR_NAME),
+        Path::new("tweaks")
+            .join("legacy-fix")
+            .join("build")
+            .join("libs")
+            .join(AGENT_JAR_NAME),
+    ] {
+        if dev_candidate.is_file() {
+            return dev_candidate.canonicalize().ok().or(Some(dev_candidate));
+        }
     }
 
     let data_candidate = paths.data_dir.join("agents").join(AGENT_JAR_NAME);
@@ -99,15 +107,21 @@ pub fn resolve_legacy_fix_jar(paths: &AppPaths) -> Option<PathBuf> {
 pub fn build_legacy_fix_jvm_args(
     jar_path: &Path,
     version_id: &str,
+    player_username: &str,
     paths: &AppPaths,
 ) -> Vec<String> {
     let cache_dir = paths.cache_dir.join("legacy-fix");
     let _ = std::fs::create_dir_all(&cache_dir);
-    vec![
+    let mut args = vec![
         format!("-Dcrab.legacyfix.version={version_id}"),
         format!("-Dcrab.legacyfix.cacheDir={}", cache_dir.to_string_lossy()),
-        format!("-javaagent:{}", jar_path.to_string_lossy()),
-    ]
+    ];
+    let trimmed_user = player_username.trim();
+    if !trimmed_user.is_empty() {
+        args.push(format!("-Dcrab.legacyfix.username={trimmed_user}"));
+    }
+    args.push(format!("-javaagent:{}", jar_path.to_string_lossy()));
+    args
 }
 
 #[cfg(test)]
