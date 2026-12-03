@@ -1,5 +1,6 @@
 import { Theme } from "../../theme.slint";
 import { ChevronIcon } from "../icons/chevron.slint";
+import { CrabHoverOutline } from "hover-outline.slint";
 
 export component CrabButton inherits Rectangle {
     in property <string> text;
@@ -62,6 +63,13 @@ export component CrabButton inherits Rectangle {
                 : root.is-danger ? Theme.danger
                 : (root.is-ghost || root.is-flat-danger) ? transparent
                 : Theme.border);
+
+    // Outline sutil de hover na cor acentual (aparecimento instantâneo, fade-out rápido)
+    CrabHoverOutline {
+        active: root.enabled && touch.has-hover;
+        danger: root.is-danger || root.is-flat-danger;
+        radius: parent.border-radius;
+    }
 
     focus-scope := FocusScope {
         enabled: root.enabled;
@@ -151,7 +159,7 @@ export component CrabButton inherits Rectangle {
             text: root.text;
             font-family: root.label-font-family;
             font-size: Theme.font-md;
-            font-weight: root.is-primary ? 600 : 500;
+            font-weight: root.is-primary ? 600 : Theme.font-weight;
             color: !root.enabled
                 ? Theme.text-disabled
                 : root.is-primary
@@ -196,7 +204,9 @@ export component CrabButton inherits Rectangle {
         close-policy: no-auto-close;
         x: root.tooltip-align == "end"
             ? min(root.tip-x + 12px, root.width - tip-box.preferred-width)
-            : root.tip-x + 12px;
+            : root.tooltip-align == "start"
+                ? max(0px, root.tip-x + 10px)
+                : clamp(root.tip-x + 10px, 0px, max(0px, root.width - tip-box.preferred-width + 12px));
         y: root.tooltip-above
             ? root.tip-y - tip-box.preferred-height - 8px
             : root.tip-y + 18px;
@@ -210,14 +220,16 @@ export component CrabButton inherits Rectangle {
             border-color: Theme.border;
 
             HorizontalLayout {
-                padding-left: 8px;
-                padding-right: 8px;
-                padding-top: 4px;
-                padding-bottom: 4px;
+                padding-left: 10px;
+                padding-right: 10px;
+                padding-top: 6px;
+                padding-bottom: 6px;
 
                 Text {
                     text: root.tooltip;
-                    font-size: 11px;
+                    font-family: Theme.font-family;
+                    font-size: Theme.font-xs;
+                    font-weight: Theme.font-weight;
                     color: Theme.text-primary;
                     vertical-alignment: center;
                 }

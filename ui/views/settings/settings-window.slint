@@ -10,6 +10,7 @@ import { CrabCheckbox } from "../../components/controls/checkbox.slint";
 import { CrabRadioButton } from "../../components/controls/radio.slint";
 import { CrabDropdown, DropdownOption } from "../../components/controls/dropdown.slint";
 import { NavigationItem } from "../../components/navigation/navigation-item.slint";
+import { CrabMenuOverlay, ContextMenuHeader, ContextMenuDivider, ContextMenuItem } from "../../components/navigation/context-menu.slint";
 import { SettingsSection } from "../../components/settings/settings-section.slint";
 import { CrabStatusBanner } from "../../components/feedback/status-banner.slint";
 import { CrabLanguageRow } from "../../components/settings/language-row.slint";
@@ -42,6 +43,7 @@ export struct ThemeItem {
 export struct InterfaceFontOption {
     label: string,
     family: string,
+    weight: int,
 }
 
 export struct IconPackItem {
@@ -55,6 +57,7 @@ export component SettingsWindow inherits Window {
     title: @tr("Settings — Crab Launcher");
     icon: @image-url("../../../assets/branding/logo-icon.svg");
     default-font-family: Theme.font-family;
+    default-font-weight: Theme.font-weight;
     preferred-width: 820px;
     preferred-height: 720px;
     min-width: 740px;
@@ -304,6 +307,15 @@ export component SettingsWindow inherits Window {
     private property <bool> show-add-offline-dialog: false;
     in property <string> accounts-error-message: "";
     in property <bool> accounts-refreshing: false;
+
+    private property <bool> show-account-context-menu: false;
+    private property <length> account-ctx-x: 0px;
+    private property <length> account-ctx-y: 0px;
+    private property <string> account-ctx-id: "";
+    private property <string> account-ctx-username: "";
+    private property <bool> account-ctx-is-offline: false;
+    private property <bool> account-ctx-is-default: false;
+    private property <bool> account-ctx-can-manage-skins: false;
 
     callback add-microsoft-account-clicked();
     callback add-offline-account-clicked(string);
@@ -2435,7 +2447,7 @@ export component SettingsWindow inherits Window {
                                                 text: font.label;
                                                 font-family: font.family;
                                                 font-size: Theme.font-md;
-                                                font-weight: root.selected-interface-font == index ? 600 : 500;
+                                                font-weight: root.selected-interface-font == index ? 600 : font.weight;
                                                 color: root.selected-interface-font == index ? Theme.accent : Theme.text-primary;
                                                 overflow: elide;
                                                 vertical-alignment: center;
@@ -2455,6 +2467,7 @@ export component SettingsWindow inherits Window {
                                         Text {
                                             text: "Aa Bb 123";
                                             font-family: font.family;
+                                            font-weight: font.weight;
                                             font-size: Theme.font-xs;
                                             color: Theme.text-secondary;
                                             horizontal-alignment: right;
@@ -2503,6 +2516,7 @@ export component SettingsWindow inherits Window {
                                 Text {
                                     text: "Lorem ipsum dolor sit amet, consectetur adipiscing elit. 0123456789";
                                     font-family: root.interface-font-options[root.preview-interface-font].family;
+                                    font-weight: root.interface-font-options[root.preview-interface-font].weight;
                                     font-size: Theme.font-md;
                                     color: Theme.text-primary;
                                     wrap: word-wrap;
@@ -2800,6 +2814,21 @@ export component SettingsWindow inherits Window {
                                                 root.selected-account-can-manage-skins = acc.kind == "Microsoft" || acc.kind == "Offline";
                                                 root.selected-account-is-offline = acc.kind == "Offline";
                                             }
+                                            pointer-event(ev) => {
+                                                if (ev.kind == PointerEventKind.down && ev.button == PointerEventButton.right) {
+                                                    root.selected-account-id = acc.id;
+                                                    root.selected-account-can-manage-skins = acc.kind == "Microsoft" || acc.kind == "Offline";
+                                                    root.selected-account-is-offline = acc.kind == "Offline";
+                                                    root.account-ctx-id = acc.id;
+                                                    root.account-ctx-username = acc.username;
+                                                    root.account-ctx-is-offline = acc.kind == "Offline";
+                                                    root.account-ctx-is-default = acc.is-default;
+                                                    root.account-ctx-can-manage-skins = acc.kind == "Microsoft" || acc.kind == "Offline";
+                                                    root.account-ctx-x = self.absolute-position.x + self.mouse-x;
+                                                    root.account-ctx-y = self.absolute-position.y + self.mouse-y;
+                                                    root.show-account-context-menu = true;
+                                                }
+                                            }
                                         }
 
                                         HorizontalLayout {
@@ -3036,6 +3065,85 @@ export component SettingsWindow inherits Window {
                 clicked => {
                     root.ok-clicked();
                 }
+            }
+        }
+    }
+
+    CrabMenuOverlay {
+        opened: root.show-account-context-menu;
+        focus-on-open: true;
+        width: root.width;
+        height: root.height;
+        anchor-x: root.account-ctx-x;
+        anchor-y: root.account-ctx-y;
+        dismissed => { root.show-account-context-menu = false; }
+
+        if root.account-ctx-username != "": ContextMenuHeader {
+            text: root.account-ctx-username;
+        }
+
+        ContextMenuItem {
+            text: @tr("Manage Skins");
+            icon: Theme.icon-palette;
+            enabled: root.account-ctx-id != "" && root.account-ctx-can-manage-skins;
+            clicked => {
+                root.show-account-context-menu = false;
+                root.manage-skins-clicked(root.account-ctx-id);
+            }
+        }
+
+        ContextMenuItem {
+            text: root.accounts-refreshing ? @tr("Refreshing...") : @tr("Refresh");
+            icon: Theme.icon-refresh;
+            enabled: !root.accounts-refreshing;
+            clicked => {
+                root.show-account-context-menu = false;
+                root.refresh-accounts-clicked();
+            }
+        }
+
+        if root.account-ctx-is-offline: ContextMenuItem {
+            text: @tr("Rename");
+            icon: Theme.icon-edit;
+            enabled: root.account-ctx-id != "";
+            clicked => {
+                root.show-account-context-menu = false;
+                root.request-rename-offline-account-dialog(root.account-ctx-id);
+            }
+        }
+
+        ContextMenuDivider {}
+
+        ContextMenuItem {
+            text: @tr("Set Default");
+            icon: Theme.icon-check;
+            enabled: root.account-ctx-id != "" && !root.account-ctx-is-default;
+            clicked => {
+                root.show-account-context-menu = false;
+                root.set-default-account-clicked(root.account-ctx-id);
+            }
+        }
+
+        ContextMenuItem {
+            text: @tr("No Default");
+            icon: Theme.icon-x;
+            enabled: root.account-ctx-is-default;
+            clicked => {
+                root.show-account-context-menu = false;
+                root.no-default-account-clicked();
+            }
+        }
+
+        ContextMenuDivider {}
+
+        ContextMenuItem {
+            text: @tr("Remove");
+            icon: Theme.icon-trash;
+            danger: true;
+            enabled: root.account-ctx-id != "";
+            clicked => {
+                root.show-account-context-menu = false;
+                root.remove-account-clicked(root.account-ctx-id);
             }
         }
     }

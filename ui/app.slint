@@ -9,6 +9,7 @@ import { CrabTextInput } from "components/controls/input.slint";
 import { ChevronIcon } from "components/icons/chevron.slint";
 import { CrabMenuOverlay, ContextMenuHeader, ContextMenuDivider, ContextMenuItem, ContextMenuCheckItem } from "components/navigation/context-menu.slint";
 import { DropdownState } from "components/controls/dropdown.slint";
+import { FloatingDropdownWindow } from "components/controls/floating-dropdown-window.slint";
 import { InstanceCard } from "components/instances/instance-card.slint";
 import { InstanceSidebar } from "components/navigation/sidebar.slint";
 import { LaunchOfflineWindow, OfflineAccountEntry } from "views/launch/launch-offline-window.slint";
@@ -78,6 +79,7 @@ export {
     ManageJvmPresetsWindow,
     JvmPresetItem,
     MicrosoftAuthProgressWindow,
+    FloatingDropdownWindow,
     RemoveAccountWindow,
     ConfirmDialogWindow,
     TextInputDialogWindow,
@@ -177,6 +179,7 @@ export component MainWindow inherits Window {
     title: Strings.app-name + " " + root.app-version;
     icon: @image-url("../assets/branding/logo-icon.svg");
     default-font-family: Theme.font-family;
+    default-font-weight: Theme.font-weight;
     forward-focus: key-scope;
     preferred-width: 1060px;
     preferred-height: 660px + root.titlebar-inset;

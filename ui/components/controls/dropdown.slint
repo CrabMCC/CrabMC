@@ -1,9 +1,6 @@
 import { Theme } from "../../theme.slint";
 import { ChevronIcon } from "../icons/chevron.slint";
-
-export global DropdownState {
-    in-out property <bool> open;
-}
+import { CrabHoverOutline } from "hover-outline.slint";
 
 export struct DropdownOption {
     id: string,
@@ -12,6 +9,29 @@ export struct DropdownOption {
     enabled: bool,
     icon: image,
     has-icon: bool,
+}
+
+export global DropdownState {
+    in-out property <bool> open;
+    in-out property <bool> use-floating-window: false;
+    in-out property <int> active-token: 0;
+    in-out property <int> picked-token: 0;
+    in-out property <string> picked-id: "";
+    in-out property <int> picked-seq: 0;
+
+    callback request-floating-open(
+        int,               // token
+        length,            // anchor-x (window logical coords)
+        length,            // anchor-y (window logical coords)
+        length,            // trigger width
+        length,            // trigger height
+        length,            // content height
+        [DropdownOption],  // options
+        string,            // selected-id
+        bool,              // open-upward
+        bool,              // preview-option-font
+        bool,              // pixelated-icons
+    );
 }
 
 /// Dropdown reutilizável e temático do Crab renderizado via `PopupWindow`.
@@ -40,20 +60,41 @@ export component CrabDropdown inherits Rectangle {
     private property <length> content-height: root.options.length > 0
         ? root.options.length * root.item-height + (root.options.length - 1) * root.item-spacing + 2 * Theme.menu-padding
         : Theme.menu-row-height + 2 * Theme.menu-padding;
-    private property <length> popup-height: min(268px, root.content-height);
     private property <length> effective-window-width: root.window-width > 0px
         ? root.window-width
         : max(root.width, 320px);
     private property <length> effective-window-height: root.window-height > 0px
         ? root.window-height
-        : max(root.popup-height + root.height + 16px, 320px);
-    private property <length> popup-width: min(root.effective-window-width, root.width);
+        : max(root.content-height + root.height + 16px, 320px);
+    private property <length> available-below: max(
+        Theme.menu-row-height + 2 * Theme.menu-padding,
+        root.effective-window-height - (root.absolute-position.y + root.height + Theme.space-sm)
+    );
+    private property <length> available-above: max(
+        Theme.menu-row-height + 2 * Theme.menu-padding,
+        root.absolute-position.y - Theme.space-sm
+    );
     private property <bool> popup-above: root.open-upward
-        || (root.absolute-position.y + root.height + root.popup-height + 2px > root.effective-window-height
-            && root.absolute-position.y > root.effective-window-height - root.absolute-position.y - root.height);
+        || (root.content-height > root.available-below && root.available-above > root.available-below);
+    private property <length> popup-height: min(
+        268px,
+        min(root.content-height, root.popup-above ? root.available-above : root.available-below)
+    );
+    private property <length> popup-width: min(max(0px, root.effective-window-width - 2 * Theme.space-sm), root.width);
     private property <bool> menu-revealed;
     private property <bool> menu-closing;
     private property <bool> menu-open: popup.is-open;
+    private property <int> my-floating-token: 0;
+    private property <int> watched-picked-seq: DropdownState.picked-seq;
+
+    changed watched-picked-seq => {
+        if (root.my-floating-token != 0 && DropdownState.picked-token == root.my-floating-token) {
+            let id = DropdownState.picked-id;
+            root.my-floating-token = 0;
+            root.selected-id = id;
+            root.selected(id);
+        }
+    }
 
     changed menu-open => {
         DropdownState.open = self.menu-open;
@@ -67,6 +108,24 @@ export component CrabDropdown inherits Rectangle {
     }
 
     function open-menu() {
+        if (DropdownState.use-floating-window) {
+            DropdownState.active-token += 1;
+            root.my-floating-token = DropdownState.active-token;
+            DropdownState.request-floating-open(
+                root.my-floating-token,
+                root.absolute-position.x,
+                root.absolute-position.y,
+                root.width,
+                root.height,
+                root.content-height,
+                root.options,
+                root.selected-id,
+                root.open-upward,
+                root.preview-option-font,
+                root.pixelated-icons,
+            );
+            return;
+        }
         if (root.menu-closing) {
             root.menu-closing = false;
             root.menu-revealed = true;
@@ -137,6 +196,11 @@ export component CrabDropdown inherits Rectangle {
                 ? Theme.accent
                 : Theme.border;
 
+        CrabHoverOutline {
+            active: root.enabled && h-touch.has-hover;
+            radius: parent.border-radius;
+        }
+
         trigger-focus := FocusScope {
             enabled: root.enabled;
             key-pressed(ev) => {
@@ -190,7 +254,7 @@ export component CrabDropdown inherits Rectangle {
                 text: root.selected-label;
                 font-family: root.preview-option-font && root.selected-id != "" ? root.selected-id : Theme.font-family;
                 font-size: Theme.font-md;
-                font-weight: 500;
+                font-weight: Theme.font-weight;
                 color: root.enabled ? Theme.text-primary : Theme.text-disabled;
                 horizontal-stretch: 1;
                 vertical-alignment: center;
@@ -276,9 +340,9 @@ export component CrabDropdown inherits Rectangle {
         Rectangle {
             private property <length> slide: root.menu-revealed ? 0px
                 : root.popup-above ? Theme.menu-motion-offset : -Theme.menu-motion-offset;
-            x: clamp(root.absolute-position.x, 0px, max(0px, parent.width - self.width));
+            x: clamp(root.absolute-position.x, Theme.space-sm, max(Theme.space-sm, parent.width - self.width - Theme.space-sm));
             y: clamp(root.absolute-position.y + (root.popup-above ? -self.height - 2px : root.height + 2px)
-                + self.slide, 0px, max(0px, parent.height - self.height));
+                + self.slide, Theme.space-sm, max(Theme.space-sm, parent.height - self.height - Theme.space-sm));
             width: root.popup-width;
             height: min(root.popup-height, parent.height);
             opacity: root.menu-revealed || Theme.disable-special-effects ? 1 : 0;
@@ -317,6 +381,11 @@ export component CrabDropdown inherits Rectangle {
                                     ? Theme.bg-interactive-hover
                                     : transparent;
 
+                        CrabHoverOutline {
+                            active: opt.enabled && (opt-touch.has-hover || idx == root.highlighted-index);
+                            radius: parent.border-radius;
+                        }
+
                         HorizontalLayout {
                             padding-left: Theme.menu-item-padding;
                             padding-right: Theme.menu-item-padding;
@@ -337,8 +406,8 @@ export component CrabDropdown inherits Rectangle {
                             Text {
                                 text: opt.label;
                                 font-family: root.preview-option-font && opt.id != "" ? opt.id : Theme.font-family;
-                                font-size: Theme.font-sm;
-                                font-weight: opt.id == root.selected-id ? 600 : 400;
+                                font-size: Theme.font-md;
+                                font-weight: opt.id == root.selected-id ? 600 : Theme.font-weight;
                                 color: !opt.enabled
                                     ? Theme.text-disabled
                                     : opt.id == root.selected-id
@@ -351,7 +420,9 @@ export component CrabDropdown inherits Rectangle {
 
                             if opt.detail != "": Text {
                                 text: opt.detail;
-                                font-size: Theme.font-xs;
+                                font-family: Theme.font-family;
+                                font-size: Theme.font-sm;
+                                font-weight: Theme.font-weight;
                                 color: !opt.enabled ? Theme.text-disabled : Theme.text-secondary;
                                 vertical-alignment: center;
                             }

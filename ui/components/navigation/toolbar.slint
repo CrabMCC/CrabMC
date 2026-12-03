@@ -2,6 +2,7 @@ import { Theme } from "../../theme.slint";
 import { AccountAvatar } from "../accounts/account-avatar.slint";
 import { Strings } from "../../strings.slint";
 import { CrabButton } from "../controls/button.slint";
+import { CrabHoverOutline } from "../controls/hover-outline.slint";
 import { CrabTextInput } from "../controls/input.slint";
 import { ChevronIcon } from "../icons/chevron.slint";
 
@@ -114,7 +115,7 @@ export component CrabToolbar inherits Rectangle {
 
         CrabButton {
             text: root.show-toolbar-labels ? Strings.add-instance : "";
-            icon-size: root.compact-toolbar ? 20px : 22px;
+            icon-size: root.compact-toolbar ? 17px : 19px;
             icon: Theme.icon-plus;
             has-icon: true;
             variant: "ghost";
@@ -131,8 +132,16 @@ export component CrabToolbar inherits Rectangle {
             right-clicked(mx, my) => { root.toolbar-right-clicked(mx, my); }
         }
 
+        // Separador vertical: Add Instance | Folders, Help, Settings
+        Rectangle {
+            width: 1px;
+            height: root.compact-toolbar ? 16px : 20px;
+            y: (parent.height - self.height) / 2;
+            background: Theme.border;
+        }
+
         folders-btn := CrabButton {
-            icon-size: root.compact-toolbar ? 20px : 22px;
+            icon-size: root.compact-toolbar ? 17px : 19px;
             text: root.show-toolbar-labels ? @tr("Folders") : "";
             icon: Theme.icon-folder;
             has-icon: true;
@@ -160,7 +169,7 @@ export component CrabToolbar inherits Rectangle {
             icon: Theme.icon-info;
             has-icon: true;
             show-chevron: true;
-            icon-size: root.compact-toolbar ? 20px : 22px;
+            icon-size: root.compact-toolbar ? 17px : 19px;
             variant: "ghost";
             height: root.btn-height;
             y: (parent.height - self.height) / 2;
@@ -176,7 +185,7 @@ export component CrabToolbar inherits Rectangle {
 
         CrabButton {
             text: root.show-toolbar-labels ? Strings.settings : "";
-            icon-size: root.compact-toolbar ? 20px : 22px;
+            icon-size: root.compact-toolbar ? 17px : 19px;
             icon: Theme.icon-settings;
             has-icon: true;
             variant: "ghost";
@@ -213,7 +222,7 @@ export component CrabToolbar inherits Rectangle {
 
         // Seletor de contas (sem conta ativa)
         if !root.has-active-account: CrabButton {
-            icon-size: root.compact-toolbar ? 20px : 22px;
+            icon-size: root.compact-toolbar ? 17px : 19px;
             text: root.show-toolbar-labels ? Strings.accounts : "";
             icon: Theme.icon-user;
             has-icon: true;
@@ -267,6 +276,11 @@ export component CrabToolbar inherits Rectangle {
                 }
             }
 
+            CrabHoverOutline {
+                active: acc-touch.has-hover;
+                radius: parent.border-radius;
+            }
+
             HorizontalLayout {
                 padding-left: Theme.space-sm;
                 padding-right: Theme.space-sm;
@@ -285,7 +299,7 @@ export component CrabToolbar inherits Rectangle {
                 if root.show-toolbar-labels: Text {
                     text: root.active-account-name;
                     font-size: Theme.font-md;
-                    font-weight: 500;
+                    font-weight: Theme.font-weight;
                     color: Theme.text-primary;
                     vertical-alignment: center;
                 }

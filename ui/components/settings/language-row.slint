@@ -52,7 +52,7 @@ export component CrabLanguageRow inherits Rectangle {
         Text {
             text: root.label;
             font-size: Theme.font-md;
-            font-weight: root.selected ? 600 : 500;
+            font-weight: root.selected ? 600 : Theme.font-weight;
             color: root.selected ? Theme.accent : Theme.text-primary;
             horizontal-stretch: 1;
             vertical-alignment: center;

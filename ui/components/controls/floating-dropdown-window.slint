@@ -1,0 +1,151 @@
+import { Theme } from "../../theme.slint";
+import { DropdownOption } from "dropdown.slint";
+import { CrabHoverOutline } from "hover-outline.slint";
+
+/// Superfície de popup independente (sem moldura, sempre no topo) para CrabDropdown em X11 e Windows.
+/// Permite que menus dropdown se estendam livremente além dos limites da janela pai,
+/// respeitando a área útil do monitor e a escala DPI.
+export component FloatingDropdownWindow inherits Window {
+    title: "Crab Popup";
+    no-frame: true;
+    always-on-top: true;
+    default-font-family: Theme.font-family;
+    default-font-weight: Theme.font-weight;
+    forward-focus: popup-focus;
+    background: Theme.bg-secondary;
+
+    in property <[DropdownOption]> options: [];
+    in-out property <string> selected-id: "";
+    in-out property <int> highlighted-index: 0;
+    in property <bool> preview-option-font: false;
+    in property <bool> pixelated-icons: false;
+    in property <length> content-height: 36px;
+
+    callback option-picked(string);
+    callback dismissed();
+
+    popup-focus := FocusScope {
+        width: parent.width;
+        height: parent.height;
+        key-pressed(ev) => {
+            if (ev.text == Key.Escape) {
+                root.dismissed();
+                return accept;
+            }
+            if (ev.text == Key.DownArrow && root.options.length > 0) {
+                root.highlighted-index = min(root.options.length - 1, root.highlighted-index + 1);
+                return accept;
+            }
+            if (ev.text == Key.UpArrow && root.options.length > 0) {
+                root.highlighted-index = max(0, root.highlighted-index - 1);
+                return accept;
+            }
+            if (ev.text == Key.Home && root.options.length > 0) {
+                root.highlighted-index = 0;
+                return accept;
+            }
+            if (ev.text == Key.End && root.options.length > 0) {
+                root.highlighted-index = root.options.length - 1;
+                return accept;
+            }
+            if (ev.text == Key.Return && root.highlighted-index >= 0 && root.highlighted-index < root.options.length) {
+                if (root.options[root.highlighted-index].enabled) {
+                    root.option-picked(root.options[root.highlighted-index].id);
+                }
+                return accept;
+            }
+            reject
+        }
+
+        Rectangle {
+            width: parent.width;
+            height: parent.height;
+            border-radius: Theme.radius-sm;
+            background: Theme.bg-secondary;
+            border-width: 1px;
+            border-color: Theme.border;
+            clip: true;
+
+            Flickable {
+                width: parent.width;
+                height: parent.height;
+                content-width: parent.width;
+                content-height: root.content-height;
+                interactive: self.content-height > self.height;
+
+                VerticalLayout {
+                    padding: Theme.menu-padding;
+                    spacing: Theme.menu-row-gap;
+
+                    for opt[idx] in root.options: Rectangle {
+                        height: Theme.menu-row-height;
+                        vertical-stretch: 0;
+                        border-radius: Theme.radius-sm;
+                        background: !opt.enabled
+                            ? transparent
+                            : opt.id == root.selected-id
+                                ? Theme.accent-muted
+                                : (opt-touch.has-hover || idx == root.highlighted-index)
+                                    ? Theme.bg-interactive-hover
+                                    : transparent;
+
+                        CrabHoverOutline {
+                            active: opt.enabled && (opt-touch.has-hover || idx == root.highlighted-index);
+                            radius: parent.border-radius;
+                        }
+
+                        HorizontalLayout {
+                            padding-left: Theme.menu-item-padding;
+                            padding-right: Theme.menu-item-padding;
+                            spacing: Theme.menu-item-padding;
+
+                            if opt.has-icon: VerticalLayout {
+                                alignment: center;
+                                Image {
+                                    source: opt.icon;
+                                    width: root.pixelated-icons ? 18px : Theme.menu-icon-size;
+                                    height: root.pixelated-icons ? 18px : Theme.menu-icon-size;
+                                    image-fit: contain;
+                                    image-rendering: root.pixelated-icons && opt.id != "" ? pixelated : smooth;
+                                    colorize: root.pixelated-icons && opt.id == "" ? Theme.icon-secondary : transparent;
+                                }
+                            }
+
+                            Text {
+                                text: opt.label;
+                                font-family: root.preview-option-font && opt.id != "" ? opt.id : Theme.font-family;
+                                font-size: Theme.font-md;
+                                font-weight: opt.id == root.selected-id ? 600 : Theme.font-weight;
+                                color: !opt.enabled
+                                    ? Theme.text-disabled
+                                    : opt.id == root.selected-id
+                                        ? Theme.accent
+                                        : Theme.text-primary;
+                                horizontal-stretch: 1;
+                                vertical-alignment: center;
+                                overflow: elide;
+                            }
+
+                            if opt.detail != "": Text {
+                                text: opt.detail;
+                                font-family: Theme.font-family;
+                                font-size: Theme.font-sm;
+                                font-weight: Theme.font-weight;
+                                color: !opt.enabled ? Theme.text-disabled : Theme.text-secondary;
+                                vertical-alignment: center;
+                            }
+                        }
+
+                        opt-touch := TouchArea {
+                            enabled: opt.enabled;
+                            mouse-cursor: opt.enabled ? pointer : default;
+                            clicked => {
+                                root.option-picked(opt.id);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

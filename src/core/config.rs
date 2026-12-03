@@ -340,15 +340,23 @@ pub enum InterfaceFont {
     #[default]
     Geist,
     Inter,
+    InterLight,
 }
 
 impl InterfaceFont {
-    pub const ALL: [Self; 2] = [Self::Geist, Self::Inter];
+    pub const ALL: [Self; 3] = [Self::Geist, Self::Inter, Self::InterLight];
 
     pub fn family(self) -> &'static str {
         match self {
             Self::Geist => "Geist",
-            Self::Inter => "Inter",
+            Self::Inter | Self::InterLight => "Inter",
+        }
+    }
+
+    pub fn weight(self) -> i32 {
+        match self {
+            Self::InterLight => 300,
+            Self::Geist | Self::Inter => 400,
         }
     }
 
@@ -356,6 +364,7 @@ impl InterfaceFont {
         match self {
             Self::Geist => "Geist Sans",
             Self::Inter => "Inter",
+            Self::InterLight => "Inter Light",
         }
     }
 }

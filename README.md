@@ -1,6 +1,8 @@
 <div align="center">
 
-<img src="assets/branding/logo-full.svg" alt="Crab Launcher" width="280" />
+<picture>
+  <img src="assets/branding/logo-full.svg" alt="Crab Launcher" width="320" />
+</picture>
 
 <h3>A fast, minimalist, native Minecraft launcher built with Rust and Slint.</h3>
 

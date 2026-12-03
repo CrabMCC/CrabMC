@@ -107,7 +107,7 @@ export component CrabStatusBar inherits Rectangle {
                     ? @tr("1 instance")
                     : root.instance-count + @tr(" instances");
                 font-size: Theme.font-xs;
-                font-weight: 500;
+                font-weight: Theme.font-weight;
                 color: Theme.text-secondary;
                 vertical-alignment: center;
             }
@@ -200,7 +200,7 @@ export component CrabStatusBar inherits Rectangle {
             Text {
                 text: root.selected-instance-playtime;
                 font-size: Theme.font-xs;
-                font-weight: 500;
+                font-weight: Theme.font-weight;
                 color: Theme.text-secondary;
                 vertical-alignment: center;
             }
@@ -238,7 +238,7 @@ export component CrabStatusBar inherits Rectangle {
             Text {
                 text: root.selected-instance-last-played;
                 font-size: Theme.font-xs;
-                font-weight: 500;
+                font-weight: Theme.font-weight;
                 color: Theme.text-secondary;
                 vertical-alignment: center;
             }

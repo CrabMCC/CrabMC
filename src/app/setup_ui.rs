@@ -22,6 +22,7 @@ pub(super) fn sync_setup_window(win: &FirstRunSetupWindow, svc: &Services) {
                 .map(|font| InterfaceFontOption {
                     label: font.label().into(),
                     family: font.family().into(),
+                    weight: font.weight(),
                 })
                 .to_vec();
             win.set_interface_font_options(ModelRc::from(Rc::new(VecModel::from(font_options))));

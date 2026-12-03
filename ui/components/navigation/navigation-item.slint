@@ -1,4 +1,5 @@
 import { Theme } from "../../theme.slint";
+import { CrabHoverOutline } from "../controls/hover-outline.slint";
 
 /// Item de navegação lateral com ícone 18x18 e texto alinhados verticalmente.
 export component NavigationItem inherits Rectangle {
@@ -22,6 +23,11 @@ export component NavigationItem inherits Rectangle {
         clicked => {
             root.clicked();
         }
+    }
+
+    CrabHoverOutline {
+        active: nav-touch.has-hover && !root.selected;
+        radius: parent.border-radius;
     }
 
     HorizontalLayout {
@@ -50,7 +56,7 @@ export component NavigationItem inherits Rectangle {
         Text {
             text: root.label;
             font-size: Theme.font-md;
-            font-weight: root.selected ? 600 : 400;
+            font-weight: root.selected ? 600 : Theme.font-weight;
             color: root.selected ? Theme.accent : Theme.text-primary;
             overflow: elide;
             vertical-alignment: center;

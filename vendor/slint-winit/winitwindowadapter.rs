@@ -736,6 +736,21 @@ impl WinitWindowAdapter {
             window_attributes.decorations = desired_decorations;
             self.decorations.set(Some(desired_decorations));
 
+            // Floating popup windows (no-frame + always-on-top): skip taskbar and use popup WM hint.
+            if window_item_ref.no_frame() && window_item_ref.always_on_top() {
+                #[cfg(all(unix, not(target_vendor = "apple"), feature = "x11"))]
+                {
+                    use winit::platform::x11::{WindowAttributesExtX11, WindowType};
+                    window_attributes =
+                        window_attributes.with_x11_window_type(vec![WindowType::PopupMenu]);
+                }
+                #[cfg(target_os = "windows")]
+                {
+                    use winit::platform::windows::WindowAttributesExtWindows;
+                    window_attributes = window_attributes.with_skip_taskbar(true);
+                }
+            }
+
             // On Windows, opaque windows must not request a transparent DWM layered surface:
             // avoiding `with_transparent(true)` prevents DWM redirection stalls when opening
             // secondary windows and avoids Win32 frame/client-rect corruption on decorated windows.

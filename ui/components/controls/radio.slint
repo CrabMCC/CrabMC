@@ -69,7 +69,7 @@ export component CrabRadioButton inherits Rectangle {
             Text {
                 text: root.label;
                 font-size: Theme.font-md;
-                font-weight: root.selected ? 500 : 400;
+                font-weight: root.selected ? 600 : Theme.font-weight;
                 color: root.enabled ? Theme.text-primary : Theme.text-disabled;
             }
             if root.description != "": Text {

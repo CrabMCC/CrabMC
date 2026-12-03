@@ -1,4 +1,5 @@
 import { Theme } from "../../theme.slint";
+import { CrabHoverOutline } from "../controls/hover-outline.slint";
 
 /// Container centralizado de menu de contexto com dimensionamento intrínseco pelo conteúdo.
 /// Evita herdar a altura da janela pai e elimina overflow ou espaço vazio excessivo.
@@ -70,13 +71,19 @@ export component CrabMenuOverlay inherits Rectangle {
         }
 
         menu := CrabContextMenu {
+            private property <bool> effective-align-end: root.align-end
+                || (root.anchor-x + self.width + Theme.space-sm > root.width
+                    && root.anchor-x > self.width + Theme.space-sm);
+            private property <bool> effective-open-above: root.open-above
+                || (root.anchor-y + self.height + Theme.space-sm > root.height
+                    && root.anchor-y > root.height - root.anchor-y);
             private property <length> slide: root.opened ? 0px
-                : root.open-above ? Theme.menu-motion-offset : -Theme.menu-motion-offset;
+                : self.effective-open-above ? Theme.menu-motion-offset : -Theme.menu-motion-offset;
             menu-width: min(self.content-preferred-width, Theme.menu-max-width, max(0px, root.width - 2 * Theme.space-sm));
-            menu-max-height: max(0px, root.height - 2 * Theme.space-sm);
-            x: clamp(root.anchor-x - (root.align-end ? self.width : 0px),
+            menu-max-height: max(Theme.menu-row-height + 2 * Theme.menu-padding, root.height - 2 * Theme.space-sm);
+            x: clamp(root.anchor-x - (self.effective-align-end ? self.width : 0px),
                 Theme.space-sm, max(Theme.space-sm, root.width - self.width - Theme.space-sm));
-            y: clamp(root.anchor-y - (root.open-above ? self.height : 0px) + self.slide,
+            y: clamp(root.anchor-y - (self.effective-open-above ? self.height : 0px) + self.slide,
                 Theme.space-sm, max(Theme.space-sm, root.height - self.height - Theme.space-sm));
             opacity: root.opened ? 1 : 0;
             animate slide, opacity { duration: Theme.menu-transition; easing: ease-out; }
@@ -169,6 +176,12 @@ export component ContextMenuItem inherits Rectangle {
         clicked => { root.clicked(); }
     }
 
+    CrabHoverOutline {
+        active: root.enabled && (item-touch.has-hover || focus-scope.has-focus);
+        danger: root.danger;
+        radius: parent.border-radius;
+    }
+
     item-layout := HorizontalLayout {
         padding-left: Theme.menu-item-padding;
         padding-right: Theme.menu-item-padding;
@@ -191,8 +204,9 @@ export component ContextMenuItem inherits Rectangle {
 
         Text {
             text: root.text;
-            font-size: Theme.font-sm;
-            font-weight: root.selected ? 600 : 500;
+            font-family: Theme.font-family;
+            font-size: Theme.font-md;
+            font-weight: root.selected ? 600 : Theme.font-weight;
             color: !root.enabled
                 ? Theme.text-disabled
                 : root.danger
@@ -205,7 +219,9 @@ export component ContextMenuItem inherits Rectangle {
 
         if root.shortcut != "": Text {
             text: root.shortcut;
-            font-size: Theme.font-xs;
+            font-family: Theme.font-family;
+            font-size: Theme.font-sm;
+            font-weight: Theme.font-weight;
             color: !root.enabled ? Theme.text-disabled : Theme.text-secondary;
             vertical-alignment: center;
         }
@@ -257,6 +273,11 @@ export component ContextMenuCheckItem inherits Rectangle {
         clicked => { root.toggled(); }
     }
 
+    CrabHoverOutline {
+        active: root.enabled && (item-touch.has-hover || focus-scope.has-focus);
+        radius: parent.border-radius;
+    }
+
     check-layout := HorizontalLayout {
         padding-left: Theme.menu-item-padding;
         padding-right: Theme.menu-item-padding;
@@ -285,8 +306,9 @@ export component ContextMenuCheckItem inherits Rectangle {
 
         Text {
             text: root.text;
-            font-size: Theme.font-sm;
-            font-weight: 500;
+            font-family: Theme.font-family;
+            font-size: Theme.font-md;
+            font-weight: Theme.font-weight;
             color: root.enabled ? Theme.text-primary : Theme.text-disabled;
             horizontal-stretch: 1;
             vertical-alignment: center;

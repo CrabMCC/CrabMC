@@ -682,6 +682,7 @@ struct BroadcasterInner {
     java_incompatible: Option<Weak<JavaIncompatibleWindow>>,
     insufficient_memory: Option<Weak<InsufficientMemoryWindow>>,
     manage_jvm_presets: Option<Weak<ManageJvmPresetsWindow>>,
+    floating_dropdown: Option<Weak<FloatingDropdownWindow>>,
     launch_offline: Option<Weak<LaunchOfflineWindow>>,
 }
 
@@ -728,6 +729,7 @@ impl ThemeBroadcaster {
         }
         if let Some(font) = inner.active_font {
             global.set_font_family(SharedString::from(font.family()));
+            global.set_font_weight(font.weight());
         }
         if let Some(ref pack_id) = inner.active_icon_pack_id {
             icon_pack_ui::apply_icon_pack_to_global(global, pack_id, &inner.icon_packs_dir);
@@ -746,7 +748,11 @@ impl ThemeBroadcaster {
     fn apply_font(&self, font: InterfaceFont) {
         self.inner.borrow_mut().active_font = Some(font);
         let family = SharedString::from(font.family());
-        self.for_each_theme(|global| global.set_font_family(family.clone()));
+        let weight = font.weight();
+        self.for_each_theme(|global| {
+            global.set_font_family(family.clone());
+            global.set_font_weight(weight);
+        });
     }
 
     // Cada janela Slint mantém sua própria instância do global Theme.
@@ -801,6 +807,7 @@ impl ThemeBroadcaster {
             java_incompatible,
             insufficient_memory,
             manage_jvm_presets,
+            floating_dropdown,
             launch_offline,
         );
     }
@@ -890,6 +897,7 @@ struct SecondaryWindowSet {
     java_incompatible: Rc<JavaIncompatibleWindow>,
     insufficient_memory: Rc<InsufficientMemoryWindow>,
     manage_jvm_presets: Rc<ManageJvmPresetsWindow>,
+    floating_dropdown: Rc<FloatingDropdownWindow>,
     launch_offline: Rc<LaunchOfflineWindow>,
     check_updates: Rc<CheckUpdatesWindow>,
     verify_dependencies: Rc<VerifyDependenciesWindow>,
@@ -970,6 +978,8 @@ fn init_secondary_windows(
     );
     let manage_jvm_presets_window =
         Rc::new(ManageJvmPresetsWindow::new().expect("Failed to create ManageJvmPresetsWindow"));
+    let floating_dropdown_window =
+        Rc::new(FloatingDropdownWindow::new().expect("Failed to create FloatingDropdownWindow"));
     let launch_offline_window =
         Rc::new(LaunchOfflineWindow::new().expect("Failed to create LaunchOfflineWindow"));
     JAVA_INCOMPAT_WIN.with(|c| *c.borrow_mut() = Some(java_incompatible_window.as_weak()));
@@ -1211,6 +1221,7 @@ fn init_secondary_windows(
         inner.java_incompatible = Some(java_incompatible_window.as_weak());
         inner.insufficient_memory = Some(insufficient_memory_window.as_weak());
         inner.manage_jvm_presets = Some(manage_jvm_presets_window.as_weak());
+        inner.floating_dropdown = Some(floating_dropdown_window.as_weak());
         inner.launch_offline = Some(launch_offline_window.as_weak());
     }
 
@@ -1248,6 +1259,7 @@ fn init_secondary_windows(
         &java_incompatible_window.global::<Theme>(),
         &insufficient_memory_window.global::<Theme>(),
         &manage_jvm_presets_window.global::<Theme>(),
+        &floating_dropdown_window.global::<Theme>(),
         &launch_offline_window.global::<Theme>(),
     ] {
         theme_broadcaster.apply_cached_to_theme(apply_target, false);
@@ -1882,6 +1894,135 @@ fn init_secondary_windows(
             });
         }
     }
+    // FloatingDropdownWindow (superfície independente fora dos limites da janela em X11/Windows)
+    {
+        type PendingDropdownCallback = Box<dyn FnOnce(String)>;
+        let pending_pick: Rc<std::cell::RefCell<Option<PendingDropdownCallback>>> =
+            Rc::new(std::cell::RefCell::new(None));
+
+        {
+            let fdw = floating_dropdown_window.as_weak();
+            let pending = Rc::clone(&pending_pick);
+            floating_dropdown_window.on_option_picked(move |id| {
+                if let Some(w) = fdw.upgrade() {
+                    let _ = w.hide();
+                }
+                if let Some(cb) = pending.borrow_mut().take() {
+                    cb(id.to_string());
+                }
+            });
+        }
+        {
+            let fdw = floating_dropdown_window.as_weak();
+            let pending = Rc::clone(&pending_pick);
+            floating_dropdown_window.on_dismissed(move || {
+                pending.borrow_mut().take();
+                if let Some(w) = fdw.upgrade() {
+                    let _ = w.hide();
+                }
+            });
+        }
+        {
+            let pending = Rc::clone(&pending_pick);
+            floating_dropdown_window
+                .window()
+                .on_close_requested(move || {
+                    pending.borrow_mut().take();
+                    slint::CloseRequestResponse::HideWindow
+                });
+        }
+        {
+            use slint::winit_030::WinitWindowAccessor;
+            let fdw = floating_dropdown_window.as_weak();
+            let pending = Rc::clone(&pending_pick);
+            floating_dropdown_window
+                .window()
+                .on_winit_window_event(move |_w, ev| {
+                    if matches!(
+                        ev,
+                        slint::winit_030::winit::event::WindowEvent::Focused(false)
+                    ) {
+                        pending.borrow_mut().take();
+                        if let Some(popup) = fdw.upgrade() {
+                            let _ = popup.hide();
+                        }
+                    }
+                    slint::winit_030::EventResult::Propagate
+                });
+        }
+
+        let use_floating = cfg!(target_os = "windows")
+            || (cfg!(target_os = "linux")
+                && (std::env::var_os("WAYLAND_DISPLAY").is_none()
+                    || matches!(std::env::var("WINIT_UNIX_BACKEND").as_deref(), Ok("x11"))));
+        macro_rules! wire_dropdown_host {
+            ($win:expr) => {{
+                let host_weak = $win.as_weak();
+                let popup_weak = floating_dropdown_window.as_weak();
+                let pending = Rc::clone(&pending_pick);
+                let ds = $win.global::<DropdownState>();
+                ds.set_use_floating_window(use_floating);
+                ds.on_request_floating_open(
+                    move |token,
+                          anchor_x,
+                          anchor_y,
+                          trigger_w,
+                          trigger_h,
+                          content_h,
+                          options,
+                          selected_id,
+                          open_upward,
+                          preview_font,
+                          pixelated| {
+                        let (Some(host), Some(popup)) = (host_weak.upgrade(), popup_weak.upgrade())
+                        else {
+                            return;
+                        };
+                        let sf = host.window().scale_factor().max(0.5);
+                        let host_pos = host.window().position();
+                        let popup_w = trigger_w.max(120.0);
+                        let popup_h = content_h.clamp(34.0, 268.0);
+                        let phys_w = (popup_w * sf).round() as u32;
+                        let phys_h = (popup_h * sf).round() as u32;
+                        let x_phys = host_pos.x + (anchor_x * sf).round() as i32;
+                        let y_below =
+                            host_pos.y + ((anchor_y + trigger_h + 2.0) * sf).round() as i32;
+                        let y_above = host_pos.y + ((anchor_y - popup_h - 2.0) * sf).round() as i32;
+                        let y_phys = if open_upward { y_above } else { y_below };
+
+                        popup.set_options(options);
+                        popup.set_selected_id(selected_id);
+                        popup.set_highlighted_index(0);
+                        popup.set_preview_option_font(preview_font);
+                        popup.set_pixelated_icons(pixelated);
+                        popup.set_content_height(content_h);
+                        popup
+                            .window()
+                            .set_size(slint::PhysicalSize::new(phys_w, phys_h));
+                        popup
+                            .window()
+                            .set_position(slint::PhysicalPosition::new(x_phys, y_phys));
+
+                        let host_for_pick = host_weak.clone();
+                        *pending.borrow_mut() = Some(Box::new(move |picked_id: String| {
+                            if let Some(h) = host_for_pick.upgrade() {
+                                let d = h.global::<DropdownState>();
+                                d.set_picked_token(token);
+                                d.set_picked_id(SharedString::from(picked_id));
+                                d.set_picked_seq(d.get_picked_seq().wrapping_add(1));
+                            }
+                        }));
+                        let _ = popup.show();
+                    },
+                );
+            }};
+        }
+        wire_dropdown_host!(main_window);
+        wire_dropdown_host!(settings_window);
+        wire_dropdown_host!(edit_window);
+        wire_dropdown_host!(add_window);
+        wire_dropdown_host!(download_mods_window);
+    }
     // Launch Offline (janela independente com todas as contas offline)
     {
         let main_weak = main_window.as_weak();
@@ -2110,6 +2251,7 @@ fn init_secondary_windows(
         java_incompatible: java_incompatible_window,
         insufficient_memory: insufficient_memory_window,
         manage_jvm_presets: manage_jvm_presets_window,
+        floating_dropdown: floating_dropdown_window,
         launch_offline: launch_offline_window,
         check_updates: check_updates_window,
         verify_dependencies: verify_dependencies_window,
@@ -2413,6 +2555,7 @@ fn display_version() -> &'static str {
         "0.1.3" => "0.1.1",
         "0.1.4" => "0.1.1_02",
         "0.1.5" => "0.1.2",
+        "0.1.6" => "0.1.3",
         version => version,
     }
 }
@@ -8409,6 +8552,7 @@ fn populate_settings_window(win: &SettingsWindow, state: &Arc<Mutex<AppState>>) 
                 .map(|font| InterfaceFontOption {
                     label: font.label().into(),
                     family: font.family().into(),
+                    weight: font.weight(),
                 })
                 .to_vec(),
         )));
