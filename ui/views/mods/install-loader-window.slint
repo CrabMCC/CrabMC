@@ -1,6 +1,7 @@
 import { Strings } from "../../strings.slint";
 import { ListView } from "std-widgets.slint";
 import { Theme } from "../../theme.slint";
+import { DialogLayout, DialogContent, DialogFooter } from "../../components/layout/dialog-layout.slint";
 import { CrabPanelState } from "../../components/feedback/panel-state.slint";
 import { CrabButton } from "../../components/controls/button.slint";
 import { CrabTextInput } from "../../components/controls/input.slint";
@@ -49,9 +50,14 @@ export component InstallLoaderWindow inherits Window {
     callback install-clicked(int);
     callback cancel-clicked();
 
-    VerticalLayout {
-        HorizontalLayout {
-            vertical-stretch: 1;
+    DialogLayout {
+        DialogContent {
+            content-padding: 0px;
+            content-spacing: 0px;
+
+            HorizontalLayout {
+                vertical-stretch: 1;
+                min-height: 0px;
 
             // Painel esquerdo: Loaders disponíveis
             Rectangle {
@@ -268,72 +274,53 @@ export component InstallLoaderWindow inherits Window {
                     }
                 }
             }
+            }
         }
 
-        // Rodapé
-        Rectangle {
-            height: 46px;
-            background: Theme.bg-secondary;
-
-            Rectangle {
-                y: 0px;
-                height: 1px;
-                width: parent.width;
-                background: Theme.border;
+        // Rodapé padronizado
+        DialogFooter {
+            CrabButton {
+                text: @tr("Refresh");
+                icon: Theme.icon-refresh;
+                has-icon: true;
+                variant: "secondary";
+                enabled: !root.is-loading && !root.is-installing;
+                clicked => { root.refresh-clicked(); }
             }
 
-            HorizontalLayout {
-                padding-left: Theme.space-md;
-                padding-right: Theme.space-md;
-                spacing: Theme.space-sm;
+            CrabButton {
+                text: @tr("Recommended");
+                icon: Theme.icon-check;
+                has-icon: true;
+                variant: "secondary";
+                enabled: !root.is-loading && !root.is-installing;
+                clicked => { root.recommended-clicked(); }
+            }
 
-                CrabButton {
-                    text: @tr("Refresh");
-                    icon: Theme.icon-refresh;
-                    has-icon: true;
-                    variant: "secondary";
-                    enabled: !root.is-loading && !root.is-installing;
-                    y: (parent.height - self.height) / 2;
-                    clicked => { root.refresh-clicked(); }
-                }
+            Text {
+                text: root.status-message;
+                font-size: Theme.font-xs;
+                color: Theme.text-secondary;
+                horizontal-stretch: 1;
+                vertical-alignment: center;
+                overflow: elide;
+            }
 
-                CrabButton {
-                    text: @tr("Recommended");
-                    icon: Theme.icon-check;
-                    has-icon: true;
-                    variant: "secondary";
-                    enabled: !root.is-loading && !root.is-installing;
-                    y: (parent.height - self.height) / 2;
-                    clicked => { root.recommended-clicked(); }
-                }
+            CrabButton {
+                text: @tr("Cancel");
+                icon: Theme.icon-x;
+                has-icon: true;
+                variant: "secondary";
+                clicked => { root.cancel-clicked(); }
+            }
 
-                Text {
-                    text: root.status-message;
-                    font-size: Theme.font-xs;
-                    color: Theme.text-secondary;
-                    horizontal-stretch: 1;
-                    vertical-alignment: center;
-                    overflow: elide;
-                }
-
-                CrabButton {
-                    text: @tr("Cancel");
-                    icon: Theme.icon-x;
-                    has-icon: true;
-                    variant: "secondary";
-                    y: (parent.height - self.height) / 2;
-                    clicked => { root.cancel-clicked(); }
-                }
-
-                CrabButton {
-                    text: root.is-installing ? @tr("Installing...") : @tr("Install");
-                    icon: Theme.icon-download;
-                    has-icon: true;
-                    variant: "primary";
-                    enabled: root.selected-version-index >= 0 && !root.is-loading && !root.is-installing;
-                    y: (parent.height - self.height) / 2;
-                    clicked => { root.install-clicked(root.selected-version-index); }
-                }
+            CrabButton {
+                text: root.is-installing ? @tr("Installing...") : @tr("Install");
+                icon: Theme.icon-download;
+                has-icon: true;
+                variant: "primary";
+                enabled: root.selected-version-index >= 0 && !root.is-loading && !root.is-installing;
+                clicked => { root.install-clicked(root.selected-version-index); }
             }
         }
     }

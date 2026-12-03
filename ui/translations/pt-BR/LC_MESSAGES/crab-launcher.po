@@ -3227,3 +3227,189 @@ msgstr "O GitHub Releases retornou um erro inesperado (HTTP {0})."
 
 msgid "GitHub Releases returned an invalid response."
 msgstr "O GitHub Releases retornou uma resposta inválida."
+
+msgid "Remove Icon"
+msgstr "Remover Ícone"
+
+msgid "Rename Offline Account — Crab Launcher"
+msgstr "Renomear Conta Offline — Crab Launcher"
+
+msgid "Rename Offline Account"
+msgstr "Renomear Conta Offline"
+
+msgid "Change the username for this offline account."
+msgstr "Altere o nome de usuário desta conta offline."
+
+msgid "Allow invalid usernames"
+msgstr "Permitir nomes de usuário inválidos"
+
+msgid "Enter any username..."
+msgstr "Digite qualquer nome de usuário..."
+
+msgid "Microsoft accounts cannot be renamed."
+msgstr "Contas Microsoft não podem ser renomeadas."
+
+
+msgid "Select Icon — Crab Launcher"
+msgstr "Selecionar Ícone — Crab Launcher"
+
+msgid "Select Icon"
+msgstr "Selecionar Ícone"
+
+msgid "Select Icon · "
+msgstr "Selecionar Ícone · "
+
+msgid "Download game files during instance creation"
+msgstr "Baixar arquivos do jogo durante a criação da instância"
+
+msgid "Automatically downloads and installs game files when creating an instance. If disabled, required files will be downloaded on the first launch."
+msgstr "Baixa e instala automaticamente os arquivos do jogo ao criar uma instância. Se desativado, os arquivos necessários serão baixados na primeira inicialização."
+
+msgid "PermGen (MiB)"
+msgstr "PermGen (MiB)"
+
+msgid "PermGen is only supported on Java 7 and earlier."
+msgstr "PermGen é suportado apenas no Java 7 e anteriores."
+
+msgid "Invalid PermGen value."
+msgstr "Valor de PermGen inválido."
+
+msgid "Insufficient Memory — Crab Launcher"
+msgstr "Memória Insuficiente — Crab Launcher"
+
+msgid "Insufficient Memory"
+msgstr "Memória Insuficiente"
+
+msgid "The configured memory for '"
+msgstr "A memória configurada para '"
+
+msgid "' exceeds currently available system RAM."
+msgstr "' excede a memória RAM disponível no sistema no momento."
+
+msgid "Configured Memory"
+msgstr "Memória Configurada"
+
+msgid "Available Memory"
+msgstr "Memória Disponível"
+
+msgid "Launching with more memory than currently available may cause freezes, crashes, or system instability."
+msgstr "Iniciar com mais memória do que a disponível no momento pode causar travamentos, fechamentos inesperados ou instabilidade do sistema."
+
+
+msgid "Manage JVM Presets — Crab Launcher"
+msgstr "Gerenciar Presets de JVM — Crab Launcher"
+
+msgid "JVM Arguments Presets"
+msgstr "Presets de Argumentos JVM"
+
+msgid "JVM Preset"
+msgstr "Preset de JVM"
+
+msgid "Manage Presets"
+msgstr "Gerenciar Presets"
+
+msgid "Restore Native Presets"
+msgstr "Restaurar Presets Nativos"
+
+msgid "New Preset"
+msgstr "Novo Preset"
+
+msgid "Create Preset"
+msgstr "Criar Preset"
+
+msgid "Save Changes"
+msgstr "Salvar Alterações"
+
+msgid "Native"
+msgstr "Nativo"
+
+msgid "Incompatible"
+msgstr "Incompatível"
+
+msgid "Effective Java runtime: "
+msgstr "Runtime Java efetivo: "
+
+msgid "Create, organize, and manage reusable JVM argument presets."
+msgstr "Crie, organize e gerencie presets reutilizáveis de argumentos JVM."
+
+msgid "Select a preset on the left or click New Preset to create one."
+msgstr "Selecione um preset à esquerda ou clique em Novo Preset para criar um."
+
+msgid "Native presets are read-only. Duplicate this preset to create an editable custom copy."
+msgstr "Presets nativos são somente leitura. Duplique este preset para criar uma cópia personalizada editável."
+
+msgid "Description (optional)"
+msgstr "Descrição (opcional)"
+
+msgid "Short summary of what this preset optimizes"
+msgstr "Resumo curto do que este preset otimiza"
+
+msgid "Minimum Java Version (optional)"
+msgstr "Versão Mínima do Java (opcional)"
+
+msgid "Maximum Java Version (optional)"
+msgstr "Versão Máxima do Java (opcional)"
+
+msgid "e.g. 17 (blank = any)"
+msgstr "ex.: 17 (vazio = qualquer)"
+
+msgid "e.g. 21 (blank = any)"
+msgstr "ex.: 21 (vazio = qualquer)"
+
+msgid "e.g. Generational ZGC"
+msgstr "ex.: ZGC Geracional"
+
+msgid "Do not include -Xms, -Xmx, or -XX:MaxPermSize — memory is managed automatically by Crab."
+msgstr "Não inclua -Xms, -Xmx ou -XX:MaxPermSize — a memória é gerenciada automaticamente pelo Crab."
+
+msgid "Replace your custom JVM arguments with preset '"
+msgstr "Substituir seus argumentos JVM personalizados pelo preset '"
+
+msgid "Preset saved."
+msgstr "Preset salvo."
+
+msgid "Preset duplicated."
+msgstr "Preset duplicado."
+
+msgid "Preset deleted."
+msgstr "Preset excluído."
+
+msgid "Native presets restored."
+msgstr "Presets nativos restaurados."
+
+msgid "Signing in to Microsoft..."
+msgstr "Entrando na Microsoft..."
+
+msgid "Authenticating with Xbox Live..."
+msgstr "Autenticando com o Xbox Live..."
+
+msgid "Authorizing with XSTS..."
+msgstr "Autorizando com o XSTS..."
+
+
+msgid "NATIVE PRESETS"
+msgstr "PRESETS NATIVOS"
+
+msgid "CUSTOM PRESETS"
+msgstr "PRESETS PERSONALIZADOS"
+
+msgid "No custom presets yet."
+msgstr "Nenhum preset personalizado ainda."
+
+msgid "Native · Read-only"
+msgstr "Nativo · Somente leitura"
+
+msgid "(No extra JVM arguments)"
+msgstr "(Nenhum argumento JVM adicional)"
+
+msgid "Min Java"
+msgstr "Java Mín."
+
+msgid "Max Java"
+msgstr "Java Máx."
+
+msgid "Any"
+msgstr "Qualquer"
+
+msgid "Restore Native"
+msgstr "Restaurar Nativos"

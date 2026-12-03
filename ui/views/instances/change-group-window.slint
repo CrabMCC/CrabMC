@@ -1,5 +1,6 @@
 import { ListView } from "std-widgets.slint";
 import { Theme } from "../../theme.slint";
+import { DialogLayout, DialogContent, DialogFooter } from "../../components/layout/dialog-layout.slint";
 import { CrabButton } from "../../components/controls/button.slint";
 import { CrabTextInput } from "../../components/controls/input.slint";
 import { CrabMenuOverlay, ContextMenuItem } from "../../components/navigation/context-menu.slint";
@@ -43,9 +44,34 @@ export component ChangeGroupWindow inherits Window {
     callback apply-clicked(string, string); // (instance_id, group_id)
     callback cancel-clicked();
 
-    VerticalLayout {
-        padding: Theme.space-lg;
-        spacing: Theme.space-md;
+    FocusScope {
+        width: parent.width;
+        height: parent.height;
+        key-pressed(ev) => {
+            if (ev.text == Key.Escape) {
+                if (root.show-group-context-menu) {
+                    root.show-group-context-menu = false;
+                    return accept;
+                }
+                root.cancel-clicked();
+                return accept;
+            }
+            if (ev.text == Key.Return
+                && !root.manage-mode
+                && !root.show-group-context-menu
+                && !search-input.input-focused
+                && !new-group-input.input-focused) {
+                root.apply-clicked(root.instance-id, root.selected-group-id);
+                return accept;
+            }
+            reject
+        }
+    }
+
+    DialogLayout {
+        DialogContent {
+            content-padding: Theme.space-lg;
+            content-spacing: Theme.space-md;
 
         // Cabeçalho com ícone e nome da instância
         HorizontalLayout {
@@ -75,7 +101,7 @@ export component ChangeGroupWindow inherits Window {
             }
         }
 
-        CrabTextInput {
+        search-input := CrabTextInput {
             text <=> root.search-query;
             placeholder: @tr("Search groups...");
             leading-icon: Theme.icon-search;
@@ -105,6 +131,12 @@ export component ChangeGroupWindow inherits Window {
                     row-touch := TouchArea {
                         mouse-cursor: pointer;
                         clicked => { root.selected-group-id = opt.id; }
+                        double-clicked => {
+                            root.selected-group-id = opt.id;
+                            if (!root.manage-mode) {
+                                root.apply-clicked(root.instance-id, opt.id);
+                            }
+                        }
                         pointer-event(ev) => {
                             if (ev.button == PointerEventButton.right
                                 && ev.kind == PointerEventKind.down
@@ -158,7 +190,7 @@ export component ChangeGroupWindow inherits Window {
         HorizontalLayout {
             spacing: Theme.space-sm;
 
-            CrabTextInput {
+            new-group-input := CrabTextInput {
                 horizontal-stretch: 1;
                 text <=> root.new-group-name;
                 placeholder: @tr("New group name...");
@@ -188,10 +220,10 @@ export component ChangeGroupWindow inherits Window {
             font-size: Theme.font-xs;
             color: Theme.error-text;
         }
+        }
 
-        HorizontalLayout {
-            spacing: Theme.space-sm;
-            alignment: end;
+        DialogFooter {
+            Rectangle { horizontal-stretch: 1; }
 
             CrabButton {
                 text: root.manage-mode ? @tr("Close") : @tr("Cancel");

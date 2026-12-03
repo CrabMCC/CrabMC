@@ -114,7 +114,7 @@ export component CrabToolbar inherits Rectangle {
 
         CrabButton {
             text: root.show-toolbar-labels ? Strings.add-instance : "";
-            icon-size: root.compact-toolbar ? 18px : 20px;
+            icon-size: root.compact-toolbar ? 20px : 22px;
             icon: Theme.icon-plus;
             has-icon: true;
             variant: "ghost";
@@ -132,7 +132,7 @@ export component CrabToolbar inherits Rectangle {
         }
 
         folders-btn := CrabButton {
-            icon-size: root.compact-toolbar ? 18px : 20px;
+            icon-size: root.compact-toolbar ? 20px : 22px;
             text: root.show-toolbar-labels ? @tr("Folders") : "";
             icon: Theme.icon-folder;
             has-icon: true;
@@ -160,7 +160,7 @@ export component CrabToolbar inherits Rectangle {
             icon: Theme.icon-info;
             has-icon: true;
             show-chevron: true;
-            icon-size: root.compact-toolbar ? 18px : 20px;
+            icon-size: root.compact-toolbar ? 20px : 22px;
             variant: "ghost";
             height: root.btn-height;
             y: (parent.height - self.height) / 2;
@@ -176,7 +176,7 @@ export component CrabToolbar inherits Rectangle {
 
         CrabButton {
             text: root.show-toolbar-labels ? Strings.settings : "";
-            icon-size: root.compact-toolbar ? 18px : 20px;
+            icon-size: root.compact-toolbar ? 20px : 22px;
             icon: Theme.icon-settings;
             has-icon: true;
             variant: "ghost";
@@ -213,7 +213,7 @@ export component CrabToolbar inherits Rectangle {
 
         // Seletor de contas (sem conta ativa)
         if !root.has-active-account: CrabButton {
-            icon-size: root.compact-toolbar ? 18px : 20px;
+            icon-size: root.compact-toolbar ? 20px : 22px;
             text: root.show-toolbar-labels ? Strings.accounts : "";
             icon: Theme.icon-user;
             has-icon: true;
@@ -277,8 +277,8 @@ export component CrabToolbar inherits Rectangle {
                     AccountAvatar {
                         avatar: root.active-account-avatar;
                         offline: root.active-account-offline;
-                        width: root.compact-toolbar ? 18px : 22px;
-                        height: root.compact-toolbar ? 18px : 22px;
+                        width: root.compact-toolbar ? 20px : 24px;
+                        height: root.compact-toolbar ? 20px : 24px;
                     }
                 }
 

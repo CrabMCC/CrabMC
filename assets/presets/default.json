@@ -1,0 +1,9 @@
+{
+  "id": "builtin-default",
+  "name": "Default",
+  "description": "Minimal safe defaults without extra JVM tuning flags. Compatible with all Java versions.",
+  "min_java": null,
+  "max_java": null,
+  "jvm_args": "",
+  "builtin": true
+}

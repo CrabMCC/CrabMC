@@ -280,6 +280,8 @@ pub struct GeneralSettings {
     pub remember_expanded_groups: bool,
     #[serde(default)]
     pub launch_on_double_click: bool,
+    #[serde(default = "default_true")]
+    pub download_game_files_on_creation: bool,
     #[serde(default)]
     pub rename_folder_policy: RenameFolderPolicy,
     /// Ordem manual preservada entre alternâncias de critério de ordenação.
@@ -325,6 +327,7 @@ impl Default for GeneralSettings {
             remember_selected_instance: true,
             remember_expanded_groups: true,
             launch_on_double_click: false,
+            download_game_files_on_creation: true,
             rename_folder_policy: RenameFolderPolicy::Never,
             manual_order: Vec::new(),
         }
@@ -502,12 +505,16 @@ pub struct MinecraftSettings {
     pub min_memory_mb: u32,
     #[serde(default = "default_max_memory_mb")]
     pub max_memory_mb: u32,
+    #[serde(default = "default_permgen_mb")]
+    pub permgen_mb: u32,
     #[serde(default = "default_true")]
     pub warn_insufficient_memory: bool,
     #[serde(default = "default_true")]
     pub use_default_jvm_args: bool,
     #[serde(default)]
     pub jvm_args: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub jvm_preset_id: Option<String>,
 
     // Game Window
     #[serde(default = "default_window_width")]
@@ -592,9 +599,11 @@ impl Default for MinecraftSettings {
         Self {
             min_memory_mb: default_min_memory_mb(),
             max_memory_mb: default_max_memory_mb(),
+            permgen_mb: default_permgen_mb(),
             warn_insufficient_memory: true,
             use_default_jvm_args: true,
             jvm_args: String::new(),
+            jvm_preset_id: None,
             window_width: default_window_width(),
             window_height: default_window_height(),
             start_maximized: false,
@@ -832,6 +841,10 @@ fn default_max_memory_mb() -> u32 {
     2048
 }
 
+fn default_permgen_mb() -> u32 {
+    128
+}
+
 fn default_window_width() -> u32 {
     854
 }
@@ -998,10 +1011,55 @@ pub fn strip_conflicting_memory_args(raw: &str) -> (Vec<String>, Vec<String>) {
 }
 
 fn is_managed_memory_flag(tok: &str) -> bool {
+    let lower = tok.to_ascii_lowercase();
     tok.starts_with("-Xms")
         || tok.starts_with("-Xmx")
-        || tok.starts_with("-XX:InitialHeapSize")
-        || tok.starts_with("-XX:MaxHeapSize")
+        || lower.starts_with("-xx:initialheapsize")
+        || lower.starts_with("-xx:maxheapsize")
+        || lower.starts_with("-xx:maxpermsize")
+}
+
+/// Extrai o maior valor de `-Xmx` ou `-XX:MaxHeapSize=` (em MiB) presente em argumentos JVM customizados.
+pub fn parse_xmx_mib_from_jvm_args(raw: &str) -> Option<u32> {
+    let mut found: Option<u32> = None;
+    for tok in raw.split_whitespace() {
+        let size_str = if let Some(rest) = tok.strip_prefix("-Xmx") {
+            rest
+        } else if let Some(rest) = tok
+            .strip_prefix("-XX:MaxHeapSize=")
+            .or_else(|| tok.strip_prefix("-xx:maxheapsize="))
+        {
+            rest
+        } else {
+            continue;
+        };
+        if let Some(mib) = parse_jvm_memory_size_mib(size_str) {
+            found = Some(found.map_or(mib, |prev| prev.max(mib)));
+        }
+    }
+    found
+}
+
+fn parse_jvm_memory_size_mib(raw: &str) -> Option<u32> {
+    let s = raw.trim();
+    if s.is_empty() {
+        return None;
+    }
+    let last = s.as_bytes().last().copied()?;
+    let (num_part, unit) = if last.is_ascii_alphabetic() {
+        (&s[..s.len() - 1], (last as char).to_ascii_lowercase())
+    } else {
+        (s, 'b')
+    };
+    let val: u64 = num_part.parse().ok()?;
+    let mib: u64 = match unit {
+        'g' => val.saturating_mul(1024),
+        'm' => val,
+        'k' => val.div_ceil(1024),
+        'b' => val.div_ceil(1024 * 1024),
+        _ => return None,
+    };
+    u32::try_from(mib).ok()
 }
 
 /// Valida limites de memória em relação à arquitetura da JVM (ex.: 32-bit x86 limita heap a ~2048 MiB).
@@ -1024,4 +1082,31 @@ pub fn validate_memory_for_java_arch(min_mb: u32, max_mb: u32, arch: &str) -> Re
         )));
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod memory_args_tests {
+    use super::*;
+
+    #[test]
+    fn parses_xmx_units_accurately() {
+        assert_eq!(
+            parse_xmx_mib_from_jvm_args("-XX:+UseG1GC -Xmx4G"),
+            Some(4096)
+        );
+        assert_eq!(parse_xmx_mib_from_jvm_args("-Xmx6144m"), Some(6144));
+        assert_eq!(parse_xmx_mib_from_jvm_args("-Xmx512M -Xmx8g"), Some(8192));
+        assert_eq!(
+            parse_xmx_mib_from_jvm_args("-XX:MaxHeapSize=2048M"),
+            Some(2048)
+        );
+        assert_eq!(parse_xmx_mib_from_jvm_args("-XX:+UseG1GC"), None);
+    }
+
+    #[test]
+    fn default_download_on_creation_and_permgen() {
+        let cfg = LauncherConfig::default();
+        assert!(cfg.general.download_game_files_on_creation);
+        assert_eq!(cfg.minecraft.permgen_mb, 128);
+    }
 }

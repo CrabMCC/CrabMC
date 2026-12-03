@@ -1,5 +1,6 @@
 import { ListView, ScrollView } from "std-widgets.slint";
 import { Theme } from "../../theme.slint";
+import { DialogLayout, DialogContent, DialogFooter } from "../../components/layout/dialog-layout.slint";
 import { CrabPanelState } from "../../components/feedback/panel-state.slint";
 import { CrabButton } from "../../components/controls/button.slint";
 import { CrabCheckbox } from "../../components/controls/checkbox.slint";
@@ -123,9 +124,14 @@ export component DownloadModsWindow inherits Window {
     callback confirm-download-clicked();
     callback close-clicked();
 
-    VerticalLayout {
-        HorizontalLayout {
-            vertical-stretch: 1;
+    DialogLayout {
+        DialogContent {
+            content-padding: 0px;
+            content-spacing: 0px;
+
+            HorizontalLayout {
+                vertical-stretch: 1;
+                min-height: 0px;
 
             // 1. Sidebar esquerda: Modrinth e CurseForge com logos oficiais
             Rectangle {
@@ -792,57 +798,40 @@ export component DownloadModsWindow inherits Window {
                     }
                 }
             }
+            }
         }
 
-        // 3. Footer: Status + Cancel + Review and confirm
-        Rectangle {
-            height: 46px;
-            background: Theme.bg-secondary;
-
-            Rectangle {
-                y: 0px;
-                height: 1px;
-                width: parent.width;
-                background: Theme.border;
+        // 3. Rodapé padronizado: Status + Cancel + Review and confirm
+        DialogFooter {
+            Text {
+                text: root.status-message != ""
+                    ? root.status-message
+                    : (root.queued-count > 0
+                        ? root.queued-count + @tr(" selected for download")
+                        : "");
+                font-size: Theme.font-xs;
+                color: Theme.text-secondary;
+                horizontal-stretch: 1;
+                vertical-alignment: center;
+                overflow: elide;
             }
 
-            HorizontalLayout {
-                padding-left: Theme.space-md;
-                padding-right: Theme.space-md;
-                spacing: Theme.space-sm;
+            CrabButton {
+                text: @tr("Cancel");
+                icon: Theme.icon-x;
+                has-icon: true;
+                variant: "secondary";
+                enabled: !root.is-downloading;
+                clicked => { root.close-clicked(); }
+            }
 
-                Text {
-                    text: root.status-message != ""
-                        ? root.status-message
-                        : (root.queued-count > 0
-                            ? root.queued-count + @tr(" selected for download")
-                            : "");
-                    font-size: Theme.font-xs;
-                    color: Theme.text-secondary;
-                    horizontal-stretch: 1;
-                    vertical-alignment: center;
-                    overflow: elide;
-                }
-
-                CrabButton {
-                    text: @tr("Cancel");
-                    icon: Theme.icon-x;
-                    has-icon: true;
-                    variant: "secondary";
-                    enabled: !root.is-downloading;
-                    y: (parent.height - self.height) / 2;
-                    clicked => { root.close-clicked(); }
-                }
-
-                CrabButton {
-                    text: @tr("Review and confirm (") + root.queued-count + ")";
-                    icon: Theme.icon-check;
-                    has-icon: true;
-                    variant: "primary";
-                    enabled: root.queued-count > 0 && !root.is-downloading;
-                    y: (parent.height - self.height) / 2;
-                    clicked => { root.review-clicked(); }
-                }
+            CrabButton {
+                text: @tr("Review and confirm (") + root.queued-count + ")";
+                icon: Theme.icon-check;
+                has-icon: true;
+                variant: "primary";
+                enabled: root.queued-count > 0 && !root.is-downloading;
+                clicked => { root.review-clicked(); }
             }
         }
     }

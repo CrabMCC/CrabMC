@@ -27,6 +27,7 @@ import { AccountItem } from "views/accounts/accounts-window.slint";
 import { EditInstanceWindow, GroupOption, ComponentItem, LocalModItem, PackItem, WorldItem, ServerItem, ScreenshotItem, SessionLogItem, SessionLogLine } from "views/instances/edit-instance-window.slint";
 import { ConsoleWindow, ConsoleLogLine } from "views/launch/console-window.slint";
 import { MicrosoftAuthWindow } from "views/accounts/microsoft-auth-window.slint";
+import { MicrosoftAuthProgressWindow } from "views/accounts/microsoft-auth-progress-window.slint";
 import { SkinManagerWindow, SkinLibraryItem } from "views/accounts/skin-manager-window.slint";
 import { InstallJavaWindow, JavaBuildItem, JavaMajorItem } from "views/java/install-java-window.slint";
 import { InstallLoaderWindow, LoaderVersionItem } from "views/mods/install-loader-window.slint";
@@ -39,6 +40,8 @@ import { DownloadModsWindow, RemoteModListItem, ReviewModItem, DescriptionBlockI
 import { RenameInstanceWindow } from "views/instances/rename-instance-window.slint";
 import { RenameFolderConfirmWindow } from "views/dialogs/rename-folder-confirm-window.slint";
 import { JavaIncompatibleWindow } from "views/java/java-incompatible-window.slint";
+import { InsufficientMemoryWindow } from "views/launch/insufficient-memory-window.slint";
+import { ManageJvmPresetsWindow, JvmPresetItem } from "views/java/manage-jvm-presets-window.slint";
 import { RemoveAccountWindow } from "views/accounts/remove-account-window.slint";
 import { ChangeVersionWindow, ChangeVersionRow } from "views/instances/change-version-window.slint";
 import { FirstRunSetupWindow, SetupLanguageOption } from "views/launcher/first-run-setup-window.slint";
@@ -71,6 +74,10 @@ export {
     RenameInstanceWindow,
     RenameFolderConfirmWindow,
     JavaIncompatibleWindow,
+    InsufficientMemoryWindow,
+    ManageJvmPresetsWindow,
+    JvmPresetItem,
+    MicrosoftAuthProgressWindow,
     RemoveAccountWindow,
     ConfirmDialogWindow,
     TextInputDialogWindow,
@@ -147,6 +154,8 @@ export struct GroupSectionItem {
     name: string,
     collapsed: bool,
     is-ungrouped: bool,
+    custom-icon: image,
+    has-custom-icon: bool,
     instances: [InstanceItem],
 }
 
@@ -322,6 +331,7 @@ export component MainWindow inherits Window {
     in-out property <string> group-context-id: "";
     in-out property <string> group-context-name: "";
     in-out property <bool> group-context-collapsed: false;
+    in-out property <bool> group-context-has-icon: false;
     in-out property <length> group-context-x: 0px;
     in-out property <length> group-context-y: 0px;
     in-out property <bool> show-delete-group-dialog: false;
@@ -457,6 +467,8 @@ export component MainWindow inherits Window {
     callback toggle-group-collapsed(string);
     callback move-group-up(string);
     callback move-group-down(string);
+    callback change-group-icon-clicked(string);
+    callback remove-group-icon-clicked(string);
     callback delete-group-clicked(string);
 
     // Atalhos globais da janela principal (ancestral de todo o conteúdo para nunca perder atalhos ao clicar em botões)
@@ -1154,7 +1166,7 @@ export component MainWindow inherits Window {
 
                             // Cabeçalho limpo do grupo (nunca exibido para instâncias sem grupo)
                             if !section.is-ungrouped: Rectangle {
-                                height: 26px;
+                                height: 32px;
                                 border-radius: Theme.radius-sm;
                                 background: grp-hdr-touch.has-hover ? Theme.bg-secondary : transparent;
 
@@ -1175,6 +1187,7 @@ export component MainWindow inherits Window {
                                             root.group-context-id = section.id;
                                             root.group-context-name = section.name;
                                             root.group-context-collapsed = section.collapsed;
+                                            root.group-context-has-icon = section.has-custom-icon;
                                             root.group-context-x = self.absolute-position.x + self.mouse-x;
                                             root.group-context-y = self.absolute-position.y + self.mouse-y;
                                             root.show-group-context-menu = true;
@@ -1184,21 +1197,34 @@ export component MainWindow inherits Window {
                                 }
 
                                 HorizontalLayout {
-                                    padding-left: 4px;
-                                    padding-right: 4px;
-                                    spacing: 6px;
+                                    padding-left: 6px;
+                                    padding-right: 6px;
+                                    spacing: 8px;
 
-                                    ChevronIcon {
-                                        direction: section.collapsed ? "right" : "down";
-                                        icon-size: 13px;
-                                        icon-color: Theme.text-secondary;
+                                    VerticalLayout {
+                                        alignment: center;
+                                        ChevronIcon {
+                                            direction: section.collapsed ? "right" : "down";
+                                            icon-size: 15px;
+                                            icon-color: Theme.text-secondary;
+                                        }
+                                    }
+
+                                    if section.has-custom-icon: VerticalLayout {
+                                        alignment: center;
+                                        Image {
+                                            source: section.custom-icon;
+                                            width: 22px;
+                                            height: 22px;
+                                            image-fit: contain;
+                                        }
                                     }
 
                                     Text {
                                         text: section.name;
                                         font-family: Theme.display-font-family;
-                                        font-size: Theme.is-vice-theme ? 16px : Theme.font-md;
-                                        font-weight: 500;
+                                        font-size: Theme.is-vice-theme ? 18px : Theme.font-lg;
+                                        font-weight: 700;
                                         color: Theme.text-primary;
                                         vertical-alignment: center;
                                     }
@@ -1206,7 +1232,7 @@ export component MainWindow inherits Window {
                                     Rectangle {
                                         horizontal-stretch: 1;
                                         height: 1px;
-                                        y: 13px;
+                                        y: parent.height / 2;
                                         background: Theme.border;
                                     }
                                 }
@@ -1781,6 +1807,24 @@ export component MainWindow inherits Window {
                 clicked => {
                     root.show-group-context-menu = false;
                     root.request-group-dialog("Rename Group", root.group-context-id, root.group-context-name);
+                }
+            }
+
+            ContextMenuItem {
+                text: @tr("Change Icon");
+                icon: Theme.icon-palette;
+                clicked => {
+                    root.show-group-context-menu = false;
+                    root.change-group-icon-clicked(root.group-context-id);
+                }
+            }
+
+            if root.group-context-has-icon: ContextMenuItem {
+                text: @tr("Remove Icon");
+                icon: Theme.icon-x;
+                clicked => {
+                    root.show-group-context-menu = false;
+                    root.remove-group-icon-clicked(root.group-context-id);
                 }
             }
 

@@ -77,7 +77,7 @@ pub async fn authenticate_xbox_and_xsts(
     progress: &impl Fn(&'static str),
     endpoint: impl Fn(&'static str) -> reqwest::Url,
 ) -> Result<XstsToken> {
-    progress("Connecting to Xbox Live...");
+    progress("Authenticating with Xbox Live...");
     let xbl_req = XblRequest {
         properties: XblProperties {
             auth_method: "RPS",
@@ -106,6 +106,7 @@ pub async fn authenticate_xbox_and_xsts(
 
     let xbl: XboxAuthResponse = decode(xbl_resp, "Xbox Live authentication").await?;
 
+    progress("Authorizing with XSTS...");
     let xsts_req = XstsRequest {
         properties: XstsProperties {
             sandbox_id: "RETAIL",

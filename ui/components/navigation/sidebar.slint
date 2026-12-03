@@ -1,3 +1,4 @@
+import { ScrollView } from "std-widgets.slint";
 import { Theme } from "../../theme.slint";
 import { Strings } from "../../strings.slint";
 import { CrabButton } from "../controls/button.slint";
@@ -95,10 +96,21 @@ export component InstanceSidebar inherits Rectangle {
         }
     }
 
-    if root.has-selection: VerticalLayout {
-        padding: Theme.space-md;
-        spacing: Theme.space-sm;
-        alignment: start;
+    if root.has-selection: sidebar-scroll := ScrollView {
+        x: 1px;
+        y: 0px;
+        width: parent.width - 1px;
+        height: parent.height;
+        horizontal-scrollbar-policy: always-off;
+        vertical-scrollbar-policy: as-needed;
+        content-width: self.visible-width;
+        content-height: sidebar-content.preferred-height;
+
+        sidebar-content := VerticalLayout {
+            width: sidebar-scroll.visible-width;
+            padding: Theme.space-md;
+            spacing: Theme.space-sm;
+            alignment: start;
 
         // Cabeçalho compacto: ícone + nome + versão
         VerticalLayout {
@@ -586,6 +598,7 @@ export component InstanceSidebar inherits Rectangle {
             clicked => {
                 root.delete-clicked();
             }
+        }
         }
     }
 }

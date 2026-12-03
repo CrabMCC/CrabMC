@@ -103,7 +103,35 @@ pub struct LaunchCredentials {
 
 /// Valida o nome de usuário conforme as convenções do Minecraft (3–16 chars, A-Z, a-z, 0-9, _).
 pub fn validate_offline_username(raw: &str) -> Result<String> {
+    validate_offline_username_with_options(raw, false)
+}
+
+/// Valida um nome de usuário offline. Quando `allow_invalid` é `true`, ignora as restrições
+/// convencionais do Minecraft (3–16 caracteres alfanuméricos), mantendo validações essenciais
+/// de segurança (não vazio, tamanho máximo seguro, sem caracteres de controle ou separadores de caminho).
+pub fn validate_offline_username_with_options(raw: &str, allow_invalid: bool) -> Result<String> {
     let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return Err(LauncherError::Auth("Username cannot be empty.".to_string()));
+    }
+    if trimmed.chars().any(|c| c.is_control()) {
+        return Err(LauncherError::Auth(
+            "Username cannot contain control characters.".to_string(),
+        ));
+    }
+    if allow_invalid {
+        if trimmed.chars().count() > 64 {
+            return Err(LauncherError::Auth(
+                "Username cannot exceed 64 characters.".to_string(),
+            ));
+        }
+        if trimmed.contains('/') || trimmed.contains('\\') || trimmed.contains("..") {
+            return Err(LauncherError::Auth(
+                "Username cannot contain path separators.".to_string(),
+            ));
+        }
+        return Ok(trimmed.to_string());
+    }
     let len = trimmed.len();
     if !(3..=16).contains(&len) {
         return Err(LauncherError::Auth(
@@ -131,4 +159,28 @@ pub fn offline_player_uuid(username: &str) -> String {
     bytes[6] = (bytes[6] & 0x0f) | 0x30;
     bytes[8] = (bytes[8] & 0x3f) | 0x80;
     hex::encode(bytes)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn offline_username_validation_respects_allow_invalid_and_security_guards() {
+        assert!(validate_offline_username("ab").is_err());
+        assert!(validate_offline_username("Steve 123").is_err());
+        assert_eq!(
+            validate_offline_username_with_options("ab", true).unwrap(),
+            "ab"
+        );
+        assert_eq!(
+            validate_offline_username_with_options("Player One!", true).unwrap(),
+            "Player One!"
+        );
+        // Security checks always apply
+        assert!(validate_offline_username_with_options("   ", true).is_err());
+        assert!(validate_offline_username_with_options("bad\nname", true).is_err());
+        assert!(validate_offline_username_with_options("../escape", true).is_err());
+        assert!(validate_offline_username_with_options("a/b", true).is_err());
+    }
 }

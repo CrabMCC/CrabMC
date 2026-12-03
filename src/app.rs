@@ -33,10 +33,11 @@ use crab_launcher::core::java::resolver::{
     required_java_major, select_compatible_runtime, JavaMajorRange,
 };
 use crab_launcher::core::java::runtime::{probe_java_executable, test_jvm_arguments, JavaRuntime};
+use crab_launcher::core::jvm_presets::JvmPresetStore;
 use crab_launcher::core::launch::command_builder::build_launch_command;
 use crab_launcher::core::launch::console::{ConsoleBuffer, LogLevel};
 use crab_launcher::core::launch::planner::{
-    build_launch_plan_with_options, build_launch_summary, ensure_legacy_fullscreen_option,
+    build_launch_plan_detailed, build_launch_summary, ensure_legacy_fullscreen_option,
     prepare_legacy_assets, verify_required_files_incremental,
 };
 use crab_launcher::core::launch::process::{ProcessEvent, ProcessManager};
@@ -102,6 +103,8 @@ mod accounts;
 mod export_instance_ui;
 #[path = "app/icon_pack_ui.rs"]
 mod icon_pack_ui;
+#[path = "app/jvm_presets_ui.rs"]
+mod jvm_presets_ui;
 mod localization;
 #[path = "app/modpack_ui.rs"]
 mod modpack_ui;
@@ -172,6 +175,7 @@ struct AppState {
     latest_release: Option<String>,
     manifest_loaded: bool,
     config: LauncherConfig,
+    jvm_presets: JvmPresetStore,
     java_runtimes: Vec<JavaRuntime>,
     java_catalog: Vec<AvailableJavaBuild>,
     instance_java_catalog: Option<InstanceJavaCatalog>,
@@ -179,6 +183,7 @@ struct AppState {
     loader_catalog: Vec<AvailableLoaderVersion>,
     add_loader_cache: HashMap<(ModloaderKind, String), Vec<AvailableLoaderVersion>>,
     select_icon_for_add: bool,
+    select_icon_group_id: Option<String>,
     themes: Vec<ResolvedTheme>,
     themes_loaded: bool,
     accounts: Vec<MinecraftAccount>,
@@ -211,6 +216,7 @@ impl AppState {
             latest_release: None,
             manifest_loaded: false,
             config: LauncherConfig::default(),
+            jvm_presets: JvmPresetStore::default(),
             java_runtimes: Vec::new(),
             java_catalog: Vec::new(),
             instance_java_catalog: None,
@@ -218,6 +224,7 @@ impl AppState {
             loader_catalog: Vec::new(),
             add_loader_cache: HashMap::new(),
             select_icon_for_add: false,
+            select_icon_group_id: None,
             themes: Vec::new(),
             themes_loaded: false,
             accounts: Vec::new(),
@@ -251,6 +258,12 @@ thread_local! {
     static REVIEW_MODS_WIN: std::cell::RefCell<Option<Weak<ReviewModsWindow>>> =
         const { std::cell::RefCell::new(None) };
     static JAVA_INCOMPAT_WIN: std::cell::RefCell<Option<Weak<JavaIncompatibleWindow>>> =
+        const { std::cell::RefCell::new(None) };
+    static INSUFFICIENT_MEM_WIN: std::cell::RefCell<Option<Weak<InsufficientMemoryWindow>>> =
+        const { std::cell::RefCell::new(None) };
+    static MANAGE_JVM_PRESETS_WIN: std::cell::RefCell<Option<Weak<ManageJvmPresetsWindow>>> =
+        const { std::cell::RefCell::new(None) };
+    static PENDING_MEM_WARNING_LAUNCH: std::cell::RefCell<Option<(String, bool, LaunchMode)>> =
         const { std::cell::RefCell::new(None) };
     static RENAME_FOLDER_WIN: std::cell::RefCell<Option<Weak<RenameFolderConfirmWindow>>> =
         const { std::cell::RefCell::new(None) };
@@ -634,7 +647,7 @@ struct BroadcasterInner {
     add: Option<Weak<AddInstanceWindow>>,
     settings: Option<Weak<SettingsWindow>>,
     ms_auth: Option<Weak<MicrosoftAuthWindow>>,
-    ms_auth_progress: Option<Weak<TaskProgressWindow>>,
+    ms_auth_progress: Option<Weak<MicrosoftAuthProgressWindow>>,
     skin_manager: Option<Weak<SkinManagerWindow>>,
     skin_manager_progress: Option<Weak<TaskProgressWindow>>,
     skin_manager_confirm: Option<Weak<ConfirmDialogWindow>>,
@@ -667,6 +680,8 @@ struct BroadcasterInner {
     verify_dependencies: Option<Weak<VerifyDependenciesWindow>>,
     rename_folder_confirm: Option<Weak<RenameFolderConfirmWindow>>,
     java_incompatible: Option<Weak<JavaIncompatibleWindow>>,
+    insufficient_memory: Option<Weak<InsufficientMemoryWindow>>,
+    manage_jvm_presets: Option<Weak<ManageJvmPresetsWindow>>,
     launch_offline: Option<Weak<LaunchOfflineWindow>>,
 }
 
@@ -784,6 +799,8 @@ impl ThemeBroadcaster {
             verify_dependencies,
             rename_folder_confirm,
             java_incompatible,
+            insufficient_memory,
+            manage_jvm_presets,
             launch_offline,
         );
     }
@@ -849,7 +866,7 @@ struct SecondaryWindowSet {
     setup: Rc<FirstRunSetupWindow>,
     add: Rc<AddInstanceWindow>,
     ms_auth: Rc<MicrosoftAuthWindow>,
-    ms_auth_progress: Rc<TaskProgressWindow>,
+    ms_auth_progress: Rc<MicrosoftAuthProgressWindow>,
     install_java: Rc<InstallJavaWindow>,
     install_loader: Rc<InstallLoaderWindow>,
     change_group: Rc<ChangeGroupWindow>,
@@ -871,6 +888,8 @@ struct SecondaryWindowSet {
     review_mods: Rc<ReviewModsWindow>,
     rename_folder_confirm: Rc<RenameFolderConfirmWindow>,
     java_incompatible: Rc<JavaIncompatibleWindow>,
+    insufficient_memory: Rc<InsufficientMemoryWindow>,
+    manage_jvm_presets: Rc<ManageJvmPresetsWindow>,
     launch_offline: Rc<LaunchOfflineWindow>,
     check_updates: Rc<CheckUpdatesWindow>,
     verify_dependencies: Rc<VerifyDependenciesWindow>,
@@ -901,8 +920,9 @@ fn init_secondary_windows(
     let add_window = Rc::new(AddInstanceWindow::new().expect("Failed to create AddInstanceWindow"));
     let ms_auth_window =
         Rc::new(MicrosoftAuthWindow::new().expect("Failed to create MicrosoftAuthWindow"));
-    let ms_auth_progress =
-        Rc::new(TaskProgressWindow::new().expect("Failed to create Microsoft sign-in progress"));
+    let ms_auth_progress = Rc::new(
+        MicrosoftAuthProgressWindow::new().expect("Failed to create MicrosoftAuthProgressWindow"),
+    );
     let install_java_window =
         Rc::new(InstallJavaWindow::new().expect("Failed to create InstallJavaWindow"));
     let install_loader_window =
@@ -945,9 +965,16 @@ fn init_secondary_windows(
     );
     let java_incompatible_window =
         Rc::new(JavaIncompatibleWindow::new().expect("Failed to create JavaIncompatibleWindow"));
+    let insufficient_memory_window = Rc::new(
+        InsufficientMemoryWindow::new().expect("Failed to create InsufficientMemoryWindow"),
+    );
+    let manage_jvm_presets_window =
+        Rc::new(ManageJvmPresetsWindow::new().expect("Failed to create ManageJvmPresetsWindow"));
     let launch_offline_window =
         Rc::new(LaunchOfflineWindow::new().expect("Failed to create LaunchOfflineWindow"));
     JAVA_INCOMPAT_WIN.with(|c| *c.borrow_mut() = Some(java_incompatible_window.as_weak()));
+    INSUFFICIENT_MEM_WIN.with(|c| *c.borrow_mut() = Some(insufficient_memory_window.as_weak()));
+    MANAGE_JVM_PRESETS_WIN.with(|c| *c.borrow_mut() = Some(manage_jvm_presets_window.as_weak()));
     LAUNCH_OFFLINE_WIN.with(|c| *c.borrow_mut() = Some(launch_offline_window.as_weak()));
     RENAME_FOLDER_WIN.with(|c| *c.borrow_mut() = Some(rename_folder_confirm_window.as_weak()));
     let check_updates_window =
@@ -967,6 +994,7 @@ fn init_secondary_windows(
         (select_icon_window.window(), "select-icon"),
         (change_group_window.window(), "change-group"),
         (ms_auth_window.window(), "microsoft-login"),
+        (ms_auth_progress.window(), "microsoft-auth-progress"),
         (launch_offline_window.window(), "launch-offline"),
         (task_progress_window.window(), "task-progress"),
         (change_version_window.window(), "change-version"),
@@ -982,6 +1010,8 @@ fn init_secondary_windows(
         (copy_instance_window.window(), "copy-instance"),
         (rename_folder_confirm_window.window(), "rename-folder"),
         (java_incompatible_window.window(), "java-incompatible"),
+        (insufficient_memory_window.window(), "insufficient-memory"),
+        (manage_jvm_presets_window.window(), "manage-jvm-presets"),
     ] {
         let _window = stage(key).entered();
         window_sizes::remember(window, key);
@@ -1179,6 +1209,8 @@ fn init_secondary_windows(
         inner.verify_dependencies = Some(verify_dependencies_window.as_weak());
         inner.rename_folder_confirm = Some(rename_folder_confirm_window.as_weak());
         inner.java_incompatible = Some(java_incompatible_window.as_weak());
+        inner.insufficient_memory = Some(insufficient_memory_window.as_weak());
+        inner.manage_jvm_presets = Some(manage_jvm_presets_window.as_weak());
         inner.launch_offline = Some(launch_offline_window.as_weak());
     }
 
@@ -1214,6 +1246,8 @@ fn init_secondary_windows(
         &verify_dependencies_window.global::<Theme>(),
         &rename_folder_confirm_window.global::<Theme>(),
         &java_incompatible_window.global::<Theme>(),
+        &insufficient_memory_window.global::<Theme>(),
+        &manage_jvm_presets_window.global::<Theme>(),
         &launch_offline_window.global::<Theme>(),
     ] {
         theme_broadcaster.apply_cached_to_theme(apply_target, false);
@@ -1511,6 +1545,343 @@ fn init_secondary_windows(
             }
         });
     }
+    // Insufficient Memory warning dialog
+    {
+        let imw = insufficient_memory_window.as_weak();
+        let mw = main_window.as_weak();
+        let cw = console_window.as_weak();
+        let svc = services.clone();
+        insufficient_memory_window.on_launch_anyway_clicked(move || {
+            if let Some(w) = imw.upgrade() {
+                window_sizes::hide(w.window());
+            }
+            let pending = PENDING_MEM_WARNING_LAUNCH.with(|c| c.borrow_mut().take());
+            if let Some((inst_id, skip_java, mode)) = pending {
+                start_launch_flow_internal(&mw, &cw, &svc, inst_id, skip_java, true, mode);
+            }
+        });
+    }
+    {
+        let imw = insufficient_memory_window.as_weak();
+        let mw = main_window.as_weak();
+        insufficient_memory_window.on_cancel_clicked(move || {
+            PENDING_MEM_WARNING_LAUNCH.with(|c| *c.borrow_mut() = None);
+            if let Some(w) = imw.upgrade() {
+                window_sizes::hide(w.window());
+            }
+            if let Some(m) = mw.upgrade() {
+                apply_main_status(&m, "Launch cancelled.");
+            }
+        });
+    }
+    // Manage JVM Presets window
+    {
+        let sync_all_preset_dropdowns = {
+            let sw = settings_window.as_weak();
+            let ew = edit_window.as_weak();
+            let svc = services.clone();
+            move || {
+                if let Ok(g) = svc.state.lock() {
+                    if let Some(s) = sw.upgrade() {
+                        jvm_presets_ui::sync_settings_preset_dropdown(
+                            &s,
+                            &g.jvm_presets,
+                            &g.java_runtimes,
+                        );
+                    }
+                    if let Some(e) = ew.upgrade() {
+                        let global_manual = (!g.config.java.auto_select)
+                            .then_some(g.config.java.manual_path.as_deref())
+                            .flatten();
+                        jvm_presets_ui::sync_edit_preset_dropdown(
+                            &e,
+                            &g.jvm_presets,
+                            &g.java_runtimes,
+                            global_manual,
+                        );
+                    }
+                }
+            }
+        };
+
+        {
+            let mpw = manage_jvm_presets_window.as_weak();
+            let svc = services.clone();
+            manage_jvm_presets_window.on_preset_selected(move |id| {
+                let Some(win) = mpw.upgrade() else { return };
+                win.set_status_message(SharedString::new());
+                win.set_status_is_error(false);
+                if let Ok(g) = svc.state.lock() {
+                    if let Some(p) = g.jvm_presets.find_by_id(id.as_str()) {
+                        jvm_presets_ui::apply_preset_to_editor(&win, p);
+                    }
+                }
+            });
+        }
+        {
+            let mpw = manage_jvm_presets_window.as_weak();
+            manage_jvm_presets_window.on_new_preset_clicked(move || {
+                let Some(win) = mpw.upgrade() else { return };
+                win.set_is_creating_new(true);
+                win.set_selected_id(SharedString::new());
+                win.set_selected_is_builtin(false);
+                win.set_edit_name(SharedString::new());
+                win.set_edit_description(SharedString::new());
+                win.set_edit_min_java(SharedString::new());
+                win.set_edit_max_java(SharedString::new());
+                win.set_edit_jvm_args(SharedString::new());
+                win.set_status_message(SharedString::new());
+                win.set_status_is_error(false);
+            });
+        }
+        {
+            let mpw = manage_jvm_presets_window.as_weak();
+            let svc = services.clone();
+            let sync = sync_all_preset_dropdowns.clone();
+            manage_jvm_presets_window.on_save_preset_clicked(
+                move |id, name, desc, min_j, max_j, args| {
+                    let Some(win) = mpw.upgrade() else { return };
+                    let min_java = match jvm_presets_ui::parse_optional_java_major(
+                        min_j.as_str(),
+                        "minimum Java version",
+                    ) {
+                        Ok(v) => v,
+                        Err(e) => {
+                            win.set_status_message(SharedString::from(e));
+                            win.set_status_is_error(true);
+                            return;
+                        }
+                    };
+                    let max_java = match jvm_presets_ui::parse_optional_java_major(
+                        max_j.as_str(),
+                        "maximum Java version",
+                    ) {
+                        Ok(v) => v,
+                        Err(e) => {
+                            win.set_status_message(SharedString::from(e));
+                            win.set_status_is_error(true);
+                            return;
+                        }
+                    };
+                    let result = svc.state.lock().ok().map(|mut g| {
+                        let res = if id.trim().is_empty() {
+                            g.jvm_presets.create_custom(
+                                name.to_string(),
+                                Some(desc.to_string()),
+                                min_java,
+                                max_java,
+                                args.to_string(),
+                            )
+                        } else {
+                            g.jvm_presets.update_custom(
+                                id.as_str(),
+                                name.to_string(),
+                                Some(desc.to_string()),
+                                min_java,
+                                max_java,
+                                args.to_string(),
+                            )
+                        };
+                        match res {
+                            Ok(saved) => {
+                                if let Err(err) = g.jvm_presets.save_custom(&svc.paths) {
+                                    Err(err.to_string())
+                                } else {
+                                    let java_major = jvm_presets_ui::resolve_effective_java_major(
+                                        (!g.config.java.auto_select)
+                                            .then_some(g.config.java.manual_path.as_deref())
+                                            .flatten(),
+                                        &g.java_runtimes,
+                                    );
+                                    Ok((saved.id, g.jvm_presets.clone(), java_major))
+                                }
+                            }
+                            Err(err) => Err(err.to_string()),
+                        }
+                    });
+                    match result {
+                        Some(Ok((saved_id, store_snap, java_major))) => {
+                            jvm_presets_ui::populate_manage_presets_window(
+                                &win,
+                                &store_snap,
+                                java_major,
+                                Some(&saved_id),
+                            );
+                            win.set_status_message(localization::message("Preset saved."));
+                            win.set_status_is_error(false);
+                            sync();
+                        }
+                        Some(Err(err)) => {
+                            win.set_status_message(SharedString::from(err));
+                            win.set_status_is_error(true);
+                        }
+                        None => {}
+                    }
+                },
+            );
+        }
+        {
+            let mpw = manage_jvm_presets_window.as_weak();
+            let svc = services.clone();
+            let sync = sync_all_preset_dropdowns.clone();
+            manage_jvm_presets_window.on_duplicate_preset_clicked(move |id| {
+                let Some(win) = mpw.upgrade() else { return };
+                let result =
+                    svc.state
+                        .lock()
+                        .ok()
+                        .map(|mut g| match g.jvm_presets.duplicate(id.as_str()) {
+                            Ok(dup) => {
+                                if let Err(err) = g.jvm_presets.save_custom(&svc.paths) {
+                                    Err(err.to_string())
+                                } else {
+                                    let java_major = jvm_presets_ui::resolve_effective_java_major(
+                                        (!g.config.java.auto_select)
+                                            .then_some(g.config.java.manual_path.as_deref())
+                                            .flatten(),
+                                        &g.java_runtimes,
+                                    );
+                                    Ok((dup.id, g.jvm_presets.clone(), java_major))
+                                }
+                            }
+                            Err(err) => Err(err.to_string()),
+                        });
+                match result {
+                    Some(Ok((new_id, store_snap, java_major))) => {
+                        jvm_presets_ui::populate_manage_presets_window(
+                            &win,
+                            &store_snap,
+                            java_major,
+                            Some(&new_id),
+                        );
+                        win.set_status_message(localization::message("Preset duplicated."));
+                        win.set_status_is_error(false);
+                        sync();
+                    }
+                    Some(Err(err)) => {
+                        win.set_status_message(SharedString::from(err));
+                        win.set_status_is_error(true);
+                    }
+                    None => {}
+                }
+            });
+        }
+        {
+            let mpw = manage_jvm_presets_window.as_weak();
+            let svc = services.clone();
+            let sync = sync_all_preset_dropdowns.clone();
+            manage_jvm_presets_window.on_delete_preset_clicked(move |id| {
+                let Some(win) = mpw.upgrade() else { return };
+                let deleted_id = id.to_string();
+                let cleanup = svc.state.lock().ok().map(|mut g| {
+                    match g.jvm_presets.delete_custom(&deleted_id) {
+                        Ok(true) => {
+                            if let Err(err) = g.jvm_presets.save_custom(&svc.paths) {
+                                return Err(err.to_string());
+                            }
+                            let mut cfg_to_save = None;
+                            if g.config.minecraft.jvm_preset_id.as_deref()
+                                == Some(deleted_id.as_str())
+                            {
+                                g.config.minecraft.jvm_preset_id = None;
+                                cfg_to_save = Some(g.config.clone());
+                            }
+                            let mut affected_instances = Vec::new();
+                            for inst in &mut g.instances {
+                                if inst.overrides.jvm_preset_id.as_deref()
+                                    == Some(deleted_id.as_str())
+                                {
+                                    inst.overrides.jvm_preset_id = None;
+                                    affected_instances
+                                        .push((inst.id.clone(), inst.overrides.clone()));
+                                }
+                            }
+                            let java_major = jvm_presets_ui::resolve_effective_java_major(
+                                (!g.config.java.auto_select)
+                                    .then_some(g.config.java.manual_path.as_deref())
+                                    .flatten(),
+                                &g.java_runtimes,
+                            );
+                            Ok((
+                                g.jvm_presets.clone(),
+                                java_major,
+                                cfg_to_save,
+                                affected_instances,
+                            ))
+                        }
+                        Ok(false) => Err("Preset not found.".to_string()),
+                        Err(err) => Err(err.to_string()),
+                    }
+                });
+                match cleanup {
+                    Some(Ok((store_snap, java_major, cfg_to_save, affected_instances))) => {
+                        jvm_presets_ui::populate_manage_presets_window(
+                            &win,
+                            &store_snap,
+                            java_major,
+                            None,
+                        );
+                        win.set_status_message(localization::message("Preset deleted."));
+                        win.set_status_is_error(false);
+                        sync();
+                        if cfg_to_save.is_some() || !affected_instances.is_empty() {
+                            let svc_bg = svc.clone();
+                            svc.rt.spawn(async move {
+                                if let Some(cfg) = cfg_to_save {
+                                    let _ = save_config(&svc_bg.paths, &cfg).await;
+                                }
+                                for (inst_id, overrides) in affected_instances {
+                                    let _ = svc_bg
+                                        .instance_manager
+                                        .update_instance_settings(&inst_id, overrides)
+                                        .await;
+                                }
+                            });
+                        }
+                    }
+                    Some(Err(err)) => {
+                        win.set_status_message(SharedString::from(err));
+                        win.set_status_is_error(true);
+                    }
+                    None => {}
+                }
+            });
+        }
+        {
+            let mpw = manage_jvm_presets_window.as_weak();
+            let svc = services.clone();
+            let sync = sync_all_preset_dropdowns.clone();
+            manage_jvm_presets_window.on_restore_native_clicked(move || {
+                let Some(win) = mpw.upgrade() else { return };
+                if let Ok(mut g) = svc.state.lock() {
+                    g.jvm_presets.restore_native_presets();
+                    let java_major = jvm_presets_ui::resolve_effective_java_major(
+                        (!g.config.java.auto_select)
+                            .then_some(g.config.java.manual_path.as_deref())
+                            .flatten(),
+                        &g.java_runtimes,
+                    );
+                    jvm_presets_ui::populate_manage_presets_window(
+                        &win,
+                        &g.jvm_presets,
+                        java_major,
+                        None,
+                    );
+                }
+                win.set_status_message(localization::message("Native presets restored."));
+                win.set_status_is_error(false);
+                sync();
+            });
+        }
+        {
+            let mpw = manage_jvm_presets_window.as_weak();
+            manage_jvm_presets_window.on_close_clicked(move || {
+                if let Some(win) = mpw.upgrade() {
+                    window_sizes::hide(win.window());
+                }
+            });
+        }
+    }
     // Launch Offline (janela independente com todas as contas offline)
     {
         let main_weak = main_window.as_weak();
@@ -1586,10 +1957,13 @@ fn init_secondary_windows(
         let ow = Rc::clone(&add_offline_account_window);
         let lo_weak = launch_offline_window.as_weak();
         launch_offline_window.on_add_offline_account_clicked(move || {
+            ow.set_is_rename_mode(false);
+            ow.set_account_id(SharedString::new());
             ow.set_username(SharedString::new());
+            ow.set_allow_invalid_usernames(false);
             ow.set_error_message(SharedString::new());
             if let Some(p) = lo_weak.upgrade() {
-                window_positioning::show_centered_over(ow.window(), p.window(), 390.0, 184.0);
+                window_positioning::show_centered_over(ow.window(), p.window(), 390.0, 214.0);
             } else {
                 let _ = ow.show();
             }
@@ -1734,6 +2108,8 @@ fn init_secondary_windows(
         review_mods: review_mods_window,
         rename_folder_confirm: rename_folder_confirm_window,
         java_incompatible: java_incompatible_window,
+        insufficient_memory: insufficient_memory_window,
+        manage_jvm_presets: manage_jvm_presets_window,
         launch_offline: launch_offline_window,
         check_updates: check_updates_window,
         verify_dependencies: verify_dependencies_window,
@@ -1793,7 +2169,9 @@ pub fn run(rt: Handle, started_at: Instant) -> Result<()> {
     let account_manager =
         AccountManager::new(build_auth_http_client()?, paths.clone(), token_store);
     let process_manager = ProcessManager::new();
-    let state = Arc::new(Mutex::new(AppState::new(SystemCapabilities::placeholder())));
+    let mut initial_state = AppState::new(SystemCapabilities::placeholder());
+    initial_state.jvm_presets = JvmPresetStore::load(&paths);
+    let state = Arc::new(Mutex::new(initial_state));
     let services = Services {
         rt: rt.clone(),
         paths: paths.clone(),
@@ -2034,6 +2412,7 @@ fn display_version() -> &'static str {
         "0.1.2" => "0.1.0_02",
         "0.1.3" => "0.1.1",
         "0.1.4" => "0.1.1_02",
+        "0.1.5" => "0.1.2",
         version => version,
     }
 }
@@ -2872,6 +3251,7 @@ fn wire_main_callbacks(
         main_window.on_change_icon_clicked(move |id| {
             if let Ok(mut g) = svc.state.lock() {
                 g.select_icon_for_add = false;
+                g.select_icon_group_id = None;
             }
             if populate_select_icon_window(&si_win, &svc, &id) {
                 if let Some(p) = main_weak.upgrade() {
@@ -2885,6 +3265,57 @@ fn wire_main_callbacks(
                     let _ = si_win.show();
                 }
             }
+        });
+    }
+
+    // Change / Remove Group Icon (reutiliza SelectIconWindow)
+    {
+        let si_win = Rc::clone(select_icon_window);
+        let main_weak = main_window.as_weak();
+        let svc = svc.clone();
+        main_window.on_change_group_icon_clicked(move |group_id| {
+            let gid = group_id.to_string();
+            let group_info = svc.state.lock().ok().and_then(|mut g| {
+                g.select_icon_for_add = false;
+                g.select_icon_group_id = Some(gid.clone());
+                g.groups
+                    .iter()
+                    .find(|grp| grp.id == gid)
+                    .map(|grp| (grp.name.clone(), grp.icon_key.clone().unwrap_or_default()))
+            });
+            let Some((group_name, current_key)) = group_info else {
+                return;
+            };
+            si_win.set_search_query(SharedString::new());
+            populate_select_icon_window_for_key(&si_win, &svc, "", &group_name, &current_key);
+            if let Some(p) = main_weak.upgrade() {
+                window_positioning::show_centered_over(si_win.window(), p.window(), 600.0, 480.0);
+            } else {
+                let _ = si_win.show();
+            }
+        });
+    }
+    {
+        let main_weak = main_window.as_weak();
+        let svc = svc.clone();
+        main_window.on_remove_group_icon_clicked(move |group_id| {
+            let gid = group_id.to_string();
+            let main_weak = main_weak.clone();
+            let svc = svc.clone();
+            svc.rt.spawn(async move {
+                if let Ok(updated) = svc.group_manager.set_icon_key(&gid, None).await {
+                    if let Ok(mut g) = svc.state.lock() {
+                        if let Some(grp) = g.groups.iter_mut().find(|grp| grp.id == gid) {
+                            *grp = updated;
+                        }
+                    }
+                    let _ = slint::invoke_from_event_loop(move || {
+                        if let Some(main) = main_weak.upgrade() {
+                            refresh_main_ui(&main, &svc.state, None);
+                        }
+                    });
+                }
+            });
         });
     }
 
@@ -3242,6 +3673,7 @@ fn wire_add_window_callbacks(
         add_window.on_change_icon_clicked(move || {
             if let Ok(mut g) = svc.state.lock() {
                 g.select_icon_for_add = true;
+                g.select_icon_group_id = None;
             }
             let current_key = add_weak
                 .upgrade()
@@ -3426,7 +3858,33 @@ fn wire_add_window_callbacks(
                     )
                     .await
                 {
-                    Ok(created) => {
+                    Ok(mut created) => {
+                        let download_on_creation = svc
+                            .state
+                            .lock()
+                            .map(|g| g.config.general.download_game_files_on_creation)
+                            .unwrap_or(true);
+
+                        if !download_on_creation {
+                            if let Some((kind, loader_ver)) = selected_loader.as_ref() {
+                                if let Ok(with_loader) = svc
+                                    .instance_manager
+                                    .set_modloader(
+                                        &created.id,
+                                        Some(
+                                            crab_launcher::core::components::model::ModloaderSpec {
+                                                kind: *kind,
+                                                version: loader_ver.clone(),
+                                            },
+                                        ),
+                                    )
+                                    .await
+                                {
+                                    created = with_loader;
+                                }
+                            }
+                        }
+
                         let cfg = if let Ok(mut guard) = svc.state.lock() {
                             guard.instances.insert(0, created.clone());
                             guard.config.last_selected_instance = Some(created.id.clone());
@@ -3440,6 +3898,13 @@ fn wire_add_window_callbacks(
                         let created_name = created.name.clone();
                         let main_weak_ui = main_weak.clone();
                         let state = svc.state.clone();
+                        let status_msg = if download_on_creation {
+                            format!("Created '{created_name}'. Starting installation...")
+                        } else {
+                            format!(
+                                "Created '{created_name}'. Game files will be downloaded on first launch."
+                            )
+                        };
 
                         let _ = slint::invoke_from_event_loop(move || {
                             if let Some(win) = add_weak.upgrade() {
@@ -3448,19 +3913,18 @@ fn wire_add_window_callbacks(
                             }
                             if let Some(main) = main_weak_ui.upgrade() {
                                 refresh_main_ui(&main, &state, Some(&created_id));
-                                apply_main_status(
-                                    &main,
-                                    format!("Created '{}'. Starting installation...", created_name),
-                                );
+                                apply_main_status(&main, status_msg);
                             }
                         });
 
-                        start_instance_installation_with_loader(
-                            &main_weak,
-                            &svc,
-                            created.id,
-                            selected_loader,
-                        );
+                        if download_on_creation {
+                            start_instance_installation_with_loader(
+                                &main_weak,
+                                &svc,
+                                created.id,
+                                selected_loader,
+                            );
+                        }
                     }
                     Err(err) => {
                         let msg = err.to_string();
@@ -3624,6 +4088,123 @@ fn wire_settings_callbacks(
                     conflicts.join(", ")
                 )
             }));
+        });
+    }
+    {
+        let sw = settings_window.as_weak();
+        let svc = svc.clone();
+        settings_window.on_jvm_preset_selected(move |preset_id| {
+            let Some(win) = sw.upgrade() else { return };
+            let id_str = preset_id.trim().to_string();
+            win.set_jvm_preset_warning(SharedString::new());
+            win.set_show_preset_overwrite_confirm(false);
+            if id_str.is_empty() {
+                win.set_jvm_preset_id(SharedString::new());
+                win.set_jvm_preset_label(localization::message("Custom"));
+                win.set_use_default_jvm_args(false);
+                win.set_has_unsaved_changes(true);
+                return;
+            }
+            let Ok(g) = svc.state.lock() else { return };
+            let Some(preset) = g.jvm_presets.find_by_id(&id_str).cloned() else {
+                return;
+            };
+            let manual = (!win.get_java_auto_select())
+                .then(|| win.get_java_manual_path().to_string())
+                .filter(|s| !s.trim().is_empty());
+            let java_major =
+                jvm_presets_ui::resolve_effective_java_major(manual.as_deref(), &g.java_runtimes);
+            if !preset.is_compatible_with_java(java_major) {
+                win.set_jvm_preset_warning(SharedString::from(format!(
+                    "Preset '{}' requires {} and is incompatible with the selected Java runtime.",
+                    preset.name,
+                    preset.java_range_label()
+                )));
+                return;
+            }
+            let cur_id = win.get_jvm_preset_id().to_string();
+            let cur_args = win.get_jvm_args().to_string();
+            if jvm_presets_ui::has_custom_unmatched_args(&g.jvm_presets, &cur_id, &cur_args) {
+                win.set_pending_preset_id(SharedString::from(&preset.id));
+                win.set_pending_preset_name(SharedString::from(&preset.name));
+                win.set_show_preset_overwrite_confirm(true);
+                return;
+            }
+            win.set_jvm_preset_id(SharedString::from(&preset.id));
+            win.set_jvm_preset_label(SharedString::from(&preset.name));
+            win.set_jvm_args(SharedString::from(&preset.jvm_args));
+            win.set_use_default_jvm_args(preset.jvm_args.trim().is_empty());
+            win.set_jvm_conflict_warning(SharedString::new());
+            win.set_has_unsaved_changes(true);
+        });
+    }
+    {
+        let sw = settings_window.as_weak();
+        let svc = svc.clone();
+        settings_window.on_confirm_jvm_preset_overwrite(move || {
+            let Some(win) = sw.upgrade() else { return };
+            let pending_id = win.get_pending_preset_id().to_string();
+            win.set_show_preset_overwrite_confirm(false);
+            win.set_pending_preset_id(SharedString::new());
+            win.set_pending_preset_name(SharedString::new());
+            let Ok(g) = svc.state.lock() else { return };
+            if let Some(preset) = g.jvm_presets.find_by_id(&pending_id) {
+                win.set_jvm_preset_id(SharedString::from(&preset.id));
+                win.set_jvm_preset_label(SharedString::from(&preset.name));
+                win.set_jvm_args(SharedString::from(&preset.jvm_args));
+                win.set_use_default_jvm_args(preset.jvm_args.trim().is_empty());
+                win.set_jvm_conflict_warning(SharedString::new());
+                win.set_has_unsaved_changes(true);
+            }
+        });
+    }
+    {
+        let sw = settings_window.as_weak();
+        settings_window.on_cancel_jvm_preset_overwrite(move || {
+            if let Some(win) = sw.upgrade() {
+                win.set_show_preset_overwrite_confirm(false);
+                win.set_pending_preset_id(SharedString::new());
+                win.set_pending_preset_name(SharedString::new());
+            }
+        });
+    }
+    {
+        let sw = settings_window.as_weak();
+        let svc = svc.clone();
+        settings_window.on_manage_jvm_presets_clicked(move || {
+            let Some(parent) = sw.upgrade() else { return };
+            let manual = (!parent.get_java_auto_select())
+                .then(|| parent.get_java_manual_path().to_string())
+                .filter(|s| !s.trim().is_empty());
+            let (store_snap, java_major) = match svc.state.lock() {
+                Ok(g) => (
+                    g.jvm_presets.clone(),
+                    jvm_presets_ui::resolve_effective_java_major(
+                        manual.as_deref(),
+                        &g.java_runtimes,
+                    ),
+                ),
+                Err(_) => return,
+            };
+            MANAGE_JVM_PRESETS_WIN.with(|cell| {
+                if let Some(mpw) = cell.borrow().as_ref().and_then(|w| w.upgrade()) {
+                    let cur_id = parent.get_jvm_preset_id().to_string();
+                    mpw.set_status_message(SharedString::new());
+                    mpw.set_status_is_error(false);
+                    jvm_presets_ui::populate_manage_presets_window(
+                        &mpw,
+                        &store_snap,
+                        java_major,
+                        (!cur_id.is_empty()).then_some(cur_id.as_str()),
+                    );
+                    window_positioning::show_centered_over(
+                        mpw.window(),
+                        parent.window(),
+                        780.0,
+                        520.0,
+                    );
+                }
+            });
         });
     }
 
@@ -4282,6 +4863,13 @@ fn wire_settings_callbacks(
                     return;
                 }
             };
+            let permgen_mem: u32 = match win.get_permgen_mb().trim().parse() {
+                Ok(v) => v,
+                Err(_) => {
+                    win.set_error_message(localization::message("Invalid PermGen value."));
+                    return;
+                }
+            };
             let width: u32 = match win.get_window_width().trim().parse() {
                 Ok(v) => v,
                 Err(_) => {
@@ -4382,6 +4970,8 @@ fn wire_settings_callbacks(
             }
             updated.general.confirm_group_delete = win.get_confirm_group_delete();
             updated.general.launch_on_double_click = win.get_launch_on_double_click();
+            updated.general.download_game_files_on_creation =
+                win.get_download_game_files_on_creation();
             updated.java.auto_select = win.get_java_auto_select();
             updated.java.auto_download = win.get_java_auto_download();
             updated.java.preferred_provider =
@@ -4413,9 +5003,14 @@ fn wire_settings_callbacks(
             // Java — Memory & Arguments
             updated.minecraft.min_memory_mb = min_mem;
             updated.minecraft.max_memory_mb = max_mem;
+            updated.minecraft.permgen_mb = permgen_mem;
             updated.minecraft.warn_insufficient_memory = win.get_warn_insufficient_memory();
             updated.minecraft.use_default_jvm_args = win.get_use_default_jvm_args();
             updated.minecraft.jvm_args = win.get_jvm_args().trim().to_string();
+            updated.minecraft.jvm_preset_id = {
+                let pid = win.get_jvm_preset_id().trim().to_string();
+                (!pid.is_empty()).then_some(pid)
+            };
 
             // Appearance — Other (Instance Grid + Visual Effects & Wallpaper)
             updated.appearance.icon_size = InstanceIconSize::from_index(win.get_grid_icon_size());
@@ -4547,14 +5142,9 @@ fn wire_microsoft_auth_callbacks(
     main_window: &MainWindow,
     settings_window: &Rc<SettingsWindow>,
     ms_auth_window: &Rc<MicrosoftAuthWindow>,
-    progress_window: &TaskProgressWindow,
+    progress_window: &MicrosoftAuthProgressWindow,
     svc: &Services,
 ) {
-    progress_window.set_task_title(localization::message("Sign in with Microsoft"));
-    progress_window.set_task_kind("microsoft-auth".into());
-    progress_window.set_can_pause(false);
-    progress_window.set_indeterminate(true);
-    progress_window.set_is_finished(true);
     // Add Microsoft Account (abre janela dedicada com QR Code local e Device Code Flow)
     {
         let main_weak = main_window.as_weak();
@@ -4579,7 +5169,7 @@ fn wire_microsoft_auth_callbacks(
                 }
             }
             if let Some(progress) = progress_weak.upgrade() {
-                progress.set_is_finished(true);
+                progress.set_error_message(SharedString::new());
                 if progress.window().is_visible() {
                     window_sizes::hide(progress.window());
                 }
@@ -4647,9 +5237,9 @@ fn wire_microsoft_auth_callbacks(
                                     aw.set_qr_image(Image::from_rgb8(pixels));
                                     aw.set_has_qr(true);
                                 }
-                                aw.set_status_message(localization::message(
-                                    "Waiting for authentication in your browser...",
-                                ));
+                                // Não exibir spinner nem texto de espera na janela do QR Code;
+                                // a autorização segue sendo aguardada silenciosamente em segundo plano.
+                                aw.set_status_message(SharedString::new());
                             }
                         }
                     });
@@ -4666,20 +5256,16 @@ fn wire_microsoft_auth_callbacks(
                         }
                         if let (Some(auth), Some(progress)) = (weak.upgrade(), progress.upgrade()) {
                             progress.set_error_message(SharedString::new());
-                            progress.set_is_finished(false);
-                            progress.set_elapsed_seconds(0);
-                            progress.set_step_text(localization::message(
-                                "Authenticating with Microsoft...",
+                            progress.set_stage_text(localization::message(
+                                "Signing in to Microsoft...",
                             ));
                             window_positioning::show_centered_over(
                                 progress.window(),
                                 auth.window(),
-                                420.0,
-                                270.0,
+                                390.0,
+                                205.0,
                             );
-                            if progress.window().is_visible() {
-                                window_sizes::hide(auth.window());
-                            }
+                            window_sizes::hide(auth.window());
                         }
                     });
                     svc.account_manager
@@ -4689,16 +5275,11 @@ fn wire_microsoft_auth_callbacks(
                             &cancel,
                             |step| {
                                 let weak = progress_weak.clone();
-                                let auth = auth_weak.clone();
                                 let pending = cancel.clone();
                                 let _ = slint::invoke_from_event_loop(move || {
                                     if !pending.is_cancelled() {
-                                        if let Some(progress) =
-                                            weak.upgrade().filter(|w| w.window().is_visible())
-                                        {
-                                            progress.set_step_text(localization::message(step));
-                                        } else if let Some(auth) = auth.upgrade() {
-                                            auth.set_status_message(localization::message(step));
+                                        if let Some(progress) = weak.upgrade() {
+                                            progress.set_stage_text(localization::message(step));
                                         }
                                     }
                                 });
@@ -4716,7 +5297,6 @@ fn wire_microsoft_auth_callbacks(
                                 if let Some(progress) =
                                     progress_weak.upgrade().filter(|w| w.window().is_visible())
                                 {
-                                    progress.set_is_finished(true);
                                     window_sizes::hide(progress.window());
                                 }
                                 if let Some(aw) =
@@ -4749,11 +5329,7 @@ fn wire_microsoft_auth_callbacks(
                                 if let Some(progress) =
                                     progress_weak.upgrade().filter(|w| w.window().is_visible())
                                 {
-                                    progress.set_step_text(localization::message(
-                                        "Authentication interrupted.",
-                                    ));
                                     progress.set_error_message(localization::message(&msg));
-                                    progress.set_is_finished(true);
                                 } else if let Some(aw) = auth_weak.upgrade() {
                                     aw.set_status_message(SharedString::new());
                                     aw.set_verification_url(SharedString::new());
@@ -4827,28 +5403,15 @@ fn wire_microsoft_auth_callbacks(
     {
         let progress = progress_window.as_weak();
         let cancel_auth = cancel_auth.clone();
-        progress_window.on_abort_confirmed(move || {
+        progress_window.on_cancel_clicked(move || {
             cancel_auth();
             if let Some(window) = progress.upgrade() {
-                window.set_is_finished(true);
                 window_sizes::hide(window.window());
             }
         });
     }
-    {
-        let progress = progress_window.as_weak();
-        progress_window.on_hide_clicked(move || {
-            if let Some(window) = progress.upgrade() {
-                window_sizes::hide(window.window());
-            }
-        });
-    }
-    let progress = progress_window.as_weak();
     progress_window.window().on_close_requested(move || {
         cancel_auth();
-        if let Some(window) = progress.upgrade() {
-            window.set_is_finished(true);
-        }
         slint::CloseRequestResponse::HideWindow
     });
 }
@@ -4947,6 +5510,133 @@ fn wire_edit_instance_callbacks(
         edit_window.on_jvm_args_edited(move || {
             let Some(win) = ew.upgrade() else { return };
             win.set_use_default_jvm_args(false);
+        });
+    }
+    {
+        let ew = edit_window.as_weak();
+        let svc = svc.clone();
+        edit_window.on_jvm_preset_selected(move |preset_id| {
+            let Some(win) = ew.upgrade() else { return };
+            let id_str = preset_id.trim().to_string();
+            win.set_jvm_preset_warning(SharedString::new());
+            win.set_show_preset_overwrite_confirm(false);
+            if id_str.is_empty() {
+                win.set_jvm_preset_id(SharedString::new());
+                win.set_jvm_preset_label(localization::message("Custom"));
+                win.set_use_default_jvm_args(false);
+                win.set_has_unsaved_changes(true);
+                return;
+            }
+            let Ok(g) = svc.state.lock() else { return };
+            let Some(preset) = g.jvm_presets.find_by_id(&id_str).cloned() else {
+                return;
+            };
+            let manual = if win.get_override_java() {
+                let p = win.get_java_path().to_string();
+                (!p.trim().is_empty()).then_some(p)
+            } else {
+                (!g.config.java.auto_select)
+                    .then_some(g.config.java.manual_path.clone())
+                    .flatten()
+            };
+            let java_major =
+                jvm_presets_ui::resolve_effective_java_major(manual.as_deref(), &g.java_runtimes);
+            if !preset.is_compatible_with_java(java_major) {
+                win.set_jvm_preset_warning(SharedString::from(format!(
+                    "Preset '{}' requires {} and is incompatible with the selected Java runtime.",
+                    preset.name,
+                    preset.java_range_label()
+                )));
+                return;
+            }
+            let cur_id = win.get_jvm_preset_id().to_string();
+            let cur_args = win.get_jvm_args().to_string();
+            if jvm_presets_ui::has_custom_unmatched_args(&g.jvm_presets, &cur_id, &cur_args) {
+                win.set_pending_preset_id(SharedString::from(&preset.id));
+                win.set_pending_preset_name(SharedString::from(&preset.name));
+                win.set_show_preset_overwrite_confirm(true);
+                return;
+            }
+            win.set_jvm_preset_id(SharedString::from(&preset.id));
+            win.set_jvm_preset_label(SharedString::from(&preset.name));
+            win.set_jvm_args(SharedString::from(&preset.jvm_args));
+            win.set_use_default_jvm_args(preset.jvm_args.trim().is_empty());
+            win.set_has_unsaved_changes(true);
+        });
+    }
+    {
+        let ew = edit_window.as_weak();
+        let svc = svc.clone();
+        edit_window.on_confirm_jvm_preset_overwrite(move || {
+            let Some(win) = ew.upgrade() else { return };
+            let pending_id = win.get_pending_preset_id().to_string();
+            win.set_show_preset_overwrite_confirm(false);
+            win.set_pending_preset_id(SharedString::new());
+            win.set_pending_preset_name(SharedString::new());
+            let Ok(g) = svc.state.lock() else { return };
+            if let Some(preset) = g.jvm_presets.find_by_id(&pending_id) {
+                win.set_jvm_preset_id(SharedString::from(&preset.id));
+                win.set_jvm_preset_label(SharedString::from(&preset.name));
+                win.set_jvm_args(SharedString::from(&preset.jvm_args));
+                win.set_use_default_jvm_args(preset.jvm_args.trim().is_empty());
+                win.set_has_unsaved_changes(true);
+            }
+        });
+    }
+    {
+        let ew = edit_window.as_weak();
+        edit_window.on_cancel_jvm_preset_overwrite(move || {
+            if let Some(win) = ew.upgrade() {
+                win.set_show_preset_overwrite_confirm(false);
+                win.set_pending_preset_id(SharedString::new());
+                win.set_pending_preset_name(SharedString::new());
+            }
+        });
+    }
+    {
+        let ew = edit_window.as_weak();
+        let svc = svc.clone();
+        edit_window.on_manage_jvm_presets_clicked(move || {
+            let Some(parent) = ew.upgrade() else { return };
+            let (store_snap, java_major) = match svc.state.lock() {
+                Ok(g) => {
+                    let manual = if parent.get_override_java() {
+                        let p = parent.get_java_path().to_string();
+                        (!p.trim().is_empty()).then_some(p)
+                    } else {
+                        (!g.config.java.auto_select)
+                            .then_some(g.config.java.manual_path.clone())
+                            .flatten()
+                    };
+                    (
+                        g.jvm_presets.clone(),
+                        jvm_presets_ui::resolve_effective_java_major(
+                            manual.as_deref(),
+                            &g.java_runtimes,
+                        ),
+                    )
+                }
+                Err(_) => return,
+            };
+            MANAGE_JVM_PRESETS_WIN.with(|cell| {
+                if let Some(mpw) = cell.borrow().as_ref().and_then(|w| w.upgrade()) {
+                    let cur_id = parent.get_jvm_preset_id().to_string();
+                    mpw.set_status_message(SharedString::new());
+                    mpw.set_status_is_error(false);
+                    jvm_presets_ui::populate_manage_presets_window(
+                        &mpw,
+                        &store_snap,
+                        java_major,
+                        (!cur_id.is_empty()).then_some(cur_id.as_str()),
+                    );
+                    window_positioning::show_centered_over(
+                        mpw.window(),
+                        parent.window(),
+                        780.0,
+                        520.0,
+                    );
+                }
+            });
         });
     }
     // Detect Java (abre SelectJavaWindow mirando EditInstance)
@@ -5097,6 +5787,16 @@ fn wire_edit_instance_callbacks(
             w.set_override_memory(false);
             w.set_min_memory_mb(SharedString::from(global_mc.min_memory_mb.to_string()));
             w.set_max_memory_mb(SharedString::from(global_mc.max_memory_mb.to_string()));
+            w.set_permgen_mb(SharedString::from(global_mc.permgen_mb.to_string()));
+            if let Ok(g) = svc.state.lock() {
+                let global_java = (!g.config.java.auto_select)
+                    .then_some(g.config.java.manual_path.as_deref())
+                    .flatten();
+                w.set_permgen_supported(is_permgen_supported_for_java(
+                    global_java,
+                    &g.java_runtimes,
+                ));
+            }
             w.set_override_jvm_args(false);
             w.set_use_default_jvm_args(global_mc.use_default_jvm_args);
             w.set_jvm_args(SharedString::from(&global_mc.jvm_args));
@@ -5505,6 +6205,7 @@ fn wire_edit_instance_callbacks(
             let id = win.get_instance_id().to_string();
             let min_mem: Option<u32> = win.get_min_memory_mb().trim().parse().ok();
             let max_mem: Option<u32> = win.get_max_memory_mb().trim().parse().ok();
+            let permgen_mem: Option<u32> = win.get_permgen_mb().trim().parse().ok();
             if win.get_override_memory() {
                 let (Some(mn), Some(mx)) = (min_mem, max_mem) else {
                     win.set_error_message(localization::message("Invalid memory values."));
@@ -5546,9 +6247,14 @@ fn wire_edit_instance_callbacks(
                 override_memory: win.get_override_memory(),
                 min_memory_mb: min_mem,
                 max_memory_mb: max_mem,
+                permgen_mb: permgen_mem,
                 override_jvm_args: win.get_override_jvm_args(),
                 use_default_jvm_args: Some(win.get_use_default_jvm_args()),
                 jvm_args: Some(win.get_jvm_args().trim().to_string()),
+                jvm_preset_id: {
+                    let pid = win.get_jvm_preset_id().trim().to_string();
+                    (!pid.is_empty()).then_some(pid)
+                },
                 override_window: win.get_override_window(),
                 window_width: win_w,
                 window_height: win_h,
@@ -5628,7 +6334,9 @@ fn wire_edit_instance_callbacks(
 
         let launch_edit_weak = edit_window.as_weak();
         let launch_main_weak = main_window.as_weak();
-        let launch_console_weak = console_weak;
+        let launch_console_weak = console_weak.clone();
+        let launch_persist = persist_edit_settings.clone();
+        let launch_svc_normal = launch_svc.clone();
         edit_window.on_launch_clicked(move || {
             let Some(win) = launch_edit_weak.upgrade() else {
                 return;
@@ -5638,7 +6346,7 @@ fn wire_edit_instance_callbacks(
                 return;
             }
             if win.get_has_unsaved_changes() {
-                if !persist_edit_settings(true) {
+                if !launch_persist(true) {
                     return;
                 }
             } else {
@@ -5647,8 +6355,60 @@ fn wire_edit_instance_callbacks(
             start_launch_flow(
                 &launch_main_weak,
                 &launch_console_weak,
+                &launch_svc_normal,
+                inst_id,
+            );
+        });
+
+        let offline_edit_weak = edit_window.as_weak();
+        let offline_main_weak = main_window.as_weak();
+        let offline_persist = persist_edit_settings.clone();
+        edit_window.on_launch_offline_clicked(move || {
+            let Some(win) = offline_edit_weak.upgrade() else {
+                return;
+            };
+            let inst_id = win.get_instance_id().to_string();
+            if inst_id.is_empty() {
+                return;
+            }
+            if win.get_has_unsaved_changes() {
+                if !offline_persist(true) {
+                    return;
+                }
+            } else {
+                window_sizes::hide(win.window());
+            }
+            if let Some(main) = offline_main_weak.upgrade() {
+                main.invoke_launch_offline_requested(SharedString::from(inst_id));
+            }
+        });
+
+        let demo_edit_weak = edit_window.as_weak();
+        let demo_main_weak = main_window.as_weak();
+        let demo_console_weak = console_weak;
+        let demo_persist = persist_edit_settings;
+        edit_window.on_launch_demo_clicked(move || {
+            let Some(win) = demo_edit_weak.upgrade() else {
+                return;
+            };
+            let inst_id = win.get_instance_id().to_string();
+            if inst_id.is_empty() {
+                return;
+            }
+            if win.get_has_unsaved_changes() {
+                if !demo_persist(true) {
+                    return;
+                }
+            } else {
+                window_sizes::hide(win.window());
+            }
+            start_launch_flow_with_mode(
+                &demo_main_weak,
+                &demo_console_weak,
                 &launch_svc,
                 inst_id,
+                false,
+                LaunchMode::Demo,
             );
         });
     }
@@ -5826,6 +6586,26 @@ fn start_launch_flow_with_mode(
     svc: &Services,
     instance_id: String,
     skip_java_compat_check: bool,
+    launch_mode: LaunchMode,
+) {
+    start_launch_flow_internal(
+        main_weak,
+        console_weak,
+        svc,
+        instance_id,
+        skip_java_compat_check,
+        false,
+        launch_mode,
+    );
+}
+
+fn start_launch_flow_internal(
+    main_weak: &Weak<MainWindow>,
+    console_weak: &Weak<ConsoleWindow>,
+    svc: &Services,
+    instance_id: String,
+    skip_java_compat_check: bool,
+    skip_memory_warning: bool,
     launch_mode: LaunchMode,
 ) {
     // Nunca permite duas execuções simultâneas da mesma instância.
@@ -6032,6 +6812,49 @@ fn start_launch_flow_with_mode(
                 fail_launch(&main_weak, &svc, err.to_string());
                 return;
             }
+            if let Some(spec) = instance.modloader_spec.clone() {
+                let loader_profile_path = svc
+                    .paths
+                    .instance_dir(&instance.dir_name)
+                    .join("loader-profile.json");
+                if !loader_profile_path.exists() {
+                    let java_exec = svc
+                        .state
+                        .lock()
+                        .ok()
+                        .and_then(|g| g.java_runtimes.first().map(|r| r.path.clone()));
+                    if let Err(err) = install_modloader_with_progress(
+                        &instance_id,
+                        spec.kind,
+                        &spec.version,
+                        java_exec.as_deref(),
+                        &svc.paths,
+                        &svc.http_client,
+                        &svc.download_manager,
+                        &svc.instance_manager,
+                        &launch_cancel,
+                        move |mp: ModloaderInstallProgress| {
+                            let _ = slint::invoke_from_event_loop(move || {
+                                with_task_progress(|tp| {
+                                    tp.set_task_stage(SharedString::from(&mp.stage));
+                                });
+                            });
+                        },
+                    )
+                    .await
+                    {
+                        fail_launch(&main_weak, &svc, err.to_string());
+                        return;
+                    }
+                }
+            }
+            if let Ok(reloaded) = svc.instance_manager.find_by_id(&instance_id).await {
+                if let Ok(mut g) = svc.state.lock() {
+                    if let Some(item) = g.instances.iter_mut().find(|i| i.id == instance_id) {
+                        *item = reloaded;
+                    }
+                }
+            }
         }
         if launch_cancel.is_cancelled() {
             fail_launch(&main_weak, &svc, "Launch cancelled.".to_string());
@@ -6100,7 +6923,7 @@ fn start_launch_flow_with_mode(
         // 3. Resolve runtime Java compatível e valida compatibilidade / arquitetura
         set_status(&main_weak, "Resolving Java runtime...");
         let required_major = required_java_major(&version_meta);
-        let mut prelaunch_warnings: Vec<String> = Vec::new();
+        let prelaunch_warnings: Vec<String> = Vec::new();
 
         let java_exec = if let Some(manual) = &effective.manual_java_path {
             PathBuf::from(manual)
@@ -6215,13 +7038,48 @@ fn start_launch_flow_with_mode(
             }
         }
 
-        if config.minecraft.warn_insufficient_memory {
-            if let Some(avail) = detect_available_memory_mib() {
-                if effective.max_memory_mb as u64 > avail {
-                    prelaunch_warnings.push(format!(
-                        "Memory warning: Configured maximum RAM ({} MiB) exceeds currently available system memory ({} MiB).",
-                        effective.max_memory_mb, avail
-                    ));
+        if config.minecraft.warn_insufficient_memory && !skip_memory_warning {
+            let configured_max_mib = effective.effective_max_memory_mib();
+            let avail_opt = tokio::task::spawn_blocking(detect_available_memory_mib)
+                .await
+                .ok()
+                .flatten();
+            if let Some(avail) = avail_opt {
+                if configured_max_mib as u64 > avail {
+                    if let Ok(mut g) = svc.state.lock() {
+                        g.active_install_cancel = None;
+                    }
+                    let inst_id_c = instance.id.clone();
+                    let inst_name_c = instance.name.clone();
+                    let cfg_text = format!(
+                        "{} MiB ({:.1} GiB)",
+                        configured_max_mib,
+                        configured_max_mib as f64 / 1024.0
+                    );
+                    let avail_text = format!("{} MiB ({:.1} GiB)", avail, avail as f64 / 1024.0);
+                    let mode_c = launch_mode.clone();
+                    let main_weak_c = main_weak.clone();
+                    let _ = slint::invoke_from_event_loop(move || {
+                        with_task_progress(|tp| {
+                            window_sizes::hide(tp.window());
+                        });
+                        PENDING_MEM_WARNING_LAUNCH.with(|cell| {
+                            *cell.borrow_mut() =
+                                Some((inst_id_c, skip_java_compat_check, mode_c));
+                        });
+                        INSUFFICIENT_MEM_WIN.with(|cell| {
+                            if let Some(imw) = cell.borrow().as_ref().and_then(|w| w.upgrade()) {
+                                imw.set_instance_name(SharedString::from(inst_name_c));
+                                imw.set_configured_memory_text(SharedString::from(cfg_text));
+                                imw.set_available_memory_text(SharedString::from(avail_text));
+                                if let Some(main) = main_weak_c.upgrade() {
+                                    center_window_over(imw.window(), main.window());
+                                }
+                                let _ = imw.show();
+                            }
+                        });
+                    });
+                    return;
                 }
             }
         }
@@ -6278,10 +7136,26 @@ fn start_launch_flow_with_mode(
 
         // 5. Constrói LaunchPlan e LaunchCommand centralizado (com wrappers Linux e env)
         set_status(&main_weak, "Preparing launch...");
-        let mut plan = match build_launch_plan_with_options(
+        let effective_java_major: Option<u32> = {
+            let cached = svc.state.lock().ok().and_then(|g| {
+                g.java_runtimes
+                    .iter()
+                    .find(|r| r.path == java_exec)
+                    .map(|r| r.major_version)
+            });
+            match cached {
+                Some(m) => Some(m),
+                None => probe_java_executable(&java_exec, false)
+                    .await
+                    .ok()
+                    .map(|p| p.major_version),
+            }
+        };
+        let mut plan = match build_launch_plan_detailed(
             &instance,
             &version_meta,
             java_exec,
+            effective_java_major,
             &creds,
             &effective,
             &svc.paths,
@@ -7327,11 +8201,15 @@ fn refresh_main_ui(win: &MainWindow, state: &Arc<Mutex<AppState>>, selected_id: 
             if !query.is_empty() && group_instances.is_empty() {
                 continue;
             }
+            let (custom_icon, has_custom_icon) =
+                load_instance_icon_image(g.icon_key.as_deref(), icons_dir.as_deref());
             sections.push(GroupSectionItem {
                 id: SharedString::from(&g.id),
                 name: SharedString::from(&g.name),
                 collapsed: g.collapsed,
                 is_ungrouped: false,
+                custom_icon,
+                has_custom_icon,
                 instances: ModelRc::from(Rc::new(VecModel::from(group_instances))),
             });
         }
@@ -7354,6 +8232,8 @@ fn refresh_main_ui(win: &MainWindow, state: &Arc<Mutex<AppState>>, selected_id: 
                 name: localization::message("Ungrouped"),
                 collapsed: false,
                 is_ungrouped: true,
+                custom_icon: Image::default(),
+                has_custom_icon: false,
                 instances: ModelRc::from(Rc::new(VecModel::from(ungrouped))),
             });
         }
@@ -7563,6 +8443,7 @@ fn populate_settings_window(win: &SettingsWindow, state: &Arc<Mutex<AppState>>) 
         win.set_http_timeout_secs(SharedString::from(cfg.tasks.http_timeout_secs.to_string()));
         win.set_confirm_group_delete(cfg.general.confirm_group_delete);
         win.set_launch_on_double_click(cfg.general.launch_on_double_click);
+        win.set_download_game_files_on_creation(cfg.general.download_game_files_on_creation);
 
         // Java
         win.set_java_auto_select(cfg.java.auto_select);
@@ -7625,6 +8506,14 @@ fn populate_settings_window(win: &SettingsWindow, state: &Arc<Mutex<AppState>>) 
         // Minecraft — Java
         win.set_min_memory_mb(SharedString::from(cfg.minecraft.min_memory_mb.to_string()));
         win.set_max_memory_mb(SharedString::from(cfg.minecraft.max_memory_mb.to_string()));
+        win.set_permgen_mb(SharedString::from(cfg.minecraft.permgen_mb.to_string()));
+        let global_java_for_permgen = (!cfg.java.auto_select)
+            .then_some(cfg.java.manual_path.as_deref())
+            .flatten();
+        win.set_permgen_supported(is_permgen_supported_for_java(
+            global_java_for_permgen,
+            &guard.java_runtimes,
+        ));
         let total_mib = detect_system_memory_mib();
         let avail_mib = detect_available_memory_mib();
         let mem_opts = build_memory_preset_options(total_mib, avail_mib);
@@ -7640,6 +8529,16 @@ fn populate_settings_window(win: &SettingsWindow, state: &Arc<Mutex<AppState>>) 
         win.set_warn_insufficient_memory(cfg.minecraft.warn_insufficient_memory);
         win.set_use_default_jvm_args(cfg.minecraft.use_default_jvm_args);
         win.set_jvm_args(SharedString::from(&cfg.minecraft.jvm_args));
+        win.set_jvm_preset_id(SharedString::from(
+            cfg.minecraft.jvm_preset_id.as_deref().unwrap_or(""),
+        ));
+        win.set_jvm_preset_warning(SharedString::new());
+        win.set_show_preset_overwrite_confirm(false);
+        jvm_presets_ui::sync_settings_preset_dropdown(
+            win,
+            &guard.jvm_presets,
+            &guard.java_runtimes,
+        );
 
         // Appearance — Other (Instance Grid + Visual Effects & Wallpaper)
         win.set_grid_icon_size(cfg.appearance.icon_size.to_index());
@@ -7951,12 +8850,38 @@ fn wire_select_java_callbacks(
                             })
                             .unwrap_or_else(|| path.to_string());
                         sw.set_java_selected_summary(SharedString::from(label));
+                        if let Ok(g) = svc.state.lock() {
+                            sw.set_permgen_supported(is_permgen_supported_for_java(
+                                Some(path.as_str()),
+                                &g.java_runtimes,
+                            ));
+                            jvm_presets_ui::sync_settings_preset_dropdown(
+                                &sw,
+                                &g.jvm_presets,
+                                &g.java_runtimes,
+                            );
+                        }
                     }
                 }
                 SelectJavaTarget::EditInstance => {
                     if let Some(ew) = edit_weak.upgrade() {
-                        ew.set_java_path(path);
+                        ew.set_java_path(path.clone());
                         ew.set_has_unsaved_changes(true);
+                        if let Ok(g) = svc.state.lock() {
+                            ew.set_permgen_supported(is_permgen_supported_for_java(
+                                Some(path.as_str()),
+                                &g.java_runtimes,
+                            ));
+                            let global_manual = (!g.config.java.auto_select)
+                                .then_some(g.config.java.manual_path.as_deref())
+                                .flatten();
+                            jvm_presets_ui::sync_edit_preset_dropdown(
+                                &ew,
+                                &g.jvm_presets,
+                                &g.java_runtimes,
+                                global_manual,
+                            );
+                        }
                     }
                 }
                 SelectJavaTarget::InstanceOverride(id) => {
@@ -8224,6 +9149,16 @@ fn populate_edit_instance_window(
     win.set_override_memory(inst.overrides.override_memory);
     win.set_min_memory_mb(SharedString::from(effective.min_memory_mb.to_string()));
     win.set_max_memory_mb(SharedString::from(effective.max_memory_mb.to_string()));
+    win.set_permgen_mb(SharedString::from(effective.permgen_mb.to_string()));
+    let permgen_supported = svc
+        .state
+        .lock()
+        .ok()
+        .map(|g| {
+            is_permgen_supported_for_java(effective.manual_java_path.as_deref(), &g.java_runtimes)
+        })
+        .unwrap_or(false);
+    win.set_permgen_supported(permgen_supported);
     let mem_opts = build_memory_preset_options(total_mib, avail_mib);
     let (mem_id, mem_lbl) = match_memory_preset(effective.max_memory_mb);
     win.set_memory_preset_options(ModelRc::from(Rc::new(VecModel::from(mem_opts))));
@@ -8244,6 +9179,22 @@ fn populate_edit_instance_window(
     } else {
         &global_mc.jvm_args
     }));
+    win.set_jvm_preset_id(SharedString::from(
+        effective.jvm_preset_id.as_deref().unwrap_or(""),
+    ));
+    win.set_jvm_preset_warning(SharedString::new());
+    win.set_show_preset_overwrite_confirm(false);
+    if let Ok(g) = svc.state.lock() {
+        let global_manual = (!g.config.java.auto_select)
+            .then_some(g.config.java.manual_path.as_deref())
+            .flatten();
+        jvm_presets_ui::sync_edit_preset_dropdown(
+            win,
+            &g.jvm_presets,
+            &g.java_runtimes,
+            global_manual,
+        );
+    }
     // Console
     win.set_override_console(inst.overrides.override_console);
     win.set_show_console_on_launch(effective.show_console_on_launch);
@@ -10007,6 +10958,26 @@ fn build_memory_preset_options(
     opts
 }
 
+fn is_permgen_supported_for_java(manual_path: Option<&str>, runtimes: &[JavaRuntime]) -> bool {
+    if let Some(p) = manual_path.map(str::trim).filter(|s| !s.is_empty()) {
+        if let Some(rt) = runtimes.iter().find(|r| r.path.to_string_lossy() == p) {
+            return rt.major_version <= 7;
+        }
+        let lower = p.to_ascii_lowercase();
+        return lower.contains("jdk1.7")
+            || lower.contains("jre7")
+            || lower.contains("java-7")
+            || lower.contains("java7")
+            || lower.contains("jdk1.6")
+            || lower.contains("jre6")
+            || lower.contains("java-6");
+    }
+    runtimes
+        .first()
+        .map(|r| r.major_version <= 7)
+        .unwrap_or(false)
+}
+
 fn match_memory_preset(max_mb: u32) -> (String, String) {
     match max_mb {
         1024 => ("1024".into(), "1 GiB — 1024 MiB".into()),
@@ -10403,11 +11374,11 @@ fn wire_select_icon_callbacks(
         let svc = svc.clone();
         si_window.on_apply_clicked(move |key| {
             let Some(w) = si_weak.upgrade() else { return };
-            let for_add = svc
+            let (for_add, group_id) = svc
                 .state
                 .lock()
-                .map(|g| g.select_icon_for_add)
-                .unwrap_or(false);
+                .map(|g| (g.select_icon_for_add, g.select_icon_group_id.clone()))
+                .unwrap_or((false, None));
             if for_add {
                 if let Some(aw) = add_weak.upgrade() {
                     let k = key.to_string();
@@ -10420,6 +11391,36 @@ fn wire_select_icon_callbacks(
                     aw.set_has_selected_icon(has);
                 }
                 window_sizes::hide(w.window());
+                return;
+            }
+
+            if let Some(gid) = group_id {
+                let icon_key = if key.is_empty() {
+                    None
+                } else {
+                    Some(key.to_string())
+                };
+                let main_weak = main_weak.clone();
+                let si_weak = si_weak.clone();
+                let svc = svc.clone();
+                svc.rt.spawn(async move {
+                    if let Ok(updated) = svc.group_manager.set_icon_key(&gid, icon_key).await {
+                        if let Ok(mut g) = svc.state.lock() {
+                            if let Some(grp) = g.groups.iter_mut().find(|grp| grp.id == gid) {
+                                *grp = updated;
+                            }
+                            g.select_icon_group_id = None;
+                        }
+                        let _ = slint::invoke_from_event_loop(move || {
+                            if let Some(sw) = si_weak.upgrade() {
+                                window_sizes::hide(sw.window());
+                            }
+                            if let Some(main) = main_weak.upgrade() {
+                                refresh_main_ui(&main, &svc.state, None);
+                            }
+                        });
+                    }
+                });
                 return;
             }
 
@@ -14540,13 +15541,15 @@ fn sync_settings_accounts_ui(win: &SettingsWindow, svc: &Services) {
     win.set_accounts(account_items(&guard));
     let selected_id = win.get_selected_account_id().to_string();
     if let Some(selected) = guard.accounts.iter().find(|a| a.id == selected_id) {
+        let is_offline = selected.kind == crab_launcher::core::auth::account::AccountKind::Offline;
         win.set_selected_account_can_manage_skins(
-            selected.kind == crab_launcher::core::auth::account::AccountKind::Offline
-                || crab_launcher::core::auth::skins::is_valid_microsoft_account(selected),
+            is_offline || crab_launcher::core::auth::skins::is_valid_microsoft_account(selected),
         );
+        win.set_selected_account_is_offline(is_offline);
     } else {
         win.set_selected_account_id(SharedString::new());
         win.set_selected_account_can_manage_skins(false);
+        win.set_selected_account_is_offline(false);
     }
 }
 
@@ -15347,28 +16350,42 @@ fn wire_native_dialog_windows(
         });
     }
 
-    // AddOfflineAccountWindow (usada pela Toolbar e por Settings -> Accounts)
+    // AddOfflineAccountWindow (criação e renomeação de contas offline)
     {
         let ow = Rc::clone(offline_win);
         let main_weak = main_window.as_weak();
         let sw_weak = settings_window.as_weak();
         let svc = svc.clone();
-        offline_win.on_create_clicked(move |username| {
+        offline_win.on_create_clicked(move |username, allow_invalid| {
             let uname = username.to_string();
+            let is_rename = ow.get_is_rename_mode();
+            let rename_id = ow.get_account_id().to_string();
             let ow_weak = ow.as_weak();
             let main_weak = main_weak.clone();
             let sw_weak = sw_weak.clone();
             let svc = svc.clone();
             let rt = svc.rt.clone();
             rt.spawn(async move {
-                match svc.account_manager.create_offline_account(&uname).await {
-                    Ok(created) => {
-                        let created_id = created.id;
+                let res = if is_rename {
+                    svc.account_manager
+                        .rename_offline_account(&rename_id, &uname, allow_invalid)
+                        .await
+                } else {
+                    svc.account_manager
+                        .create_offline_account_with_options(&uname, allow_invalid)
+                        .await
+                };
+                match res {
+                    Ok(account) => {
+                        let account_id = account.id;
                         reload_account_state(&svc).await;
                         let _ = slint::invoke_from_event_loop(move || {
                             if let Some(w) = ow_weak.upgrade() {
                                 w.set_error_message(SharedString::new());
                                 w.set_username(SharedString::new());
+                                w.set_is_rename_mode(false);
+                                w.set_account_id(SharedString::new());
+                                w.set_allow_invalid_usernames(false);
                                 window_sizes::hide(w.window());
                             }
                             if let Some(sw) = sw_weak.upgrade() {
@@ -15376,7 +16393,7 @@ fn wire_native_dialog_windows(
                             }
                             LAUNCH_OFFLINE_WIN.with(|cell| {
                                 if let Some(lo) = cell.borrow().as_ref().and_then(|w| w.upgrade()) {
-                                    sync_launch_offline_window(&lo, &svc.state, Some(&created_id));
+                                    sync_launch_offline_window(&lo, &svc.state, Some(&account_id));
                                 }
                             });
                             if let Some(main) = main_weak.upgrade() {
@@ -15413,12 +16430,16 @@ fn wire_native_dialog_windows(
         let ow = Rc::clone(offline_win);
         let main_weak = main_window.as_weak();
         main_window.on_request_add_offline_account_dialog(move || {
+            ow.set_is_rename_mode(false);
+            ow.set_account_id(SharedString::new());
             ow.set_username(SharedString::new());
+            ow.set_allow_invalid_usernames(false);
             ow.set_error_message(SharedString::new());
             if let Some(p) = main_weak.upgrade() {
-                center_window_over(ow.window(), p.window());
+                window_positioning::show_centered_over(ow.window(), p.window(), 390.0, 214.0);
+            } else {
+                let _ = ow.show();
             }
-            let _ = ow.show();
             ow.invoke_focus_username();
         });
     }
@@ -15426,12 +16447,44 @@ fn wire_native_dialog_windows(
         let ow = Rc::clone(offline_win);
         let sw_weak = settings_window.as_weak();
         settings_window.on_request_add_offline_account_dialog(move || {
+            ow.set_is_rename_mode(false);
+            ow.set_account_id(SharedString::new());
             ow.set_username(SharedString::new());
+            ow.set_allow_invalid_usernames(false);
             ow.set_error_message(SharedString::new());
             if let Some(p) = sw_weak.upgrade() {
-                center_window_over(ow.window(), p.window());
+                window_positioning::show_centered_over(ow.window(), p.window(), 390.0, 214.0);
+            } else {
+                let _ = ow.show();
             }
-            let _ = ow.show();
+            ow.invoke_focus_username();
+        });
+    }
+    {
+        let ow = Rc::clone(offline_win);
+        let sw_weak = settings_window.as_weak();
+        let svc = svc.clone();
+        settings_window.on_request_rename_offline_account_dialog(move |account_id| {
+            let id = account_id.to_string();
+            let current_name = svc.state.lock().ok().and_then(|g| {
+                g.accounts
+                    .iter()
+                    .find(|a| a.id == id && a.kind == AccountKind::Offline)
+                    .map(|a| a.username.clone())
+            });
+            let Some(current_name) = current_name else {
+                return;
+            };
+            ow.set_is_rename_mode(true);
+            ow.set_account_id(SharedString::from(id));
+            ow.set_username(SharedString::from(current_name));
+            ow.set_allow_invalid_usernames(false);
+            ow.set_error_message(SharedString::new());
+            if let Some(p) = sw_weak.upgrade() {
+                window_positioning::show_centered_over(ow.window(), p.window(), 390.0, 214.0);
+            } else {
+                let _ = ow.show();
+            }
             ow.invoke_focus_username();
         });
     }

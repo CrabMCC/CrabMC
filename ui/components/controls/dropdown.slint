@@ -43,11 +43,11 @@ export component CrabDropdown inherits Rectangle {
     private property <length> popup-height: min(268px, root.content-height);
     private property <length> effective-window-width: root.window-width > 0px
         ? root.window-width
-        : max(root.width + Theme.dropdown-extra-width, 320px);
+        : max(root.width, 320px);
     private property <length> effective-window-height: root.window-height > 0px
         ? root.window-height
         : max(root.popup-height + root.height + 16px, 320px);
-    private property <length> popup-width: min(root.effective-window-width, max(root.width + Theme.dropdown-extra-width, 140px));
+    private property <length> popup-width: min(root.effective-window-width, root.width);
     private property <bool> popup-above: root.open-upward
         || (root.absolute-position.y + root.height + root.popup-height + 2px > root.effective-window-height
             && root.absolute-position.y > root.effective-window-height - root.absolute-position.y - root.height);
@@ -114,7 +114,7 @@ export component CrabDropdown inherits Rectangle {
         }
     }
 
-    height: Theme.button-height;
+    height: Theme.control-height;
     vertical-stretch: 0;
     background: transparent;
 
@@ -178,8 +178,8 @@ export component CrabDropdown inherits Rectangle {
                 alignment: center;
                 Image {
                     source: root.selected-icon;
-                    width: 16px;
-                    height: 16px;
+                    width: Theme.menu-icon-size;
+                    height: Theme.menu-icon-size;
                     image-fit: contain;
                     image-rendering: root.pixelated-icons && root.selected-id != "" ? pixelated : smooth;
                     colorize: root.pixelated-icons && root.selected-id == "" ? Theme.icon-secondary : transparent;
@@ -189,7 +189,7 @@ export component CrabDropdown inherits Rectangle {
             Text {
                 text: root.selected-label;
                 font-family: root.preview-option-font && root.selected-id != "" ? root.selected-id : Theme.font-family;
-                font-size: Theme.font-sm;
+                font-size: Theme.font-md;
                 font-weight: 500;
                 color: root.enabled ? Theme.text-primary : Theme.text-disabled;
                 horizontal-stretch: 1;
@@ -326,7 +326,7 @@ export component CrabDropdown inherits Rectangle {
                                 alignment: center;
                                 Image {
                                     source: opt.icon;
-                                    width: root.pixelated-icons ? 16px : Theme.menu-icon-size;
+                                    width: root.pixelated-icons ? 18px : Theme.menu-icon-size;
                                     height: root.pixelated-icons ? 18px : Theme.menu-icon-size;
                                     image-fit: contain;
                                     image-rendering: root.pixelated-icons && opt.id != "" ? pixelated : smooth;

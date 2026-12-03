@@ -94,6 +94,10 @@ impl AppPaths {
         self.data_dir.join("groups.json")
     }
 
+    pub fn user_jvm_presets_file(&self) -> PathBuf {
+        self.data_dir.join("presets").join("custom_presets.json")
+    }
+
     pub fn manifest_cache_file(&self) -> PathBuf {
         self.cache_dir.join("version_manifest_v2.json")
     }

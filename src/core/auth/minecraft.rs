@@ -1,6 +1,6 @@
 use crate::core::auth::account::{
-    offline_player_uuid, validate_offline_username, AccountKind, AccountStatus, AccountsFile,
-    LaunchCredentials, MinecraftAccount,
+    offline_player_uuid, validate_offline_username_with_options, AccountKind, AccountStatus,
+    AccountsFile, LaunchCredentials, MinecraftAccount,
 };
 use crate::core::auth::microsoft::{
     decode, poll_device_code_token, refresh_at, send, start_device_code_flow, DeviceCodeResponse,
@@ -219,7 +219,7 @@ impl AccountManager {
         cancel: &CancellationToken,
         progress: impl Fn(&'static str),
     ) -> Result<MinecraftAccount> {
-        progress("Authenticating with Microsoft...");
+        progress("Signing in to Microsoft...");
         if ms_refresh_token.is_empty() {
             return Err(LauncherError::Auth(
                 "Microsoft did not provide a renewable session. Please sign in again.".into(),
@@ -337,7 +337,17 @@ impl AccountManager {
     /// Cria um perfil offline local com UUID determinístico do Minecraft,
     /// sem gerar tokens Microsoft fictícios.
     pub async fn create_offline_account(&self, raw_username: &str) -> Result<MinecraftAccount> {
-        let username = validate_offline_username(raw_username)?;
+        self.create_offline_account_with_options(raw_username, false)
+            .await
+    }
+
+    /// Cria um perfil offline local com opção de ignorar restrições convencionais de username.
+    pub async fn create_offline_account_with_options(
+        &self,
+        raw_username: &str,
+        allow_invalid: bool,
+    ) -> Result<MinecraftAccount> {
+        let username = validate_offline_username_with_options(raw_username, allow_invalid)?;
         let _lock = self.changes.lock().await;
         let mut accounts = self.read_accounts().await?;
 
@@ -373,6 +383,49 @@ impl AccountManager {
         self.save_accounts(&accounts).await?;
         info!("Created offline account '{}'", account.username);
         Ok(account)
+    }
+
+    /// Renomeia exclusivamente uma conta offline, preservando seu ID, skins, capas,
+    /// preferências e associações com instâncias. Nunca permite renomear contas Microsoft.
+    pub async fn rename_offline_account(
+        &self,
+        account_id: &str,
+        raw_username: &str,
+        allow_invalid: bool,
+    ) -> Result<MinecraftAccount> {
+        let username = validate_offline_username_with_options(raw_username, allow_invalid)?;
+        let _lock = self.changes.lock().await;
+        let mut accounts = self.read_accounts().await?;
+
+        if accounts
+            .iter()
+            .any(|a| a.id != account_id && a.username.eq_ignore_ascii_case(&username))
+        {
+            return Err(LauncherError::Auth(format!(
+                "An account named '{username}' already exists."
+            )));
+        }
+
+        let Some(account) = accounts.iter_mut().find(|a| a.id == account_id) else {
+            return Err(LauncherError::Auth(
+                "The selected account is no longer available.".into(),
+            ));
+        };
+        if account.kind != AccountKind::Offline {
+            return Err(LauncherError::Auth(
+                "Microsoft accounts cannot be renamed.".into(),
+            ));
+        }
+
+        account.username = username.clone();
+        account.uuid = offline_player_uuid(&username);
+        let updated = account.clone();
+        self.save_accounts(&accounts).await?;
+        info!(
+            "Renamed offline account '{}' -> '{}'",
+            updated.id, updated.username
+        );
+        Ok(updated)
     }
 
     /// Seleciona a conta padrão para execução do jogo.

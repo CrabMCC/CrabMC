@@ -1,5 +1,6 @@
 import { ListView } from "std-widgets.slint";
 import { Theme } from "../../theme.slint";
+import { DialogLayout, DialogContent, DialogFooter } from "../../components/layout/dialog-layout.slint";
 import { CrabPanelState } from "../../components/feedback/panel-state.slint";
 import { CrabButton } from "../../components/controls/button.slint";
 import { CrabCheckbox } from "../../components/controls/checkbox.slint";
@@ -56,9 +57,10 @@ export component ChangeVersionWindow inherits Window {
             reject
         }
 
-        VerticalLayout {
-            padding: Theme.space-lg;
-            spacing: Theme.space-sm;
+        DialogLayout {
+            DialogContent {
+                content-padding: Theme.space-lg;
+                content-spacing: Theme.space-sm;
 
             // Cabeçalho: Componente + Versão instalada
             HorizontalLayout {
@@ -241,10 +243,10 @@ export component ChangeVersionWindow inherits Window {
                 }
             }
 
-            // Footer: Refresh à esquerda | Cancel e Apply à direita
-            HorizontalLayout {
-                spacing: Theme.space-sm;
+            }
 
+            // Rodapé padronizado
+            DialogFooter {
                 CrabButton {
                     text: @tr("Refresh");
                     icon: Theme.icon-refresh;

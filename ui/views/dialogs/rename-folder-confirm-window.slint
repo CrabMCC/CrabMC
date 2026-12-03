@@ -1,17 +1,17 @@
 import { Theme } from "../../theme.slint";
 import { CrabButton } from "../../components/controls/button.slint";
-import { CrabDialogFrame } from "../../components/layout/dialog-window.slint";
+import { DialogLayout, DialogContent, DialogFooter } from "../../components/layout/dialog-layout.slint";
 
 /// Janela independente de confirmação ao renomear instância quando a política é "Ask what to do".
 export component RenameFolderConfirmWindow inherits Window {
     title: @tr("Rename Instance Folder — Crab Launcher");
     icon: @image-url("../../../assets/branding/logo-icon.svg");
     default-font-family: Theme.font-family;
-    preferred-width: 440px;
-    preferred-height: 214px;
-    min-width: 400px;
-    min-height: 196px;
-    background: Theme.bg-secondary;
+    preferred-width: 450px;
+    preferred-height: 228px;
+    min-width: 410px;
+    min-height: 214px;
+    background: Theme.bg-primary;
 
     in-out property <string> instance-id: "";
     in-out property <string> old-name: "";
@@ -23,65 +23,80 @@ export component RenameFolderConfirmWindow inherits Window {
     callback keep-folder-clicked(string, string);
     callback cancel-clicked();
 
-    CrabDialogFrame {
+    FocusScope {
         width: parent.width;
         height: parent.height;
-        heading: @tr("Rename instance folder?");
-        subtitle: @tr("Do you also want to rename the physical folder for '{0}'?", root.old-name);
-        escape-pressed => { root.cancel-clicked(); }
-
-        Rectangle {
-            border-radius: Theme.radius-sm;
-            background: Theme.bg-primary;
-            border-width: 1px;
-            border-color: Theme.border;
-
-            VerticalLayout {
-                padding: Theme.space-sm;
-                spacing: 4px;
-
-                Text {
-                    text: @tr("New Name: ") + root.new-name;
-                    font-size: Theme.font-xs;
-                    font-weight: 600;
-                    color: Theme.text-primary;
-                    overflow: elide;
-                }
-                Text {
-                    text: @tr("Current Folder: ") + root.current-folder;
-                    font-size: Theme.font-xs;
-                    color: Theme.text-secondary;
-                    overflow: elide;
-                }
-                Text {
-                    text: @tr("New Folder: ") + root.target-folder;
-                    font-size: Theme.font-xs;
-                    color: Theme.text-secondary;
-                    overflow: elide;
-                }
+        key-pressed(ev) => {
+            if (ev.text == Key.Escape) {
+                root.cancel-clicked();
+                return accept;
             }
+            reject
         }
 
-        Rectangle { height: 1px; background: Theme.border-subtle; }
+        DialogLayout {
+            heading: @tr("Rename instance folder?");
+            subtitle: @tr("Do you also want to rename the physical folder for '{0}'?", root.old-name);
 
-        HorizontalLayout {
-            spacing: Theme.space-sm;
-            alignment: end;
+            DialogContent {
+                content-padding: Theme.space-lg;
 
-            CrabButton {
-                text: @tr("Cancel");
-                variant: "ghost";
-                clicked => { root.cancel-clicked(); }
+                Rectangle {
+                    border-radius: Theme.radius-sm;
+                    background: Theme.bg-secondary;
+                    border-width: 1px;
+                    border-color: Theme.border;
+
+                    VerticalLayout {
+                        padding: Theme.space-sm;
+                        spacing: 4px;
+
+                        Text {
+                            text: @tr("New Name: ") + root.new-name;
+                            font-size: Theme.font-xs;
+                            font-weight: 600;
+                            color: Theme.text-primary;
+                            overflow: elide;
+                        }
+                        Text {
+                            text: @tr("Current Folder: ") + root.current-folder;
+                            font-size: Theme.font-xs;
+                            color: Theme.text-secondary;
+                            overflow: elide;
+                        }
+                        Text {
+                            text: @tr("New Folder: ") + root.target-folder;
+                            font-size: Theme.font-xs;
+                            color: Theme.text-secondary;
+                            overflow: elide;
+                        }
+                    }
+                }
             }
-            CrabButton {
-                text: @tr("Keep Folder");
-                variant: "secondary";
-                clicked => { root.keep-folder-clicked(root.instance-id, root.new-name); }
-            }
-            CrabButton {
-                text: @tr("Rename Folder");
-                variant: "primary";
-                clicked => { root.rename-folder-clicked(root.instance-id, root.new-name); }
+
+            DialogFooter {
+                CrabButton {
+                    text: @tr("Cancel");
+                    icon: Theme.icon-x;
+                    has-icon: true;
+                    variant: "ghost";
+                    clicked => { root.cancel-clicked(); }
+                }
+
+                Rectangle { horizontal-stretch: 1; }
+
+                CrabButton {
+                    text: @tr("Keep Folder");
+                    variant: "secondary";
+                    clicked => { root.keep-folder-clicked(root.instance-id, root.new-name); }
+                }
+                CrabButton {
+                    text: @tr("Rename Folder");
+                    icon: Theme.icon-check;
+                    has-icon: true;
+                    variant: "primary";
+                    clicked => { root.rename-folder-clicked(root.instance-id, root.new-name); }
+                }
             }
         }
     }

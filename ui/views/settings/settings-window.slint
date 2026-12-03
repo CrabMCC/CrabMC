@@ -1,6 +1,7 @@
 import { Strings } from "../../strings.slint";
 import { ListView, ScrollView, TextEdit } from "std-widgets.slint";
 import { Theme } from "../../theme.slint";
+import { DialogLayout, DialogContent, DialogFooter } from "../../components/layout/dialog-layout.slint";
 import { CrabButton } from "../../components/controls/button.slint";
 import { AccountAvatar } from "../../components/accounts/account-avatar.slint";
 import { CrabTextInput } from "../../components/controls/input.slint";
@@ -81,6 +82,7 @@ export component SettingsWindow inherits Window {
     in-out property <bool> confirm-instance-delete: true;
     in-out property <bool> confirm-group-delete: true;
     in-out property <bool> launch-on-double-click: false;
+    in-out property <bool> download-game-files-on-creation: true;
     in-out property <int> rename-folder-policy: 2; // 0=Ask, 1=Always, 2=Never
 
     // Folders
@@ -144,6 +146,8 @@ export component SettingsWindow inherits Window {
     // Minecraft — Java (Memory + JVM Arguments)
     in-out property <string> min-memory-mb: "512";
     in-out property <string> max-memory-mb: "2048";
+    in-out property <string> permgen-mb: "128";
+    in-out property <bool> permgen-supported: false;
     in property <[DropdownOption]> memory-preset-options: [];
     in-out property <string> memory-preset-id: "2048";
     in-out property <string> memory-preset-label: "2 GiB — 2048 MiB";
@@ -151,6 +155,13 @@ export component SettingsWindow inherits Window {
     in-out property <bool> warn-insufficient-memory: true;
     in-out property <bool> use-default-jvm-args: true;
     in-out property <string> jvm-args: "";
+    in property <[DropdownOption]> jvm-preset-options: [];
+    in-out property <string> jvm-preset-id: "";
+    in-out property <string> jvm-preset-label: @tr("Custom");
+    in-out property <string> jvm-preset-warning: "";
+    in-out property <bool> show-preset-overwrite-confirm: false;
+    in-out property <string> pending-preset-id: "";
+    in-out property <string> pending-preset-name: "";
     in property <string> jvm-conflict-warning: "";
     in property <string> jvm-test-result: "";
 
@@ -250,6 +261,10 @@ export component SettingsWindow inherits Window {
     callback resolution-fields-edited();
     callback memory-preset-selected(string);
     callback memory-fields-edited();
+    callback jvm-preset-selected(string);
+    callback confirm-jvm-preset-overwrite();
+    callback cancel-jvm-preset-overwrite();
+    callback manage-jvm-presets-clicked();
     callback jvm-args-edited();
     callback test-jvm-args-clicked(string, string, string, string);
     callback copy-jvm-args-clicked(string);
@@ -284,6 +299,7 @@ export component SettingsWindow inherits Window {
     in property <[AccountItem]> accounts: [];
     in-out property <string> selected-account-id: "";
     in-out property <bool> selected-account-can-manage-skins: false;
+    in-out property <bool> selected-account-is-offline: false;
     in-out property <string> offline-account-input: "";
     private property <bool> show-add-offline-dialog: false;
     in property <string> accounts-error-message: "";
@@ -292,6 +308,7 @@ export component SettingsWindow inherits Window {
     callback add-microsoft-account-clicked();
     callback add-offline-account-clicked(string);
     callback request-add-offline-account-dialog();
+    callback request-rename-offline-account-dialog(string);
     callback manage-skins-clicked(string);
     callback refresh-accounts-clicked();
     callback remove-account-clicked(string);
@@ -304,9 +321,14 @@ export component SettingsWindow inherits Window {
     callback reset-folder-paths-clicked();
     callback close-clicked();
 
-    VerticalLayout {
-        HorizontalLayout {
-            vertical-stretch: 1;
+    DialogLayout {
+        DialogContent {
+            content-padding: 0px;
+            content-spacing: 0px;
+
+            HorizontalLayout {
+                vertical-stretch: 1;
+                min-height: 0px;
 
             // Navegação lateral interna com ícones 18x18 consistentes
             Rectangle {
@@ -475,6 +497,13 @@ export component SettingsWindow inherits Window {
                             CrabCheckbox {
                                 label: @tr("Launch instance on double-click");
                                 checked <=> root.launch-on-double-click;
+                                toggled => { root.has-unsaved-changes = true; }
+                            }
+
+                            CrabCheckbox {
+                                label: @tr("Download game files during instance creation");
+                                tooltip: @tr("Automatically downloads and installs game files when creating an instance. If disabled, required files will be downloaded on the first launch.");
+                                checked <=> root.download-game-files-on-creation;
                                 toggled => { root.has-unsaved-changes = true; }
                             }
                         }
@@ -1019,11 +1048,11 @@ export component SettingsWindow inherits Window {
                         }
 
                         HorizontalLayout {
-                            spacing: Theme.space-lg;
+                            spacing: Theme.space-md;
                             alignment: start;
 
                             VerticalLayout {
-                                width: 170px;
+                                width: 156px;
                                 spacing: 4px;
                                 Text { text: @tr("Minimum Memory (MiB)"); font-size: Theme.font-xs; color: Theme.text-secondary; }
                                 CrabNumberInput {
@@ -1039,7 +1068,7 @@ export component SettingsWindow inherits Window {
                                 }
                             }
                             VerticalLayout {
-                                width: 170px;
+                                width: 156px;
                                 spacing: 4px;
                                 Text { text: @tr("Maximum Memory (MiB)"); font-size: Theme.font-xs; color: Theme.text-secondary; }
                                 CrabNumberInput {
@@ -1054,10 +1083,39 @@ export component SettingsWindow inherits Window {
                                     }
                                 }
                             }
+                            VerticalLayout {
+                                width: 156px;
+                                spacing: 4px;
+                                Text {
+                                    text: @tr("PermGen (MiB)");
+                                    font-size: Theme.font-xs;
+                                    color: root.permgen-supported ? Theme.text-secondary : Theme.text-disabled;
+                                }
+                                CrabNumberInput {
+                                    text <=> root.permgen-mb;
+                                    enabled: root.permgen-supported;
+                                    placeholder: "128";
+                                    min-value: 32;
+                                    max-value: 1024;
+                                    step: 32;
+                                    edited(_) => {
+                                        root.has-unsaved-changes = true;
+                                        root.memory-fields-edited();
+                                    }
+                                }
+                            }
+                        }
+
+                        if !root.permgen-supported: Text {
+                            text: @tr("PermGen is only supported on Java 7 and earlier.");
+                            font-size: Theme.font-xs;
+                            color: Theme.text-disabled;
+                            wrap: word-wrap;
                         }
 
                         Text {
-                            text: @tr("JVM flags: -Xms") + root.min-memory-mb + "M  -Xmx" + root.max-memory-mb + "M";
+                            text: @tr("JVM flags: -Xms") + root.min-memory-mb + "M  -Xmx" + root.max-memory-mb + "M"
+                                + (root.permgen-supported && root.permgen-mb != "" && root.permgen-mb != "0" ? "  -XX:MaxPermSize=" + root.permgen-mb + "M" : "");
                             font-family: Theme.console-font-family;
                             font-size: Theme.font-xs;
                             color: Theme.text-secondary;
@@ -1087,11 +1145,90 @@ export component SettingsWindow inherits Window {
                     SettingsSection {
                         title: @tr("Java Arguments");
 
+                        HorizontalLayout {
+                            spacing: Theme.space-sm;
+                            alignment: start;
+
+                            VerticalLayout {
+                                spacing: 4px;
+                                Text { text: @tr("JVM Preset"); font-size: Theme.font-xs; color: Theme.text-secondary; }
+                                HorizontalLayout {
+                                    spacing: Theme.space-xs;
+                                    CrabDropdown {
+                                        window-width: root.width;
+                                        window-height: root.height;
+                                        width: 280px;
+                                        options: root.jvm-preset-options;
+                                        selected-id: root.jvm-preset-id;
+                                        selected-label: root.jvm-preset-label;
+                                        selected(id) => {
+                                            root.jvm-preset-selected(id);
+                                        }
+                                    }
+                                    CrabButton {
+                                        text: @tr("Manage Presets");
+                                        icon: Theme.icon-sliders-horizontal;
+                                        has-icon: true;
+                                        variant: "secondary";
+                                        clicked => { root.manage-jvm-presets-clicked(); }
+                                    }
+                                }
+                            }
+                        }
+
+                        if root.jvm-preset-warning != "": Text {
+                            text: root.jvm-preset-warning;
+                            font-size: Theme.font-xs;
+                            color: Theme.warning-text;
+                            wrap: word-wrap;
+                        }
+
+                        if root.show-preset-overwrite-confirm: Rectangle {
+                            border-radius: Theme.radius-sm;
+                            background: Theme.warning-bg;
+                            border-width: 1px;
+                            border-color: Theme.warning-border;
+
+                            HorizontalLayout {
+                                padding: Theme.space-sm;
+                                spacing: Theme.space-sm;
+
+                                Text {
+                                    text: @tr("Replace your custom JVM arguments with preset '") + root.pending-preset-name + "'?";
+                                    font-size: Theme.font-xs;
+                                    color: Theme.warning-text;
+                                    horizontal-stretch: 1;
+                                    wrap: word-wrap;
+                                    vertical-alignment: center;
+                                }
+
+                                CrabButton {
+                                    text: @tr("Cancel");
+                                    icon: Theme.icon-x;
+                                    has-icon: true;
+                                    variant: "ghost";
+                                    clicked => { root.cancel-jvm-preset-overwrite(); }
+                                }
+                                CrabButton {
+                                    text: @tr("Replace");
+                                    icon: Theme.icon-check;
+                                    has-icon: true;
+                                    variant: "primary";
+                                    clicked => { root.confirm-jvm-preset-overwrite(); }
+                                }
+                            }
+                        }
+
                         TextEdit {
                             height: 84px;
                             text <=> root.jvm-args;
                             font-size: Theme.font-sm;
                             edited(_) => {
+                                root.use-default-jvm-args = false;
+                                root.jvm-preset-id = "";
+                                root.jvm-preset-label = @tr("Custom");
+                                root.jvm-preset-warning = "";
+                                root.show-preset-overwrite-confirm = false;
                                 root.has-unsaved-changes = true;
                                 root.jvm-args-edited();
                             }
@@ -1114,7 +1251,14 @@ export component SettingsWindow inherits Window {
                                 has-icon: true;
                                 variant: "secondary";
                                 clicked => {
+                                    root.jvm-args = "";
+                                    root.use-default-jvm-args = true;
+                                    root.jvm-preset-id = "builtin-default";
+                                    root.jvm-preset-label = @tr("Default");
+                                    root.jvm-preset-warning = "";
+                                    root.show-preset-overwrite-confirm = false;
                                     root.has-unsaved-changes = true;
+                                    root.jvm-args-edited();
                                 }
                             }
                             CrabButton {
@@ -2654,6 +2798,7 @@ export component SettingsWindow inherits Window {
                                             clicked => {
                                                 root.selected-account-id = acc.id;
                                                 root.selected-account-can-manage-skins = acc.kind == "Microsoft" || acc.kind == "Offline";
+                                                root.selected-account-is-offline = acc.kind == "Offline";
                                             }
                                         }
 
@@ -2742,6 +2887,16 @@ export component SettingsWindow inherits Window {
                                 align-left: true;
                                 enabled: root.selected-account-id != "" && root.selected-account-can-manage-skins;
                                 clicked => { root.manage-skins-clicked(root.selected-account-id); }
+                            }
+
+                            CrabButton {
+                                text: @tr("Rename");
+                                icon: Theme.icon-edit;
+                                has-icon: true;
+                                variant: "ghost";
+                                align-left: true;
+                                enabled: root.selected-account-id != "" && root.selected-account-is-offline;
+                                clicked => { root.request-rename-offline-account-dialog(root.selected-account-id); }
                             }
 
                             Rectangle { height: 1px; background: Theme.border; }
@@ -2845,58 +3000,41 @@ export component SettingsWindow inherits Window {
                 }
             }
         }
+        }
 
-        // Rodapé
-        Rectangle {
-            height: 48px;
-            background: Theme.bg-secondary;
-
-            Rectangle {
-                y: 0px;
-                height: 1px;
-                width: parent.width;
-                background: Theme.border;
+        // Rodapé padronizado
+        DialogFooter {
+            HorizontalLayout {
+                horizontal-stretch: 1;
+                alignment: start;
+                CrabStatusBanner {
+                    y: (parent.height - self.height) / 2;
+                    text: root.error-message != "" ? root.error-message : root.status-message;
+                    is-error: root.error-message != "";
+                    dismissed => {
+                        root.error-message = "";
+                        root.status-message = "";
+                    }
+                }
             }
 
-            HorizontalLayout {
-                padding-left: Theme.space-lg;
-                padding-right: Theme.space-lg;
-                spacing: Theme.space-sm;
-
-                HorizontalLayout {
-                    horizontal-stretch: 1;
-                    alignment: start;
-                    CrabStatusBanner {
-                        y: (parent.height - self.height) / 2;
-                        text: root.error-message != "" ? root.error-message : root.status-message;
-                        is-error: root.error-message != "";
-                        dismissed => {
-                            root.error-message = "";
-                            root.status-message = "";
-                        }
-                    }
+            CrabButton {
+                text: @tr("Close");
+                icon: Theme.icon-x;
+                has-icon: true;
+                variant: "secondary";
+                clicked => {
+                    root.close-clicked();
                 }
+            }
 
-                CrabButton {
-                    text: @tr("Close");
-                    icon: Theme.icon-x;
-                    has-icon: true;
-                    variant: "secondary";
-                    y: (parent.height - self.height) / 2;
-                    clicked => {
-                        root.close-clicked();
-                    }
-                }
-
-                CrabButton {
-                    text: "OK";
-                    icon: Theme.icon-check;
-                    has-icon: true;
-                    variant: "primary";
-                    y: (parent.height - self.height) / 2;
-                    clicked => {
-                        root.ok-clicked();
-                    }
+            CrabButton {
+                text: "OK";
+                icon: Theme.icon-check;
+                has-icon: true;
+                variant: "primary";
+                clicked => {
+                    root.ok-clicked();
                 }
             }
         }

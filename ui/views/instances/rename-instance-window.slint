@@ -1,18 +1,18 @@
 import { Theme } from "../../theme.slint";
 import { CrabButton } from "../../components/controls/button.slint";
 import { CrabTextInput } from "../../components/controls/input.slint";
-import { CrabDialogFrame } from "../../components/layout/dialog-window.slint";
+import { DialogLayout, DialogContent, DialogFooter } from "../../components/layout/dialog-layout.slint";
 
 /// Janela nativa dedicada para renomear instâncias (acionada via F2 ou menu de contexto).
 export component RenameInstanceWindow inherits Window {
     title: @tr("Rename Instance — Crab Launcher");
     icon: @image-url("../../../assets/branding/logo-icon.svg");
     default-font-family: Theme.font-family;
-    preferred-width: 380px;
-    preferred-height: 162px;
+    preferred-width: 390px;
+    preferred-height: 176px;
     min-width: 340px;
-    min-height: 156px;
-    background: Theme.bg-secondary;
+    min-height: 164px;
+    background: Theme.bg-primary;
 
     in-out property <string> instance-id: "";
     in-out property <string> name-input: "";
@@ -25,54 +25,62 @@ export component RenameInstanceWindow inherits Window {
         name-field.focus-and-select-all();
     }
 
-    CrabDialogFrame {
+    FocusScope {
         width: parent.width;
         height: parent.height;
-        heading: @tr("Rename Instance");
-        subtitle: @tr("Enter a new display name for this instance.");
-        escape-pressed => { root.cancel-clicked(); }
+        key-pressed(ev) => {
+            if (ev.text == Key.Escape) {
+                root.cancel-clicked();
+                return accept;
+            }
+            reject
+        }
 
-        name-field := CrabTextInput {
-            text <=> root.name-input;
-            placeholder: @tr("Instance name...");
-            accepted => {
-                if (root.name-input != "") {
-                    root.confirm-rename(root.instance-id, root.name-input);
+        DialogLayout {
+            heading: @tr("Rename Instance");
+            subtitle: @tr("Enter a new display name for this instance.");
+
+            DialogContent {
+                content-padding: Theme.space-lg;
+                content-spacing: Theme.space-sm;
+
+                name-field := CrabTextInput {
+                    text <=> root.name-input;
+                    placeholder: @tr("Instance name...");
+                    accepted => {
+                        if (root.name-input != "") {
+                            root.confirm-rename(root.instance-id, root.name-input);
+                        }
+                    }
+                }
+
+                if root.error-message != "": Text {
+                    text: root.error-message;
+                    font-size: Theme.font-xs;
+                    color: Theme.error-text;
+                    overflow: elide;
                 }
             }
-        }
 
-        if root.error-message != "": Text {
-            text: root.error-message;
-            font-size: Theme.font-xs;
-            color: Theme.error-text;
-            overflow: elide;
-        }
+            DialogFooter {
+                Rectangle { horizontal-stretch: 1; }
 
-        Rectangle {
-            height: 1px;
-            background: Theme.border-subtle;
-        }
+                CrabButton {
+                    text: @tr("Cancel");
+                    icon: Theme.icon-x;
+                    has-icon: true;
+                    variant: "secondary";
+                    clicked => { root.cancel-clicked(); }
+                }
 
-        HorizontalLayout {
-            spacing: Theme.space-sm;
-            alignment: end;
-
-            CrabButton {
-                text: @tr("Cancel");
-                icon: Theme.icon-x;
-                has-icon: true;
-                variant: "secondary";
-                clicked => { root.cancel-clicked(); }
-            }
-
-            CrabButton {
-                text: @tr("Rename");
-                icon: Theme.icon-check;
-                has-icon: true;
-                variant: "primary";
-                enabled: root.name-input != "";
-                clicked => { root.confirm-rename(root.instance-id, root.name-input); }
+                CrabButton {
+                    text: @tr("Rename");
+                    icon: Theme.icon-check;
+                    has-icon: true;
+                    variant: "primary";
+                    enabled: root.name-input != "";
+                    clicked => { root.confirm-rename(root.instance-id, root.name-input); }
+                }
             }
         }
     }

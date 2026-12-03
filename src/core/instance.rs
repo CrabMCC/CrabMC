@@ -123,6 +123,8 @@ pub struct InstanceOverrides {
     pub min_memory_mb: Option<u32>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub max_memory_mb: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub permgen_mb: Option<u32>,
 
     // JVM Arguments
     #[serde(default)]
@@ -131,6 +133,8 @@ pub struct InstanceOverrides {
     pub use_default_jvm_args: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub jvm_args: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub jvm_preset_id: Option<String>,
 
     // Game Window
     #[serde(default)]
@@ -214,10 +218,12 @@ pub struct EffectiveInstanceSettings {
 
     pub min_memory_mb: u32,
     pub max_memory_mb: u32,
+    pub permgen_mb: u32,
     pub memory_source: SettingSource,
 
     pub use_default_jvm_args: bool,
     pub jvm_args: String,
+    pub jvm_preset_id: Option<String>,
     pub jvm_args_source: SettingSource,
 
     pub window_width: u32,
@@ -277,7 +283,8 @@ impl EffectiveInstanceSettings {
             (None, SettingSource::Global)
         };
 
-        let (min_memory_mb, max_memory_mb, memory_source) = if overrides.override_memory {
+        let (min_memory_mb, max_memory_mb, permgen_mb, memory_source) = if overrides.override_memory
+        {
             let min = overrides
                 .min_memory_mb
                 .unwrap_or(global.minecraft.min_memory_mb);
@@ -285,7 +292,8 @@ impl EffectiveInstanceSettings {
                 .max_memory_mb
                 .unwrap_or(global.minecraft.max_memory_mb)
                 .max(min);
-            (min, max, SettingSource::InstanceOverride)
+            let permgen = overrides.permgen_mb.unwrap_or(global.minecraft.permgen_mb);
+            (min, max, permgen, SettingSource::InstanceOverride)
         } else {
             (
                 global.minecraft.min_memory_mb,
@@ -293,27 +301,39 @@ impl EffectiveInstanceSettings {
                     .minecraft
                     .max_memory_mb
                     .max(global.minecraft.min_memory_mb),
+                global.minecraft.permgen_mb,
                 SettingSource::Global,
             )
         };
 
-        let (use_default_jvm_args, jvm_args, jvm_args_source) = if overrides.override_jvm_args {
-            let use_def = overrides.use_default_jvm_args.unwrap_or(false);
-            let args = if use_def {
-                String::new()
+        let (use_default_jvm_args, jvm_args, jvm_preset_id, jvm_args_source) =
+            if overrides.override_jvm_args {
+                let use_def = overrides.use_default_jvm_args.unwrap_or(false);
+                let args = if use_def {
+                    String::new()
+                } else {
+                    overrides.jvm_args.clone().unwrap_or_default()
+                };
+                let preset_id = if use_def {
+                    None
+                } else {
+                    overrides.jvm_preset_id.clone()
+                };
+                (use_def, args, preset_id, SettingSource::InstanceOverride)
             } else {
-                overrides.jvm_args.clone().unwrap_or_default()
+                let use_def = global.minecraft.use_default_jvm_args;
+                let args = if use_def {
+                    String::new()
+                } else {
+                    global.minecraft.jvm_args.clone()
+                };
+                let preset_id = if use_def {
+                    None
+                } else {
+                    global.minecraft.jvm_preset_id.clone()
+                };
+                (use_def, args, preset_id, SettingSource::Global)
             };
-            (use_def, args, SettingSource::InstanceOverride)
-        } else {
-            let use_def = global.minecraft.use_default_jvm_args;
-            let args = if use_def {
-                String::new()
-            } else {
-                global.minecraft.jvm_args.clone()
-            };
-            (use_def, args, SettingSource::Global)
-        };
 
         let (window_width, window_height, start_fullscreen, use_custom_resolution, window_source) =
             if overrides.override_window {
@@ -443,9 +463,11 @@ impl EffectiveInstanceSettings {
             java_source,
             min_memory_mb,
             max_memory_mb,
+            permgen_mb,
             memory_source,
             use_default_jvm_args,
             jvm_args,
+            jvm_preset_id,
             jvm_args_source,
             window_width,
             window_height,
@@ -478,6 +500,16 @@ impl EffectiveInstanceSettings {
             account_id,
             account_source,
         }
+    }
+
+    /// Retorna a memória máxima efetiva em MiB, considerando overrides, presets e eventual `-Xmx` customizado.
+    pub fn effective_max_memory_mib(&self) -> u32 {
+        let custom_xmx = if self.use_default_jvm_args {
+            None
+        } else {
+            crate::core::config::parse_xmx_mib_from_jvm_args(&self.jvm_args)
+        };
+        self.max_memory_mb.max(custom_xmx.unwrap_or(0))
     }
 }
 

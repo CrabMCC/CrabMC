@@ -192,6 +192,32 @@ pub fn build_launch_plan_with_options(
     platform: &TargetPlatform,
     is_demo: bool,
 ) -> Result<LaunchPlan> {
+    build_launch_plan_detailed(
+        instance,
+        version,
+        java_executable,
+        None,
+        credentials,
+        settings,
+        paths,
+        platform,
+        is_demo,
+    )
+}
+
+/// Constrói o plano de execução com suporte explícito ao modo Demo e à versão major da JVM efetiva.
+#[allow(clippy::too_many_arguments)]
+pub fn build_launch_plan_detailed(
+    instance: &InstanceMetadata,
+    version: &VersionMetadata,
+    java_executable: PathBuf,
+    java_major: Option<u32>,
+    credentials: &LaunchCredentials,
+    settings: &EffectiveInstanceSettings,
+    paths: &AppPaths,
+    platform: &TargetPlatform,
+    is_demo: bool,
+) -> Result<LaunchPlan> {
     let mut main_class = version.main_class.clone().ok_or_else(|| {
         LauncherError::Launch(format!("Version '{}' is missing mainClass.", version.id))
     })?;
@@ -322,11 +348,22 @@ pub fn build_launch_plan_with_options(
         game_args.push(settings.window_height.to_string());
     }
 
-    // Argumentos JVM conservadores: memória gerenciada + Java Agents da instância + argumentos opcionais + metadados oficiais.
+    // Argumentos JVM conservadores: memória gerenciada + PermGen (exclusivamente Java 7 e anteriores)
+    // + Java Agents da instância + argumentos opcionais + metadados oficiais.
     let mut jvm_args = vec![
         format!("-Xms{}M", settings.min_memory_mb),
         format!("-Xmx{}M", settings.max_memory_mb),
     ];
+    let has_custom_permgen = !settings.use_default_jvm_args
+        && settings
+            .jvm_args
+            .split_whitespace()
+            .any(|arg| arg.to_ascii_lowercase().starts_with("-xx:maxpermsize"));
+    if let Some(major) = java_major {
+        if major <= 7 && settings.permgen_mb > 0 && !has_custom_permgen {
+            jvm_args.push(format!("-XX:MaxPermSize={}M", settings.permgen_mb));
+        }
+    }
     if bypass_legacy_launchwrapper {
         jvm_args.push(format!("-Duser.home={}", instance_dir.display()));
         game_args = vec![credentials.username.clone(), auth_session.clone()];
@@ -781,5 +818,78 @@ mod legacy_asset_tests {
             std::fs::read(paths.assets_dir().join("virtual/legacy/sound/step.ogg")).unwrap(),
             b"ogg"
         );
+    }
+
+    #[test]
+    fn permgen_flag_only_emitted_for_java_7_and_earlier() {
+        let root = tempfile::tempdir().unwrap();
+        let paths = AppPaths::from_root(root.path());
+        let inst = InstanceMetadata::new(
+            "Test",
+            "1.7.10",
+            crate::core::version::VersionType::Release,
+            "test",
+        )
+        .unwrap();
+        let version: VersionMetadata = serde_json::from_value(serde_json::json!({
+            "id": "1.7.10",
+            "type": "release",
+            "mainClass": "net.minecraft.client.main.Main",
+            "minecraftArguments": "--username ${auth_player_name}",
+            "assetIndex": { "id": "1.7.10", "url": "https://example.invalid", "sha1": "a".repeat(40), "size": 1, "totalSize": 1 },
+            "downloads": { "client": { "url": "https://example.invalid", "sha1": "a".repeat(40), "size": 1 } },
+            "libraries": []
+        }))
+        .unwrap();
+        let creds = LaunchCredentials {
+            username: "Player".into(),
+            uuid: "00000000-0000-0000-0000-000000000000".into(),
+            access_token: "0".into(),
+            xuid: "0".into(),
+            user_type: "legacy".into(),
+            is_offline: true,
+        };
+        let mut cfg = crate::core::config::LauncherConfig::default();
+        cfg.minecraft.permgen_mb = 256;
+        let effective = EffectiveInstanceSettings::resolve(&cfg, &inst.overrides);
+        let platform = TargetPlatform::current();
+
+        let plan_java7 = build_launch_plan_detailed(
+            &inst,
+            &version,
+            PathBuf::from("java"),
+            Some(7),
+            &creds,
+            &effective,
+            &paths,
+            &platform,
+            false,
+        )
+        .unwrap();
+        assert!(plan_java7
+            .jvm_args
+            .contains(&"-XX:MaxPermSize=256M".to_string()));
+
+        for modern in [Some(8), Some(17), Some(21), None] {
+            let plan = build_launch_plan_detailed(
+                &inst,
+                &version,
+                PathBuf::from("java"),
+                modern,
+                &creds,
+                &effective,
+                &paths,
+                &platform,
+                false,
+            )
+            .unwrap();
+            assert!(
+                !plan
+                    .jvm_args
+                    .iter()
+                    .any(|a| a.starts_with("-XX:MaxPermSize")),
+                "MaxPermSize must not be emitted for Java {modern:?}"
+            );
+        }
     }
 }

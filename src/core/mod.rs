@@ -6,6 +6,7 @@ pub mod icon_packs;
 pub mod installation;
 pub mod instance;
 pub mod java;
+pub mod jvm_presets;
 pub mod launch;
 pub mod manifest;
 pub mod minecraft;

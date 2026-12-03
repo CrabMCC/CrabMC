@@ -1,6 +1,7 @@
 import { ListView } from "std-widgets.slint";
 import { Theme } from "../../theme.slint";
 import { CrabButton } from "../../components/controls/button.slint";
+import { DialogLayout, DialogContent, DialogFooter } from "../../components/layout/dialog-layout.slint";
 
 export struct OfflineAccountEntry {
     id: string,
@@ -44,9 +45,10 @@ export component LaunchOfflineWindow inherits Window {
         }
     }
 
-    VerticalLayout {
-        padding: Theme.space-lg;
-        spacing: Theme.space-md;
+    DialogLayout {
+        DialogContent {
+            content-padding: Theme.space-lg;
+            content-spacing: Theme.space-md;
 
         // Cabeçalho compacto no estilo nativo do Crab (mesmo padrão de ChangeGroupWindow)
         HorizontalLayout {
@@ -220,10 +222,10 @@ export component LaunchOfflineWindow inherits Window {
             }
         }
 
-        // Rodapé limpo alinhado (igual aos demais diálogos do Crab)
-        HorizontalLayout {
-            spacing: Theme.space-sm;
+        }
 
+        // Rodapé padronizado
+        DialogFooter {
             CrabButton {
                 text: @tr("Add Offline");
                 icon: Theme.icon-user-plus;

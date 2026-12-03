@@ -1,0 +1,506 @@
+import { ScrollView, TextEdit } from "std-widgets.slint";
+import { Theme } from "../../theme.slint";
+import { CrabButton } from "../../components/controls/button.slint";
+import { CrabTextInput } from "../../components/controls/input.slint";
+import { DialogLayout, DialogContent, DialogFooter } from "../../components/layout/dialog-layout.slint";
+
+export struct JvmPresetItem {
+    id: string,
+    name: string,
+    description: string,
+    min-java: string,
+    max-java: string,
+    java-range: string,
+    jvm-args: string,
+    is-builtin: bool,
+    is-compatible: bool,
+}
+
+export component ManageJvmPresetsWindow inherits Window {
+    title: @tr("Manage JVM Presets — Crab Launcher");
+    icon: @image-url("../../../assets/branding/logo-icon.svg");
+    default-font-family: Theme.font-family;
+    forward-focus: key-scope;
+    preferred-width: 780px;
+    preferred-height: 540px;
+    min-width: 660px;
+    min-height: 440px;
+    background: Theme.bg-primary;
+
+    in property <[JvmPresetItem]> presets: [];
+    in property <bool> has-custom-presets: false;
+    in-out property <string> selected-id: "";
+    in-out property <bool> is-creating-new: false;
+    in-out property <bool> selected-is-builtin: false;
+    in-out property <string> selected-java-range: "";
+    in-out property <string> edit-name: "";
+    in-out property <string> edit-description: "";
+    in-out property <string> edit-min-java: "";
+    in-out property <string> edit-max-java: "";
+    in-out property <string> edit-jvm-args: "";
+    in-out property <string> status-message: "";
+    in-out property <bool> status-is-error: false;
+    in property <string> active-java-label: "";
+
+    callback preset-selected(string);
+    callback new-preset-clicked();
+    callback save-preset-clicked(string, string, string, string, string, string);
+    callback duplicate-preset-clicked(string);
+    callback delete-preset-clicked(string);
+    callback restore-native-clicked();
+    callback close-clicked();
+
+    key-scope := FocusScope {
+        width: parent.width;
+        height: parent.height;
+        key-pressed(ev) => {
+            if (ev.text == Key.Escape) {
+                root.close-clicked();
+                return accept;
+            }
+            reject
+        }
+
+        DialogLayout {
+            heading: @tr("JVM Arguments Presets");
+            subtitle: root.active-java-label != ""
+                ? @tr("Effective Java runtime: ") + root.active-java-label
+                : @tr("Create, organize, and manage reusable JVM argument presets.");
+            header-icon: Theme.icon-sliders-horizontal;
+            has-header-icon: true;
+            show-header-divider: true;
+
+            DialogContent {
+                content-padding: 0px;
+                content-spacing: 0px;
+
+                HorizontalLayout {
+                    vertical-stretch: 1;
+                    min-height: 0px;
+                    spacing: 0px;
+
+                    // Sidebar esquerda: presets nativos e personalizados separados visualmente
+                    Rectangle {
+                        width: 248px;
+                        background: Theme.bg-secondary;
+
+                        VerticalLayout {
+                            padding: Theme.space-sm;
+                            spacing: Theme.space-sm;
+
+                            CrabButton {
+                                text: @tr("New Preset");
+                                icon: Theme.icon-plus;
+                                has-icon: true;
+                                variant: "primary";
+                                full-width: true;
+                                clicked => { root.new-preset-clicked(); }
+                            }
+
+                            preset-list-scroll := ScrollView {
+                                vertical-stretch: 1;
+                                min-height: 0px;
+                                horizontal-scrollbar-policy: always-off;
+                                vertical-scrollbar-policy: as-needed;
+                                content-width: self.visible-width;
+                                content-height: list-col.preferred-height;
+
+                                list-col := VerticalLayout {
+                                    width: preset-list-scroll.visible-width;
+                                    spacing: 4px;
+                                    alignment: start;
+
+                                    // Seção: Presets Nativos
+                                    Text {
+                                        text: @tr("NATIVE PRESETS");
+                                        font-size: 10px;
+                                        font-weight: 700;
+                                        letter-spacing: 0.6px;
+                                        color: Theme.text-secondary;
+                                    }
+
+                                    for item in root.presets: Rectangle {
+                                        height: item.is-builtin ? 48px : 0px;
+                                        visible: item.is-builtin;
+                                        clip: true;
+                                        border-radius: Theme.radius-sm;
+                                        background: (!root.is-creating-new && root.selected-id == item.id)
+                                            ? Theme.accent-muted
+                                            : native-touch.has-hover ? Theme.bg-interactive : transparent;
+                                        border-width: (!root.is-creating-new && root.selected-id == item.id) ? 1px : 0px;
+                                        border-color: Theme.accent;
+
+                                        native-touch := TouchArea {
+                                            enabled: item.is-builtin;
+                                            mouse-cursor: pointer;
+                                            clicked => { root.preset-selected(item.id); }
+                                        }
+
+                                        VerticalLayout {
+                                            padding-left: Theme.space-sm;
+                                            padding-right: Theme.space-sm;
+                                            alignment: center;
+                                            spacing: 2px;
+
+                                            Text {
+                                                text: item.name;
+                                                font-size: Theme.font-sm;
+                                                font-weight: 600;
+                                                color: item.is-compatible ? Theme.text-primary : Theme.text-disabled;
+                                                overflow: elide;
+                                            }
+                                            HorizontalLayout {
+                                                spacing: 6px;
+                                                Text {
+                                                    text: item.java-range;
+                                                    font-size: Theme.font-xs;
+                                                    color: item.is-compatible ? Theme.text-secondary : Theme.warning-text;
+                                                    overflow: elide;
+                                                }
+                                                if !item.is-compatible: Text {
+                                                    text: "• " + @tr("Incompatible");
+                                                    font-size: Theme.font-xs;
+                                                    color: Theme.warning-text;
+                                                }
+                                            }
+                                        }
+                                    }
+
+                                    Rectangle {
+                                        height: 1px;
+                                        background: Theme.border-subtle;
+                                    }
+
+                                    // Seção: Presets Personalizados
+                                    Text {
+                                        text: @tr("CUSTOM PRESETS");
+                                        font-size: 10px;
+                                        font-weight: 700;
+                                        letter-spacing: 0.6px;
+                                        color: Theme.text-secondary;
+                                    }
+
+                                    if !root.has-custom-presets: Text {
+                                        text: @tr("No custom presets yet.");
+                                        font-size: Theme.font-xs;
+                                        color: Theme.text-disabled;
+                                        wrap: word-wrap;
+                                    }
+
+                                    for item in root.presets: Rectangle {
+                                        height: !item.is-builtin ? 48px : 0px;
+                                        visible: !item.is-builtin;
+                                        clip: true;
+                                        border-radius: Theme.radius-sm;
+                                        background: (!root.is-creating-new && root.selected-id == item.id)
+                                            ? Theme.accent-muted
+                                            : custom-touch.has-hover ? Theme.bg-interactive : transparent;
+                                        border-width: (!root.is-creating-new && root.selected-id == item.id) ? 1px : 0px;
+                                        border-color: Theme.accent;
+
+                                        custom-touch := TouchArea {
+                                            enabled: !item.is-builtin;
+                                            mouse-cursor: pointer;
+                                            clicked => { root.preset-selected(item.id); }
+                                        }
+
+                                        VerticalLayout {
+                                            padding-left: Theme.space-sm;
+                                            padding-right: Theme.space-sm;
+                                            alignment: center;
+                                            spacing: 2px;
+
+                                            Text {
+                                                text: item.name;
+                                                font-size: Theme.font-sm;
+                                                font-weight: 600;
+                                                color: item.is-compatible ? Theme.text-primary : Theme.text-disabled;
+                                                overflow: elide;
+                                            }
+                                            HorizontalLayout {
+                                                spacing: 6px;
+                                                Text {
+                                                    text: item.java-range;
+                                                    font-size: Theme.font-xs;
+                                                    color: item.is-compatible ? Theme.text-secondary : Theme.warning-text;
+                                                    overflow: elide;
+                                                }
+                                                if !item.is-compatible: Text {
+                                                    text: "• " + @tr("Incompatible");
+                                                    font-size: Theme.font-xs;
+                                                    color: Theme.warning-text;
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        // Divisor vertical entre lista e editor
+                        Rectangle {
+                            x: parent.width - 1px;
+                            y: 0px;
+                            width: 1px;
+                            height: parent.height;
+                            background: Theme.border;
+                        }
+                    }
+
+                    // Painel direito: visualização limpa (nativo) ou edição compacta (personalizado)
+                    Rectangle {
+                        horizontal-stretch: 1;
+                        min-height: 0px;
+                        background: Theme.bg-primary;
+
+                        VerticalLayout {
+                            padding: Theme.space-lg;
+                            spacing: Theme.space-md;
+
+                            if !root.is-creating-new && root.selected-id == "": VerticalLayout {
+                                vertical-stretch: 1;
+                                alignment: center;
+                                Text {
+                                    text: @tr("Select a preset on the left or click New Preset to create one.");
+                                    font-size: Theme.font-sm;
+                                    color: Theme.text-secondary;
+                                    horizontal-alignment: center;
+                                    wrap: word-wrap;
+                                }
+                            }
+
+                            // Modo somente leitura com legibilidade total para presets nativos
+                            if !root.is-creating-new && root.selected-id != "" && root.selected-is-builtin: VerticalLayout {
+                                vertical-stretch: 1;
+                                min-height: 0px;
+                                spacing: Theme.space-md;
+
+                                VerticalLayout {
+                                    spacing: 6px;
+
+                                    HorizontalLayout {
+                                        spacing: Theme.space-sm;
+                                        alignment: start;
+
+                                        Text {
+                                            text: root.edit-name;
+                                            font-size: Theme.font-lg;
+                                            font-weight: 600;
+                                            color: Theme.text-primary;
+                                            vertical-alignment: center;
+                                        }
+
+                                        Rectangle {
+                                            height: 22px;
+                                            width: ro-badge.preferred-width + 14px;
+                                            border-radius: Theme.radius-sm;
+                                            background: Theme.bg-secondary;
+                                            border-width: 1px;
+                                            border-color: Theme.border;
+                                            ro-badge := Text {
+                                                text: @tr("Native · Read-only");
+                                                font-size: Theme.font-xs;
+                                                color: Theme.text-secondary;
+                                                horizontal-alignment: center;
+                                                vertical-alignment: center;
+                                            }
+                                        }
+
+                                        if root.selected-java-range != "": Rectangle {
+                                            height: 22px;
+                                            width: range-badge.preferred-width + 14px;
+                                            border-radius: Theme.radius-sm;
+                                            background: Theme.accent-muted;
+                                            range-badge := Text {
+                                                text: root.selected-java-range;
+                                                font-size: Theme.font-xs;
+                                                font-weight: 600;
+                                                color: Theme.accent;
+                                                horizontal-alignment: center;
+                                                vertical-alignment: center;
+                                            }
+                                        }
+                                    }
+
+                                    if root.edit-description != "": Text {
+                                        text: root.edit-description;
+                                        font-size: Theme.font-sm;
+                                        color: Theme.text-secondary;
+                                        wrap: word-wrap;
+                                    }
+                                }
+
+                                VerticalLayout {
+                                    vertical-stretch: 1;
+                                    min-height: 0px;
+                                    spacing: 6px;
+
+                                    Text {
+                                        text: @tr("JVM Arguments");
+                                        font-size: Theme.font-xs;
+                                        font-weight: 600;
+                                        color: Theme.text-secondary;
+                                    }
+
+                                    TextEdit {
+                                        vertical-stretch: 1;
+                                        min-height: 150px;
+                                        text: root.edit-jvm-args != "" ? root.edit-jvm-args : @tr("(No extra JVM arguments)");
+                                        read-only: true;
+                                        font-family: Theme.console-font-family;
+                                        font-size: Theme.font-sm;
+                                    }
+
+                                    Text {
+                                        text: @tr("Native presets are read-only. Duplicate this preset to create an editable custom copy.");
+                                        font-size: Theme.font-xs;
+                                        color: Theme.text-secondary;
+                                        wrap: word-wrap;
+                                    }
+                                }
+                            }
+
+                            // Modo de criação/edição de preset personalizado
+                            if root.is-creating-new || (root.selected-id != "" && !root.selected-is-builtin): VerticalLayout {
+                                vertical-stretch: 1;
+                                min-height: 0px;
+                                spacing: Theme.space-sm;
+
+                                HorizontalLayout {
+                                    spacing: Theme.space-sm;
+
+                                    VerticalLayout {
+                                        horizontal-stretch: 1;
+                                        spacing: 4px;
+                                        Text { text: @tr("Name"); font-size: Theme.font-xs; font-weight: 600; color: Theme.text-secondary; }
+                                        CrabTextInput {
+                                            text <=> root.edit-name;
+                                            placeholder: @tr("e.g. Generational ZGC");
+                                        }
+                                    }
+
+                                    VerticalLayout {
+                                        width: 96px;
+                                        spacing: 4px;
+                                        Text { text: @tr("Min Java"); font-size: Theme.font-xs; font-weight: 600; color: Theme.text-secondary; }
+                                        CrabTextInput {
+                                            text <=> root.edit-min-java;
+                                            placeholder: @tr("Any");
+                                        }
+                                    }
+
+                                    VerticalLayout {
+                                        width: 96px;
+                                        spacing: 4px;
+                                        Text { text: @tr("Max Java"); font-size: Theme.font-xs; font-weight: 600; color: Theme.text-secondary; }
+                                        CrabTextInput {
+                                            text <=> root.edit-max-java;
+                                            placeholder: @tr("Any");
+                                        }
+                                    }
+                                }
+
+                                VerticalLayout {
+                                    spacing: 4px;
+                                    Text { text: @tr("Description (optional)"); font-size: Theme.font-xs; font-weight: 600; color: Theme.text-secondary; }
+                                    CrabTextInput {
+                                        text <=> root.edit-description;
+                                        placeholder: @tr("Short summary of what this preset optimizes");
+                                    }
+                                }
+
+                                VerticalLayout {
+                                    vertical-stretch: 1;
+                                    min-height: 0px;
+                                    spacing: 4px;
+                                    Text { text: @tr("JVM Arguments"); font-size: Theme.font-xs; font-weight: 600; color: Theme.text-secondary; }
+                                    TextEdit {
+                                        vertical-stretch: 1;
+                                        min-height: 150px;
+                                        text <=> root.edit-jvm-args;
+                                        font-family: Theme.console-font-family;
+                                        font-size: Theme.font-sm;
+                                    }
+                                    Text {
+                                        text: @tr("Do not include -Xms, -Xmx, or -XX:MaxPermSize — memory is managed automatically by Crab.");
+                                        font-size: Theme.font-xs;
+                                        color: Theme.text-disabled;
+                                        wrap: word-wrap;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            DialogFooter {
+                // Ações secundárias (esquerda)
+                CrabButton {
+                    text: @tr("Restore Native");
+                    icon: Theme.icon-refresh;
+                    has-icon: true;
+                    variant: "ghost";
+                    tooltip: @tr("Restore Native Presets");
+                    tooltip-above: true;
+                    clicked => { root.restore-native-clicked(); }
+                }
+
+                if !root.is-creating-new && root.selected-id != "": CrabButton {
+                    text: @tr("Duplicate");
+                    icon: Theme.icon-copy;
+                    has-icon: true;
+                    variant: "secondary";
+                    clicked => { root.duplicate-preset-clicked(root.selected-id); }
+                }
+
+                if !root.is-creating-new && !root.selected-is-builtin && root.selected-id != "": CrabButton {
+                    text: @tr("Delete");
+                    icon: Theme.icon-trash;
+                    has-icon: true;
+                    variant: "flat-danger";
+                    clicked => { root.delete-preset-clicked(root.selected-id); }
+                }
+
+                // Feedback inline + espaçador
+                HorizontalLayout {
+                    horizontal-stretch: 1;
+                    alignment: start;
+                    if root.status-message != "": Text {
+                        text: root.status-message;
+                        font-size: Theme.font-xs;
+                        color: root.status-is-error ? Theme.error-text : Theme.success;
+                        vertical-alignment: center;
+                        overflow: elide;
+                    }
+                }
+
+                // Ações primárias (direita)
+                CrabButton {
+                    text: @tr("Close");
+                    icon: Theme.icon-x;
+                    has-icon: true;
+                    variant: "secondary";
+                    clicked => { root.close-clicked(); }
+                }
+
+                if !root.selected-is-builtin || root.is-creating-new: CrabButton {
+                    text: root.is-creating-new ? @tr("Create Preset") : @tr("Save Changes");
+                    icon: Theme.icon-check;
+                    has-icon: true;
+                    variant: "primary";
+                    clicked => {
+                        root.save-preset-clicked(
+                            root.is-creating-new ? "" : root.selected-id,
+                            root.edit-name,
+                            root.edit-description,
+                            root.edit-min-java,
+                            root.edit-max-java,
+                            root.edit-jvm-args,
+                        );
+                    }
+                }
+            }
+        }
+    }
+}

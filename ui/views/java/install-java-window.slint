@@ -1,5 +1,6 @@
 import { ListView } from "std-widgets.slint";
 import { Theme } from "../../theme.slint";
+import { DialogLayout, DialogContent, DialogFooter } from "../../components/layout/dialog-layout.slint";
 import { CrabButton } from "../../components/controls/button.slint";
 import { CrabTextInput } from "../../components/controls/input.slint";
 import { CrabCheckbox } from "../../components/controls/checkbox.slint";
@@ -136,7 +137,11 @@ export component InstallJavaWindow inherits Window {
             reject
         }
 
-        VerticalLayout {
+        DialogLayout {
+            DialogContent {
+                content-padding: 0px;
+                content-spacing: 0px;
+
             // Cabeçalho limpo
             Rectangle {
                 height: 52px;
@@ -569,59 +574,42 @@ export component InstallJavaWindow inherits Window {
                 }
             }
 
-            // Rodapé limpo
-            Rectangle {
-                height: 50px;
-                background: Theme.bg-secondary;
+            }
 
-                Rectangle {
-                    y: 0px;
-                    height: 1px;
-                    width: parent.width;
-                    background: Theme.border;
+            // Rodapé padronizado
+            DialogFooter {
+                CrabButton {
+                    text: @tr("Refresh");
+                    icon: Theme.icon-refresh;
+                    has-icon: true;
+                    variant: "secondary";
+                    tooltip: @tr("Reload available builds from provider");
+                    tooltip-align: "start";
+                    tooltip-above: true;
+                    enabled: !root.is-loading && !root.is-installing;
+                    clicked => { root.refresh-clicked(); }
                 }
 
-                HorizontalLayout {
-                    padding-left: Theme.space-lg;
-                    padding-right: Theme.space-lg;
-                    spacing: Theme.space-sm;
+                Rectangle { horizontal-stretch: 1; }
 
-                    CrabButton {
-                        text: @tr("Refresh");
-                        icon: Theme.icon-refresh;
-                        has-icon: true;
-                        variant: "secondary";
-                        tooltip: @tr("Reload available builds from provider");
-                        tooltip-align: "start";
-                        tooltip-above: true;
-                        enabled: !root.is-loading && !root.is-installing;
-                        y: (parent.height - self.height) / 2;
-                        clicked => { root.refresh-clicked(); }
-                    }
+                CrabButton {
+                    text: @tr("Cancel");
+                    icon: Theme.icon-x;
+                    has-icon: true;
+                    variant: "secondary";
+                    clicked => { root.cancel-clicked(); }
+                }
 
-                    Rectangle { horizontal-stretch: 1; }
-
-                    CrabButton {
-                        text: @tr("Cancel");
-                        icon: Theme.icon-x;
-                        has-icon: true;
-                        variant: "secondary";
-                        y: (parent.height - self.height) / 2;
-                        clicked => { root.cancel-clicked(); }
-                    }
-
-                    CrabButton {
-                        text: root.is-installing ? @tr("Installing...") : @tr("Download");
-                        icon: Theme.icon-download;
-                        has-icon: true;
-                        variant: "primary";
-                        tooltip: @tr("Download and install the selected Java runtime");
-                        tooltip-align: "end";
-                        tooltip-above: true;
-                        enabled: root.selected-build-index >= 0 && !root.is-installing && !root.is-loading;
-                        y: (parent.height - self.height) / 2;
-                        clicked => { root.download-clicked(root.selected-build-index); }
-                    }
+                CrabButton {
+                    text: root.is-installing ? @tr("Installing...") : @tr("Download");
+                    icon: Theme.icon-download;
+                    has-icon: true;
+                    variant: "primary";
+                    tooltip: @tr("Download and install the selected Java runtime");
+                    tooltip-align: "end";
+                    tooltip-above: true;
+                    enabled: root.selected-build-index >= 0 && !root.is-installing && !root.is-loading;
+                    clicked => { root.download-clicked(root.selected-build-index); }
                 }
             }
         }

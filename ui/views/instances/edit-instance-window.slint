@@ -1,12 +1,15 @@
 import { Strings } from "../../strings.slint";
 import { ListView, TextEdit } from "std-widgets.slint";
 import { Theme } from "../../theme.slint";
+import { DialogLayout, DialogContent, DialogFooter } from "../../components/layout/dialog-layout.slint";
 import { CrabButton } from "../../components/controls/button.slint";
 import { CrabTextInput } from "../../components/controls/input.slint";
 import { CrabNumberInput } from "../../components/controls/number-input.slint";
 import { CrabCheckbox } from "../../components/controls/checkbox.slint";
 import { CrabRadioButton } from "../../components/controls/radio.slint";
 import { CrabDropdown, DropdownOption } from "../../components/controls/dropdown.slint";
+import { ChevronIcon } from "../../components/icons/chevron.slint";
+import { CrabMenuOverlay, ContextMenuItem } from "../../components/navigation/context-menu.slint";
 import { NavigationItem } from "../../components/navigation/navigation-item.slint";
 import { SettingsSection } from "../../components/settings/settings-section.slint";
 import { CrabStatusBanner } from "../../components/feedback/status-banner.slint";
@@ -317,6 +320,8 @@ export component EditInstanceWindow inherits Window {
     in-out property <bool> override-memory: false;
     in-out property <string> min-memory-mb: "512";
     in-out property <string> max-memory-mb: "2048";
+    in-out property <string> permgen-mb: "128";
+    in-out property <bool> permgen-supported: false;
     in property <[DropdownOption]> memory-preset-options: [];
     in-out property <string> memory-preset-id: "2048";
     in-out property <string> memory-preset-label: "2 GiB — 2048 MiB";
@@ -324,6 +329,13 @@ export component EditInstanceWindow inherits Window {
     in-out property <bool> override-jvm-args: false;
     in-out property <bool> use-default-jvm-args: false;
     in-out property <string> jvm-args: "";
+    in property <[DropdownOption]> jvm-preset-options: [];
+    in-out property <string> jvm-preset-id: "";
+    in-out property <string> jvm-preset-label: @tr("Custom");
+    in-out property <string> jvm-preset-warning: "";
+    in-out property <bool> show-preset-overwrite-confirm: false;
+    in-out property <string> pending-preset-id: "";
+    in-out property <string> pending-preset-name: "";
 
     // Settings page — Console
     in-out property <bool> override-console: false;
@@ -387,13 +399,23 @@ export component EditInstanceWindow inherits Window {
     callback resolution-fields-edited();
     callback memory-preset-selected(string);
     callback memory-fields-edited();
+    callback jvm-preset-selected(string);
+    callback confirm-jvm-preset-overwrite();
+    callback cancel-jvm-preset-overwrite();
+    callback manage-jvm-presets-clicked();
     callback jvm-args-edited();
     callback test-jvm-args-clicked(string, string, string, string);
     callback copy-jvm-args-clicked(string);
     callback open-mangohud-config-clicked();
     callback account-override-selected(string);
     callback launch-clicked();
+    callback launch-offline-clicked();
+    callback launch-demo-clicked();
     callback stop-clicked();
+
+    private property <bool> show-launch-menu: false;
+    private property <length> launch-menu-x: 0px;
+    private property <length> launch-menu-y: 0px;
     in-out property <bool> has-unsaved-changes: false;
     callback save-clicked();
     callback ok-clicked();
@@ -431,9 +453,14 @@ export component EditInstanceWindow inherits Window {
         + (root.override-tweaks ? 1 : 0)
         + (root.override-legacy-tweaks ? 1 : 0);
 
-    VerticalLayout {
-        HorizontalLayout {
-            vertical-stretch: 1;
+    DialogLayout {
+        DialogContent {
+            content-padding: 0px;
+            content-spacing: 0px;
+
+            HorizontalLayout {
+                vertical-stretch: 1;
+                min-height: 0px;
 
             // 1. Sidebar esquerda de navegação
             Rectangle {
@@ -2628,11 +2655,11 @@ export component EditInstanceWindow inherits Window {
                                     }
 
                                     HorizontalLayout {
-                                        spacing: Theme.space-lg;
+                                        spacing: Theme.space-md;
                                         alignment: start;
 
                                         VerticalLayout {
-                                            width: 170px;
+                                            width: 156px;
                                             spacing: 4px;
                                             Text { text: @tr("Minimum Memory (MiB)"); font-size: Theme.font-xs; color: Theme.text-secondary; }
                                             CrabNumberInput {
@@ -2647,7 +2674,7 @@ export component EditInstanceWindow inherits Window {
                                         }
 
                                         VerticalLayout {
-                                            width: 170px;
+                                            width: 156px;
                                             spacing: 4px;
                                             Text { text: @tr("Maximum Memory (MiB)"); font-size: Theme.font-xs; color: Theme.text-secondary; }
                                             CrabNumberInput {
@@ -2660,10 +2687,37 @@ export component EditInstanceWindow inherits Window {
                                                 edited(_) => { root.has-unsaved-changes = true; root.memory-fields-edited(); }
                                             }
                                         }
+
+                                        VerticalLayout {
+                                            width: 156px;
+                                            spacing: 4px;
+                                            Text {
+                                                text: @tr("PermGen (MiB)");
+                                                font-size: Theme.font-xs;
+                                                color: (root.override-memory && root.permgen-supported) ? Theme.text-secondary : Theme.text-disabled;
+                                            }
+                                            CrabNumberInput {
+                                                text <=> root.permgen-mb;
+                                                enabled: root.override-memory && root.permgen-supported;
+                                                placeholder: "128";
+                                                min-value: 32;
+                                                max-value: 1024;
+                                                step: 32;
+                                                edited(_) => { root.has-unsaved-changes = true; root.memory-fields-edited(); }
+                                            }
+                                        }
+                                    }
+
+                                    if !root.permgen-supported: Text {
+                                        text: @tr("PermGen is only supported on Java 7 and earlier.");
+                                        font-size: Theme.font-xs;
+                                        color: Theme.text-disabled;
+                                        wrap: word-wrap;
                                     }
 
                                     Text {
-                                        text: @tr("JVM flags: -Xms") + root.min-memory-mb + "M  -Xmx" + root.max-memory-mb + "M";
+                                        text: @tr("JVM flags: -Xms") + root.min-memory-mb + "M  -Xmx" + root.max-memory-mb + "M"
+                                            + (root.permgen-supported && root.permgen-mb != "" && root.permgen-mb != "0" ? "  -XX:MaxPermSize=" + root.permgen-mb + "M" : "");
                                         font-family: Theme.console-font-family;
                                         font-size: Theme.font-xs;
                                         color: Theme.text-secondary;
@@ -2693,12 +2747,89 @@ export component EditInstanceWindow inherits Window {
                                         toggled => { root.has-unsaved-changes = true; }
                                     }
 
+                                    VerticalLayout {
+                                        spacing: 4px;
+                                        Text { text: @tr("JVM Preset"); font-size: Theme.font-xs; color: Theme.text-secondary; }
+                                        HorizontalLayout {
+                                            spacing: Theme.space-xs;
+                                            alignment: start;
+                                            CrabDropdown {
+                                                window-width: root.width;
+                                                window-height: root.height;
+                                                width: 280px;
+                                                options: root.jvm-preset-options;
+                                                selected-id: root.jvm-preset-id;
+                                                selected-label: root.jvm-preset-label;
+                                                enabled: root.override-jvm-args;
+                                                selected(id) => { root.jvm-preset-selected(id); }
+                                            }
+                                            CrabButton {
+                                                text: @tr("Manage Presets");
+                                                icon: Theme.icon-sliders-horizontal;
+                                                has-icon: true;
+                                                variant: "secondary";
+                                                clicked => { root.manage-jvm-presets-clicked(); }
+                                            }
+                                        }
+                                    }
+
+                                    if root.jvm-preset-warning != "": Text {
+                                        text: root.jvm-preset-warning;
+                                        font-size: Theme.font-xs;
+                                        color: Theme.warning-text;
+                                        wrap: word-wrap;
+                                    }
+
+                                    if root.show-preset-overwrite-confirm: Rectangle {
+                                        border-radius: Theme.radius-sm;
+                                        background: Theme.warning-bg;
+                                        border-width: 1px;
+                                        border-color: Theme.warning-border;
+
+                                        HorizontalLayout {
+                                            padding: Theme.space-sm;
+                                            spacing: Theme.space-sm;
+
+                                            Text {
+                                                text: @tr("Replace your custom JVM arguments with preset '") + root.pending-preset-name + "'?";
+                                                font-size: Theme.font-xs;
+                                                color: Theme.warning-text;
+                                                horizontal-stretch: 1;
+                                                wrap: word-wrap;
+                                                vertical-alignment: center;
+                                            }
+
+                                            CrabButton {
+                                                text: @tr("Cancel");
+                                                icon: Theme.icon-x;
+                                                has-icon: true;
+                                                variant: "ghost";
+                                                clicked => { root.cancel-jvm-preset-overwrite(); }
+                                            }
+                                            CrabButton {
+                                                text: @tr("Replace");
+                                                icon: Theme.icon-check;
+                                                has-icon: true;
+                                                variant: "primary";
+                                                clicked => { root.confirm-jvm-preset-overwrite(); }
+                                            }
+                                        }
+                                    }
+
                                     TextEdit {
                                         height: 84px;
                                         text <=> root.jvm-args;
                                         enabled: root.override-jvm-args;
                                         font-size: Theme.font-sm;
-                                        edited(_) => { root.has-unsaved-changes = true; root.jvm-args-edited(); }
+                                        edited(_) => {
+                                            root.use-default-jvm-args = false;
+                                            root.jvm-preset-id = "";
+                                            root.jvm-preset-label = @tr("Custom");
+                                            root.jvm-preset-warning = "";
+                                            root.show-preset-overwrite-confirm = false;
+                                            root.has-unsaved-changes = true;
+                                            root.jvm-args-edited();
+                                        }
                                     }
 
                                     HorizontalLayout {
@@ -2710,6 +2841,16 @@ export component EditInstanceWindow inherits Window {
                                             has-icon: true;
                                             variant: "secondary";
                                             enabled: root.override-jvm-args;
+                                            clicked => {
+                                                root.jvm-args = "";
+                                                root.use-default-jvm-args = true;
+                                                root.jvm-preset-id = "builtin-default";
+                                                root.jvm-preset-label = @tr("Default");
+                                                root.jvm-preset-warning = "";
+                                                root.show-preset-overwrite-confirm = false;
+                                                root.has-unsaved-changes = true;
+                                                root.jvm-args-edited();
+                                            }
                                         }
                                         CrabButton {
                                             text: @tr("Test Arguments");
@@ -3927,33 +4068,110 @@ export component EditInstanceWindow inherits Window {
                 }
             }
         }
+        }
 
-        // 4. Barra inferior global (Launch / Stop / Close)
-        Rectangle {
-            height: 44px;
-            background: Theme.bg-secondary;
+        // 4. Rodapé global padronizado (Launch / Close / OK)
+        DialogFooter {
+                launch-split := Rectangle {
+                    private property <bool> can-launch: !root.is-running && !root.modpack-updating && root.instance-name != "";
+                    horizontal-stretch: 0;
+                    width: launch-main-layout.preferred-width + 1px + 26px;
+                    height: Theme.control-height;
+                    border-radius: Theme.radius-sm;
+                    border-width: 1px;
+                    background: self.can-launch ? Theme.accent : Theme.bg-secondary;
+                    border-color: self.can-launch ? Theme.accent : Theme.border-subtle;
+                    clip: true;
 
-            Rectangle {
-                y: 0px;
-                height: 1px;
-                width: parent.width;
-                background: Theme.border;
-            }
+                    HorizontalLayout {
+                        spacing: 0px;
 
-            HorizontalLayout {
-                padding-left: Theme.space-md;
-                padding-right: Theme.space-md;
-                spacing: Theme.space-sm;
+                        Rectangle {
+                            horizontal-stretch: 0;
+                            width: launch-main-layout.preferred-width;
+                            background: !launch-split.can-launch
+                                ? transparent
+                                : launch-main-touch.pressed
+                                    ? Theme.accent-pressed
+                                    : launch-main-touch.has-hover
+                                        ? Theme.accent-hover
+                                        : transparent;
 
-                CrabButton {
-                    text: root.is-running ? @tr("Running") : @tr("Launch");
-                    icon: Theme.icon-play;
-                    has-icon: true;
-                    variant: "primary";
-                    enabled: !root.is-running && !root.modpack-updating && root.instance-name != "";
-                    y: (parent.height - self.height) / 2;
-                    clicked => {
-                        root.launch-clicked();
+                            launch-main-touch := TouchArea {
+                                enabled: launch-split.can-launch;
+                                mouse-cursor: launch-split.can-launch ? pointer : default;
+                                clicked => {
+                                    root.show-launch-menu = false;
+                                    root.launch-clicked();
+                                }
+                            }
+
+                            launch-main-layout := HorizontalLayout {
+                                padding-left: Theme.space-md;
+                                padding-right: Theme.space-sm;
+                                spacing: 6px;
+                                alignment: center;
+
+                                VerticalLayout {
+                                    alignment: center;
+                                    Image {
+                                        source: Theme.icon-play;
+                                        width: 15px;
+                                        height: 15px;
+                                        colorize: launch-split.can-launch ? Theme.text-on-accent : Theme.text-disabled;
+                                    }
+                                }
+
+                                Text {
+                                    text: root.is-running ? @tr("Running") : @tr("Launch");
+                                    font-size: Theme.font-md;
+                                    font-weight: 600;
+                                    color: launch-split.can-launch ? Theme.text-on-accent : Theme.text-disabled;
+                                    vertical-alignment: center;
+                                }
+                            }
+                        }
+
+                        Rectangle {
+                            width: 1px;
+                            background: launch-split.can-launch ? #00000028 : Theme.border-subtle;
+                        }
+
+                        Rectangle {
+                            horizontal-stretch: 0;
+                            width: 26px;
+                            background: !launch-split.can-launch
+                                ? transparent
+                                : launch-drop-touch.pressed
+                                    ? Theme.accent-pressed
+                                    : launch-drop-touch.has-hover
+                                        ? Theme.accent-hover
+                                        : transparent;
+
+                            launch-drop-touch := TouchArea {
+                                enabled: launch-split.can-launch;
+                                mouse-cursor: launch-split.can-launch ? pointer : default;
+                                clicked => {
+                                    root.launch-menu-x = launch-split.absolute-position.x;
+                                    root.launch-menu-y = launch-split.absolute-position.y - 6px;
+                                    root.show-launch-menu = !root.show-launch-menu;
+                                }
+                            }
+
+                            VerticalLayout {
+                                width: parent.width;
+                                height: parent.height;
+                                alignment: center;
+                                HorizontalLayout {
+                                    alignment: center;
+                                    ChevronIcon {
+                                        direction: "down";
+                                        icon-size: 12px;
+                                        icon-color: launch-split.can-launch ? Theme.text-on-accent : Theme.text-disabled;
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
 
@@ -3976,7 +4194,6 @@ export component EditInstanceWindow inherits Window {
                     icon: Theme.icon-x;
                     has-icon: true;
                     variant: "secondary";
-                    y: (parent.height - self.height) / 2;
                     clicked => {
                         root.cancel-clicked();
                     }
@@ -3988,11 +4205,50 @@ export component EditInstanceWindow inherits Window {
                     has-icon: true;
                     variant: "primary";
                     enabled: root.instance-name != "";
-                    y: (parent.height - self.height) / 2;
                     clicked => {
                         root.ok-clicked();
                     }
                 }
+        }
+    }
+
+    CrabMenuOverlay {
+        opened: root.show-launch-menu;
+        width: root.width;
+        height: root.height;
+        dismissed => { root.show-launch-menu = false; }
+        open-above: true;
+        anchor-x: root.launch-menu-x;
+        anchor-y: root.launch-menu-y;
+
+        ContextMenuItem {
+            text: @tr("Launch");
+            shortcut: "Ctrl+O";
+            icon: Theme.icon-play;
+            enabled: !root.is-running && !root.modpack-updating && root.instance-name != "";
+            clicked => {
+                root.show-launch-menu = false;
+                root.launch-clicked();
+            }
+        }
+        ContextMenuItem {
+            text: @tr("Launch Offline");
+            shortcut: "Ctrl+Shift+O";
+            icon: Theme.icon-user;
+            enabled: !root.is-running && !root.modpack-updating && root.instance-name != "";
+            clicked => {
+                root.show-launch-menu = false;
+                root.launch-offline-clicked();
+            }
+        }
+        ContextMenuItem {
+            text: @tr("Launch Demo");
+            shortcut: "Ctrl+Alt+O";
+            icon: Theme.icon-flask-conical;
+            enabled: !root.is-running && !root.modpack-updating && root.instance-name != "";
+            clicked => {
+                root.show-launch-menu = false;
+                root.launch-demo-clicked();
             }
         }
     }

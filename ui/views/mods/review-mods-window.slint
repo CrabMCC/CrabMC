@@ -1,7 +1,7 @@
 import { ListView } from "std-widgets.slint";
 import { Theme } from "../../theme.slint";
 import { CrabButton } from "../../components/controls/button.slint";
-import { CrabDialogFrame } from "../../components/layout/dialog-window.slint";
+import { DialogLayout, DialogContent, DialogFooter } from "../../components/layout/dialog-layout.slint";
 
 export struct ReviewItemEntry {
     title: string,
@@ -29,12 +29,23 @@ export component ReviewModsWindow inherits Window {
     callback confirm-install();
     callback cancelled();
 
-    CrabDialogFrame {
+    FocusScope {
         width: parent.width;
         height: parent.height;
-        heading: @tr("Review & Confirm ({0})", root.review-items.length);
-        subtitle: @tr("Review selected items and required dependencies before downloading.");
-        escape-pressed => { root.cancelled(); }
+        key-pressed(ev) => {
+            if (ev.text == Key.Escape) {
+                root.cancelled();
+                return accept;
+            }
+            reject
+        }
+
+        DialogLayout {
+            heading: @tr("Review & Confirm ({0})", root.review-items.length);
+            subtitle: @tr("Review selected items and required dependencies before downloading.");
+
+            DialogContent {
+                content-padding: Theme.space-lg;
 
         Rectangle {
             vertical-stretch: 1;
@@ -128,30 +139,27 @@ export component ReviewModsWindow inherits Window {
             }
         }
 
-        Rectangle {
-            height: 1px;
-            background: Theme.border-subtle;
-        }
-
-        HorizontalLayout {
-            spacing: Theme.space-sm;
-            alignment: end;
-
-            CrabButton {
-                text: @tr("Cancel");
-                icon: Theme.icon-x;
-                has-icon: true;
-                variant: "secondary";
-                clicked => { root.cancelled(); }
             }
 
-            CrabButton {
-                text: @tr("Confirm & Download");
-                icon: Theme.icon-download;
-                has-icon: true;
-                variant: "primary";
-                enabled: !root.is-installing && root.review-items.length > 0;
-                clicked => { root.confirm-install(); }
+            DialogFooter {
+                Rectangle { horizontal-stretch: 1; }
+
+                CrabButton {
+                    text: @tr("Cancel");
+                    icon: Theme.icon-x;
+                    has-icon: true;
+                    variant: "secondary";
+                    clicked => { root.cancelled(); }
+                }
+
+                CrabButton {
+                    text: @tr("Confirm & Download");
+                    icon: Theme.icon-download;
+                    has-icon: true;
+                    variant: "primary";
+                    enabled: !root.is-installing && root.review-items.length > 0;
+                    clicked => { root.confirm-install(); }
+                }
             }
         }
     }

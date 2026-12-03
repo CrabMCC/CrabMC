@@ -1,5 +1,6 @@
 import { Theme } from "../../theme.slint";
 import { CrabButton } from "../../components/controls/button.slint";
+import { DialogLayout, DialogContent, DialogFooter } from "../../components/layout/dialog-layout.slint";
 
 /// Janela independente de aviso de incompatibilidade de Java antes do lançamento.
 export component JavaIncompatibleWindow inherits Window {
@@ -38,9 +39,10 @@ export component JavaIncompatibleWindow inherits Window {
             reject
         }
 
-        VerticalLayout {
-            padding: Theme.space-lg;
-            spacing: Theme.space-md;
+        DialogLayout {
+            DialogContent {
+                content-padding: Theme.space-lg;
+                content-spacing: Theme.space-md;
 
             // Cabeçalho limpo no padrão nativo do Crab Launcher
             HorizontalLayout {
@@ -146,18 +148,22 @@ export component JavaIncompatibleWindow inherits Window {
                 }
             }
 
-            // Rodapé bem distribuído sem estourar a largura da janela
-            HorizontalLayout {
-                spacing: Theme.space-sm;
+            }
 
+            // Rodapé padronizado
+            DialogFooter {
                 CrabButton {
                     text: @tr("Cancel");
+                    icon: Theme.icon-x;
+                    has-icon: true;
                     variant: "ghost";
                     clicked => { root.cancel-clicked(); }
                 }
 
                 CrabButton {
                     text: @tr("Launch Anyway");
+                    icon: Theme.icon-play;
+                    has-icon: true;
                     variant: "secondary";
                     tooltip: @tr("Ignore compatibility warning and launch with current Java");
                     tooltip-above: true;

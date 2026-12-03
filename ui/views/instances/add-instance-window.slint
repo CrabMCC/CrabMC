@@ -1,5 +1,6 @@
 import { ListView, ScrollView } from "std-widgets.slint";
 import { Theme } from "../../theme.slint";
+import { DialogLayout, DialogContent, DialogFooter } from "../../components/layout/dialog-layout.slint";
 import { Strings } from "../../strings.slint";
 import { CrabButton } from "../../components/controls/button.slint";
 import { CrabTextInput } from "../../components/controls/input.slint";
@@ -153,9 +154,28 @@ export component AddInstanceWindow inherits Window {
                 && (root.selected-modloader == 0 || (!root.loader-loading && root.selected-loader-version != ""))
             : root.pack-ready && !root.pack-loading);
 
-    VerticalLayout {
-        padding: Theme.space-sm;
-        spacing: Theme.space-sm;
+    FocusScope {
+        width: parent.width;
+        height: parent.height;
+        key-pressed(ev) => {
+            if (ev.text == Key.Return
+                && !root.is-creating
+                && root.active-source == 0
+                && !root.show-pack-filters
+                && root.instance-name != ""
+                && root.selected-version-id != ""
+                && (root.selected-modloader == 0 || root.selected-loader-version != "")) {
+                root.create-clicked();
+                return accept;
+            }
+            reject
+        }
+    }
+
+    DialogLayout {
+        DialogContent {
+            content-padding: Theme.space-sm;
+            content-spacing: Theme.space-sm;
 
         // 1. Top Section: Preview do ícone à esquerda + Instance Name à direita
         HorizontalLayout {
@@ -1007,6 +1027,21 @@ export component AddInstanceWindow inherits Window {
                                                     }
                                                     root.version-selected(ver.id);
                                                 }
+                                                double-clicked => {
+                                                    if (root.is-creating) {
+                                                        return;
+                                                    }
+                                                    root.selected-version-id = ver.id;
+                                                    if (!root.user-edited-name) {
+                                                        root.instance-name = ver.id;
+                                                    }
+                                                    root.version-selected(ver.id);
+                                                    if (root.active-source == 0
+                                                        && root.instance-name != ""
+                                                        && (root.selected-modloader == 0 || root.selected-loader-version != "")) {
+                                                        root.create-clicked();
+                                                    }
+                                                }
                                             }
 
                                             HorizontalLayout {
@@ -1358,9 +1393,9 @@ export component AddInstanceWindow inherits Window {
             color: Theme.error-text;
             wrap: word-wrap;
         }
-        HorizontalLayout {
-            spacing: Theme.space-sm;
+        }
 
+        DialogFooter {
             Text {
                 text: root.active-source != 0
                     ? (root.is-creating ? @tr("Installing modpack files…") : "")

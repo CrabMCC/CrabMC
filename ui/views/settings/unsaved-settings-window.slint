@@ -1,52 +1,70 @@
 import { Theme } from "../../theme.slint";
 import { CrabButton } from "../../components/controls/button.slint";
-import { CrabDialogFrame } from "../../components/layout/dialog-window.slint";
+import { DialogLayout, DialogContent, DialogFooter } from "../../components/layout/dialog-layout.slint";
 
 export component UnsavedSettingsWindow inherits Window {
     title: @tr("Unsaved Changes — Crab Launcher");
     icon: @image-url("../../../assets/branding/logo-icon.svg");
     default-font-family: Theme.font-family;
     preferred-width: 440px;
-    preferred-height: 200px;
+    preferred-height: 204px;
     min-width: 420px;
-    min-height: 190px;
-    background: Theme.bg-secondary;
+    min-height: 192px;
+    background: Theme.bg-primary;
+
     callback cancel();
     callback discard();
     callback save();
 
-    CrabDialogFrame {
+    FocusScope {
         width: parent.width;
         height: parent.height;
-        heading: @tr("Unsaved changes");
-        subtitle: @tr("Save your changes before closing settings?");
-        escape-pressed => { root.cancel(); }
-        Text {
-            text: @tr("Your settings have pending changes. Closing without saving will discard them.");
-            font-size: Theme.font-sm;
-            color: Theme.text-secondary;
-            wrap: word-wrap;
+        key-pressed(ev) => {
+            if (ev.text == Key.Escape) {
+                root.cancel();
+                return accept;
+            }
+            reject
         }
-        Rectangle { height: 1px; background: Theme.border-subtle; }
-        HorizontalLayout {
-            spacing: Theme.space-sm;
-            alignment: end;
-            CrabButton {
-                text: @tr("Cancel");
-                variant: "ghost";
-                clicked => { root.cancel(); }
+
+        DialogLayout {
+            heading: @tr("Unsaved changes");
+            subtitle: @tr("Save your changes before closing settings?");
+
+            DialogContent {
+                content-padding: Theme.space-lg;
+
+                Text {
+                    text: @tr("Your settings have pending changes. Closing without saving will discard them.");
+                    font-size: Theme.font-sm;
+                    color: Theme.text-secondary;
+                    wrap: word-wrap;
+                }
             }
-            CrabButton {
-                text: @tr("Don't Save");
-                variant: "secondary";
-                clicked => { root.discard(); }
-            }
-            CrabButton {
-                text: @tr("Save");
-                icon: Theme.icon-save;
-                has-icon: true;
-                variant: "primary";
-                clicked => { root.save(); }
+
+            DialogFooter {
+                CrabButton {
+                    text: @tr("Cancel");
+                    icon: Theme.icon-x;
+                    has-icon: true;
+                    variant: "ghost";
+                    clicked => { root.cancel(); }
+                }
+
+                Rectangle { horizontal-stretch: 1; }
+
+                CrabButton {
+                    text: @tr("Don't Save");
+                    variant: "secondary";
+                    clicked => { root.discard(); }
+                }
+                CrabButton {
+                    text: @tr("Save");
+                    icon: Theme.icon-save;
+                    has-icon: true;
+                    variant: "primary";
+                    clicked => { root.save(); }
+                }
             }
         }
     }

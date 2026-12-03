@@ -1,6 +1,7 @@
 import { Theme } from "../../theme.slint";
 import { CrabButton } from "../../components/controls/button.slint";
 import { AccountAvatar } from "../../components/accounts/account-avatar.slint";
+import { DialogLayout, DialogContent, DialogFooter } from "../../components/layout/dialog-layout.slint";
 
 /// Janela dedicada de confirmação para remoção de contas (Offline ou Microsoft).
 export component RemoveAccountWindow inherits Window {
@@ -30,16 +31,12 @@ export component RemoveAccountWindow inherits Window {
             reject
         }
 
-        VerticalLayout {
-            padding: Theme.space-lg;
-            spacing: Theme.space-md;
+        DialogLayout {
+            heading: @tr("Remove Account");
 
-            Text {
-                text: @tr("Remove Account");
-                font-size: Theme.font-lg;
-                font-weight: 600;
-                color: Theme.text-primary;
-            }
+            DialogContent {
+                content-padding: Theme.space-lg;
+                content-spacing: Theme.space-md;
 
             // Cartão resumo da conta (avatar + username + tipo)
             Rectangle {
@@ -94,9 +91,10 @@ export component RemoveAccountWindow inherits Window {
                 vertical-stretch: 1;
             }
 
-            HorizontalLayout {
-                spacing: Theme.space-sm;
-                alignment: end;
+            }
+
+            DialogFooter {
+                Rectangle { horizontal-stretch: 1; }
 
                 CrabButton {
                     text: @tr("Cancel");

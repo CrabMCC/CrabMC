@@ -3,7 +3,7 @@ import { ListView } from "std-widgets.slint";
 import { Theme } from "../../theme.slint";
 import { CrabButton } from "../../components/controls/button.slint";
 import { CrabCheckbox } from "../../components/controls/checkbox.slint";
-import { CrabDialogFrame } from "../../components/layout/dialog-window.slint";
+import { DialogLayout, DialogContent, DialogFooter } from "../../components/layout/dialog-layout.slint";
 
 export struct DependencyIssueItem {
     id: string,
@@ -36,14 +36,25 @@ export component VerifyDependenciesWindow inherits Window {
     callback install-selected();
     callback cancelled();
 
-    CrabDialogFrame {
+    FocusScope {
         width: parent.width;
         height: parent.height;
-        heading: @tr("Verify Dependencies");
-        subtitle: root.is-checking
-            ? "Scanning installed mods for missing or incompatible required dependencies..."
-            : root.status-text;
-        escape-pressed => { root.cancelled(); }
+        key-pressed(ev) => {
+            if (ev.text == Key.Escape) {
+                root.cancelled();
+                return accept;
+            }
+            reject
+        }
+
+        DialogLayout {
+            heading: @tr("Verify Dependencies");
+            subtitle: root.is-checking
+                ? "Scanning installed mods for missing or incompatible required dependencies..."
+                : root.status-text;
+
+            DialogContent {
+                content-padding: Theme.space-lg;
 
         Rectangle {
             vertical-stretch: 1;
@@ -162,30 +173,27 @@ export component VerifyDependenciesWindow inherits Window {
             }
         }
 
-        Rectangle {
-            height: 1px;
-            background: Theme.border-subtle;
-        }
-
-        HorizontalLayout {
-            spacing: Theme.space-sm;
-            alignment: end;
-
-            CrabButton {
-                text: @tr("Close");
-                icon: Theme.icon-x;
-                has-icon: true;
-                variant: "secondary";
-                clicked => { root.cancelled(); }
             }
 
-            CrabButton {
-                text: @tr("Install Selected");
-                icon: Theme.icon-download;
-                has-icon: true;
-                variant: "primary";
-                enabled: !root.is-checking && root.issues.length > 0;
-                clicked => { root.install-selected(); }
+            DialogFooter {
+                Rectangle { horizontal-stretch: 1; }
+
+                CrabButton {
+                    text: @tr("Close");
+                    icon: Theme.icon-x;
+                    has-icon: true;
+                    variant: "secondary";
+                    clicked => { root.cancelled(); }
+                }
+
+                CrabButton {
+                    text: @tr("Install Selected");
+                    icon: Theme.icon-download;
+                    has-icon: true;
+                    variant: "primary";
+                    enabled: !root.is-checking && root.issues.length > 0;
+                    clicked => { root.install-selected(); }
+                }
             }
         }
     }

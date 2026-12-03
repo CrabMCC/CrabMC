@@ -16,6 +16,8 @@ pub struct InstanceGroup {
     pub order: usize,
     #[serde(default)]
     pub collapsed: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub icon_key: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -96,6 +98,7 @@ impl GroupManager {
             name,
             order: groups.len(),
             collapsed: false,
+            icon_key: None,
         };
         groups.push(group.clone());
         self.save(&groups).await?;
@@ -144,6 +147,18 @@ impl GroupManager {
         self.save(&groups).await
     }
 
+    pub async fn set_icon_key(&self, id: &str, icon_key: Option<String>) -> Result<InstanceGroup> {
+        let mut groups = self.load().await;
+        let target = groups
+            .iter_mut()
+            .find(|g| g.id == id)
+            .ok_or_else(|| LauncherError::GroupNotFound(id.to_string()))?;
+        target.icon_key = icon_key.filter(|k| !k.trim().is_empty());
+        let updated = target.clone();
+        self.save(&groups).await?;
+        Ok(updated)
+    }
+
     pub async fn move_group(&self, id: &str, up: bool) -> Result<Vec<InstanceGroup>> {
         let mut groups = self.load().await;
         let Some(pos) = groups.iter().position(|g| g.id == id) else {
@@ -178,4 +193,31 @@ pub fn validate_group_name(raw: &str) -> Result<String> {
         ));
     }
     Ok(trimmed.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn group_custom_icon_persists_and_can_be_removed() {
+        let dir = tempfile::tempdir().unwrap();
+        let manager = GroupManager::new(AppPaths::from_root(dir.path()));
+        let created = manager.create_group("Modpacks").await.unwrap();
+        assert!(created.icon_key.is_none());
+
+        let with_icon = manager
+            .set_icon_key(&created.id, Some("custom-pack.png".to_string()))
+            .await
+            .unwrap();
+        assert_eq!(with_icon.icon_key.as_deref(), Some("custom-pack.png"));
+
+        let reloaded = manager.load().await;
+        assert_eq!(reloaded[0].icon_key.as_deref(), Some("custom-pack.png"));
+
+        let cleared = manager.set_icon_key(&created.id, None).await.unwrap();
+        assert!(cleared.icon_key.is_none());
+        let reloaded_again = manager.load().await;
+        assert!(reloaded_again[0].icon_key.is_none());
+    }
 }

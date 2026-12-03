@@ -276,8 +276,8 @@ export component ContextMenuCheckItem inherits Rectangle {
                     source: Theme.icon-check;
                     width: 11px;
                     height: 11px;
-                    x: 1.5px;
-                    y: 1.5px;
+                    x: (parent.width - self.width) / 2;
+                    y: (parent.height - self.height) / 2;
                     colorize: Theme.text-on-accent;
                 }
             }

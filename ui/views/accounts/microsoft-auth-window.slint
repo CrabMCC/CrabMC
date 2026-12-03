@@ -1,15 +1,17 @@
 import { Theme } from "../../theme.slint";
 import { CrabButton } from "../../components/controls/button.slint";
 import { CrabPanelState } from "../../components/feedback/panel-state.slint";
+import { DialogLayout, DialogContent, DialogFooter } from "../../components/layout/dialog-layout.slint";
 
 export component MicrosoftAuthWindow inherits Window {
     title: @tr("Sign in with Microsoft");
     icon: @image-url("../../../assets/branding/logo-icon.svg");
     default-font-family: Theme.font-family;
+    forward-focus: key-scope;
     preferred-width: 440px;
-    preferred-height: 550px;
+    preferred-height: 455px;
     min-width: 380px;
-    min-height: 520px;
+    min-height: 420px;
     background: Theme.bg-primary;
 
     in property <string> user-code;
@@ -24,9 +26,21 @@ export component MicrosoftAuthWindow inherits Window {
     callback open-browser-clicked(string);
     callback cancel-clicked();
 
-    VerticalLayout {
-        padding: Theme.space-lg;
-        spacing: Theme.space-md;
+    key-scope := FocusScope {
+        width: parent.width;
+        height: parent.height;
+        key-pressed(ev) => {
+            if (ev.text == Key.Escape) {
+                root.cancel-clicked();
+                return accept;
+            }
+            reject
+        }
+
+    DialogLayout {
+        DialogContent {
+            content-padding: Theme.space-lg;
+            content-spacing: Theme.space-md;
 
         HorizontalLayout {
             alignment: center;
@@ -147,27 +161,37 @@ export component MicrosoftAuthWindow inherits Window {
                   }
                 }
 
-                if root.error-message == "" && root.status-message != "": CrabPanelState {
-                    title: root.status-message;
-                    loading: true;
+                if root.error-message == "" && root.user-code == "" && root.status-message != "": Text {
+                    text: root.status-message;
+                    font-size: Theme.font-sm;
+                    color: Theme.text-secondary;
+                    horizontal-alignment: center;
+                    wrap: word-wrap;
+                }
+
+                if root.error-message == "" && root.user-code != "" && root.status-message != "": Text {
+                    text: root.status-message;
+                    font-size: Theme.font-xs;
+                    color: Theme.warning-text;
+                    horizontal-alignment: center;
+                    wrap: word-wrap;
                 }
             }
             }
         }
 
-        Rectangle {
-            height: 1px;
-            background: Theme.border-subtle;
         }
 
-        HorizontalLayout {
-            alignment: end;
+        DialogFooter {
+            Rectangle { horizontal-stretch: 1; }
             CrabButton {
                 text: @tr("Cancel");
                 icon: Theme.icon-x;
                 has-icon: true;
+                variant: "secondary";
                 clicked => { root.cancel-clicked(); }
             }
         }
+    }
     }
 }

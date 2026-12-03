@@ -1,6 +1,6 @@
 import { Theme } from "../../theme.slint";
 import { CrabButton } from "../../components/controls/button.slint";
-import { CrabDialogFrame } from "../../components/layout/dialog-window.slint";
+import { DialogLayout, DialogContent, DialogFooter } from "../../components/layout/dialog-layout.slint";
 
 /// Janela nativa reutilizável de confirmação (exclusões, parada do jogo, etc.).
 export component ConfirmDialogWindow inherits Window {
@@ -8,10 +8,10 @@ export component ConfirmDialogWindow inherits Window {
     icon: @image-url("../../../assets/branding/logo-icon.svg");
     default-font-family: Theme.font-family;
     preferred-width: 400px;
-    preferred-height: 176px;
+    preferred-height: 184px;
     min-width: 360px;
-    min-height: 164px;
-    background: Theme.bg-secondary;
+    min-height: 168px;
+    background: Theme.bg-primary;
 
     in-out property <string> window-title: @tr("Confirm — Crab Launcher");
     in-out property <string> heading: @tr("Confirm Action");
@@ -23,6 +23,8 @@ export component ConfirmDialogWindow inherits Window {
     callback cancelled();
 
     FocusScope {
+        width: parent.width;
+        height: parent.height;
         key-pressed(ev) => {
             if (ev.text == Key.Escape) {
                 root.cancelled();
@@ -35,28 +37,22 @@ export component ConfirmDialogWindow inherits Window {
             reject
         }
 
-        CrabDialogFrame {
-            width: parent.width;
-            height: parent.height;
+        DialogLayout {
             heading: root.heading;
-            escape-pressed => { root.cancelled(); }
 
-            Text {
-                text: root.message;
-                font-size: Theme.font-sm;
-                color: Theme.text-secondary;
-                wrap: word-wrap;
-                vertical-stretch: 1;
+            DialogContent {
+                content-padding: Theme.space-lg;
+
+                Text {
+                    text: root.message;
+                    font-size: Theme.font-sm;
+                    color: Theme.text-secondary;
+                    wrap: word-wrap;
+                    vertical-stretch: 1;
+                }
             }
 
-            Rectangle {
-                height: 1px;
-                background: Theme.border-subtle;
-            }
-
-            HorizontalLayout {
-                spacing: Theme.space-sm;
-
+            DialogFooter {
                 Rectangle { horizontal-stretch: 1; }
 
                 CrabButton {

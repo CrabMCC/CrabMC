@@ -1,5 +1,6 @@
 import { ScrollView } from "std-widgets.slint";
 import { Theme } from "../../theme.slint";
+import { DialogLayout, DialogContent, DialogFooter } from "../../components/layout/dialog-layout.slint";
 import { CrabButton } from "../../components/controls/button.slint";
 
 component AboutDetail inherits HorizontalLayout {
@@ -56,9 +57,10 @@ export component AboutLauncherWindow inherits Window {
             reject
         }
 
-        VerticalLayout {
-            padding: Theme.space-xl;
-            spacing: Theme.space-lg;
+        DialogLayout {
+            DialogContent {
+                content-padding: Theme.space-xl;
+                content-spacing: Theme.space-lg;
 
             if !root.show-credits: ScrollView {
                 vertical-stretch: 1;
@@ -150,10 +152,9 @@ export component AboutLauncherWindow inherits Window {
                 }
             }
 
-            Rectangle { height: 1px; background: Theme.border-subtle; }
+            }
 
-            HorizontalLayout {
-                spacing: Theme.space-sm;
+            DialogFooter {
                 if root.show-credits: CrabButton {
                     text: @tr("Back");
                     icon: Theme.icon-chevron-left;

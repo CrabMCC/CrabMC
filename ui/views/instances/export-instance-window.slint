@@ -1,6 +1,6 @@
 import { ListView } from "std-widgets.slint";
 import { Theme } from "../../theme.slint";
-import { CrabDialogFrame } from "../../components/layout/dialog-window.slint";
+import { DialogLayout, DialogContent, DialogFooter } from "../../components/layout/dialog-layout.slint";
 import { CrabButton } from "../../components/controls/button.slint";
 import { CrabCheckbox } from "../../components/controls/checkbox.slint";
 
@@ -38,10 +38,24 @@ export component ExportInstanceWindow inherits Window {
     callback save-clicked();
     callback cancel-clicked();
 
-    CrabDialogFrame {
-        heading: @tr("Export Instance");
-        subtitle: root.instance-name + " · " + (root.modrinth ? @tr("Modrinth (.mrpack)") : @tr("Crab Launcher (.zip)"));
-        escape-pressed => { if (!root.busy) { root.cancel-clicked(); } }
+    FocusScope {
+        width: parent.width;
+        height: parent.height;
+        key-pressed(ev) => {
+            if (ev.text == Key.Escape && !root.busy) {
+                root.cancel-clicked();
+                return accept;
+            }
+            reject
+        }
+
+        DialogLayout {
+            heading: @tr("Export Instance");
+            subtitle: root.instance-name + " · " + (root.modrinth ? @tr("Modrinth (.mrpack)") : @tr("Crab Launcher (.zip)"));
+
+            DialogContent {
+                content-padding: Theme.space-lg;
+                content-spacing: Theme.space-sm;
 
         Text {
             text: root.modrinth
@@ -192,27 +206,28 @@ export component ExportInstanceWindow inherits Window {
             font-size: Theme.font-xs;
             wrap: word-wrap;
         }
-
-        HorizontalLayout {
-            spacing: Theme.space-sm;
-            alignment: end;
-            CrabButton {
-                text: @tr("Cancel");
-                icon: Theme.icon-x;
-                has-icon: true;
-                horizontal-padding: Theme.space-sm;
-                variant: "secondary";
-                enabled: !root.busy;
-                clicked => { root.cancel-clicked(); }
             }
-            CrabButton {
-                text: @tr("Export");
-                icon: Theme.icon-save;
-                has-icon: true;
-                horizontal-padding: Theme.space-sm;
-                variant: "primary";
-                enabled: root.ready && !root.busy;
-                clicked => { root.save-clicked(); }
+
+            DialogFooter {
+                Rectangle { horizontal-stretch: 1; }
+                CrabButton {
+                    text: @tr("Cancel");
+                    icon: Theme.icon-x;
+                    has-icon: true;
+                    horizontal-padding: Theme.space-sm;
+                    variant: "secondary";
+                    enabled: !root.busy;
+                    clicked => { root.cancel-clicked(); }
+                }
+                CrabButton {
+                    text: @tr("Export");
+                    icon: Theme.icon-save;
+                    has-icon: true;
+                    horizontal-padding: Theme.space-sm;
+                    variant: "primary";
+                    enabled: root.ready && !root.busy;
+                    clicked => { root.save-clicked(); }
+                }
             }
         }
     }

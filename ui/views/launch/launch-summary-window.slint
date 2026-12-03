@@ -1,6 +1,7 @@
 import { ListView } from "std-widgets.slint";
 import { Theme } from "../../theme.slint";
 import { CrabButton } from "../../components/controls/button.slint";
+import { DialogLayout, DialogContent, DialogFooter } from "../../components/layout/dialog-layout.slint";
 
 export struct LaunchSummaryRowItem {
     label: string,
@@ -27,48 +28,15 @@ export component LaunchSummaryWindow inherits Window {
     callback copy-clicked();
     callback close-clicked();
 
-    VerticalLayout {
-        // Cabeçalho
-        Rectangle {
-            height: 48px;
-            background: Theme.bg-secondary;
-
-            HorizontalLayout {
-                padding-left: Theme.space-lg;
-                padding-right: Theme.space-lg;
-                spacing: Theme.space-sm;
-
-                VerticalLayout {
-                    alignment: center;
-                    horizontal-stretch: 1;
-                    spacing: 2px;
-                    Text {
-                        text: @tr("Effective Launch Configuration");
-                        font-size: Theme.font-lg;
-                        font-weight: 600;
-                        color: Theme.text-primary;
-                    }
-                    Text {
-                        text: @tr("Instance: ") + root.instance-name + @tr(" (sensitive credentials are never shown)");
-                        font-size: Theme.font-xs;
-                        color: Theme.text-secondary;
-                    }
-                }
-            }
-
-            Rectangle {
-                y: parent.height - 1px;
-                height: 1px;
-                width: parent.width;
-                background: Theme.border;
-            }
-        }
+    DialogLayout {
+        heading: @tr("Effective Launch Configuration");
+        subtitle: @tr("Instance: ") + root.instance-name + @tr(" (sensitive credentials are never shown)");
+        show-header-divider: true;
 
         // Tabela de configurações efetivas
-        VerticalLayout {
-            vertical-stretch: 1;
-            padding: Theme.space-md;
-            spacing: Theme.space-sm;
+        DialogContent {
+            content-padding: Theme.space-md;
+            content-spacing: Theme.space-sm;
 
             Rectangle {
                 vertical-stretch: 1;
@@ -165,48 +133,30 @@ export component LaunchSummaryWindow inherits Window {
             }
         }
 
-        // Rodapé
-        Rectangle {
-            height: 46px;
-            background: Theme.bg-secondary;
-
-            Rectangle {
-                y: 0px;
-                height: 1px;
-                width: parent.width;
-                background: Theme.border;
+        // Rodapé padronizado
+        DialogFooter {
+            Text {
+                text: root.copy-feedback;
+                font-size: Theme.font-xs;
+                color: Theme.success;
+                horizontal-stretch: 1;
+                vertical-alignment: center;
             }
 
-            HorizontalLayout {
-                padding-left: Theme.space-lg;
-                padding-right: Theme.space-lg;
-                spacing: Theme.space-sm;
+            CrabButton {
+                text: @tr("Copy Launch Configuration");
+                icon: Theme.icon-copy;
+                has-icon: true;
+                variant: "secondary";
+                clicked => { root.copy-clicked(); }
+            }
 
-                Text {
-                    text: root.copy-feedback;
-                    font-size: Theme.font-xs;
-                    color: Theme.success;
-                    horizontal-stretch: 1;
-                    vertical-alignment: center;
-                }
-
-                CrabButton {
-                    text: @tr("Copy Launch Configuration");
-                    icon: Theme.icon-copy;
-                    has-icon: true;
-                    variant: "secondary";
-                    y: (parent.height - self.height) / 2;
-                    clicked => { root.copy-clicked(); }
-                }
-
-                CrabButton {
-                    text: @tr("Close");
-                    icon: Theme.icon-x;
-                    has-icon: true;
-                    variant: "primary";
-                    y: (parent.height - self.height) / 2;
-                    clicked => { root.close-clicked(); }
-                }
+            CrabButton {
+                text: @tr("Close");
+                icon: Theme.icon-x;
+                has-icon: true;
+                variant: "primary";
+                clicked => { root.close-clicked(); }
             }
         }
     }

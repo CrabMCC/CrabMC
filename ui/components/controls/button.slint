@@ -27,7 +27,7 @@ export component CrabButton inherits Rectangle {
     callback clicked();
     callback right-clicked(length, length);
 
-    height: Theme.button-height;
+    height: Theme.control-height;
     horizontal-stretch: root.full-width ? 1 : 0;
     border-radius: Theme.radius-sm;
     border-width: (root.is-ghost || root.is-flat-danger) ? 0px : 1px;

@@ -1,0 +1,9 @@
+{
+  "id": "builtin-legacy",
+  "name": "Legacy (Java 7–8)",
+  "description": "Conservative garbage collection tuning for classic Minecraft versions running on Java 7 or Java 8.",
+  "min_java": 7,
+  "max_java": 8,
+  "jvm_args": "-XX:+UseConcMarkSweepGC -XX:+CMSIncrementalMode -XX:-UseAdaptiveSizePolicy -Xmn128M",
+  "builtin": true
+}

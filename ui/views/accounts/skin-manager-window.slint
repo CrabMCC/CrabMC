@@ -1,5 +1,6 @@
 import { ListView } from "std-widgets.slint";
 import { Theme } from "../../theme.slint";
+import { DialogLayout, DialogContent, DialogFooter } from "../../components/layout/dialog-layout.slint";
 import { CrabButton } from "../../components/controls/button.slint";
 import { CrabRadioButton } from "../../components/controls/radio.slint";
 import { CrabTextInput } from "../../components/controls/input.slint";
@@ -131,13 +132,15 @@ export component SkinManagerWindow inherits Window {
         }
     }
 
-    VerticalLayout {
-        padding: Theme.space-lg;
-        spacing: Theme.space-md;
+    DialogLayout {
+        DialogContent {
+            content-padding: Theme.space-lg;
+            content-spacing: Theme.space-md;
 
         // Main two-column area (full window height, no redundant internal header)
         HorizontalLayout {
             vertical-stretch: 1;
+            min-height: 0px;
             spacing: Theme.space-lg;
 
             // LEFT PANEL: 3D preview, model selection, capes & elytra
@@ -1045,17 +1048,21 @@ export component SkinManagerWindow inherits Window {
             }
         }
 
-        // Divider + Footer
-        Rectangle {
-            height: 1px;
-            background: Theme.border;
         }
 
-        HorizontalLayout {
-            spacing: Theme.space-sm;
-
+        DialogFooter {
             Rectangle {
                 horizontal-stretch: 1;
+            }
+
+            CrabButton {
+                text: @tr("Close");
+                icon: Theme.icon-x;
+                has-icon: true;
+                variant: "secondary";
+                clicked => {
+                    root.close-clicked();
+                }
             }
 
             CrabButton {
@@ -1066,16 +1073,6 @@ export component SkinManagerWindow inherits Window {
                 enabled: !root.busy && root.can-apply-skin;
                 clicked => {
                     root.apply-skin-clicked();
-                }
-            }
-
-            CrabButton {
-                text: @tr("Close");
-                icon: Theme.icon-x;
-                has-icon: true;
-                variant: "secondary";
-                clicked => {
-                    root.close-clicked();
                 }
             }
         }

@@ -1,5 +1,6 @@
 import { ListView } from "std-widgets.slint";
 import { Theme } from "../../theme.slint";
+import { DialogLayout, DialogContent, DialogFooter } from "../../components/layout/dialog-layout.slint";
 import { CrabButton } from "../../components/controls/button.slint";
 import { CrabTextInput } from "../../components/controls/input.slint";
 import { JavaRuntimeItem } from "../settings/settings-window.slint";
@@ -27,14 +28,35 @@ export component SelectJavaWindow inherits Window {
     callback select-clicked(string);
     callback cancel-clicked();
 
-    VerticalLayout {
-        padding: Theme.space-lg;
-        spacing: Theme.space-md;
+    FocusScope {
+        width: parent.width;
+        height: parent.height;
+        key-pressed(ev) => {
+            if (ev.text == Key.Escape) {
+                root.cancel-clicked();
+                return accept;
+            }
+            if (ev.text == Key.Return
+                && !search-input.input-focused
+                && root.selected-path != ""
+                && !root.is-saving
+                && !root.is-scanning) {
+                root.select-clicked(root.selected-path);
+                return accept;
+            }
+            reject
+        }
+    }
+
+    DialogLayout {
+        DialogContent {
+            content-padding: Theme.space-lg;
+            content-spacing: Theme.space-md;
 
         HorizontalLayout {
             spacing: Theme.space-sm;
 
-            CrabTextInput {
+            search-input := CrabTextInput {
                 horizontal-stretch: 1;
                 text <=> root.search-query;
                 placeholder: @tr("Search detected Java runtimes...");
@@ -184,9 +206,10 @@ export component SelectJavaWindow inherits Window {
             }
         }
 
-        HorizontalLayout {
-            spacing: Theme.space-sm;
-            alignment: end;
+        }
+
+        DialogFooter {
+            Rectangle { horizontal-stretch: 1; }
 
             CrabButton {
                 text: @tr("Cancel");
