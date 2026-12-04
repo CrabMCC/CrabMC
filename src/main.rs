@@ -41,6 +41,7 @@ fn main() {
     }
 
     startup_diagnostics::init_logging();
+    select_default_renderer(started_at);
 
     let t_rt = std::time::Instant::now();
     let worker_threads = std::thread::available_parallelism()
@@ -63,5 +64,48 @@ fn main() {
     if let Err(err) = app::run(runtime.handle().clone(), started_at) {
         error!("Application error: {err}");
         std::process::exit(1);
+    }
+}
+
+/// Seleciona `winit-software` como renderizador padrão (Windows e Linux) antes da criação
+/// de qualquer componente ou janela Slint, preservando o override explícito via `SLINT_BACKEND`
+/// (por exemplo `SLINT_BACKEND=winit-femtovg`).
+fn select_default_renderer(started_at: std::time::Instant) {
+    let t_sel = std::time::Instant::now();
+    let env_override = std::env::var("SLINT_BACKEND")
+        .ok()
+        .map(|v| v.trim().to_string())
+        .filter(|v| !v.is_empty());
+
+    if let Some(requested) = env_override {
+        tracing::info!(
+            "[startup] +{:>5}ms | step={:>4}ms | slint_renderer (backend={}, source=SLINT_BACKEND)",
+            started_at.elapsed().as_millis(),
+            t_sel.elapsed().as_millis(),
+            requested
+        );
+        return;
+    }
+
+    match slint::BackendSelector::new()
+        .backend_name("winit".into())
+        .renderer_name("software".into())
+        .select()
+    {
+        Ok(()) => {
+            tracing::info!(
+                "[startup] +{:>5}ms | step={:>4}ms | slint_renderer (backend=winit-software, source=default)",
+                started_at.elapsed().as_millis(),
+                t_sel.elapsed().as_millis()
+            );
+        }
+        Err(err) => {
+            tracing::warn!(
+                "[startup] +{:>5}ms | step={:>4}ms | slint_renderer fallback (requested=winit-software, error={})",
+                started_at.elapsed().as_millis(),
+                t_sel.elapsed().as_millis(),
+                err
+            );
+        }
     }
 }

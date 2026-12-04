@@ -25,6 +25,11 @@
   </provides>
   <content_rating type="oars-1.1" />
   <releases>
+    <release version="0.1.8" date="2026-12-04" type="development">
+      <description>
+        <p>Default winit-software renderer on Windows and Linux with SLINT_BACKEND override support, Appearance and Screenshots refinements, and instance drag-and-drop snap animation.</p>
+      </description>
+    </release>
     <release version="0.1.0" date="2026-11-28" type="development">
       <description>
         <p>Initial public alpha pre-release with Windows and Linux x86_64 builds.</p>

@@ -155,8 +155,6 @@ jobs:
           XDG_CONFIG_HOME="${TEST_TAR}/xdg-config" \
           XDG_DATA_HOME="${TEST_TAR}/xdg-data" \
           XDG_CACHE_HOME="${TEST_TAR}/xdg-cache" \
-          LIBGL_ALWAYS_SOFTWARE=1 \
-          SLINT_BACKEND=winit-software \
           xvfb-run -a "${BIN}" >"${TEST_TAR}/startup.log" 2>&1 &
           APP_PID=$!
           sleep 4
@@ -168,6 +166,7 @@ jobs:
           kill "${APP_PID}" 2>/dev/null || true
           wait "${APP_PID}" 2>/dev/null || true
           cat "${TEST_TAR}/startup.log"
+          grep -q 'slint_renderer (backend=winit-software, source=default)' "${TEST_TAR}/startup.log"
           test -f "${TEST_TAR}/xdg-config/crab/config.json"
           grep -q '"completed": false' "${TEST_TAR}/xdg-config/crab/config.json"
 
@@ -182,8 +181,6 @@ jobs:
           XDG_CONFIG_HOME="${TEST_APP}/xdg-config" \
           XDG_DATA_HOME="${TEST_APP}/xdg-data" \
           XDG_CACHE_HOME="${TEST_APP}/xdg-cache" \
-          LIBGL_ALWAYS_SOFTWARE=1 \
-          SLINT_BACKEND=winit-software \
           xvfb-run -a "${APPIMAGE}" >"${TEST_APP}/startup.log" 2>&1 &
           APP_PID=$!
           sleep 4
@@ -195,6 +192,7 @@ jobs:
           kill "${APP_PID}" 2>/dev/null || true
           wait "${APP_PID}" 2>/dev/null || true
           cat "${TEST_APP}/startup.log"
+          grep -q 'slint_renderer (backend=winit-software, source=default)' "${TEST_APP}/startup.log"
           test -f "${TEST_APP}/xdg-config/crab/config.json"
           grep -q '"completed": false' "${TEST_APP}/xdg-config/crab/config.json"
           if test -f "${TEST_APP}/xdg-data/applications/org.crablauncher.Crab.desktop"; then
@@ -329,7 +327,7 @@ jobs:
             throw "Unexpected portable --version output: '$verOut'"
           }
 
-          $env:SLINT_BACKEND = "winit-software"
+          Remove-Item Env:SLINT_BACKEND -ErrorAction SilentlyContinue
           $portableErr = Join-Path $portableTest "portable-stderr.log"
           $portableOut = Join-Path $portableTest "portable-stdout.log"
           $proc = Start-Process -FilePath $portableExe -WorkingDirectory $portableDir -PassThru -RedirectStandardOutput $portableOut -RedirectStandardError $portableErr
