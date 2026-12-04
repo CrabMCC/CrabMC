@@ -9,6 +9,7 @@ import { CrabDropdown, DropdownOption } from "../../components/controls/dropdown
 import { NavigationItem } from "../../components/navigation/navigation-item.slint";
 import { DescriptionBlockItem, FilterOptionItem } from "../mods/download-mods-window.slint";
 import { CrabPanelState } from "../../components/feedback/panel-state.slint";
+import { CrabErrorBanner } from "../../components/feedback/error-banner.slint";
 
 export struct VersionItem {
     id: string,
@@ -119,7 +120,8 @@ export component AddInstanceWindow inherits Window {
     in property <bool> is-loading: false;
     in property <bool> is-creating: false;
     in property <string> notice-message: "";
-    in property <string> error-message: "";
+    in-out property <string> error-message: "";
+    in-out property <string> error-details: "";
 
     // Modloader Selection (0=Vanilla, 1=Fabric, 2=Forge, 3=NeoForge)
     in-out property <int> selected-modloader: 0;
@@ -138,6 +140,7 @@ export component AddInstanceWindow inherits Window {
     callback refresh-versions();
     callback create-clicked();
     callback cancel-clicked();
+    callback copy-error-details(string);
 
     private property <string> modloader-name:
         root.selected-modloader == 1 ? "Fabric"
@@ -1368,31 +1371,14 @@ export component AddInstanceWindow inherits Window {
             }
         }
 
-        if root.error-message != "": Rectangle {
-            height: 30px;
-            border-radius: Theme.radius-sm;
-            background: Theme.error-bg;
-            border-width: 1px;
-            border-color: Theme.error-border;
-
-            HorizontalLayout {
-                padding-left: Theme.space-sm;
-                padding-right: Theme.space-sm;
-                Text {
-                    text: root.error-message;
-                    font-size: Theme.font-xs;
-                    color: Theme.error-text;
-                    vertical-alignment: center;
-                    overflow: elide;
-                }
+        CrabErrorBanner {
+            message: root.error-message;
+            details: root.error-details;
+            copy-details(text) => { root.copy-error-details(text); }
+            dismissed => {
+                root.error-message = "";
+                root.error-details = "";
             }
-        }
-
-        // 3. Footer
-        if root.active-source != 0 && root.error-message != "": Text {
-            text: root.error-message;
-            color: Theme.error-text;
-            wrap: word-wrap;
         }
         }
 

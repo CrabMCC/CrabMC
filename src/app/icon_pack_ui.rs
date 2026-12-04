@@ -22,6 +22,10 @@ const PREVIEW_ICON_KEYS: &[&str] = &[
     "trash",
 ];
 
+/// Limite máximo de ícones SVG decodificados mantidos em cache (~2 packs completos).
+/// Evita crescimento ilimitado ao alternar ou pré-visualizar múltiplos icon packs.
+const MAX_ICON_CACHE_ENTRIES: usize = 84;
+
 fn load_cached_icon(pack_id: &str, icon_key: &str, user_dir: &Path) -> Option<slint::Image> {
     let cache_key = (pack_id.to_string(), icon_key.to_string());
     if let Some(img) = ICON_IMAGE_CACHE.with(|c| c.borrow().get(&cache_key).cloned()) {
@@ -30,7 +34,14 @@ fn load_cached_icon(pack_id: &str, icon_key: &str, user_dir: &Path) -> Option<sl
     let bytes = load_icon_svg_bytes(pack_id, icon_key, user_dir)?;
     let img = slint::Image::load_from_svg_data(&bytes).ok()?;
     ICON_IMAGE_CACHE.with(|c| {
-        c.borrow_mut().insert(cache_key, img.clone());
+        let mut map = c.borrow_mut();
+        if map.len() >= MAX_ICON_CACHE_ENTRIES {
+            map.retain(|(cached_pack, _), _| cached_pack == pack_id);
+            if map.len() >= MAX_ICON_CACHE_ENTRIES {
+                map.clear();
+            }
+        }
+        map.insert(cache_key, img.clone());
     });
     Some(img)
 }

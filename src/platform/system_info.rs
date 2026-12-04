@@ -1,19 +1,24 @@
 use crate::core::tweaks::model::SystemCapabilities;
+use std::sync::OnceLock;
 
 /// Detecta a quantidade aproximada de memória RAM física total do sistema em MiB.
+/// O valor é cacheado em processo pois a RAM física instalada não muda em tempo de execução.
 pub fn detect_system_memory_mib() -> Option<u64> {
-    #[cfg(target_os = "linux")]
-    {
-        read_proc_meminfo_mib("MemTotal:")
-    }
-    #[cfg(target_os = "windows")]
-    {
-        crate::platform::windows::detect_windows_memory_mib().map(|(total, _)| total)
-    }
-    #[cfg(not(any(target_os = "linux", target_os = "windows")))]
-    {
-        None
-    }
+    static TOTAL_MIB: OnceLock<Option<u64>> = OnceLock::new();
+    *TOTAL_MIB.get_or_init(|| {
+        #[cfg(target_os = "linux")]
+        {
+            read_proc_meminfo_mib("MemTotal:")
+        }
+        #[cfg(target_os = "windows")]
+        {
+            crate::platform::windows::detect_windows_memory_mib().map(|(total, _)| total)
+        }
+        #[cfg(not(any(target_os = "linux", target_os = "windows")))]
+        {
+            None
+        }
+    })
 }
 
 /// Detecta a memória RAM disponível do sistema em MiB.

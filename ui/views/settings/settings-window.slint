@@ -229,14 +229,21 @@ export component SettingsWindow inherits Window {
     in-out property <string> proxy-host: "";
     in-out property <string> proxy-port: "8080";
 
-    // Appearance / Themes + Instance Grid
+    // Appearance / Themes + Icons + Fonts + Instance Grid
     in property <[ThemeItem]> themes: [];
+    in property <[DropdownOption]> theme-dropdown-options: [];
+    in property <string> active-theme-label: "";
     in-out property <string> selected-theme-id: "crab-dark";
+    in property <[DropdownOption]> icon-pack-dropdown-options: [];
+    in property <string> active-icon-pack-label: "";
+    in property <[DropdownOption]> font-dropdown-options: [];
+    in property <string> active-font-label: "";
     in-out property <int> grid-icon-size: 1; // 0=Small, 1=Medium, 2=Large
     in-out property <int> grid-spacing: 1; // 0=Compact, 1=Normal, 2=Spacious
     in-out property <bool> grid-show-name: true;
     in-out property <bool> grid-show-version: false;
     in-out property <bool> grid-show-modloader: false;
+    in-out property <bool> hide-sidebar-version-and-modloader: false;
     in-out property <int> grid-sort-by: 1; // 0=Name, 1=Creation Date, 2=Last Played, 3=Manual Order
     in-out property <bool> use-native-window-decorations;
     in property <bool> custom-titlebar-supported;
@@ -250,6 +257,7 @@ export component SettingsWindow inherits Window {
 
     // Callbacks
     callback language-selected(string);
+    callback import-font-clicked();
     callback run-setup-again-clicked();
     callback java-provider-selected(string);
     callback auto-detect-java();
@@ -366,7 +374,8 @@ export component SettingsWindow inherits Window {
                                 : root.active-tab == 2 ? 1
                                 : root.active-tab == 3 ? 2
                                 : root.active-tab == 6 ? 3
-                                : 6;
+                                : 0;
+                            if (root.active-tab == 5) { root.refresh-icon-packs-clicked(); }
                             if (root.active-tab == 6) { root.refresh-accounts-clicked(); }
                             return accept;
                         } else if (ev.delta-y < 0px) {
@@ -377,8 +386,8 @@ export component SettingsWindow inherits Window {
                                 : root.active-tab == 1 ? 2
                                 : root.active-tab == 2 ? 3
                                 : root.active-tab == 3 ? 6
-                                : root.active-tab == 6 ? 4
-                                : 4;
+                                : 6;
+                            if (root.active-tab == 5) { root.refresh-icon-packs-clicked(); }
                             if (root.active-tab == 6) { root.refresh-accounts-clicked(); }
                             return accept;
                         }
@@ -408,7 +417,10 @@ export component SettingsWindow inherits Window {
                         label: @tr("Appearance");
                         icon: Theme.icon-layers;
                         selected: root.active-tab == 5;
-                        clicked => { root.active-tab = 5; }
+                        clicked => {
+                            root.active-tab = 5;
+                            root.refresh-icon-packs-clicked();
+                        }
                     }
 
                     NavigationItem {
@@ -440,13 +452,6 @@ export component SettingsWindow inherits Window {
                             root.active-tab = 6;
                             root.refresh-accounts-clicked();
                         }
-                    }
-
-                    NavigationItem {
-                        label: @tr("About");
-                        icon: Theme.icon-info;
-                        selected: root.active-tab == 4;
-                        clicked => { root.active-tab = 4; }
                     }
 
                     Rectangle {
@@ -525,17 +530,17 @@ export component SettingsWindow inherits Window {
                             CrabRadioButton {
                                 label: @tr("Ask what to do");
                                 selected: root.rename-folder-policy == 0;
-                                clicked => { root.rename-folder-policy = 0; root.has-unsaved-changes = true; }
+                                clicked => { root.rename-folder-policy = 0; root.has-unsaved-changes = true; root.save-clicked(); }
                             }
                             CrabRadioButton {
                                 label: @tr("Always rename the folder");
                                 selected: root.rename-folder-policy == 1;
-                                clicked => { root.rename-folder-policy = 1; root.has-unsaved-changes = true; }
+                                clicked => { root.rename-folder-policy = 1; root.has-unsaved-changes = true; root.save-clicked(); }
                             }
                             CrabRadioButton {
                                 label: @tr("Never rename the folder");
                                 selected: root.rename-folder-policy == 2;
-                                clicked => { root.rename-folder-policy = 2; root.has-unsaved-changes = true; }
+                                clicked => { root.rename-folder-policy = 2; root.has-unsaved-changes = true; root.save-clicked(); }
                             }
                         }
 
@@ -2023,522 +2028,189 @@ export component SettingsWindow inherits Window {
                     }
                 }
 
-                // 5: Appearance (dividida em 2 sub-abas: Themes | Instance Grid)
-                if root.active-tab == 5: VerticalLayout {
+                // 5: Appearance (página unificada: Theme, Icons, Fonts e demais preferências)
+                if root.active-tab == 5: Flickable {
                     width: parent.width;
                     height: parent.height;
-                    padding: Theme.space-lg;
-                    spacing: Theme.space-md;
+                    content-width: self.width;
+                    content-height: appearance-unified.preferred-height + 24px;
 
-                    Text {
-                        text: @tr("Appearance");
-                        font-size: Theme.font-xl;
-                        font-weight: 600;
-                        color: Theme.text-primary;
-                    }
+                    appearance-unified := VerticalLayout {
+                        width: parent.width;
+                        padding: Theme.space-lg;
+                        spacing: Theme.space-md;
+                        alignment: start;
 
-                    Rectangle {
-                        height: Theme.button-height;
-                        background: transparent;
-
-                        TouchArea {
-                            scroll-event(ev) => {
-                                if (ev.delta-y > 0px) {
-                                    root.appearance-subtab = max(0, root.appearance-subtab - 1);
-                                    if (root.appearance-subtab == 1) { root.refresh-icon-packs-clicked(); }
-                                    return accept;
-                                } else if (ev.delta-y < 0px) {
-                                    root.appearance-subtab = min(3, root.appearance-subtab + 1);
-                                    if (root.appearance-subtab == 1) { root.refresh-icon-packs-clicked(); }
-                                    return accept;
-                                }
-                                reject
-                            }
+                        Text {
+                            text: @tr("Appearance");
+                            font-size: Theme.font-xl;
+                            font-weight: 600;
+                            color: Theme.text-primary;
                         }
 
-                        HorizontalLayout {
-                            spacing: 4px;
-                            alignment: start;
+                        // 1. Theme (sem preview de paleta de cores)
+                        SettingsSection {
+                            title: @tr("Theme");
 
-                            CrabButton {
-                                text: @tr("Themes");
-                                icon: Theme.icon-palette;
-                                has-icon: true;
-                                variant: root.appearance-subtab == 0 ? "primary" : "secondary";
-                                clicked => { root.appearance-subtab = 0; }
-                            }
-                            CrabButton {
-                                text: @tr("Icons");
-                                icon: Theme.icon-cube;
-                                has-icon: true;
-                                variant: root.appearance-subtab == 1 ? "primary" : "secondary";
-                                clicked => {
-                                    root.appearance-subtab = 1;
-                                    root.refresh-icon-packs-clicked();
-                                }
-                            }
-                            CrabButton {
-                                text: @tr("Fonts");
-                                icon: Theme.icon-file-text;
-                                has-icon: true;
-                                variant: root.appearance-subtab == 2 ? "primary" : "secondary";
-                                clicked => { root.appearance-subtab = 2; }
-                            }
-                            CrabButton {
-                                text: @tr("Other");
-                                icon: Theme.icon-sliders-horizontal;
-                                has-icon: true;
-                                variant: root.appearance-subtab == 3 ? "primary" : "secondary";
-                                clicked => { root.appearance-subtab = 3; }
-                            }
-                        }
-                    }
-
-                    // Sub-aba 0: Themes (aplicação instantânea ao clicar; toolbar única acima da lista)
-                    if root.appearance-subtab == 0: VerticalLayout {
-                        vertical-stretch: 1;
-                        horizontal-stretch: 1;
-                        spacing: Theme.space-sm;
-
-                        Rectangle {
-                            vertical-stretch: 1;
-                            horizontal-stretch: 1;
-                            border-radius: Theme.radius-md + 2px;
-                            background: Theme.bg-secondary;
-                            border-width: 1px;
-                            border-color: Theme.border;
-                            clip: true;
-
-                            ListView {
-                                width: parent.width;
-                                height: parent.height;
-
-                                for th in root.themes: Rectangle {
-                                    height: 48px;
-                                    background: th.is-active
-                                        ? Theme.accent-muted
-                                        : th-touch.has-hover ? Theme.bg-interactive : transparent;
-
-                                    th-touch := TouchArea {
-                                        mouse-cursor: pointer;
-                                        clicked => {
-                                            root.selected-theme-id = th.id;
-                                            root.apply-theme-clicked(th.id);
-                                        }
-                                    }
-
-                                    if th.is-active: Rectangle {
-                                        x: 0px;
-                                        y: (parent.height - 22px) / 2;
-                                        width: 3px;
-                                        height: 22px;
-                                        border-radius: 2px;
-                                        background: Theme.accent;
-                                    }
-
-                                    HorizontalLayout {
-                                        padding-left: 16px;
-                                        padding-right: 16px;
-                                        spacing: Theme.space-sm;
-
-                                        VerticalLayout {
-                                            horizontal-stretch: 1;
-                                            alignment: center;
-                                            spacing: 2px;
-
-                                            HorizontalLayout {
-                                                spacing: 6px;
-                                                alignment: start;
-
-                                                Text {
-                                                    text: th.name;
-                                                    overflow: elide;
-                                                    font-size: Theme.font-md;
-                                                    font-weight: th.is-active ? 600 : 500;
-                                                    color: th.is-active ? Theme.accent : Theme.text-primary;
-                                                    vertical-alignment: center;
-                                                }
-                                                if th.is-active: VerticalLayout {
-                                                    alignment: center;
-                                                    Image {
-                                                        source: Theme.icon-check;
-                                                        width: 14px;
-                                                        height: 14px;
-                                                        colorize: Theme.accent;
-                                                    }
-                                                }
-                                            }
-                                            if th.description != "" || th.author != "": Text {
-                                                text: th.description == ""
-                                                    ? th.author + " v" + th.version
-                                                    : th.author != "" ? th.description + " — " + th.author + " v" + th.version : th.description;
-                                                font-size: Theme.font-xs;
-                                                color: Theme.text-secondary;
-                                                overflow: elide;
-                                            }
-                                        }
-
-                                        // Paleta visual de 6 amostras obtidas dos tokens resolvidos do tema
-                                        HorizontalLayout {
-                                            spacing: 4px;
-                                            horizontal-stretch: 0;
-                                            alignment: center;
-
-                                            for swatch in [
-                                                th.swatch-bg,
-                                                th.swatch-surface,
-                                                th.swatch-border,
-                                                th.swatch-accent,
-                                                th.swatch-text,
-                                                th.swatch-text-sec,
-                                            ]: VerticalLayout {
-                                                alignment: center;
-                                                Rectangle {
-                                                    width: 15px;
-                                                    height: 15px;
-                                                    border-radius: 3px;
-                                                    background: swatch;
-                                                    border-width: 1px;
-                                                    border-color: Theme.border;
-                                                }
-                                            }
-                                        }
-
-                                        Text {
-                                            text: th.is-builtin ? @tr("Official") : @tr("Custom");
-                                            font-size: Theme.font-xs;
-                                            color: Theme.text-secondary;
-                                            width: 68px;
-                                            overflow: elide;
-                                            horizontal-alignment: right;
-                                            vertical-alignment: center;
-                                        }
-                                    }
-
-                                    Rectangle {
-                                        y: parent.height - 1px;
-                                        height: 1px;
-                                        width: parent.width;
-                                        background: Theme.border-subtle;
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    // Sub-aba 1: Instance Grid (rolável e ocupando 100% da largura)
-                    // Sub-aba 1: Icons (pacotes oficiais Lucide / Lucide Dark + importação + Preview no hover)
-                    if root.appearance-subtab == 1: VerticalLayout {
-                        vertical-stretch: 1;
-                        horizontal-stretch: 1;
-                        spacing: Theme.space-sm;
-
-                        // Lista de pacotes de ícones (clique aplica imediatamente; hover apenas atualiza o preview)
-                        Rectangle {
-                            vertical-stretch: 1;
-                            border-radius: Theme.radius-md + 2px;
-                            background: Theme.bg-secondary;
-                            border-width: 1px;
-                            border-color: Theme.border;
-                            clip: true;
-
-                            ListView {
-                                for pk in root.icon-packs: Rectangle {
-                                    height: 48px;
-                                    background: pk.is-active
-                                        ? Theme.accent-muted
-                                        : pk-touch.has-hover ? Theme.bg-interactive : transparent;
-
-                                    pk-touch := TouchArea {
-                                        mouse-cursor: pointer;
-                                        clicked => {
-                                            root.active-icon-pack-id = pk.id;
-                                            root.icon-pack-selected(pk.id);
-                                            root.icon-pack-preview-requested(pk.id);
-                                        }
-                                        changed has-hover => {
-                                            if (self.has-hover) {
-                                                root.hovered-icon-pack-id = pk.id;
-                                                root.icon-pack-preview-requested(pk.id);
-                                            } else if (root.hovered-icon-pack-id == pk.id) {
-                                                root.hovered-icon-pack-id = "";
-                                                root.icon-pack-preview-requested(root.active-icon-pack-id);
-                                            }
-                                        }
-                                    }
-
-                                    if pk.is-active: Rectangle {
-                                        x: 0px;
-                                        y: (parent.height - 22px) / 2;
-                                        width: 3px;
-                                        height: 22px;
-                                        border-radius: 2px;
-                                        background: Theme.accent;
-                                    }
-
-                                    HorizontalLayout {
-                                        padding-left: 16px;
-                                        padding-right: 16px;
-                                        spacing: Theme.space-sm;
-
-                                        VerticalLayout {
-                                            horizontal-stretch: 1;
-                                            alignment: center;
-                                            HorizontalLayout {
-                                                spacing: 6px;
-                                                alignment: start;
-
-                                                Text {
-                                                    text: pk.name;
-                                                    overflow: elide;
-                                                    font-size: Theme.font-md;
-                                                    font-weight: pk.is-active ? 600 : 500;
-                                                    color: pk.is-active ? Theme.accent : Theme.text-primary;
-                                                    vertical-alignment: center;
-                                                }
-                                                if pk.is-active: VerticalLayout {
-                                                    alignment: center;
-                                                    Image {
-                                                        source: Theme.icon-check;
-                                                        width: 14px;
-                                                        height: 14px;
-                                                        colorize: Theme.accent;
-                                                    }
-                                                }
-                                            }
-                                        }
-
-                                        Text {
-                                            text: pk.author;
-                                            font-size: Theme.font-xs;
-                                            color: Theme.text-secondary;
-                                            max-width: parent.width * 0.45;
-                                            overflow: elide;
-                                            horizontal-alignment: right;
-                                            vertical-alignment: center;
-                                        }
-                                    }
-
-                                    Rectangle {
-                                        y: parent.height - 1px;
-                                        height: 1px;
-                                        width: parent.width;
-                                        background: Theme.border-subtle;
-                                    }
-                                }
-                            }
-                        }
-
-                        // Painel de Preview abaixo da lista (exibe amostra do pacote sob o mouse ou do ativo)
-                        Rectangle {
-                            height: 92px;
-                            vertical-stretch: 0;
-                            border-radius: Theme.radius-md + 2px;
-                            background: Theme.bg-secondary;
-                            border-width: 1px;
-                            border-color: Theme.border;
-
-                            VerticalLayout {
-                                padding: Theme.space-md;
+                            HorizontalLayout {
                                 spacing: Theme.space-sm;
 
-                                HorizontalLayout {
-                                    alignment: space-between;
-                                    Text {
-                                        text: @tr("Icon Preview — ") + (
-                                            root.preview-pack-id == "lucide-dark" ? "Lucide Dark"
-                                            : root.preview-pack-id == "lucide" ? "Lucide"
-                                            : root.preview-pack-id == "phosphor-fill" ? "Phosphor (Fill)"
-                                            : root.preview-pack-id == "tabler" ? "Tabler"
-                                            : root.preview-pack-id == "fluent-system" ? "Fluent System"
-                                            : root.preview-pack-id
-                                        );
-                                        font-size: Theme.font-xs;
-                                        font-weight: 600;
-                                        color: Theme.text-secondary;
-                                    }
-                                    if root.hovered-icon-pack-id != "" && root.hovered-icon-pack-id != root.active-icon-pack-id: Text {
-                                        text: @tr("Hover preview (click to apply)");
-                                        font-size: Theme.font-xs;
-                                        color: Theme.accent;
+                                CrabDropdown {
+                                    window-width: root.width;
+                                    window-height: root.height;
+                                    min-width: 280px;
+                                    horizontal-stretch: 1;
+                                    show-scroll-arrows: true;
+                                    options: root.theme-dropdown-options;
+                                    selected-id: root.selected-theme-id;
+                                    selected-label: root.active-theme-label;
+                                    selected(id) => {
+                                        root.selected-theme-id = id;
+                                        root.apply-theme-clicked(id);
                                     }
                                 }
 
+                                CrabButton {
+                                    horizontal-stretch: 0;
+                                    text: @tr("Import");
+                                    icon: Theme.icon-plus;
+                                    has-icon: true;
+                                    variant: "secondary";
+                                    clicked => { root.import-theme-clicked(); }
+                                }
+                            }
+                        }
+
+                        // 2. Icons + Icon Preview abaixo
+                        SettingsSection {
+                            title: @tr("Icons");
+
+                            HorizontalLayout {
+                                spacing: Theme.space-sm;
+
+                                CrabDropdown {
+                                    window-width: root.width;
+                                    window-height: root.height;
+                                    min-width: 280px;
+                                    horizontal-stretch: 1;
+                                    show-scroll-arrows: true;
+                                    options: root.icon-pack-dropdown-options;
+                                    selected-id: root.active-icon-pack-id;
+                                    selected-label: root.active-icon-pack-label;
+                                    selected(id) => {
+                                        root.active-icon-pack-id = id;
+                                        root.icon-pack-selected(id);
+                                        root.icon-pack-preview-requested(id);
+                                    }
+                                }
+
+                                CrabButton {
+                                    horizontal-stretch: 0;
+                                    text: @tr("Import");
+                                    icon: Theme.icon-plus;
+                                    has-icon: true;
+                                    variant: "secondary";
+                                    clicked => { root.import-icon-pack-clicked(); }
+                                }
+                            }
+
+                            if root.icon-pack-preview-images.length > 0: Rectangle {
+                                height: 50px;
+                                border-radius: Theme.radius-sm;
+                                background: Theme.bg-primary;
+                                border-width: 1px;
+                                border-color: Theme.border-subtle;
+
                                 HorizontalLayout {
-                                    spacing: Theme.space-md;
+                                    padding-left: Theme.space-sm;
+                                    padding-right: Theme.space-sm;
+                                    spacing: Theme.space-sm;
                                     alignment: start;
 
-                                    for sample in root.icon-pack-preview-images: Rectangle {
-                                        width: 34px;
-                                        height: 34px;
-                                        border-radius: Theme.radius-sm;
-                                        background: Theme.bg-primary;
-                                        border-width: 1px;
-                                        border-color: Theme.border-subtle;
+                                    for sample in root.icon-pack-preview-images: VerticalLayout {
+                                        alignment: center;
+                                        Rectangle {
+                                            width: 32px;
+                                            height: 32px;
+                                            border-radius: Theme.radius-sm;
+                                            background: Theme.bg-secondary;
+                                            border-width: 1px;
+                                            border-color: Theme.border-subtle;
 
-                                        Image {
-                                            x: 8px;
-                                            y: 8px;
-                                            width: 18px;
-                                            height: 18px;
-                                            source: sample;
-                                            colorize: root.preview-pack-id == "lucide-dark"
-                                                ? Theme.text-secondary
-                                                : Theme.text-primary;
+                                            Image {
+                                                x: 7px;
+                                                y: 7px;
+                                                width: 18px;
+                                                height: 18px;
+                                                source: sample;
+                                                colorize: root.active-icon-pack-id == "lucide-dark"
+                                                    ? Theme.text-secondary
+                                                    : Theme.text-primary;
+                                            }
                                         }
                                     }
                                 }
                             }
                         }
-                    }
 
-                    if root.appearance-subtab == 2: VerticalLayout {
-                        vertical-stretch: 1;
-                        horizontal-stretch: 1;
-                        spacing: Theme.space-sm;
+                        // 3. Fonts + Font Preview abaixo
+                        SettingsSection {
+                            title: @tr("Fonts");
 
-                        Rectangle {
-                            vertical-stretch: 1;
-                            border-radius: Theme.radius-md + 2px;
-                            background: Theme.bg-secondary;
-                            border-width: 1px;
-                            border-color: Theme.border;
-                            clip: true;
-
-                            ListView {
-                                for font[index] in root.interface-font-options: Rectangle {
-                                    height: 48px;
-                                    background: root.selected-interface-font == index
-                                        ? Theme.accent-muted
-                                        : font-touch.has-hover ? Theme.bg-interactive : transparent;
-
-                                    font-touch := TouchArea {
-                                        mouse-cursor: pointer;
-                                        clicked => { root.interface-font-selected(index); }
-                                        changed has-hover => {
-                                            if (self.has-hover) {
-                                                root.hovered-interface-font = index;
-                                            } else if (root.hovered-interface-font == index) {
-                                                root.hovered-interface-font = -1;
-                                            }
-                                        }
-                                    }
-
-                                    if root.selected-interface-font == index: Rectangle {
-                                        x: 0px;
-                                        y: (parent.height - 22px) / 2;
-                                        width: 3px;
-                                        height: 22px;
-                                        border-radius: 2px;
-                                        background: Theme.accent;
-                                    }
-
-                                    HorizontalLayout {
-                                        padding-left: 16px;
-                                        padding-right: 16px;
-                                        spacing: Theme.space-sm;
-
-                                        HorizontalLayout {
-                                            horizontal-stretch: 1;
-                                            spacing: 6px;
-                                            alignment: start;
-
-                                            Text {
-                                                text: font.label;
-                                                font-family: font.family;
-                                                font-size: Theme.font-md;
-                                                font-weight: root.selected-interface-font == index ? 600 : font.weight;
-                                                color: root.selected-interface-font == index ? Theme.accent : Theme.text-primary;
-                                                overflow: elide;
-                                                vertical-alignment: center;
-                                            }
-
-                                            if root.selected-interface-font == index: VerticalLayout {
-                                                alignment: center;
-                                                Image {
-                                                    source: Theme.icon-check;
-                                                    width: 14px;
-                                                    height: 14px;
-                                                    colorize: Theme.accent;
-                                                }
-                                            }
-                                        }
-
-                                        Text {
-                                            text: "Aa Bb 123";
-                                            font-family: font.family;
-                                            font-weight: font.weight;
-                                            font-size: Theme.font-xs;
-                                            color: Theme.text-secondary;
-                                            horizontal-alignment: right;
-                                            vertical-alignment: center;
-                                        }
-                                    }
-
-                                    Rectangle {
-                                        y: parent.height - 1px;
-                                        height: 1px;
-                                        width: parent.width;
-                                        background: Theme.border-subtle;
-                                    }
-                                }
-                            }
-                        }
-
-                        if root.preview-interface-font < root.interface-font-options.length: Rectangle {
-                            vertical-stretch: 0;
-                            border-radius: Theme.radius-md + 2px;
-                            border-width: 1px;
-                            border-color: Theme.border;
-                            background: Theme.bg-secondary;
-
-                            VerticalLayout {
-                                padding: Theme.space-md;
+                            HorizontalLayout {
                                 spacing: Theme.space-sm;
 
-                                HorizontalLayout {
-                                    alignment: space-between;
-
-                                    Text {
-                                        text: @tr("Font Preview — ") + root.interface-font-options[root.preview-interface-font].label;
-                                        font-size: Theme.font-xs;
-                                        font-weight: 600;
-                                        color: Theme.text-secondary;
-                                    }
-
-                                    if root.hovered-interface-font >= 0 && root.hovered-interface-font != root.selected-interface-font: Text {
-                                        text: @tr("Hover preview (click to apply)");
-                                        font-size: Theme.font-xs;
-                                        color: Theme.accent;
+                                CrabDropdown {
+                                    window-width: root.width;
+                                    window-height: root.height;
+                                    min-width: 280px;
+                                    horizontal-stretch: 1;
+                                    show-scroll-arrows: true;
+                                    options: root.font-dropdown-options;
+                                    current-index: root.selected-interface-font;
+                                    selected-id: root.selected-interface-font == 0 ? "0"
+                                        : root.selected-interface-font == 1 ? "1" : "2";
+                                    selected-label: root.active-font-label;
+                                    selected(id) => {
+                                        root.interface-font-selected(id == "0" ? 0 : id == "1" ? 1 : 2);
                                     }
                                 }
 
-                                Text {
-                                    text: "Lorem ipsum dolor sit amet, consectetur adipiscing elit. 0123456789";
-                                    font-family: root.interface-font-options[root.preview-interface-font].family;
-                                    font-weight: root.interface-font-options[root.preview-interface-font].weight;
-                                    font-size: Theme.font-md;
-                                    color: Theme.text-primary;
-                                    wrap: word-wrap;
+                                CrabButton {
+                                    horizontal-stretch: 0;
+                                    text: @tr("Import");
+                                    icon: Theme.icon-plus;
+                                    has-icon: true;
+                                    variant: "secondary";
+                                    clicked => { root.import-font-clicked(); }
+                                }
+                            }
+
+                            if root.selected-interface-font >= 0 && root.selected-interface-font < root.interface-font-options.length: Rectangle {
+                                border-radius: Theme.radius-sm;
+                                background: Theme.bg-primary;
+                                border-width: 1px;
+                                border-color: Theme.border-subtle;
+
+                                VerticalLayout {
+                                    padding: Theme.space-sm;
+                                    spacing: 4px;
+
+                                    Text {
+                                        text: "Lorem ipsum dolor sit amet, consectetur adipiscing elit. 0123456789";
+                                        font-family: root.interface-font-options[root.selected-interface-font].family;
+                                        font-weight: root.interface-font-options[root.selected-interface-font].weight;
+                                        font-size: Theme.font-md;
+                                        color: Theme.text-primary;
+                                        wrap: word-wrap;
+                                    }
                                 }
                             }
                         }
-                    }
 
-                    // Sub-aba 3: Outras preferências de aparência
-                    if root.appearance-subtab == 3: Flickable {
-                        vertical-stretch: 1;
-                        horizontal-stretch: 1;
-                        content-width: self.width;
-                        content-height: grid-app-inner.preferred-height + 16px;
-
-                        grid-app-inner := VerticalLayout {
-                            width: parent.width;
-                            spacing: 12px;
-                            alignment: start;
-
-                            SettingsSection {
-                                title: @tr("Instance Grid");
+                        // 4. Demais configurações (anteriormente em Other)
+                        SettingsSection {
+                            title: @tr("Instance Grid");
 
                                 VerticalLayout {
                                     spacing: 6px;
@@ -2640,6 +2312,7 @@ export component SettingsWindow inherits Window {
                                     CrabCheckbox { label: @tr("Show Instance Name"); checked <=> root.grid-show-name; toggled => { root.has-unsaved-changes = true; } }
                                     CrabCheckbox { label: @tr("Show Minecraft Version"); checked <=> root.grid-show-version; toggled => { root.has-unsaved-changes = true; } }
                                     CrabCheckbox { label: @tr("Show Modloader Badge"); checked <=> root.grid-show-modloader; toggled => { root.has-unsaved-changes = true; } }
+                                    CrabCheckbox { label: @tr("Hide Instance Version and Modloader"); checked <=> root.hide-sidebar-version-and-modloader; toggled => { root.has-unsaved-changes = true; root.save-clicked(); } }
                                 }
 
                                 HorizontalLayout {
@@ -2655,6 +2328,7 @@ export component SettingsWindow inherits Window {
                                             root.grid-show-name = true;
                                             root.grid-show-version = false;
                                             root.grid-show-modloader = false;
+                                            root.hide-sidebar-version-and-modloader = false;
                                             root.grid-sort-by = 1;
                                             root.save-clicked();
                                         }
@@ -2727,7 +2401,6 @@ export component SettingsWindow inherits Window {
                                     }
                                 }
                             }
-                        }
                     }
                 }
 
@@ -2969,60 +2642,6 @@ export component SettingsWindow inherits Window {
                                 variant: "ghost";
                                 align-left: true;
                                 clicked => { root.no-default-account-clicked(); }
-                            }
-                        }
-                    }
-                }
-
-                // 4: About (logo completa oficial do Crab alinhada à esquerda + versão + informações do sistema)
-                if root.active-tab == 4: VerticalLayout {
-                    width: parent.width;
-                    height: parent.height;
-                    padding: Theme.space-lg;
-                    spacing: Theme.space-md;
-                    alignment: start;
-
-                    Image {
-                        source: @image-url("../../../assets/branding/logo-full.svg");
-                        height: 56px;
-                        horizontal-alignment: left;
-                        image-fit: contain;
-                    }
-
-                    Text {
-                        text: "Crab Launcher " + root.app-version;
-                        font-size: Theme.font-md;
-                        font-weight: 600;
-                        color: Theme.text-secondary;
-                    }
-
-                    Text {
-                        text: @tr("A fast, minimalist, native Minecraft launcher built from scratch in Rust and Slint.");
-                        font-size: Theme.font-md;
-                        color: Theme.text-primary;
-                        wrap: word-wrap;
-                    }
-
-                    if root.system-info-text != "": SettingsSection {
-                        title: @tr("System Information");
-                        Text {
-                            text: root.system-info-text;
-                            font-family: Theme.console-font-family;
-                            font-size: Theme.font-xs;
-                            color: Theme.text-secondary;
-                            wrap: word-wrap;
-                        }
-                    }
-
-                    HorizontalLayout {
-                        alignment: start;
-                        CrabButton {
-                            text: @tr("Copy System Information");
-                            icon: Theme.icon-copy;
-                            has-icon: true;
-                            variant: "secondary";
-                            clicked => {
-                                root.copy-system-info-clicked();
                             }
                         }
                     }

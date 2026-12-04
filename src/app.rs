@@ -435,6 +435,12 @@ enum LaunchMode {
     Demo,
 }
 
+fn format_utc_as_local(dt: chrono::DateTime<chrono::Utc>) -> String {
+    dt.with_timezone(&chrono::Local)
+        .format("%Y-%m-%d %H:%M")
+        .to_string()
+}
+
 fn sync_launch_offline_window(
     win: &LaunchOfflineWindow,
     state: &Arc<Mutex<AppState>>,
@@ -451,6 +457,7 @@ fn sync_launch_offline_window(
                     id: SharedString::from(&a.id),
                     username: SharedString::from(&a.username),
                     is_default: a.is_default,
+                    avatar: account_avatar(&g, a),
                 })
                 .collect()
         })
@@ -588,38 +595,72 @@ fn confirm_settings_close(
     discard: impl Fn() + 'static,
     save: impl Fn() + 'static,
 ) {
+    let Ok(dialog) = UnsavedSettingsWindow::new() else {
+        discard();
+        return;
+    };
+    let dialog = Rc::new(dialog);
+    window_sizes::remember(dialog.window(), "unsaved-settings");
     UNSAVED_SETTINGS_DIALOG.with(|cell| {
-        let dialog = cell.borrow().as_ref().cloned();
-        if let Some(dialog) = dialog {
-            let weak = dialog.as_weak();
-            dialog.on_cancel(move || {
-                if let Some(w) = weak.upgrade() {
-                    window_sizes::hide(w.window());
-                }
-            });
-            let weak = dialog.as_weak();
-            dialog.on_discard(move || {
-                if let Some(w) = weak.upgrade() {
-                    window_sizes::hide(w.window());
-                }
-                discard();
-            });
-            let weak = dialog.as_weak();
-            dialog.on_save(move || {
-                if let Some(w) = weak.upgrade() {
-                    window_sizes::hide(w.window());
-                }
-                save();
-            });
-            center_window_over(dialog.window(), parent);
-            let _ = dialog.show();
-        }
+        *cell.borrow_mut() = Some(Rc::clone(&dialog));
     });
+    let release_dialog = || {
+        UNSAVED_SETTINGS_DIALOG.with(|cell| {
+            if let Some(d) = cell.borrow_mut().take() {
+                window_sizes::forget(d.window());
+            }
+        });
+    };
+    let weak = dialog.as_weak();
+    dialog.on_cancel(move || {
+        if let Some(w) = weak.upgrade() {
+            window_sizes::hide(w.window());
+        }
+        release_dialog();
+    });
+    let weak = dialog.as_weak();
+    dialog.on_discard(move || {
+        if let Some(w) = weak.upgrade() {
+            window_sizes::hide(w.window());
+        }
+        release_dialog();
+        discard();
+    });
+    let weak = dialog.as_weak();
+    dialog.on_save(move || {
+        if let Some(w) = weak.upgrade() {
+            window_sizes::hide(w.window());
+        }
+        release_dialog();
+        save();
+    });
+    center_window_over(dialog.window(), parent);
+    let _ = dialog.show();
+}
+
+fn release_global_settings_transient_resources(win: &SettingsWindow) {
+    win.set_icon_pack_preview_images(ModelRc::default());
+    win.set_accounts(ModelRc::default());
+}
+
+fn release_edit_instance_transient_resources(win: &EditInstanceWindow) {
+    EDIT_MOD_CACHE.with(|cache| {
+        *cache.borrow_mut() = None;
+    });
+    EDIT_RESOURCE_CACHE.with(|cache| {
+        *cache.borrow_mut() = None;
+    });
+    win.set_mods(ModelRc::default());
+    win.set_texture_packs(ModelRc::default());
+    win.set_shader_packs(ModelRc::default());
+    win.set_worlds(ModelRc::default());
+    win.set_servers(ModelRc::default());
 }
 
 fn request_global_settings_close(win: &SettingsWindow) {
     if !win.get_has_unsaved_changes() {
         window_sizes::hide(win.window());
+        release_global_settings_transient_resources(win);
         return;
     }
     win.invoke_ok_clicked();
@@ -628,6 +669,7 @@ fn request_global_settings_close(win: &SettingsWindow) {
 fn request_instance_settings_close(win: &EditInstanceWindow) {
     if !win.get_has_unsaved_changes() {
         window_sizes::hide(win.window());
+        release_edit_instance_transient_resources(win);
         return;
     }
     win.invoke_ok_clicked();
@@ -661,7 +703,6 @@ struct BroadcasterInner {
     select_icon: Option<Weak<SelectIconWindow>>,
     task_progress: Option<Weak<TaskProgressWindow>>,
     download_mods: Option<Weak<DownloadModsWindow>>,
-    rename_instance: Option<Weak<RenameInstanceWindow>>,
     change_version: Option<Weak<ChangeVersionWindow>>,
     remove_account: Option<Weak<RemoveAccountWindow>>,
     confirm_dialog: Option<Weak<ConfirmDialogWindow>>,
@@ -786,7 +827,6 @@ impl ThemeBroadcaster {
             select_icon,
             task_progress,
             download_mods,
-            rename_instance,
             change_version,
             remove_account,
             confirm_dialog,
@@ -870,7 +910,7 @@ impl Services {
 #[allow(dead_code)]
 struct SecondaryWindowSet {
     settings: Rc<SettingsWindow>,
-    setup: Rc<FirstRunSetupWindow>,
+    setup: Option<Rc<FirstRunSetupWindow>>,
     add: Rc<AddInstanceWindow>,
     ms_auth: Rc<MicrosoftAuthWindow>,
     ms_auth_progress: Rc<MicrosoftAuthProgressWindow>,
@@ -884,7 +924,6 @@ struct SecondaryWindowSet {
     select_icon: Rc<SelectIconWindow>,
     task_progress: Rc<TaskProgressWindow>,
     download_mods: Rc<DownloadModsWindow>,
-    rename_instance: Rc<RenameInstanceWindow>,
     change_version: Rc<ChangeVersionWindow>,
     remove_account: Rc<RemoveAccountWindow>,
     confirm_dialog: Rc<ConfirmDialogWindow>,
@@ -901,7 +940,100 @@ struct SecondaryWindowSet {
     launch_offline: Rc<LaunchOfflineWindow>,
     check_updates: Rc<CheckUpdatesWindow>,
     verify_dependencies: Rc<VerifyDependenciesWindow>,
-    unsaved_settings: Rc<UnsavedSettingsWindow>,
+}
+
+impl SecondaryWindowSet {
+    fn has_any_visible_window(&self) -> bool {
+        let windows: [&slint::Window; 30] = [
+            self.settings.window(),
+            self.add.window(),
+            self.ms_auth.window(),
+            self.ms_auth_progress.window(),
+            self.install_java.window(),
+            self.install_loader.window(),
+            self.change_group.window(),
+            self.select_java.window(),
+            self.edit.window(),
+            self.console.window(),
+            self.launch_summary.window(),
+            self.select_icon.window(),
+            self.task_progress.window(),
+            self.download_mods.window(),
+            self.change_version.window(),
+            self.remove_account.window(),
+            self.confirm_dialog.window(),
+            self.text_input_dialog.window(),
+            self.server_dialog.window(),
+            self.add_offline_account.window(),
+            self.copy_instance.window(),
+            self.review_mods.window(),
+            self.rename_folder_confirm.window(),
+            self.java_incompatible.window(),
+            self.insufficient_memory.window(),
+            self.manage_jvm_presets.window(),
+            self.floating_dropdown.window(),
+            self.launch_offline.window(),
+            self.check_updates.window(),
+            self.verify_dependencies.window(),
+        ];
+        windows.into_iter().any(slint::Window::is_visible)
+            || self.setup.as_ref().is_some_and(|w| w.window().is_visible())
+    }
+}
+
+impl Drop for SecondaryWindowSet {
+    fn drop(&mut self) {
+        let windows: [&slint::Window; 30] = [
+            self.settings.window(),
+            self.add.window(),
+            self.ms_auth.window(),
+            self.ms_auth_progress.window(),
+            self.install_java.window(),
+            self.install_loader.window(),
+            self.change_group.window(),
+            self.select_java.window(),
+            self.edit.window(),
+            self.console.window(),
+            self.launch_summary.window(),
+            self.select_icon.window(),
+            self.task_progress.window(),
+            self.download_mods.window(),
+            self.change_version.window(),
+            self.remove_account.window(),
+            self.confirm_dialog.window(),
+            self.text_input_dialog.window(),
+            self.server_dialog.window(),
+            self.add_offline_account.window(),
+            self.copy_instance.window(),
+            self.review_mods.window(),
+            self.rename_folder_confirm.window(),
+            self.java_incompatible.window(),
+            self.insufficient_memory.window(),
+            self.manage_jvm_presets.window(),
+            self.floating_dropdown.window(),
+            self.launch_offline.window(),
+            self.check_updates.window(),
+            self.verify_dependencies.window(),
+        ];
+        for win in windows {
+            window_sizes::forget(win);
+            let _ = win.hide();
+        }
+        if let Some(setup) = &self.setup {
+            window_sizes::forget(setup.window());
+            let _ = setup.hide();
+        }
+        TASK_PROGRESS_WIN.with(|c| *c.borrow_mut() = None);
+        REVIEW_MODS_WIN.with(|c| *c.borrow_mut() = None);
+        JAVA_INCOMPAT_WIN.with(|c| *c.borrow_mut() = None);
+        INSUFFICIENT_MEM_WIN.with(|c| *c.borrow_mut() = None);
+        MANAGE_JVM_PRESETS_WIN.with(|c| *c.borrow_mut() = None);
+        LAUNCH_OFFLINE_WIN.with(|c| *c.borrow_mut() = None);
+        RENAME_FOLDER_WIN.with(|c| *c.borrow_mut() = None);
+        SETUP_WIN.with(|c| *c.borrow_mut() = None);
+        EDIT_MOD_CACHE.with(|c| *c.borrow_mut() = None);
+        EDIT_RESOURCE_CACHE.with(|c| *c.borrow_mut() = None);
+    }
 }
 
 fn init_secondary_windows(
@@ -918,12 +1050,7 @@ fn init_secondary_windows(
     let settings_window = Rc::new(SettingsWindow::new().expect("Failed to create SettingsWindow"));
     services.set_settings_window(settings_window.as_weak());
 
-    let setup_window = existing_setup.unwrap_or_else(|| {
-        let w = Rc::new(FirstRunSetupWindow::new().expect("Failed to create FirstRunSetupWindow"));
-        window_sizes::remember(w.window(), "first-run");
-        SETUP_WIN.with(|c| *c.borrow_mut() = Some(w.as_weak()));
-        w
-    });
+    let setup_window = existing_setup;
 
     let add_window = Rc::new(AddInstanceWindow::new().expect("Failed to create AddInstanceWindow"));
     let ms_auth_window =
@@ -950,8 +1077,6 @@ fn init_secondary_windows(
         Rc::new(TaskProgressWindow::new().expect("Failed to create TaskProgressWindow"));
     let download_mods_window =
         Rc::new(DownloadModsWindow::new().expect("Failed to create DownloadModsWindow"));
-    let rename_instance_window =
-        Rc::new(RenameInstanceWindow::new().expect("Failed to create RenameInstanceWindow"));
     let change_version_window =
         Rc::new(ChangeVersionWindow::new().expect("Failed to create ChangeVersionWindow"));
     let remove_account_window =
@@ -1011,7 +1136,6 @@ fn init_secondary_windows(
         (review_mods_window.window(), "review-mods"),
         (check_updates_window.window(), "check-updates"),
         (verify_dependencies_window.window(), "verify-dependencies"),
-        (rename_instance_window.window(), "rename-instance"),
         (remove_account_window.window(), "remove-account"),
         (confirm_dialog_window.window(), "confirm-dialog"),
         (text_input_dialog_window.window(), "text-input-dialog"),
@@ -1165,12 +1289,6 @@ fn init_secondary_windows(
         });
     }
 
-    let unsaved_settings_window =
-        Rc::new(UnsavedSettingsWindow::new().expect("Failed to create UnsavedSettingsWindow"));
-    window_sizes::remember(unsaved_settings_window.window(), "unsaved-settings");
-    UNSAVED_SETTINGS_DIALOG.with(|cell| {
-        *cell.borrow_mut() = Some(unsaved_settings_window.clone());
-    });
     {
         let weak = settings_window.as_weak();
         settings_window.window().on_close_requested(move || {
@@ -1190,8 +1308,8 @@ fn init_secondary_windows(
     // Registra todas as janelas secundárias no ThemeBroadcaster e sincroniza o tema/fonte/ícones ativos.
     {
         let mut inner = theme_broadcaster.inner.borrow_mut();
-        inner.setup = Some(setup_window.as_weak());
-        inner.unsaved_settings = Some(unsaved_settings_window.as_weak());
+        inner.setup = setup_window.as_ref().map(|w| w.as_weak());
+        inner.unsaved_settings = None;
         inner.add = Some(add_window.as_weak());
         inner.settings = Some(settings_window.as_weak());
         inner.ms_auth = Some(ms_auth_window.as_weak());
@@ -1206,7 +1324,6 @@ fn init_secondary_windows(
         inner.select_icon = Some(select_icon_window.as_weak());
         inner.task_progress = Some(task_progress_window.as_weak());
         inner.download_mods = Some(download_mods_window.as_weak());
-        inner.rename_instance = Some(rename_instance_window.as_weak());
         inner.change_version = Some(change_version_window.as_weak());
         inner.remove_account = Some(remove_account_window.as_weak());
         inner.confirm_dialog = Some(confirm_dialog_window.as_weak());
@@ -1228,11 +1345,12 @@ fn init_secondary_windows(
     drop(sizing);
     let appearance = stage("ui.apply_secondary_themes_fonts_icons").entered();
     theme_broadcaster.apply_cached_to_theme(&settings_window.global::<Theme>(), true);
-    theme_broadcaster.apply_cached_to_theme(&setup_window.global::<Theme>(), true);
+    if let Some(setup_window) = &setup_window {
+        theme_broadcaster.apply_cached_to_theme(&setup_window.global::<Theme>(), true);
+    }
     theme_broadcaster.apply_cached_to_theme(&ms_auth_window.global::<Theme>(), true);
     theme_broadcaster.apply_cached_to_theme(&ms_auth_progress.global::<Theme>(), true);
     for apply_target in [
-        &unsaved_settings_window.global::<Theme>(),
         &add_window.global::<Theme>(),
         &install_java_window.global::<Theme>(),
         &install_loader_window.global::<Theme>(),
@@ -1244,7 +1362,6 @@ fn init_secondary_windows(
         &select_icon_window.global::<Theme>(),
         &task_progress_window.global::<Theme>(),
         &download_mods_window.global::<Theme>(),
-        &rename_instance_window.global::<Theme>(),
         &change_version_window.global::<Theme>(),
         &remove_account_window.global::<Theme>(),
         &confirm_dialog_window.global::<Theme>(),
@@ -1302,10 +1419,7 @@ fn init_secondary_windows(
         &copy_instance_window,
         services,
     );
-    export_instance_ui::wire(main_window, theme_broadcaster, services);
-    update_ui::wire(main_window, theme_broadcaster, services);
     accounts::skin_manager_ui::wire(main_window, &settings_window, theme_broadcaster, services);
-    wire_launcher_about(main_window, theme_broadcaster, &services.rt);
     wire_add_window_callbacks(main_window, &add_window, &select_icon_window, services);
     wire_settings_callbacks(
         main_window,
@@ -1342,15 +1456,17 @@ fn init_secondary_windows(
         &select_java_window,
         services,
     );
-    setup_ui::wire_setup_callbacks(
-        main_window,
-        &setup_window,
-        &settings_window,
-        &install_java_window,
-        &add_offline_account_window,
-        theme_broadcaster,
-        services,
-    );
+    if let Some(setup_window) = &setup_window {
+        setup_ui::wire_setup_callbacks(
+            main_window,
+            setup_window,
+            &settings_window,
+            &install_java_window,
+            &add_offline_account_window,
+            theme_broadcaster,
+            services,
+        );
+    }
 
     // Instance Renaming — janela de confirmação "Ask what to do" (Rename Folder / Keep Folder / Cancel)
     {
@@ -2194,7 +2310,6 @@ fn init_secondary_windows(
         main_window,
         &settings_window,
         &edit_window,
-        &rename_instance_window,
         &change_version_window,
         &remove_account_window,
         theme_broadcaster,
@@ -2238,7 +2353,6 @@ fn init_secondary_windows(
         select_icon: select_icon_window,
         task_progress: task_progress_window,
         download_mods: download_mods_window,
-        rename_instance: rename_instance_window,
         change_version: change_version_window,
         remove_account: remove_account_window,
         confirm_dialog: confirm_dialog_window,
@@ -2255,7 +2369,6 @@ fn init_secondary_windows(
         launch_offline: launch_offline_window,
         check_updates: check_updates_window,
         verify_dependencies: verify_dependencies_window,
-        unsaved_settings: unsaved_settings_window,
     }
 }
 
@@ -2419,6 +2532,12 @@ pub fn run(rt: Handle, started_at: Instant) -> Result<()> {
                 let main_win = Rc::new(MainWindow::new().expect("Failed to create MainWindow"));
                 MAIN_WIN.with(|c| *c.borrow_mut() = Some(main_win.as_weak()));
                 configure_main_window(&main_win, &cfg_lazy, &tb_lazy, &svc_lazy, None);
+                export_instance_ui::wire(&main_win, &tb_lazy, &svc_lazy);
+                update_ui::wire(&main_win, &tb_lazy, &svc_lazy);
+                wire_launcher_about(&main_win, &tb_lazy, &svc_lazy.rt);
+                main_win.on_copy_error_details(|text| {
+                    let _ = copy_text_to_clipboard(&text);
+                });
                 let setup = setup_for_lazy.upgrade().map(Rc::new);
                 *main_holder_lazy.borrow_mut() = Some(Rc::clone(&main_win));
                 let secondary =
@@ -2468,27 +2587,60 @@ pub fn run(rt: Handle, started_at: Instant) -> Result<()> {
     );
     log_step("MainWindow::new+sync", t_win);
 
-    // Após o primeiro frame pintado na tela, inicializa e conecta as janelas secundárias em idle.
+    // Conecta janelas auxiliares 100% lazy por módulo e ações diretas exatamente uma vez por instância da MainWindow.
+    export_instance_ui::wire(&main_window, &theme_broadcaster, &services);
+    update_ui::wire(&main_window, &theme_broadcaster, &services);
+    wire_launcher_about(&main_window, &theme_broadcaster, &services.rt);
+    main_window.on_copy_error_details(|text| {
+        let _ = copy_text_to_clipboard(&text);
+    });
+
+    // Conecta os entry points lazy na MainWindow imediatamente (0 janelas secundárias criadas no startup).
+    // As janelas secundárias são instanciadas sob demanda apenas na primeira interação que precisar delas,
+    // e descartadas automaticamente após inatividade quando todas estiverem ocultas.
+    wire_main_lazy_entry_points(
+        &main_window,
+        &secondary_holder,
+        &theme_broadcaster,
+        &services,
+        started_at,
+    );
+    let _eviction_timer = arm_secondary_idle_eviction(
+        &main_window,
+        &secondary_holder,
+        &theme_broadcaster,
+        &services,
+        started_at,
+    );
+
+    // Monitora o primeiro frame (e executa benchmark de ciclos se CRAB_BENCH_CYCLES estiver definido).
     {
         let main_weak = main_window.as_weak();
-        let sec_holder_lazy = Rc::clone(&secondary_holder);
-        let tb_lazy = theme_broadcaster.clone();
-        let svc_lazy = services.clone();
+        let sec_holder_bench = Rc::clone(&secondary_holder);
+        let tb_bench = theme_broadcaster.clone();
+        let svc_bench = services.clone();
         schedule_secondary_windows(
             main_window.window(),
             "MainWindow",
             started_at,
             &rt,
             move || {
-                if let Some(main_win) = main_weak.upgrade() {
-                    let secondary = init_secondary_windows(
-                        &Rc::new(main_win),
-                        None,
-                        &tb_lazy,
-                        &svc_lazy,
-                        started_at,
-                    );
-                    *sec_holder_lazy.borrow_mut() = Some(secondary);
+                crate::startup_diagnostics::log_memory_snapshot("main_window_idle_no_secondaries");
+                if let Some(cycles) = std::env::var("CRAB_BENCH_CYCLES")
+                    .ok()
+                    .and_then(|v| v.trim().parse::<usize>().ok())
+                    .filter(|&n| n > 0)
+                {
+                    if let Some(main_win) = main_weak.upgrade() {
+                        run_window_lifecycle_benchmark(
+                            Rc::new(main_win),
+                            sec_holder_bench,
+                            tb_bench,
+                            svc_bench,
+                            started_at,
+                            cycles,
+                        );
+                    }
                 }
             },
         );
@@ -2512,6 +2664,382 @@ pub fn run(rt: Handle, started_at: Instant) -> Result<()> {
     );
     slint::run_event_loop_until_quit().expect("Slint event loop exited with error");
     Ok(())
+}
+
+fn ensure_secondary_windows_initialized(
+    main_window: &Rc<MainWindow>,
+    secondary_holder: &Rc<std::cell::RefCell<Option<SecondaryWindowSet>>>,
+    theme_broadcaster: &ThemeBroadcaster,
+    services: &Services,
+    started_at: Instant,
+) {
+    if secondary_holder.borrow().is_some() {
+        return;
+    }
+    let secondary =
+        init_secondary_windows(main_window, None, theme_broadcaster, services, started_at);
+    *secondary_holder.borrow_mut() = Some(secondary);
+    crate::startup_diagnostics::log_memory_snapshot("secondary_windows_created_on_demand");
+}
+
+fn wire_main_lazy_entry_points(
+    main_window: &Rc<MainWindow>,
+    secondary_holder: &Rc<std::cell::RefCell<Option<SecondaryWindowSet>>>,
+    theme_broadcaster: &ThemeBroadcaster,
+    services: &Services,
+    started_at: Instant,
+) {
+    // IMPORTANTE: Nunca chamar `ensure_secondary_windows_initialized` de forma síncrona dentro de um
+    // callback da `MainWindow`, pois `init_secondary_windows` registra os handlers reais nos mesmos
+    // callbacks da `MainWindow` e o Slint dispara panic (`Callback Handler set while called`).
+    // Tanto a inicialização sob demanda quanto o replay do callback são adiados para a próxima
+    // iteração do event loop via `Timer::single_shot(Duration::ZERO, ...)`.
+    macro_rules! lazy_cb_0 {
+        ($on:ident, $invoke:ident) => {{
+            let mw = main_window.as_weak();
+            let holder = Rc::clone(secondary_holder);
+            let tb = theme_broadcaster.clone();
+            let svc = services.clone();
+            main_window.$on(move || {
+                let mw = mw.clone();
+                let holder = Rc::clone(&holder);
+                let tb = tb.clone();
+                let svc = svc.clone();
+                slint::Timer::single_shot(std::time::Duration::ZERO, move || {
+                    let Some(main_win) = mw.upgrade() else {
+                        return;
+                    };
+                    let main_rc = Rc::new(main_win);
+                    ensure_secondary_windows_initialized(&main_rc, &holder, &tb, &svc, started_at);
+                    main_rc.$invoke();
+                });
+            });
+        }};
+    }
+    macro_rules! lazy_cb_1 {
+        ($on:ident, $invoke:ident) => {{
+            let mw = main_window.as_weak();
+            let holder = Rc::clone(secondary_holder);
+            let tb = theme_broadcaster.clone();
+            let svc = services.clone();
+            main_window.$on(move |a| {
+                let mw = mw.clone();
+                let holder = Rc::clone(&holder);
+                let tb = tb.clone();
+                let svc = svc.clone();
+                slint::Timer::single_shot(std::time::Duration::ZERO, move || {
+                    let Some(main_win) = mw.upgrade() else {
+                        return;
+                    };
+                    let main_rc = Rc::new(main_win);
+                    ensure_secondary_windows_initialized(&main_rc, &holder, &tb, &svc, started_at);
+                    main_rc.$invoke(a);
+                });
+            });
+        }};
+    }
+    macro_rules! lazy_cb_2 {
+        ($on:ident, $invoke:ident) => {{
+            let mw = main_window.as_weak();
+            let holder = Rc::clone(secondary_holder);
+            let tb = theme_broadcaster.clone();
+            let svc = services.clone();
+            main_window.$on(move |a, b| {
+                let mw = mw.clone();
+                let holder = Rc::clone(&holder);
+                let tb = tb.clone();
+                let svc = svc.clone();
+                slint::Timer::single_shot(std::time::Duration::ZERO, move || {
+                    let Some(main_win) = mw.upgrade() else {
+                        return;
+                    };
+                    let main_rc = Rc::new(main_win);
+                    ensure_secondary_windows_initialized(&main_rc, &holder, &tb, &svc, started_at);
+                    main_rc.$invoke(a, b);
+                });
+            });
+        }};
+    }
+    macro_rules! lazy_cb_3 {
+        ($on:ident, $invoke:ident) => {{
+            let mw = main_window.as_weak();
+            let holder = Rc::clone(secondary_holder);
+            let tb = theme_broadcaster.clone();
+            let svc = services.clone();
+            main_window.$on(move |a, b, c| {
+                let mw = mw.clone();
+                let holder = Rc::clone(&holder);
+                let tb = tb.clone();
+                let svc = svc.clone();
+                slint::Timer::single_shot(std::time::Duration::ZERO, move || {
+                    let Some(main_win) = mw.upgrade() else {
+                        return;
+                    };
+                    let main_rc = Rc::new(main_win);
+                    ensure_secondary_windows_initialized(&main_rc, &holder, &tb, &svc, started_at);
+                    main_rc.$invoke(a, b, c);
+                });
+            });
+        }};
+    }
+    macro_rules! lazy_cb_4 {
+        ($on:ident, $invoke:ident) => {{
+            let mw = main_window.as_weak();
+            let holder = Rc::clone(secondary_holder);
+            let tb = theme_broadcaster.clone();
+            let svc = services.clone();
+            main_window.$on(move |a, b, c, d| {
+                let mw = mw.clone();
+                let holder = Rc::clone(&holder);
+                let tb = tb.clone();
+                let svc = svc.clone();
+                slint::Timer::single_shot(std::time::Duration::ZERO, move || {
+                    let Some(main_win) = mw.upgrade() else {
+                        return;
+                    };
+                    let main_rc = Rc::new(main_win);
+                    ensure_secondary_windows_initialized(&main_rc, &holder, &tb, &svc, started_at);
+                    main_rc.$invoke(a, b, c, d);
+                });
+            });
+        }};
+    }
+    macro_rules! lazy_cb_6 {
+        ($on:ident, $invoke:ident) => {{
+            let mw = main_window.as_weak();
+            let holder = Rc::clone(secondary_holder);
+            let tb = theme_broadcaster.clone();
+            let svc = services.clone();
+            main_window.$on(move |a, b, c, d, e, f| {
+                let mw = mw.clone();
+                let holder = Rc::clone(&holder);
+                let tb = tb.clone();
+                let svc = svc.clone();
+                slint::Timer::single_shot(std::time::Duration::ZERO, move || {
+                    let Some(main_win) = mw.upgrade() else {
+                        return;
+                    };
+                    let main_rc = Rc::new(main_win);
+                    ensure_secondary_windows_initialized(&main_rc, &holder, &tb, &svc, started_at);
+                    main_rc.$invoke(a, b, c, d, e, f);
+                });
+            });
+        }};
+    }
+
+    lazy_cb_0!(on_settings_clicked, invoke_settings_clicked);
+    lazy_cb_0!(on_accounts_clicked, invoke_accounts_clicked);
+    lazy_cb_0!(on_manage_skins_clicked, invoke_manage_skins_clicked);
+    lazy_cb_0!(on_manage_groups_clicked, invoke_manage_groups_clicked);
+    lazy_cb_0!(on_cancel_install_clicked, invoke_cancel_install_clicked);
+    lazy_cb_0!(
+        on_request_add_offline_account_dialog,
+        invoke_request_add_offline_account_dialog
+    );
+    lazy_cb_1!(on_add_instance_clicked, invoke_add_instance_clicked);
+    lazy_cb_1!(on_instance_search_changed, invoke_instance_search_changed);
+    lazy_cb_1!(on_open_system_folder, invoke_open_system_folder);
+    lazy_cb_1!(on_select_account, invoke_select_account);
+    lazy_cb_1!(on_select_account_by_index, invoke_select_account_by_index);
+    lazy_cb_1!(on_create_offline_account, invoke_create_offline_account);
+    lazy_cb_1!(on_select_adjacent_instance, invoke_select_adjacent_instance);
+    lazy_cb_1!(on_select_instance, invoke_select_instance);
+    lazy_cb_1!(on_launch_instance_clicked, invoke_launch_instance_clicked);
+    lazy_cb_1!(on_launch_offline_requested, invoke_launch_offline_requested);
+    lazy_cb_1!(on_launch_demo_clicked, invoke_launch_demo_clicked);
+    lazy_cb_1!(on_stop_instance_clicked, invoke_stop_instance_clicked);
+    lazy_cb_1!(on_confirm_stop_instance, invoke_confirm_stop_instance);
+    lazy_cb_1!(on_open_console_clicked, invoke_open_console_clicked);
+    lazy_cb_1!(
+        on_view_launch_config_clicked,
+        invoke_view_launch_config_clicked
+    );
+    lazy_cb_1!(on_install_instance_clicked, invoke_install_instance_clicked);
+    lazy_cb_1!(on_repair_instance_clicked, invoke_repair_instance_clicked);
+    lazy_cb_1!(on_edit_instance_clicked, invoke_edit_instance_clicked);
+    lazy_cb_1!(on_change_icon_clicked, invoke_change_icon_clicked);
+    lazy_cb_1!(on_change_group_clicked, invoke_change_group_clicked);
+    lazy_cb_1!(on_open_folder_clicked, invoke_open_folder_clicked);
+    lazy_cb_1!(on_delete_confirmed, invoke_delete_confirmed);
+    lazy_cb_1!(on_toggle_group_collapsed, invoke_toggle_group_collapsed);
+    lazy_cb_1!(on_move_group_up, invoke_move_group_up);
+    lazy_cb_1!(on_move_group_down, invoke_move_group_down);
+    lazy_cb_1!(
+        on_change_group_icon_clicked,
+        invoke_change_group_icon_clicked
+    );
+    lazy_cb_1!(
+        on_remove_group_icon_clicked,
+        invoke_remove_group_icon_clicked
+    );
+    lazy_cb_1!(on_delete_group_clicked, invoke_delete_group_clicked);
+    lazy_cb_2!(
+        on_rename_instance_committed,
+        invoke_rename_instance_committed
+    );
+    lazy_cb_2!(on_move_instance_to_group, invoke_move_instance_to_group);
+    lazy_cb_2!(
+        on_request_delete_instance_dialog,
+        invoke_request_delete_instance_dialog
+    );
+    lazy_cb_2!(
+        on_request_copy_instance_dialog,
+        invoke_request_copy_instance_dialog
+    );
+    lazy_cb_2!(
+        on_request_delete_group_dialog,
+        invoke_request_delete_group_dialog
+    );
+    lazy_cb_2!(on_group_dialog_confirmed, invoke_group_dialog_confirmed);
+    lazy_cb_3!(on_layout_saved, invoke_layout_saved);
+    lazy_cb_3!(on_request_group_dialog, invoke_request_group_dialog);
+    lazy_cb_4!(on_toolbar_prefs_changed, invoke_toolbar_prefs_changed);
+    lazy_cb_6!(on_copy_instance_confirmed, invoke_copy_instance_confirmed);
+}
+
+fn secondary_evict_delay_ms() -> Option<u64> {
+    match std::env::var("CRAB_SECONDARY_EVICT_DELAY_MS") {
+        Ok(val) if val.eq_ignore_ascii_case("never") || val.eq_ignore_ascii_case("off") => None,
+        Ok(val) => val.trim().parse::<u64>().ok().or(Some(30_000)),
+        Err(_) => Some(30_000),
+    }
+}
+
+fn arm_secondary_idle_eviction(
+    main_window: &Rc<MainWindow>,
+    secondary_holder: &Rc<std::cell::RefCell<Option<SecondaryWindowSet>>>,
+    theme_broadcaster: &ThemeBroadcaster,
+    services: &Services,
+    started_at: Instant,
+) -> Option<slint::Timer> {
+    let delay_ms = secondary_evict_delay_ms()?;
+    let timer = slint::Timer::default();
+    let mw = main_window.as_weak();
+    let holder = Rc::clone(secondary_holder);
+    let tb = theme_broadcaster.clone();
+    let svc = services.clone();
+    let idle_since: Rc<std::cell::Cell<Option<Instant>>> = Rc::new(std::cell::Cell::new(None));
+    let check_interval = std::time::Duration::from_millis((delay_ms / 3).clamp(500, 10_000));
+    timer.start(slint::TimerMode::Repeated, check_interval, move || {
+        let should_evict = {
+            let borrowed = holder.borrow();
+            let Some(sec) = borrowed.as_ref() else {
+                idle_since.set(None);
+                return;
+            };
+            let has_active_bg = svc
+                .state
+                .lock()
+                .map(|g| {
+                    g.active_install_cancel.is_some()
+                        || !g.active_installs.is_empty()
+                        || g.auth_cancel.is_some()
+                        || !g.console_buffers.is_empty()
+                })
+                .unwrap_or(true);
+            if sec.has_any_visible_window() || has_active_bg {
+                idle_since.set(None);
+                false
+            } else {
+                let start = idle_since.get().unwrap_or_else(|| {
+                    let now = Instant::now();
+                    idle_since.set(Some(now));
+                    now
+                });
+                start.elapsed().as_millis() as u64 >= delay_ms
+            }
+        };
+        if should_evict {
+            idle_since.set(None);
+            *holder.borrow_mut() = None;
+            if let Some(main_win) = mw.upgrade() {
+                wire_main_lazy_entry_points(&Rc::new(main_win), &holder, &tb, &svc, started_at);
+            }
+            crate::startup_diagnostics::log_memory_snapshot("secondary_windows_evicted_idle");
+        }
+    });
+    Some(timer)
+}
+
+fn run_window_lifecycle_benchmark(
+    main_window: Rc<MainWindow>,
+    secondary_holder: Rc<std::cell::RefCell<Option<SecondaryWindowSet>>>,
+    theme_broadcaster: ThemeBroadcaster,
+    services: Services,
+    started_at: Instant,
+    total_cycles: usize,
+) {
+    let step = Rc::new(std::cell::Cell::new(0usize));
+    let timer = Rc::new(slint::Timer::default());
+    let timer_ref = Rc::clone(&timer);
+    let step_ref = Rc::clone(&step);
+    let total_steps = total_cycles * 2 + 4;
+    crate::startup_diagnostics::log_memory_snapshot("bench_start");
+    timer.start(
+        slint::TimerMode::Repeated,
+        std::time::Duration::from_millis(250),
+        move || {
+            let s = step_ref.get();
+            step_ref.set(s + 1);
+            if s < total_cycles * 2 {
+                let cycle = s / 2 + 1;
+                if s.is_multiple_of(2) {
+                    // Exercita diretamente os callbacks reais da MainWindow (incluindo o caminho lazy
+                    // no 1º ciclo e após evicção), garantindo ausência de reentrância de callbacks.
+                    match cycle % 4 {
+                        1 => main_window.invoke_settings_clicked(),
+                        2 => main_window.invoke_add_instance_clicked(SharedString::new()),
+                        3 => main_window.invoke_accounts_clicked(),
+                        _ => main_window.invoke_request_add_offline_account_dialog(),
+                    }
+                } else {
+                    if let Some(sec) = secondary_holder.borrow().as_ref() {
+                        if sec.settings.window().is_visible() {
+                            request_global_settings_close(&sec.settings);
+                        }
+                        if sec.add.window().is_visible() {
+                            window_sizes::hide(sec.add.window());
+                        }
+                        if sec.add_offline_account.window().is_visible() {
+                            window_sizes::hide(sec.add_offline_account.window());
+                        }
+                    }
+                    if cycle == 1 || cycle == total_cycles / 2 || cycle == total_cycles {
+                        crate::startup_diagnostics::log_memory_snapshot(if cycle == 1 {
+                            "bench_cycle_1_closed"
+                        } else if cycle == total_cycles {
+                            "bench_cycle_last_closed"
+                        } else {
+                            "bench_cycle_mid_closed"
+                        });
+                    }
+                }
+            } else if s == total_cycles * 2 {
+                *secondary_holder.borrow_mut() = None;
+                wire_main_lazy_entry_points(
+                    &main_window,
+                    &secondary_holder,
+                    &theme_broadcaster,
+                    &services,
+                    started_at,
+                );
+                crate::startup_diagnostics::log_memory_snapshot("bench_after_evict");
+            } else if s == total_cycles * 2 + 1 {
+                // Reabre Settings via callback lazy APÓS evicção completa para validar re-inicialização limpa.
+                main_window.invoke_settings_clicked();
+            } else if s == total_cycles * 2 + 2 {
+                if let Some(sec) = secondary_holder.borrow().as_ref() {
+                    request_global_settings_close(&sec.settings);
+                }
+                crate::startup_diagnostics::log_memory_snapshot("bench_after_reopen_post_evict");
+            } else if s >= total_steps {
+                timer_ref.stop();
+                let _ = slint::quit_event_loop();
+            }
+        },
+    );
+    // Keep benchmark timer alive until it stops itself.
+    std::mem::forget(timer);
 }
 
 fn schedule_secondary_windows(
@@ -2550,14 +3078,7 @@ fn schedule_secondary_windows(
 }
 
 fn display_version() -> &'static str {
-    match env!("CARGO_PKG_VERSION") {
-        "0.1.2" => "0.1.0_02",
-        "0.1.3" => "0.1.1",
-        "0.1.4" => "0.1.1_02",
-        "0.1.5" => "0.1.2",
-        "0.1.6" => "0.1.3",
-        version => version,
-    }
+    env!("CARGO_PKG_VERSION")
 }
 
 fn launcher_notices() -> slint::StyledText {
@@ -4654,11 +5175,19 @@ fn wire_settings_callbacks(
             if let Some((theme, cfg)) = found {
                 broadcaster.apply(&theme);
                 if let Some(sw) = settings_weak.upgrade() {
+                    sw.set_error_message(SharedString::new());
                     populate_themes_list(&sw, &svc.state);
                 }
                 let paths = svc.paths.clone();
+                let sw_err = settings_weak.clone();
                 svc.rt.spawn(async move {
-                    let _ = save_config(&paths, &cfg).await;
+                    if let Err(error) = save_config(&paths, &cfg).await {
+                        let _ = sw_err.upgrade_in_event_loop(move |window| {
+                            window.set_error_message(
+                                format!("Could not save the theme preference: {error}").into(),
+                            );
+                        });
+                    }
                 });
             }
         });
@@ -4681,6 +5210,7 @@ fn wire_settings_callbacks(
             broadcaster.apply_font(font);
             if let Some(window) = settings.upgrade() {
                 window.set_selected_interface_font(index);
+                window.set_active_font_label(font.label().into());
                 window.set_error_message(SharedString::new());
             }
 
@@ -4711,6 +5241,58 @@ fn wire_settings_callbacks(
 
     update_ui::wire_preference(settings_window, svc);
 
+    // Import Font (.ttf / .otf)
+    {
+        let settings_weak = settings_window.as_weak();
+        let svc = svc.clone();
+        settings_window.on_import_font_clicked(move || {
+            let fonts_dir = svc.paths.data_dir.join("fonts");
+            let settings_weak = settings_weak.clone();
+            let rt = svc.rt.clone();
+            rt.spawn(async move {
+                let res = tokio::task::spawn_blocking(
+                    move || -> std::result::Result<Option<String>, String> {
+                        let Some(src) = pick_file_with_filter(
+                            "Import Font",
+                            "Font (*.ttf *.otf) | *.ttf *.otf",
+                        ) else {
+                            return Ok(None);
+                        };
+                        let Some(file_name) = src.file_name().and_then(|n| n.to_str()) else {
+                            return Err("Invalid font filename.".into());
+                        };
+                        std::fs::create_dir_all(&fonts_dir).map_err(|e| e.to_string())?;
+                        let dest = fonts_dir.join(file_name);
+                        std::fs::copy(&src, &dest).map_err(|e| e.to_string())?;
+                        Ok(Some(file_name.to_string()))
+                    },
+                )
+                .await;
+                let _ = slint::invoke_from_event_loop(move || {
+                    let Some(win) = settings_weak.upgrade() else {
+                        return;
+                    };
+                    match res {
+                        Ok(Ok(Some(name))) => {
+                            win.set_error_message(SharedString::new());
+                            win.set_status_message(localization::template(
+                                "Imported font: {0}",
+                                &[&name],
+                            ));
+                        }
+                        Ok(Ok(None)) => {}
+                        Ok(Err(err)) => {
+                            win.set_error_message(localization::message(&err));
+                        }
+                        Err(err) => {
+                            win.set_error_message(localization::message(&err.to_string()));
+                        }
+                    }
+                });
+            });
+        });
+    }
+
     // Open Themes Folder
     {
         let svc = svc.clone();
@@ -4737,21 +5319,50 @@ fn wire_settings_callbacks(
                     let Some(src) =
                         pick_file_with_filter("Import Theme ZIP", "ZIP (*.zip) | *.zip")
                     else {
-                        return Ok(false);
+                        return Ok(None);
                     };
-                    import_theme_zip(&src, &dest_dir).map(|_| true)
+                    let name = src
+                        .file_name()
+                        .and_then(|n| n.to_str())
+                        .unwrap_or("theme.zip")
+                        .to_string();
+                    import_theme_zip(&src, &dest_dir).map(|_| Some(name))
                 })
                 .await;
-                if let Ok(Ok(true)) = res {
-                    let themes = discover_and_load_themes(&svc.paths.themes_dir());
-                    if let Ok(mut g) = svc.state.lock() {
-                        g.themes = themes;
-                    }
-                    let _ = slint::invoke_from_event_loop(move || {
-                        if let Some(sw) = settings_weak.upgrade() {
-                            populate_themes_list(&sw, &svc.state);
+                match res {
+                    Ok(Ok(Some(name))) => {
+                        let themes = discover_and_load_themes(&svc.paths.themes_dir());
+                        if let Ok(mut g) = svc.state.lock() {
+                            g.themes = themes;
                         }
-                    });
+                        let _ = slint::invoke_from_event_loop(move || {
+                            if let Some(sw) = settings_weak.upgrade() {
+                                populate_themes_list(&sw, &svc.state);
+                                sw.set_error_message(SharedString::new());
+                                sw.set_status_message(localization::template(
+                                    "Imported theme: {0}",
+                                    &[&name],
+                                ));
+                            }
+                        });
+                    }
+                    Ok(Ok(None)) => {}
+                    Ok(Err(err)) => {
+                        let msg = err.to_string();
+                        let _ = slint::invoke_from_event_loop(move || {
+                            if let Some(sw) = settings_weak.upgrade() {
+                                sw.set_error_message(localization::message(&msg));
+                            }
+                        });
+                    }
+                    Err(err) => {
+                        let msg = err.to_string();
+                        let _ = slint::invoke_from_event_loop(move || {
+                            if let Some(sw) = settings_weak.upgrade() {
+                                sw.set_error_message(localization::message(&msg));
+                            }
+                        });
+                    }
                 }
             });
         });
@@ -5162,6 +5773,8 @@ fn wire_settings_callbacks(
             updated.appearance.show_instance_name = win.get_grid_show_name();
             updated.appearance.show_mc_version = win.get_grid_show_version();
             updated.appearance.show_modloader_badge = win.get_grid_show_modloader();
+            updated.appearance.hide_sidebar_version_and_modloader =
+                win.get_hide_sidebar_version_and_modloader();
             updated.appearance.disable_special_effects = win.get_disable_special_effects();
             updated.appearance.wallpaper_opacity = win
                 .get_wallpaper_opacity_text()
@@ -5240,6 +5853,7 @@ fn wire_settings_callbacks(
             }
             if close_on_success {
                 window_sizes::hide(win.window());
+                release_global_settings_transient_resources(&win);
             }
         };
         let persist_apply = persist_global_settings.clone();
@@ -6457,6 +7071,7 @@ fn wire_edit_instance_callbacks(
                     }
                     if close_on_success {
                         window_sizes::hide(win.window());
+                        release_edit_instance_transient_resources(&win);
                     }
                     true
                 }
@@ -6494,6 +7109,7 @@ fn wire_edit_instance_callbacks(
                 }
             } else {
                 window_sizes::hide(win.window());
+                release_edit_instance_transient_resources(&win);
             }
             start_launch_flow(
                 &launch_main_weak,
@@ -6520,6 +7136,7 @@ fn wire_edit_instance_callbacks(
                 }
             } else {
                 window_sizes::hide(win.window());
+                release_edit_instance_transient_resources(&win);
             }
             if let Some(main) = offline_main_weak.upgrade() {
                 main.invoke_launch_offline_requested(SharedString::from(inst_id));
@@ -6544,6 +7161,7 @@ fn wire_edit_instance_callbacks(
                 }
             } else {
                 window_sizes::hide(win.window());
+                release_edit_instance_transient_resources(&win);
             }
             start_launch_flow_with_mode(
                 &demo_main_weak,
@@ -8274,7 +8892,7 @@ fn refresh_main_ui(win: &MainWindow, state: &Arc<Mutex<AppState>>, selected_id: 
         };
         let last_played_text = inst
             .last_played
-            .map(|dt| dt.format("%Y-%m-%d %H:%M").to_string())
+            .map(format_utc_as_local)
             .unwrap_or_default();
 
         InstanceItem {
@@ -8418,7 +9036,7 @@ fn refresh_selection_ui(win: &MainWindow, state: &Arc<Mutex<AppState>>, selected
             };
             let last_played_str = inst
                 .last_played
-                .map(|dt| dt.format("%Y-%m-%d %H:%M").to_string())
+                .map(format_utc_as_local)
                 .unwrap_or_default();
 
             win.set_selected_instance_id(SharedString::from(&inst.id));
@@ -8547,6 +9165,7 @@ fn populate_settings_window(win: &SettingsWindow, state: &Arc<Mutex<AppState>>) 
     if let Ok(guard) = state.lock() {
         let cfg = &guard.config;
         win.set_selected_interface_font(cfg.appearance.interface_font as i32);
+        win.set_active_font_label(cfg.appearance.interface_font.label().into());
         win.set_interface_font_options(ModelRc::new(VecModel::from(
             InterfaceFont::ALL
                 .map(|font| InterfaceFontOption {
@@ -8556,6 +9175,20 @@ fn populate_settings_window(win: &SettingsWindow, state: &Arc<Mutex<AppState>>) 
                 })
                 .to_vec(),
         )));
+        win.set_font_dropdown_options(ModelRc::from(Rc::new(VecModel::from(
+            InterfaceFont::ALL
+                .iter()
+                .enumerate()
+                .map(|(idx, font)| DropdownOption {
+                    id: SharedString::from(idx.to_string()),
+                    label: SharedString::from(font.label()),
+                    detail: SharedString::from(font.family()),
+                    enabled: true,
+                    icon: Image::default(),
+                    has_icon: false,
+                })
+                .collect::<Vec<_>>(),
+        ))));
         win.set_language(SharedString::from(&cfg.language));
         win.set_language_options(ModelRc::from(Rc::new(VecModel::from(
             build_language_options(),
@@ -8690,6 +9323,9 @@ fn populate_settings_window(win: &SettingsWindow, state: &Arc<Mutex<AppState>>) 
         win.set_grid_show_name(cfg.appearance.show_instance_name);
         win.set_grid_show_version(cfg.appearance.show_mc_version);
         win.set_grid_show_modloader(cfg.appearance.show_modloader_badge);
+        win.set_hide_sidebar_version_and_modloader(
+            cfg.appearance.hide_sidebar_version_and_modloader,
+        );
         win.set_disable_special_effects(cfg.appearance.disable_special_effects);
         win.set_custom_titlebar_supported(window_chrome::CUSTOM_TITLEBAR_SUPPORTED);
         win.set_use_native_window_decorations(cfg.appearance.use_native_window_decorations);
@@ -8771,8 +9407,28 @@ fn populate_themes_list(win: &SettingsWindow, state: &Arc<Mutex<AppState>>) {
                 swatch_text_sec: to_slint_color(t.text_secondary),
             })
             .collect();
+        let active_label = guard
+            .themes
+            .iter()
+            .find(|t| &t.id == active_id)
+            .map(|t| t.name.clone())
+            .unwrap_or_else(|| active_id.clone());
+        let dropdown_opts: Vec<DropdownOption> = guard
+            .themes
+            .iter()
+            .map(|t| DropdownOption {
+                id: SharedString::from(&t.id),
+                label: SharedString::from(&t.name),
+                detail: SharedString::from(if t.is_builtin { "Official" } else { "Custom" }),
+                enabled: true,
+                icon: Image::default(),
+                has_icon: false,
+            })
+            .collect();
         win.set_themes(ModelRc::from(Rc::new(VecModel::from(items))));
+        win.set_theme_dropdown_options(ModelRc::from(Rc::new(VecModel::from(dropdown_opts))));
         win.set_selected_theme_id(SharedString::from(active_id));
+        win.set_active_theme_label(SharedString::from(active_label));
     }
 }
 
@@ -9736,6 +10392,18 @@ fn set_status(main_weak: &Weak<MainWindow>, message: impl Into<String>) {
     let main_weak = main_weak.clone();
     let _ = slint::invoke_from_event_loop(move || {
         if let Some(win) = main_weak.upgrade() {
+            if let Some(rest) = msg.strip_prefix("Launch failed:") {
+                let detail = rest.trim();
+                let summary = detail.lines().next().unwrap_or(detail).trim();
+                win.set_launch_error_message(localization::template(
+                    "Launch failed: {0}",
+                    &[&summary],
+                ));
+                win.set_launch_error_details(SharedString::from(msg.as_str()));
+            } else {
+                win.set_launch_error_message(SharedString::new());
+                win.set_launch_error_details(SharedString::new());
+            }
             apply_main_status(&win, msg);
         }
     });
@@ -10817,6 +11485,7 @@ fn apply_grid_appearance(win: &MainWindow, cfg: &LauncherConfig) {
     win.set_grid_show_name(cfg.appearance.show_instance_name);
     win.set_grid_show_version(cfg.appearance.show_mc_version);
     win.set_grid_show_modloader(cfg.appearance.show_modloader_badge);
+    win.set_hide_sidebar_version_and_modloader(cfg.appearance.hide_sidebar_version_and_modloader);
     let t = win.global::<Theme>();
     t.set_disable_special_effects(cfg.appearance.disable_special_effects);
     t.set_wallpaper_opacity((cfg.appearance.wallpaper_opacity.min(100) as f32) / 100.0);
@@ -15154,6 +15823,9 @@ fn wire_edit_components_callbacks(
                         if let Some(new_fname) = new_path.file_name().and_then(|n| n.to_str()) {
                             w.set_selected_screenshot_file(SharedString::from(new_fname));
                         }
+                        if let Some(new_stem) = new_path.file_stem().and_then(|s| s.to_str()) {
+                            w.set_selected_screenshot_display(SharedString::from(new_stem));
+                        }
                         w.set_status_message(localization::message("Screenshot renamed."));
                         w.invoke_refresh_screenshots_clicked();
                     }
@@ -15173,6 +15845,7 @@ fn wire_edit_components_callbacks(
                 match delete_screenshot(&mc_dir, fname.as_str()) {
                     Ok(()) => {
                         w.set_selected_screenshot_file(SharedString::new());
+                        w.set_selected_screenshot_display(SharedString::new());
                         w.invoke_refresh_screenshots_clicked();
                     }
                     Err(e) => w.set_error_message(SharedString::from(e.to_string())),
@@ -15524,6 +16197,22 @@ fn sync_settings_icon_packs_ui(win: &SettingsWindow, svc: &Services) {
         .map(|g| g.config.appearance.icon_pack_id.clone())
         .unwrap_or_else(|_| DEFAULT_ICON_PACK_ID.to_string());
     let packs = discover_icon_packs(&svc.paths.icon_packs_dir());
+    let active_label = packs
+        .iter()
+        .find(|p| p.id == active_id)
+        .map(|p| p.name.clone())
+        .unwrap_or_else(|| active_id.clone());
+    let dropdown_opts: Vec<DropdownOption> = packs
+        .iter()
+        .map(|p| DropdownOption {
+            id: SharedString::from(&p.id),
+            label: SharedString::from(&p.name),
+            detail: SharedString::from(&p.author),
+            enabled: true,
+            icon: Image::default(),
+            has_icon: false,
+        })
+        .collect();
     let items: Vec<IconPackItem> = packs
         .into_iter()
         .map(|p| IconPackItem {
@@ -15534,7 +16223,9 @@ fn sync_settings_icon_packs_ui(win: &SettingsWindow, svc: &Services) {
         })
         .collect();
     win.set_active_icon_pack_id(SharedString::from(&active_id));
+    win.set_active_icon_pack_label(SharedString::from(active_label));
     win.set_icon_packs(ModelRc::from(Rc::new(VecModel::from(items))));
+    win.set_icon_pack_dropdown_options(ModelRc::from(Rc::new(VecModel::from(dropdown_opts))));
     win.set_icon_pack_preview_images(icon_pack_ui::build_preview_images(
         &active_id,
         &svc.paths.icon_packs_dir(),
@@ -15556,6 +16247,22 @@ fn sync_settings_icon_packs_ui_async(win: &SettingsWindow, svc: &Services) {
         let packs = discover_icon_packs(&dir);
         let _ = slint::invoke_from_event_loop(move || {
             let Some(win) = weak.upgrade() else { return };
+            let active_label = packs
+                .iter()
+                .find(|p| p.id == active_id)
+                .map(|p| p.name.clone())
+                .unwrap_or_else(|| active_id.clone());
+            let dropdown_opts: Vec<DropdownOption> = packs
+                .iter()
+                .map(|p| DropdownOption {
+                    id: SharedString::from(&p.id),
+                    label: SharedString::from(&p.name),
+                    detail: SharedString::from(&p.author),
+                    enabled: true,
+                    icon: Image::default(),
+                    has_icon: false,
+                })
+                .collect();
             let items: Vec<IconPackItem> = packs
                 .into_iter()
                 .map(|p| IconPackItem {
@@ -15566,7 +16273,11 @@ fn sync_settings_icon_packs_ui_async(win: &SettingsWindow, svc: &Services) {
                 })
                 .collect();
             win.set_active_icon_pack_id(SharedString::from(&active_id));
+            win.set_active_icon_pack_label(SharedString::from(active_label));
             win.set_icon_packs(ModelRc::from(Rc::new(VecModel::from(items))));
+            win.set_icon_pack_dropdown_options(ModelRc::from(Rc::new(VecModel::from(
+                dropdown_opts,
+            ))));
             win.set_icon_pack_preview_images(icon_pack_ui::build_preview_images(&active_id, &dir));
         });
     });
@@ -15616,6 +16327,16 @@ fn update_account_avatar_views(svc: Services, main: Option<Weak<MainWindow>>) {
                 if let Ok(state) = svc.state.lock() {
                     win.set_accounts(account_items(&state));
                 }
+            }
+        });
+        LAUNCH_OFFLINE_WIN.with(|cell| {
+            if let Some(win) = cell
+                .borrow()
+                .as_ref()
+                .and_then(Weak::upgrade)
+                .filter(|win| win.window().is_visible())
+            {
+                sync_launch_offline_window(&win, &svc.state, None);
             }
         });
     });
@@ -15765,7 +16486,6 @@ fn wire_rename_change_version_and_settings_accounts(
     main_window: &MainWindow,
     settings_window: &Rc<SettingsWindow>,
     edit_window: &Rc<EditInstanceWindow>,
-    rename_window: &Rc<RenameInstanceWindow>,
     cv_window: &Rc<ChangeVersionWindow>,
     remove_account_window: &Rc<RemoveAccountWindow>,
     theme_broadcaster: &ThemeBroadcaster,
@@ -15853,40 +16573,24 @@ fn wire_rename_change_version_and_settings_accounts(
             });
         });
     }
-    // 1. RenameInstanceWindow (acionada por F2 ou menu de contexto)
-    {
-        let rw = Rc::clone(rename_window);
-        let mw = main_window.as_weak();
-        let svc = svc.clone();
-        main_window.on_open_rename_instance_clicked(move |id| {
-            let Some((inst, _)) = find_instance_by_id(&svc, id.as_str()) else {
-                return;
-            };
-            rw.set_instance_id(SharedString::from(&inst.id));
-            rw.set_name_input(SharedString::from(&inst.name));
-            rw.set_error_message(SharedString::new());
-            if let Some(p) = mw.upgrade() {
-                window_positioning::show_centered_over(rw.window(), p.window(), 380.0, 162.0);
-            } else {
-                let _ = rw.show();
-            }
-            rw.invoke_focus_name();
-        });
-    }
+    // 1. Renomeação inline (F2, menu de contexto ou clique no nome da barra lateral).
+    // Respeita RenameFolderPolicy (Ask / Always / Never), preservando sempre o ID interno.
     {
         let main_weak = main_window.as_weak();
-        let rw_weak = rename_window.as_weak();
+        let edit_weak = edit_window.as_weak();
         let svc = svc.clone();
-        rename_window.on_confirm_rename(move |id, new_name| {
+        main_window.on_rename_instance_committed(move |id, new_name| {
             let id_str = id.to_string();
             let name_str = new_name.trim().to_string();
+            if name_str.is_empty() {
+                return;
+            }
             if let Err(err) = validate_instance_name(&name_str) {
-                if let Some(w) = rw_weak.upgrade() {
-                    w.set_error_message(localization::message(&err.to_string()));
+                if let Some(main) = main_weak.upgrade() {
+                    apply_main_status(&main, err.to_string());
                 }
                 return;
             }
-
             let (is_running, policy, old_name, old_dir) = svc
                 .state
                 .lock()
@@ -15909,11 +16613,15 @@ fn wire_rename_change_version_and_settings_accounts(
                     String::new(),
                 ));
 
+            if old_name == name_str {
+                return;
+            }
             if is_running {
-                if let Some(w) = rw_weak.upgrade() {
-                    w.set_error_message(localization::message(
+                if let Some(main) = main_weak.upgrade() {
+                    apply_main_status(
+                        &main,
                         "Cannot rename an instance while it is running. Stop the game first.",
-                    ));
+                    );
                 }
                 return;
             }
@@ -15921,9 +16629,6 @@ fn wire_rename_change_version_and_settings_accounts(
             if policy == crab_launcher::core::config::RenameFolderPolicy::Ask {
                 let target_dir = crab_launcher::core::instance::sanitize_dir_name(&name_str);
                 if target_dir != old_dir {
-                    if let Some(w) = rw_weak.upgrade() {
-                        window_sizes::hide(w.window());
-                    }
                     RENAME_FOLDER_WIN.with(|cell| {
                         if let Some(rfc) = cell.borrow().as_ref().and_then(|w| w.upgrade()) {
                             rfc.set_instance_id(SharedString::from(&id_str));
@@ -15943,7 +16648,7 @@ fn wire_rename_change_version_and_settings_accounts(
 
             let rename_folder = policy == crab_launcher::core::config::RenameFolderPolicy::Always;
             let main_weak = main_weak.clone();
-            let rw_weak = rw_weak.clone();
+            let edit_weak = edit_weak.clone();
             let svc = svc.clone();
             let rt = svc.rt.clone();
             rt.spawn(async move {
@@ -15953,6 +16658,7 @@ fn wire_rename_change_version_and_settings_accounts(
                     .await
                 {
                     Ok(updated) => {
+                        let new_display = updated.name.clone();
                         if let Ok(mut g) = svc.state.lock() {
                             if let Some(item) = g.instances.iter_mut().find(|i| i.id == id_str) {
                                 *item = updated;
@@ -15960,32 +16666,27 @@ fn wire_rename_change_version_and_settings_accounts(
                         }
                         let state = svc.state.clone();
                         let _ = slint::invoke_from_event_loop(move || {
-                            if let Some(w) = rw_weak.upgrade() {
-                                window_sizes::hide(w.window());
-                            }
                             if let Some(main) = main_weak.upgrade() {
                                 refresh_main_ui(&main, &state, Some(&id_str));
+                            }
+                            if let Some(ew) = edit_weak.upgrade() {
+                                if ew.get_instance_id().as_str() == id_str {
+                                    ew.set_instance_name(SharedString::from(&new_display));
+                                }
                             }
                         });
                     }
                     Err(e) => {
-                        let msg = e.to_string();
+                        let msg = format!("Rename failed: {e}");
+                        tracing::error!(instance_id = %id_str, error = %e, "Instance rename failed");
                         let _ = slint::invoke_from_event_loop(move || {
-                            if let Some(w) = rw_weak.upgrade() {
-                                w.set_error_message(localization::message(&msg));
+                            if let Some(main) = main_weak.upgrade() {
+                                apply_main_status(&main, msg);
                             }
                         });
                     }
                 }
             });
-        });
-    }
-    {
-        let rw_weak = rename_window.as_weak();
-        rename_window.on_cancel_clicked(move || {
-            if let Some(w) = rw_weak.upgrade() {
-                window_sizes::hide(w.window());
-            }
         });
     }
 
@@ -16183,13 +16884,21 @@ fn wire_rename_change_version_and_settings_accounts(
             });
             broadcaster.apply_icon_pack(&pid);
             if let Some(sw) = sw_weak.upgrade() {
+                sw.set_error_message(SharedString::new());
                 sync_settings_icon_packs_ui(&sw, &svc);
             }
             if let Some(cfg) = cfg_opt {
                 let paths = svc.paths.clone();
+                let sw_err = sw_weak.clone();
                 let rt = svc.rt.clone();
                 rt.spawn(async move {
-                    let _ = save_config(&paths, &cfg).await;
+                    if let Err(error) = save_config(&paths, &cfg).await {
+                        let _ = sw_err.upgrade_in_event_loop(move |window| {
+                            window.set_error_message(
+                                format!("Could not save the icon pack preference: {error}").into(),
+                            );
+                        });
+                    }
                 });
             }
         });
@@ -16223,17 +16932,46 @@ fn wire_rename_change_version_and_settings_accounts(
                     let Some(src) =
                         pick_file_with_filter("Import Icon Pack ZIP", "ZIP (*.zip) | *.zip")
                     else {
-                        return Ok(false);
+                        return Ok(None);
                     };
-                    import_icon_pack_zip(&src, &dest_dir).map(|_| true)
+                    let name = src
+                        .file_name()
+                        .and_then(|n| n.to_str())
+                        .unwrap_or("icon-pack.zip")
+                        .to_string();
+                    import_icon_pack_zip(&src, &dest_dir).map(|_| Some(name))
                 })
                 .await;
-                if let Ok(Ok(true)) = res {
-                    let _ = slint::invoke_from_event_loop(move || {
-                        if let Some(sw) = sw_weak.upgrade() {
-                            sync_settings_icon_packs_ui(&sw, &svc);
-                        }
-                    });
+                match res {
+                    Ok(Ok(Some(name))) => {
+                        let _ = slint::invoke_from_event_loop(move || {
+                            if let Some(sw) = sw_weak.upgrade() {
+                                sync_settings_icon_packs_ui(&sw, &svc);
+                                sw.set_error_message(SharedString::new());
+                                sw.set_status_message(localization::template(
+                                    "Imported icon pack: {0}",
+                                    &[&name],
+                                ));
+                            }
+                        });
+                    }
+                    Ok(Ok(None)) => {}
+                    Ok(Err(err)) => {
+                        let msg = err.to_string();
+                        let _ = slint::invoke_from_event_loop(move || {
+                            if let Some(sw) = sw_weak.upgrade() {
+                                sw.set_error_message(localization::message(&msg));
+                            }
+                        });
+                    }
+                    Err(err) => {
+                        let msg = err.to_string();
+                        let _ = slint::invoke_from_event_loop(move || {
+                            if let Some(sw) = sw_weak.upgrade() {
+                                sw.set_error_message(localization::message(&msg));
+                            }
+                        });
+                    }
                 }
             });
         });
@@ -16867,6 +17605,36 @@ fn wire_native_dialog_windows(
         });
     }
     {
+        let cw = Rc::clone(confirm_win);
+        let act = Rc::clone(&confirm_action);
+        let ew_weak = edit_window.as_weak();
+        edit_window.on_request_delete_screenshot_dialog(move |file, display| {
+            let label = if display.is_empty() {
+                file.as_str()
+            } else {
+                display.as_str()
+            };
+            cw.set_window_title(localization::message("Delete Screenshot — Crab Launcher"));
+            cw.set_heading(localization::message("Delete Screenshot"));
+            cw.set_message(localization::template(
+                "Are you sure you want to permanently delete screenshot \"{0}\"? This action cannot be undone.",
+                &[&label],
+            ));
+            cw.set_confirm_label(localization::message("Delete"));
+            cw.set_confirm_variant(SharedString::from("danger"));
+            let ew = ew_weak.clone();
+            *act.borrow_mut() = Some(Box::new(move || {
+                if let Some(w) = ew.upgrade() {
+                    w.invoke_delete_screenshot_clicked(file);
+                }
+            }));
+            if let Some(p) = ew_weak.upgrade() {
+                center_window_over(cw.window(), p.window());
+            }
+            let _ = cw.show();
+        });
+    }
+    {
         let iw = Rc::clone(input_win);
         let act = Rc::clone(&input_action);
         let ew_weak = edit_window.as_weak();
@@ -16956,34 +17724,7 @@ fn wire_native_dialog_windows(
         });
     }
 
-    // SelectIconWindow Rename / Delete Icon -> TextInputDialogWindow / ConfirmDialogWindow
-    {
-        let iw = Rc::clone(input_win);
-        let act = Rc::clone(&input_action);
-        let siw_weak = select_icon_window.as_weak();
-        select_icon_window.on_request_rename_icon_dialog(move |icon_id, icon_name| {
-            iw.set_window_title(localization::message("Rename Icon — Crab Launcher"));
-            iw.set_heading(localization::message("Rename Icon"));
-            iw.set_subtitle(localization::message(
-                "Enter a new label for this custom icon.",
-            ));
-            iw.set_input_text(icon_name);
-            iw.set_placeholder(localization::message("Icon name..."));
-            iw.set_confirm_label(localization::message("Save"));
-            iw.set_error_message(SharedString::new());
-            let siw = siw_weak.clone();
-            *act.borrow_mut() = Some(Box::new(move |val| {
-                if let Some(w) = siw.upgrade() {
-                    w.invoke_rename_icon_confirmed(icon_id, SharedString::from(val));
-                }
-            }));
-            if let Some(p) = siw_weak.upgrade() {
-                center_window_over(iw.window(), p.window());
-            }
-            let _ = iw.show();
-            iw.invoke_focus_input();
-        });
-    }
+    // SelectIconWindow Delete Icon -> ConfirmDialogWindow (Rename Icon agora é inline)
     {
         let cw = Rc::clone(confirm_win);
         let act = Rc::clone(&confirm_action);

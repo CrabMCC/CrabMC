@@ -111,7 +111,8 @@ export component ContextMenuHeader inherits Rectangle {
         padding-right: Theme.menu-item-padding;
         Text {
             text: root.text;
-            font-size: Theme.font-xs;
+            font-family: Theme.font-family;
+            font-size: Theme.font-md;
             font-weight: 600;
             color: Theme.text-secondary;
             vertical-alignment: center;
@@ -120,14 +121,14 @@ export component ContextMenuHeader inherits Rectangle {
     }
 }
 
-/// Divisor horizontal discreto para menus de contexto.
+/// Divisor horizontal discreto para menus de contexto, alinhado à largura útil dos botões.
 export component ContextMenuDivider inherits Rectangle {
     height: Theme.menu-divider-height;
     Rectangle {
         y: (parent.height - self.height) / 2;
-        x: Theme.menu-item-padding;
+        x: 0px;
         height: 1px;
-        width: parent.width - 2 * self.x;
+        width: parent.width;
         background: Theme.border-subtle;
     }
 }

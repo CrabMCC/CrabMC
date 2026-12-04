@@ -1027,6 +1027,10 @@ pub(super) fn wire(main: &MainWindow, add: &AddInstanceWindow, svc: &Services) {
             }
         });
     }
+    add.on_copy_error_details(|text| {
+        let _ = copy_text_to_clipboard(&text);
+    });
+
     {
         let weak = add.as_weak();
         let main = main.as_weak();

@@ -111,12 +111,14 @@ impl super::WinitCompatibleRenderer for GlutinFemtoVGRenderer {
             .ok_or_else(|| "FemtoVG Renderer: winit didn't return a canvas")?;
 
         {
-            #[cfg(target_os = "windows")]
-            let _span = tracing::info_span!(
-                target: "crab_launcher::startup",
-                "winit.femtovg_attach_gl",
-            )
-            .entered();
+            let _span = crate::winitwindowadapter::WinitWindowAdapter::startup_log_enabled()
+                .then(|| {
+                    tracing::info_span!(
+                        target: "crab_launcher::startup",
+                        "winit.femtovg_attach_gl",
+                    )
+                    .entered()
+                });
             self.renderer.set_opengl_context(
                 #[cfg(not(target_arch = "wasm32"))]
                 opengl_context,

@@ -98,13 +98,15 @@ impl OpenGLContext {
             .expect("internal error: Could not find any matching GL configuration")
         };
         let (window, gl_config) = {
-            #[cfg(target_os = "windows")]
-            let _span = tracing::info_span!(
-                target: "crab_launcher::startup",
-                "winit.gl_display_build",
-                transparent = wants_transparency,
-            )
-            .entered();
+            let _span = crate::winitwindowadapter::WinitWindowAdapter::startup_log_enabled()
+                .then(|| {
+                    tracing::info_span!(
+                        target: "crab_launcher::startup",
+                        "winit.gl_display_build",
+                        transparent = wants_transparency,
+                    )
+                    .entered()
+                });
             display_builder
                 .build(active_event_loop, config_template_builder, config_picker)
                 .map_err(|glutin_err| {
@@ -158,12 +160,14 @@ impl OpenGLContext {
         let fallback_context_attributes = ContextAttributesBuilder::new().build(raw_window_handle);
 
         let not_current_gl_context = {
-            #[cfg(target_os = "windows")]
-            let _span = tracing::info_span!(
-                target: "crab_launcher::startup",
-                "winit.gl_context_create",
-            )
-            .entered();
+            let _span = crate::winitwindowadapter::WinitWindowAdapter::startup_log_enabled()
+                .then(|| {
+                    tracing::info_span!(
+                        target: "crab_launcher::startup",
+                        "winit.gl_context_create",
+                    )
+                    .entered()
+                });
             unsafe {
                 gl_display
                     .create_context(&gl_config, &preferred_context_attributes)
@@ -205,17 +209,37 @@ impl OpenGLContext {
             height,
         );
 
-        let surface = unsafe {
-            gl_display.create_window_surface(&gl_config, &attrs).map_err(|glutin_err| {
-                format!("Error creating OpenGL Window surface: {glutin_err}")
-            })?
+        let surface = {
+            let _span = crate::winitwindowadapter::WinitWindowAdapter::startup_log_enabled()
+                .then(|| {
+                    tracing::info_span!(
+                        target: "crab_launcher::startup",
+                        "winit.gl_surface_create",
+                    )
+                    .entered()
+                });
+            unsafe {
+                gl_display.create_window_surface(&gl_config, &attrs).map_err(|glutin_err| {
+                    format!("Error creating OpenGL Window surface: {glutin_err}")
+                })?
+            }
         };
 
-        let context = not_current_gl_context.make_current(&surface)
-            .map_err(|glutin_error: glutin::error::Error| -> PlatformError {
-                format!("FemtoVG Renderer: Failed to make newly created OpenGL context current: {glutin_error}")
-            .into()
-        })?;
+        let context = {
+            let _span = crate::winitwindowadapter::WinitWindowAdapter::startup_log_enabled()
+                .then(|| {
+                    tracing::info_span!(
+                        target: "crab_launcher::startup",
+                        "winit.gl_make_current",
+                    )
+                    .entered()
+                });
+            not_current_gl_context.make_current(&surface)
+                .map_err(|glutin_error: glutin::error::Error| -> PlatformError {
+                    format!("FemtoVG Renderer: Failed to make newly created OpenGL context current: {glutin_error}")
+                .into()
+            })?
+        };
 
         // Align the GL layer to the top-left, so that resizing only invalidates the bottom/right
         // part of the window.

@@ -162,5 +162,57 @@ pub fn monitor(
                 "Slint event loop latency summary"
             );
         }
+        log_memory_snapshot("after_event_loop_window");
     });
+}
+
+/// Logs a lightweight process memory and thread snapshot when `CRAB_STARTUP_LOG` is active.
+/// No-op with zero overhead in normal runs.
+pub fn log_memory_snapshot(event: &'static str) {
+    if !enabled() {
+        return;
+    }
+    #[cfg(target_os = "linux")]
+    {
+        if let Ok(status) = std::fs::read_to_string("/proc/self/status") {
+            let mut vm_rss_kb: u64 = 0;
+            let mut rss_anon_kb: u64 = 0;
+            let mut threads: u64 = 0;
+            for line in status.lines() {
+                if let Some(rest) = line.strip_prefix("VmRSS:") {
+                    vm_rss_kb = rest
+                        .split_whitespace()
+                        .next()
+                        .and_then(|v| v.parse().ok())
+                        .unwrap_or(0);
+                } else if let Some(rest) = line.strip_prefix("RssAnon:") {
+                    rss_anon_kb = rest
+                        .split_whitespace()
+                        .next()
+                        .and_then(|v| v.parse().ok())
+                        .unwrap_or(0);
+                } else if let Some(rest) = line.strip_prefix("Threads:") {
+                    threads = rest
+                        .split_whitespace()
+                        .next()
+                        .and_then(|v| v.parse().ok())
+                        .unwrap_or(0);
+                }
+            }
+            tracing::info!(
+                target: "crab_launcher::startup",
+                event,
+                vm_rss_kb,
+                rss_anon_kb,
+                threads,
+                "process.memory_snapshot"
+            );
+            return;
+        }
+    }
+    tracing::info!(
+        target: "crab_launcher::startup",
+        event,
+        "process.memory_snapshot"
+    );
 }

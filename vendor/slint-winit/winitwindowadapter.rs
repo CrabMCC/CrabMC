@@ -503,8 +503,8 @@ pub struct WinitWindowAdapter {
     window: corelib::api::Window,
     pub(crate) self_weak: Weak<Self>,
     pending_redraw: Cell<bool>,
-    #[cfg(target_os = "windows")]
     opening_started_at: Cell<Option<std::time::Instant>>,
+    idle_suspend_timer: RefCell<Option<corelib::timers::Timer>>,
     constraints: Cell<corelib::window::LayoutConstraints>,
     /// Indicates if the window is shown, from the perspective of the API user.
     shown: Cell<WindowVisibility>,
@@ -604,8 +604,8 @@ impl WinitWindowAdapter {
             window: corelib::api::Window::new(self_weak.clone() as _),
             self_weak: self_weak.clone(),
             pending_redraw: Default::default(),
-            #[cfg(target_os = "windows")]
             opening_started_at: Default::default(),
+            idle_suspend_timer: RefCell::new(None),
             constraints: Default::default(),
             shown: Default::default(),
             window_level: Default::default(),
@@ -705,14 +705,14 @@ impl WinitWindowAdapter {
             WinitWindowOrNone::HasWindow { window, .. } => return Ok(window.clone()),
             WinitWindowOrNone::None(attributes) => attributes.borrow().clone(),
         };
-        #[cfg(target_os = "windows")]
-        let native_init = tracing::info_span!(
-            target: "crab_launcher::startup",
-            "winit.create_native_window",
-            visible = !matches!(self.visibility(), WindowVisibility::Hidden),
-        );
-        #[cfg(target_os = "windows")]
-        let _native_init = native_init.enter();
+        let _native_init = Self::startup_log_enabled().then(|| {
+            tracing::info_span!(
+                target: "crab_launcher::startup",
+                "winit.create_native_window",
+                visible = !matches!(self.visibility(), WindowVisibility::Hidden),
+            )
+            .entered()
+        });
 
         #[cfg(all(unix, not(target_vendor = "apple")))]
         {
@@ -987,6 +987,8 @@ impl WinitWindowAdapter {
         // Not borrowed here: a rendering notifier can set a property on teardown,
         // and the redraw that requests borrows `winit_window_or_none`.
         self.renderer().suspend()?;
+        self.has_presentable_frame.set(false);
+        self.pending_redraw.set(false);
 
         let mut attributes = Self::window_attributes().unwrap_or_default();
         attributes.inner_size = Some(physical_size_to_winit(self.size.get()).into());
@@ -1072,7 +1074,6 @@ impl WinitWindowAdapter {
         }
         if matches!(outcome?, DrawOutcome::Success) {
             self.has_presentable_frame.set(true);
-            #[cfg(target_os = "windows")]
             if let Some(started_at) = self.opening_started_at.take() {
                 tracing::info!(
                     target: "crab_launcher::startup",
@@ -1921,6 +1922,57 @@ impl WinitWindowAdapter {
         }
     }
 
+    pub(crate) fn startup_log_enabled() -> bool {
+        static ENABLED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+        *ENABLED.get_or_init(|| std::env::var_os("CRAB_STARTUP_LOG").is_some())
+    }
+
+    fn idle_suspend_delay_ms() -> Option<u64> {
+        static DELAY: std::sync::OnceLock<Option<u64>> = std::sync::OnceLock::new();
+        *DELAY.get_or_init(|| match std::env::var("CRAB_WINDOW_SUSPEND_DELAY_MS") {
+            Ok(val) if val.eq_ignore_ascii_case("never") || val.eq_ignore_ascii_case("off") => None,
+            Ok(val) => val.trim().parse::<u64>().ok().or(Some(5000)),
+            Err(_) => Some(5000),
+        })
+    }
+
+    fn cancel_idle_suspend(&self) {
+        if let Some(timer) = self.idle_suspend_timer.borrow_mut().take() {
+            timer.stop();
+        }
+    }
+
+    fn schedule_idle_suspend(&self, delay_ms: u64) {
+        self.cancel_idle_suspend();
+        let weak = self.self_weak.clone();
+        let timer = corelib::timers::Timer::default();
+        timer.start(
+            corelib::timers::TimerMode::SingleShot,
+            std::time::Duration::from_millis(delay_ms),
+            move || {
+                if let Some(adapter) = weak.upgrade() {
+                    let _ = adapter.idle_suspend_timer.borrow_mut().take();
+                    if matches!(adapter.shown.get(), WindowVisibility::Hidden)
+                        && adapter.winit_window().is_some()
+                    {
+                        if Self::startup_log_enabled() {
+                            tracing::info!(
+                                target: "crab_launcher::startup",
+                                window = adapter
+                                    .winit_window()
+                                    .map(|window| window.title())
+                                    .as_deref(),
+                                "winit.idle_suspend_window"
+                            );
+                        }
+                        let _ = adapter.suspend();
+                    }
+                }
+            },
+        );
+        *self.idle_suspend_timer.borrow_mut() = Some(timer);
+    }
+
     fn set_visibility(&self, visibility: WindowVisibility) -> Result<(), PlatformError> {
         if visibility == self.shown.get() {
             return Ok(());
@@ -1930,6 +1982,7 @@ impl WinitWindowAdapter {
         self.pending_resize_event_after_show.set(!matches!(visibility, WindowVisibility::Hidden));
         self.pending_redraw.set(false);
         if matches!(visibility, WindowVisibility::ShownFirstTime | WindowVisibility::Shown) {
+            self.cancel_idle_suspend();
             let recreating_window = matches!(visibility, WindowVisibility::Shown);
 
             let Some(winit_window) = self.winit_window() else {
@@ -2035,18 +2088,30 @@ impl WinitWindowAdapter {
             self.context_menu.take();
 
             // Wayland doesn't support hiding a window, only destroying it entirely.
-            if self.winit_window_or_none.borrow().as_window().is_some_and(|winit_window| {
-                use raw_window_handle::HasWindowHandle;
-                winit_window.window_handle().is_ok_and(|h| {
-                    matches!(h.as_raw(), raw_window_handle::RawWindowHandle::Wayland(..))
-                }) || std::env::var_os("SLINT_DESTROY_WINDOW_ON_HIDE").is_some()
-            }) {
+            // On Windows/X11, hiding keeps the native window + GPU/OpenGL context alive;
+            // schedule an idle suspend so graphics contexts & swapchains are released
+            // back to the OS instead of accumulating unboundedly per closed window.
+            let immediate_destroy =
+                self.winit_window_or_none.borrow().as_window().is_some_and(|winit_window| {
+                    use raw_window_handle::HasWindowHandle;
+                    winit_window.window_handle().is_ok_and(|h| {
+                        matches!(h.as_raw(), raw_window_handle::RawWindowHandle::Wayland(..))
+                    }) || std::env::var_os("SLINT_DESTROY_WINDOW_ON_HIDE").is_some()
+                        || Self::idle_suspend_delay_ms() == Some(0)
+                });
+            if immediate_destroy {
+                self.cancel_idle_suspend();
                 self.suspend()?;
                 // Note: Don't register the window in inactive_windows for re-creation later, as creating the window
                 // on wayland implies making it visible. Unfortunately, winit won't allow creating a window on wayland
                 // that's not visible.
             } else {
                 self.winit_window_or_none.borrow().set_visible(false);
+                if let Some(delay_ms) = Self::idle_suspend_delay_ms() {
+                    if self.winit_window().is_some() {
+                        self.schedule_idle_suspend(delay_ms);
+                    }
+                }
             }
 
             /* FIXME:
@@ -2127,11 +2192,9 @@ impl WindowAdapter for WinitWindowAdapter {
     }
 
     fn set_visible(&self, visible: bool) -> Result<(), PlatformError> {
-        #[cfg(target_os = "windows")]
         if !visible || matches!(self.shown.get(), WindowVisibility::Hidden) {
             self.opening_started_at.set(
-                (visible && std::env::var_os("CRAB_STARTUP_LOG").is_some())
-                    .then(std::time::Instant::now),
+                (visible && Self::startup_log_enabled()).then(std::time::Instant::now),
             );
         }
         self.set_visibility(if visible {

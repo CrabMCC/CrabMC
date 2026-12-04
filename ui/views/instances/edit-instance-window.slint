@@ -9,7 +9,7 @@ import { CrabCheckbox } from "../../components/controls/checkbox.slint";
 import { CrabRadioButton } from "../../components/controls/radio.slint";
 import { CrabDropdown, DropdownOption } from "../../components/controls/dropdown.slint";
 import { ChevronIcon } from "../../components/icons/chevron.slint";
-import { CrabMenuOverlay, ContextMenuItem } from "../../components/navigation/context-menu.slint";
+import { CrabMenuOverlay, ContextMenuItem, ContextMenuDivider } from "../../components/navigation/context-menu.slint";
 import { NavigationItem } from "../../components/navigation/navigation-item.slint";
 import { SettingsSection } from "../../components/settings/settings-section.slint";
 import { CrabStatusBanner } from "../../components/feedback/status-banner.slint";
@@ -171,6 +171,14 @@ export component EditInstanceWindow inherits Window {
     // Screenshots page
     in property <[ScreenshotItem]> screenshots: [];
     in-out property <string> selected-screenshot-file: "";
+    in-out property <string> selected-screenshot-display: "";
+    private property <string> renaming-screenshot-file: "";
+    private property <string> renaming-screenshot-draft: "";
+    private property <bool> show-screenshot-context-menu: false;
+    private property <string> screenshot-ctx-file: "";
+    private property <string> screenshot-ctx-display: "";
+    private property <length> screenshot-ctx-x: 0px;
+    private property <length> screenshot-ctx-y: 0px;
     private property <bool> show-rename-screenshot-dialog: false;
     private property <string> rename-screenshot-input: "";
     callback refresh-screenshots-clicked();
@@ -179,7 +187,18 @@ export component EditInstanceWindow inherits Window {
     callback copy-screenshot-file-clicked(string);
     callback rename-screenshot-clicked(string, string);
     callback delete-screenshot-clicked(string);
+    callback request-delete-screenshot-dialog(string, string);
     callback open-screenshots-folder-clicked();
+
+    function start-screenshot-rename(file: string, display: string) {
+        if (file != "") {
+            root.show-screenshot-context-menu = false;
+            root.selected-screenshot-file = file;
+            root.selected-screenshot-display = display;
+            root.renaming-screenshot-file = file;
+            root.renaming-screenshot-draft = display;
+        }
+    }
 
     // Logs page
     in property <[SessionLogItem]> session-logs: [];
@@ -1993,57 +2012,170 @@ export component EditInstanceWindow inherits Window {
                             vertical-alignment: center;
                         }
 
-                        if root.screenshots.length > 0: ss-flick := Flickable {
-                            property <length> tile-w: 176px;
-                            property <length> tile-h: 132px;
-                            property <length> gap: 12px;
-                            property <int> cols: max(1, floor((self.width - 16px) / (self.tile-w + self.gap)));
-                            content-width: self.width;
-                            content-height: ceil(root.screenshots.length / self.cols) * (self.tile-h + self.gap) + 16px;
+                        if root.screenshots.length > 0: ss-key-scope := FocusScope {
+                            key-pressed(ev) => {
+                                if (ev.text == Key.F2 && root.selected-screenshot-file != "" && root.renaming-screenshot-file == "") {
+                                    root.start-screenshot-rename(root.selected-screenshot-file, root.selected-screenshot-display);
+                                    return accept;
+                                }
+                                if (ev.text == Key.Escape) {
+                                    if (root.renaming-screenshot-file != "") {
+                                        root.renaming-screenshot-file = "";
+                                        return accept;
+                                    }
+                                    if (root.show-screenshot-context-menu) {
+                                        root.show-screenshot-context-menu = false;
+                                        return accept;
+                                    }
+                                }
+                                reject
+                            }
 
-                            for ss[idx] in root.screenshots: Rectangle {
-                                x: 8px + mod(idx, ss-flick.cols) * (ss-flick.tile-w + ss-flick.gap);
-                                y: 8px + floor(idx / ss-flick.cols) * (ss-flick.tile-h + ss-flick.gap);
-                                width: ss-flick.tile-w;
-                                height: ss-flick.tile-h;
-                                border-radius: Theme.radius-sm;
-                                border-width: ss.file-name == root.selected-screenshot-file ? 1px : 0px;
-                                border-color: Theme.accent;
-                                background: ss.file-name == root.selected-screenshot-file
-                                    ? Theme.accent-muted
-                                    : ss-touch.has-hover ? Theme.bg-interactive : transparent;
+                            ss-flick := Flickable {
+                                width: parent.width;
+                                height: parent.height;
+                                property <length> pad: 8px;
+                                property <length> gap: 12px;
+                                property <length> min-tile-w: 180px;
+                                property <int> cols: max(1, floor((self.width - 2 * self.pad + self.gap) / (self.min-tile-w + self.gap)));
+                                property <length> tile-w: max(120px, (self.width - 2 * self.pad - (self.cols - 1) * self.gap) / self.cols);
+                                property <length> tile-h: (self.tile-w - 12px) * 9 / 16 + 34px;
+                                content-width: self.width;
+                                content-height: ceil(root.screenshots.length / self.cols) * (self.tile-h + self.gap) + 2 * self.pad;
 
-                                ss-touch := TouchArea {
-                                    mouse-cursor: pointer;
-                                    clicked => { root.selected-screenshot-file = ss.file-name; }
-                                    double-clicked => { root.open-screenshot-clicked(ss.file-name); }
+                                TouchArea {
+                                    width: parent.content-width;
+                                    height: max(parent.height, parent.content-height);
+                                    clicked => {
+                                        root.show-screenshot-context-menu = false;
+                                        root.renaming-screenshot-file = "";
+                                        ss-key-scope.focus();
+                                    }
                                 }
 
-                                VerticalLayout {
-                                    padding: 6px;
-                                    spacing: 4px;
+                                for ss[idx] in root.screenshots: ss-card := Rectangle {
+                                    property <bool> is-selected: ss.file-name == root.selected-screenshot-file;
+                                    property <bool> is-renaming: root.renaming-screenshot-file != "" && ss.file-name == root.renaming-screenshot-file;
+                                    x: ss-flick.pad + mod(idx, ss-flick.cols) * (ss-flick.tile-w + ss-flick.gap);
+                                    y: ss-flick.pad + floor(idx / ss-flick.cols) * (ss-flick.tile-h + ss-flick.gap);
+                                    width: ss-flick.tile-w;
+                                    height: ss-flick.tile-h;
+                                    border-radius: Theme.radius-sm;
+                                    border-width: self.is-selected || self.is-renaming ? 1px : 0px;
+                                    border-color: Theme.accent;
+                                    background: self.is-selected || self.is-renaming
+                                        ? Theme.accent-muted
+                                        : ss-touch.has-hover ? Theme.bg-interactive : transparent;
 
-                                    Rectangle {
-                                        vertical-stretch: 1;
-                                        border-radius: Theme.radius-sm;
-                                        background: Theme.bg-primary;
-                                        clip: true;
-
-                                        if ss.has-thumbnail: Image {
-                                            width: parent.width;
-                                            height: parent.height;
-                                            source: ss.thumbnail;
-                                            image-fit: cover;
+                                    ss-touch := TouchArea {
+                                        enabled: !ss-card.is-renaming;
+                                        mouse-cursor: pointer;
+                                        clicked => {
+                                            root.show-screenshot-context-menu = false;
+                                            root.renaming-screenshot-file = "";
+                                            root.selected-screenshot-file = ss.file-name;
+                                            root.selected-screenshot-display = ss.display-name;
+                                            ss-key-scope.focus();
+                                        }
+                                        double-clicked => {
+                                            root.show-screenshot-context-menu = false;
+                                            root.open-screenshot-clicked(ss.file-name);
+                                        }
+                                        pointer-event(ev) => {
+                                            if (ev.kind == PointerEventKind.down && ev.button == PointerEventButton.right) {
+                                                root.renaming-screenshot-file = "";
+                                                root.selected-screenshot-file = ss.file-name;
+                                                root.selected-screenshot-display = ss.display-name;
+                                                root.screenshot-ctx-file = ss.file-name;
+                                                root.screenshot-ctx-display = ss.display-name;
+                                                root.screenshot-ctx-x = self.absolute-position.x + self.mouse-x;
+                                                root.screenshot-ctx-y = self.absolute-position.y + self.mouse-y;
+                                                root.show-screenshot-context-menu = true;
+                                                ss-key-scope.focus();
+                                            }
                                         }
                                     }
 
-                                    Text {
-                                        text: ss.display-name;
-                                        font-size: Theme.font-xs;
-                                        font-weight: ss.file-name == root.selected-screenshot-file ? 600 : 400;
-                                        color: ss.file-name == root.selected-screenshot-file ? Theme.accent : Theme.text-primary;
-                                        horizontal-alignment: center;
-                                        overflow: elide;
+                                    VerticalLayout {
+                                        padding: 6px;
+                                        spacing: 4px;
+
+                                        Rectangle {
+                                            vertical-stretch: 1;
+                                            min-height: 40px;
+                                            border-radius: Theme.radius-sm;
+                                            background: Theme.bg-primary;
+                                            clip: true;
+
+                                            if ss.has-thumbnail: Image {
+                                                width: parent.width;
+                                                height: parent.height;
+                                                source: ss.thumbnail;
+                                                image-fit: cover;
+                                            }
+                                        }
+
+                                        if !ss-card.is-renaming: Text {
+                                            text: ss.display-name;
+                                            font-size: Theme.font-xs;
+                                            font-weight: ss-card.is-selected ? 600 : Theme.font-weight;
+                                            color: ss-card.is-selected ? Theme.accent : Theme.text-primary;
+                                            horizontal-alignment: center;
+                                            overflow: elide;
+                                        }
+
+                                        if ss-card.is-renaming: Rectangle {
+                                            height: max(22px, min(52px, ss-rename-input.preferred-height + 6px));
+                                            border-radius: Theme.radius-sm;
+                                            background: Theme.bg-primary;
+                                            border-width: 1px;
+                                            border-color: Theme.accent;
+
+                                            ss-rename-input := TextInput {
+                                                x: 4px;
+                                                y: 3px;
+                                                width: parent.width - 8px;
+                                                height: parent.height - 6px;
+                                                text <=> root.renaming-screenshot-draft;
+                                                font-family: Theme.font-family;
+                                                font-size: Theme.font-xs;
+                                                font-weight: Theme.font-weight;
+                                                color: Theme.text-primary;
+                                                selection-background-color: Theme.accent;
+                                                selection-foreground-color: Theme.text-on-accent;
+                                                horizontal-alignment: center;
+                                                vertical-alignment: center;
+                                                single-line: false;
+                                                wrap: word-wrap;
+
+                                                init => {
+                                                    self.focus();
+                                                    self.select-all();
+                                                }
+
+                                                changed has-focus => {
+                                                    if (root.renaming-screenshot-file == ss.file-name && !self.has-focus) {
+                                                        root.renaming-screenshot-file = "";
+                                                    }
+                                                }
+
+                                                key-pressed(ev) => {
+                                                    if (ev.text == Key.Return) {
+                                                        let draft = self.text;
+                                                        root.renaming-screenshot-file = "";
+                                                        root.rename-screenshot-clicked(ss.file-name, draft);
+                                                        ss-key-scope.focus();
+                                                        return accept;
+                                                    }
+                                                    if (ev.text == Key.Escape) {
+                                                        root.renaming-screenshot-file = "";
+                                                        ss-key-scope.focus();
+                                                        return accept;
+                                                    }
+                                                    reject
+                                                }
+                                            }
+                                        }
                                     }
                                 }
                             }
@@ -4041,7 +4173,12 @@ export component EditInstanceWindow inherits Window {
                         variant: "flat-danger";
                         enabled: root.selected-screenshot-file != "";
                         align-left: true;
-                        clicked => { root.delete-screenshot-clicked(root.selected-screenshot-file); }
+                        clicked => {
+                            root.request-delete-screenshot-dialog(
+                                root.selected-screenshot-file,
+                                root.selected-screenshot-display,
+                            );
+                        }
                     }
 
                     CrabButton {
@@ -4052,7 +4189,10 @@ export component EditInstanceWindow inherits Window {
                         enabled: root.selected-screenshot-file != "";
                         align-left: true;
                         clicked => {
-                            root.request-rename-screenshot-dialog(root.selected-screenshot-file);
+                            root.start-screenshot-rename(
+                                root.selected-screenshot-file,
+                                root.selected-screenshot-display,
+                            );
                         }
                     }
 
@@ -4250,6 +4390,53 @@ export component EditInstanceWindow inherits Window {
             clicked => {
                 root.show-launch-menu = false;
                 root.launch-demo-clicked();
+            }
+        }
+    }
+
+    CrabMenuOverlay {
+        opened: root.show-screenshot-context-menu;
+        width: root.width;
+        height: root.height;
+        dismissed => { root.show-screenshot-context-menu = false; }
+        anchor-x: root.screenshot-ctx-x;
+        anchor-y: root.screenshot-ctx-y;
+
+        ContextMenuItem {
+            text: @tr("Open");
+            icon: Theme.icon-external-link;
+            enabled: root.screenshot-ctx-file != "";
+            clicked => {
+                root.show-screenshot-context-menu = false;
+                root.open-screenshot-clicked(root.screenshot-ctx-file);
+            }
+        }
+        ContextMenuItem {
+            text: @tr("Open Folder");
+            icon: Theme.icon-folder;
+            clicked => {
+                root.show-screenshot-context-menu = false;
+                root.open-screenshots-folder-clicked();
+            }
+        }
+        ContextMenuDivider {}
+        ContextMenuItem {
+            text: @tr("Rename");
+            shortcut: "F2";
+            icon: Theme.icon-edit;
+            enabled: root.screenshot-ctx-file != "";
+            clicked => {
+                root.start-screenshot-rename(root.screenshot-ctx-file, root.screenshot-ctx-display);
+            }
+        }
+        ContextMenuItem {
+            text: @tr("Delete");
+            icon: Theme.icon-trash;
+            danger: true;
+            enabled: root.screenshot-ctx-file != "";
+            clicked => {
+                root.show-screenshot-context-menu = false;
+                root.request-delete-screenshot-dialog(root.screenshot-ctx-file, root.screenshot-ctx-display);
             }
         }
     }

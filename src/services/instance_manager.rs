@@ -299,6 +299,7 @@ impl InstanceManager {
         let old_dir_name = metadata.dir_name.clone();
         metadata.rename(new_name)?;
 
+        let mut renamed_paths: Option<(PathBuf, PathBuf)> = None;
         if rename_folder {
             let desired = sanitize_dir_name(&metadata.name);
             if desired != old_dir_name {
@@ -317,12 +318,18 @@ impl InstanceManager {
                         path: new_path.clone(),
                         source,
                     })?;
+                renamed_paths = Some((old_path, new_path));
                 metadata.dir_name = target_dir_name;
             }
         }
 
         let metadata_path = self.paths.instance_metadata_file(&metadata.dir_name);
-        write_json_atomic(&metadata_path, &metadata).await?;
+        if let Err(err) = write_json_atomic(&metadata_path, &metadata).await {
+            if let Some((old_path, new_path)) = renamed_paths {
+                let _ = fs::rename(&new_path, &old_path).await;
+            }
+            return Err(err);
+        }
 
         info!(
             "Renamed instance {} to '{}' (folder: {}, renamed_folder={})",

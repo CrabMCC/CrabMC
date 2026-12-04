@@ -8,7 +8,7 @@ export component CrabHoverOutline inherits Rectangle {
     in property <bool> danger: false;
     in property <length> radius: Theme.radius-sm;
 
-    private property <bool> shown: root.active && !Theme.disable-special-effects;
+    private property <bool> shown: root.active;
 
     x: 0px;
     y: 0px;

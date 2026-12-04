@@ -248,6 +248,8 @@ export component CrabToolbar inherits Rectangle {
 
         // Seletor de contas (com conta ativa — avatar + username + chevron)
         if root.has-active-account: acc-btn := Rectangle {
+            horizontal-stretch: 0;
+            width: min(acc-layout.preferred-width, 196px);
             height: root.btn-height;
             y: (parent.height - self.height) / 2;
             border-radius: Theme.radius-sm;
@@ -281,10 +283,10 @@ export component CrabToolbar inherits Rectangle {
                 radius: parent.border-radius;
             }
 
-            HorizontalLayout {
+            acc-layout := HorizontalLayout {
                 padding-left: Theme.space-sm;
                 padding-right: Theme.space-sm;
-                spacing: 8px;
+                spacing: 6px;
 
                 VerticalLayout {
                     alignment: center;
@@ -301,12 +303,17 @@ export component CrabToolbar inherits Rectangle {
                     font-size: Theme.font-md;
                     font-weight: Theme.font-weight;
                     color: Theme.text-primary;
+                    horizontal-stretch: 1;
                     vertical-alignment: center;
+                    overflow: elide;
                 }
 
-                if root.show-toolbar-labels: ChevronIcon {
-                    direction: "down";
-                    icon-size: 13px;
+                if root.show-toolbar-labels: VerticalLayout {
+                    alignment: center;
+                    ChevronIcon {
+                        direction: "down";
+                        icon-size: 13px;
+                    }
                 }
             }
         }

@@ -21,6 +21,10 @@ export component InstanceCard inherits Rectangle {
     in property <bool> show-version: false;
     in property <bool> show-modloader: false;
 
+    // Edição inline do nome da instância (F2 ou Context Menu -> Rename)
+    in property <bool> is-renaming: false;
+    in-out property <string> rename-draft: "";
+
     callback clicked();
     callback double-clicked();
     callback middle-clicked();
@@ -31,6 +35,8 @@ export component InstanceCard inherits Rectangle {
     callback drag-cancelled();
     callback wheel-select(length) -> bool;
     callback reveal-selection();
+    callback rename-committed(string);
+    callback rename-cancelled();
 
     changed selected => { if (root.selected) { root.reveal-selection(); } }
 
@@ -48,7 +54,7 @@ export component InstanceCard inherits Rectangle {
     background: transparent;
 
     touch := TouchArea {
-        enabled: root.interactive;
+        enabled: root.interactive && !root.is-renaming;
         mouse-cursor: root.dragging ? grabbing : pointer;
         scroll-event(ev) => {
             if (root.wheel-select(ev.delta-y)) { return accept; }
@@ -197,15 +203,20 @@ export component InstanceCard inherits Rectangle {
             }
         }
 
-        if root.show-name: Rectangle {
-            height: Theme.instance-label-height;
+        if root.show-name || root.is-renaming: Rectangle {
+            height: root.is-renaming
+                ? max(Theme.instance-label-height, rename-input.preferred-height + 8px)
+                : Theme.instance-label-height;
             border-radius: Theme.radius-sm;
-            background: root.selected ? Theme.accent
+            background: root.is-renaming ? Theme.bg-primary
+                : root.selected ? Theme.accent
                 : touch.has-hover && !root.drag-preview ? Theme.bg-interactive-hover
                 : Theme.bg-secondary;
-            clip: true;
+            border-width: root.is-renaming ? 1px : 0px;
+            border-color: Theme.accent;
+            clip: !root.is-renaming;
 
-            Text {
+            if !root.is-renaming: Text {
                 x: Theme.space-xs;
                 width: parent.width - 2 * self.x;
                 height: parent.height;
@@ -218,6 +229,48 @@ export component InstanceCard inherits Rectangle {
                 wrap: word-wrap;
                 max-lines: 2;
                 overflow: elide;
+            }
+
+            rename-input := TextInput {
+                visible: root.is-renaming;
+                enabled: root.is-renaming;
+                changed visible => {
+                    if (self.visible) {
+                        self.focus();
+                        self.select-all();
+                    }
+                }
+                changed has-focus => {
+                    if (root.is-renaming && !self.has-focus) {
+                        root.rename-cancelled();
+                    }
+                }
+                x: 4px;
+                y: 4px;
+                width: parent.width - 8px;
+                height: parent.height - 8px;
+                text <=> root.rename-draft;
+                font-family: Theme.font-family;
+                font-size: Theme.font-sm;
+                font-weight: Theme.font-weight;
+                color: Theme.text-primary;
+                selection-background-color: Theme.accent;
+                selection-foreground-color: Theme.text-on-accent;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+                single-line: false;
+                wrap: word-wrap;
+                key-pressed(ev) => {
+                    if (ev.text == Key.Return) {
+                        root.rename-committed(self.text);
+                        return accept;
+                    }
+                    if (ev.text == Key.Escape) {
+                        root.rename-cancelled();
+                        return accept;
+                    }
+                    reject
+                }
             }
         }
 

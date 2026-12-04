@@ -1,12 +1,14 @@
 import { ListView } from "std-widgets.slint";
 import { Theme } from "../../theme.slint";
 import { CrabButton } from "../../components/controls/button.slint";
+import { AccountAvatar } from "../../components/accounts/account-avatar.slint";
 import { DialogLayout, DialogContent, DialogFooter } from "../../components/layout/dialog-layout.slint";
 
 export struct OfflineAccountEntry {
     id: string,
     username: string,
     is-default: bool,
+    avatar: image,
 }
 
 /// Janela independente de seleção de conta offline para o modo Launch Offline (estilo nativo Crab Launcher).
@@ -177,11 +179,11 @@ export component LaunchOfflineWindow inherits Window {
 
                         VerticalLayout {
                             alignment: center;
-                            Image {
-                                source: @image-url("../../../assets/icons/misc/steve-head.png");
+                            AccountAvatar {
+                                avatar: acc.avatar;
+                                offline: true;
                                 width: 20px;
                                 height: 20px;
-                                image-rendering: pixelated;
                             }
                         }
 

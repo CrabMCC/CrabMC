@@ -356,7 +356,8 @@ impl InterfaceFont {
     pub fn weight(self) -> i32 {
         match self {
             Self::InterLight => 300,
-            Self::Geist | Self::Inter => 400,
+            Self::Geist => 400,
+            Self::Inter => 450,
         }
     }
 
@@ -391,6 +392,8 @@ pub struct AppearanceSettings {
     pub show_mc_version: bool,
     #[serde(default)]
     pub show_modloader_badge: bool,
+    #[serde(default)]
+    pub hide_sidebar_version_and_modloader: bool,
     #[serde(default = "default_true")]
     pub show_status_indicator: bool,
     #[serde(default = "default_true")]
@@ -442,6 +445,7 @@ impl Default for AppearanceSettings {
             show_instance_name: true,
             show_mc_version: false,
             show_modloader_badge: false,
+            hide_sidebar_version_and_modloader: false,
             show_status_indicator: true,
             show_groups: true,
             hide_instance_search: false,

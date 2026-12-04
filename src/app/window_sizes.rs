@@ -170,7 +170,6 @@ pub(super) fn min_size_for_key(key: &str) -> Option<(f32, f32)> {
         "accounts" => Some((520.0, 360.0)),
         "copy-instance" => Some((360.0, 288.0)),
         "add-offline-account" => Some((360.0, 214.0)),
-        "rename-instance" => Some((340.0, 164.0)),
         "remove-account" => Some((380.0, 214.0)),
         "server-dialog" => Some((350.0, 214.0)),
         "confirm-dialog" => Some((360.0, 168.0)),
@@ -278,6 +277,14 @@ pub(super) fn restore(window: &slint::Window) {
     }
 }
 
+pub(super) fn forget(window: &slint::Window) {
+    STORE.with(|store| {
+        if let Some(store) = store.borrow_mut().as_mut() {
+            store.windows.remove(&(std::ptr::from_ref(window) as usize));
+        }
+    });
+}
+
 pub(super) fn hide(window: &slint::Window) {
     if window.is_visible() {
         if let Some(key) = key_for(window) {
@@ -285,7 +292,10 @@ pub(super) fn hide(window: &slint::Window) {
         }
     }
     match window.hide() {
-        Ok(()) => restore(window),
+        Ok(()) => {
+            restore(window);
+            crate::startup_diagnostics::log_memory_snapshot("window_hide");
+        }
         Err(err) => tracing::warn!(%err, "Could not hide the window"),
     }
 }

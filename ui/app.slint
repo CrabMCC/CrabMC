@@ -38,8 +38,8 @@ import { LaunchSummaryWindow, LaunchSummaryRowItem } from "views/launch/launch-s
 import { SelectIconWindow, SelectableIconItem } from "views/instances/select-icon-window.slint";
 import { TaskProgressWindow, DownloadTaskRow } from "views/dialogs/task-progress-window.slint";
 import { DownloadModsWindow, RemoteModListItem, ReviewModItem, DescriptionBlockItem, FilterOptionItem } from "views/mods/download-mods-window.slint";
-import { RenameInstanceWindow } from "views/instances/rename-instance-window.slint";
 import { RenameFolderConfirmWindow } from "views/dialogs/rename-folder-confirm-window.slint";
+import { CrabErrorBanner } from "components/feedback/error-banner.slint";
 import { JavaIncompatibleWindow } from "views/java/java-incompatible-window.slint";
 import { InsufficientMemoryWindow } from "views/launch/insufficient-memory-window.slint";
 import { ManageJvmPresetsWindow, JvmPresetItem } from "views/java/manage-jvm-presets-window.slint";
@@ -72,7 +72,6 @@ export {
     ReviewModItem,
     DescriptionBlockItem,
     FilterOptionItem,
-    RenameInstanceWindow,
     RenameFolderConfirmWindow,
     JavaIncompatibleWindow,
     InsufficientMemoryWindow,
@@ -282,6 +281,10 @@ export component MainWindow inherits Window {
     private property <length> drag-cursor-y: 0px;
     private property <string> drag-target-group-id: "";
     private property <bool> drag-has-valid-target: false;
+    private property <bool> instance-snapping: false;
+    private property <string> snap-instance-id: "";
+    private property <length> drag-snap-x: 0px;
+    private property <length> drag-snap-y: 0px;
     private property <length> wheel-distance: 0px;
     private property <bool> wheel-cooldown: false;
 
@@ -317,8 +320,18 @@ export component MainWindow inherits Window {
 
     callback move-instance-to-group(string, string); // (instance_id, group_id)
     callback select-adjacent-instance(int);
-    callback open-rename-instance-clicked(string);
+    callback rename-instance-committed(string, string); // (instance_id, new_name)
+    callback copy-error-details(string);
     callback request-delete-instance-dialog(string, string);
+
+    in-out property <string> renaming-instance-id: "";
+    in-out property <string> renaming-source: ""; // "grid" | "sidebar"
+    in-out property <string> renaming-draft: "";
+    in-out property <string> renaming-group-id: "";
+    in-out property <string> renaming-group-draft: "";
+    in property <bool> hide-sidebar-version-and-modloader: false;
+    in-out property <string> launch-error-message: "";
+    in-out property <string> launch-error-details: "";
     callback request-copy-instance-dialog(string, string);
     callback request-export-instance(string, bool);
     callback request-group-dialog(string, string, string);
@@ -551,7 +564,11 @@ export component MainWindow inherits Window {
                 }
                 if (ev.text == Key.F2) {
                     root.dismiss-context-menu();
-                    root.open-rename-instance-clicked(root.selected-instance-id);
+                    if (root.selected-instance-id != "") {
+                        root.renaming-instance-id = root.selected-instance-id;
+                        root.renaming-source = "grid";
+                        root.renaming-draft = root.selected-instance-name;
+                    }
                     return accept;
                 }
                 if (ev.modifiers.control) {
@@ -912,6 +929,9 @@ export component MainWindow inherits Window {
                     install-status-label: root.selected-instance-status-label;
                     install-error: root.selected-instance-error;
                     is-running: root.selected-instance-running;
+                    hide-version-and-modloader: root.hide-sidebar-version-and-modloader;
+                    is-renaming: root.renaming-instance-id != "" && root.renaming-instance-id == root.selected-instance-id && root.renaming-source == "sidebar";
+                    rename-draft <=> root.renaming-draft;
                     window-width: root.width;
                     window-height: root.height;
                     blur-offset-x: root.sidebar-position == "right" ? (root.width - Theme.sidebar-width) : 0px;
@@ -946,6 +966,28 @@ export component MainWindow inherits Window {
                     change-group-clicked => { if (!root.customize-layout-mode) { root.change-group-clicked(root.selected-instance-id); } }
                     open-folder-clicked => { if (!root.customize-layout-mode) { root.open-folder-clicked(root.selected-instance-id); } }
                     delete-clicked => { if (!root.customize-layout-mode) { root.request-delete-instance-dialog(root.selected-instance-id, root.selected-instance-name); } }
+                    start-rename-clicked => {
+                        if (!root.customize-layout-mode && root.selected-instance-id != "") {
+                            root.dismiss-context-menu();
+                            root.renaming-instance-id = root.selected-instance-id;
+                            root.renaming-source = "sidebar";
+                            root.renaming-draft = root.selected-instance-name;
+                        }
+                    }
+                    rename-committed(new-name) => {
+                        if (root.renaming-instance-id != "") {
+                            root.rename-instance-committed(root.renaming-instance-id, new-name);
+                        }
+                        root.renaming-instance-id = "";
+                        root.renaming-source = "";
+                        key-scope.focus();
+                    }
+                    rename-cancelled => {
+                        root.renaming-instance-id = "";
+                        root.renaming-source = "";
+                        key-scope.focus();
+                    }
+                    copy-error-details(text) => { root.copy-error-details(text); }
                 }
                 }
             }
@@ -958,6 +1000,9 @@ export component MainWindow inherits Window {
                 // Clique direito em área vazia da grade abre exclusivamente "Create Instance"
                 empty-area-touch := TouchArea {
                     clicked => {
+                        root.renaming-instance-id = "";
+                        root.renaming-source = "";
+                        root.renaming-group-id = "";
                         root.dismiss-context-menu();
                     }
                     pointer-event(ev) => {
@@ -1133,6 +1178,16 @@ export component MainWindow inherits Window {
                         alignment: start;
 
                         for section in root.group-sections: Rectangle {
+                            private property <int> drop-slot-idx: section.instances.length;
+                            private property <length> drop-slot-x: section.collapsed
+                                ? self.absolute-position.x + 8px
+                                : self.absolute-position.x
+                                    + mod(self.drop-slot-idx, groups-flick.columns) * (groups-flick.card-w + groups-flick.gap);
+                            private property <length> drop-slot-y: section.collapsed
+                                ? self.absolute-position.y + 4px
+                                : self.absolute-position.y
+                                    + (section.is-ungrouped ? 0px : 36px)
+                                    + floor(self.drop-slot-idx / groups-flick.columns) * (groups-flick.card-h + groups-flick.gap);
                             private property <bool> is-drop-target: root.instance-dragging
                                 && root.drag-cursor-y >= groups-flick.absolute-position.y
                                 && root.drag-cursor-y < groups-flick.absolute-position.y + groups-flick.height
@@ -1144,6 +1199,8 @@ export component MainWindow inherits Window {
                                 if (self.is-drop-target) {
                                     root.drag-target-group-id = section.id;
                                     root.drag-has-valid-target = true;
+                                    root.drag-snap-x = clamp(self.drop-slot-x, 0px, max(0px, root.width - Theme.instance-card-width));
+                                    root.drag-snap-y = clamp(self.drop-slot-y, 0px, max(0px, root.height - groups-flick.card-h));
                                 } else if (root.drag-target-group-id == section.id) {
                                     root.drag-has-valid-target = false;
                                 }
@@ -1223,13 +1280,64 @@ export component MainWindow inherits Window {
                                         }
                                     }
 
-                                    Text {
+                                    if root.renaming-group-id != section.id || section.id == "": Text {
                                         text: section.name;
                                         font-family: Theme.display-font-family;
                                         font-size: Theme.is-vice-theme ? 18px : Theme.font-lg;
                                         font-weight: 700;
                                         color: Theme.text-primary;
                                         vertical-alignment: center;
+                                    }
+
+                                    if root.renaming-group-id != "" && root.renaming-group-id == section.id: VerticalLayout {
+                                        alignment: center;
+                                        Rectangle {
+                                            width: clamp(group-rename-input.preferred-width + 16px, 140px, 320px);
+                                            height: 26px;
+                                            border-radius: Theme.radius-sm;
+                                            background: Theme.bg-primary;
+                                            border-width: 1px;
+                                            border-color: Theme.accent;
+
+                                            group-rename-input := TextInput {
+                                                init => {
+                                                    self.focus();
+                                                    self.select-all();
+                                                }
+                                                changed has-focus => {
+                                                    if (root.renaming-group-id == section.id && !self.has-focus) {
+                                                        root.renaming-group-id = "";
+                                                    }
+                                                }
+                                                x: 6px;
+                                                y: 0px;
+                                                width: parent.width - 12px;
+                                                height: parent.height;
+                                                text <=> root.renaming-group-draft;
+                                                font-family: Theme.display-font-family;
+                                                font-size: Theme.is-vice-theme ? 18px : Theme.font-lg;
+                                                font-weight: 700;
+                                                color: Theme.text-primary;
+                                                selection-background-color: Theme.accent;
+                                                selection-foreground-color: Theme.text-on-accent;
+                                                vertical-alignment: center;
+                                                single-line: true;
+                                                key-pressed(ev) => {
+                                                    if (ev.text == Key.Return) {
+                                                        root.group-dialog-confirmed(section.id, self.text);
+                                                        root.renaming-group-id = "";
+                                                        key-scope.focus();
+                                                        return accept;
+                                                    }
+                                                    if (ev.text == Key.Escape) {
+                                                        root.renaming-group-id = "";
+                                                        key-scope.focus();
+                                                        return accept;
+                                                    }
+                                                    reject
+                                                }
+                                            }
+                                        }
                                     }
 
                                     Rectangle {
@@ -1247,6 +1355,10 @@ export component MainWindow inherits Window {
                                 for inst[idx] in section.instances: InstanceCard {
                                     x: mod(idx, groups-flick.columns) * (groups-flick.card-w + groups-flick.gap);
                                     y: floor(idx / groups-flick.columns) * (groups-flick.card-h + groups-flick.gap);
+                                    animate x, y {
+                                        duration: Theme.disable-special-effects ? 0ms : 160ms;
+                                        easing: ease-out;
+                                    }
                                     name: inst.name;
                                     version: inst.minecraft-version;
                                     modloader: inst.modloader;
@@ -1257,8 +1369,10 @@ export component MainWindow inherits Window {
                                     is-running: inst.is-running;
                                     selected: inst.id == root.selected-instance-id;
                                     draggable: !root.customize-layout-mode;
-                                    opacity: root.instance-dragging && root.dragging-instance-id == inst.id ? 0.38 : 1;
-                                    animate opacity { duration: Theme.disable-special-effects ? 0ms : 120ms; easing: ease-out; }
+                                    opacity: (root.instance-dragging && root.dragging-instance-id == inst.id) ? 0.38
+                                        : (root.instance-snapping && root.snap-instance-id == inst.id) ? 0.0
+                                        : 1.0;
+                                    animate opacity { duration: Theme.disable-special-effects ? 0ms : 110ms; easing: ease-out; }
                                     wheel-select(delta) => { return root.select-with-wheel(delta); }
                                     reveal-selection => {
                                         groups-flick.content-y = root.reveal-card(groups-flick.content-y,
@@ -1269,7 +1383,22 @@ export component MainWindow inherits Window {
                                     show-name: root.grid-show-name;
                                     show-version: root.grid-show-version;
                                     show-modloader: root.grid-show-modloader;
+                                    is-renaming: root.renaming-instance-id == inst.id && root.renaming-source == "grid";
+                                    rename-draft <=> root.renaming-draft;
+                                    rename-committed(new-name) => {
+                                        root.rename-instance-committed(inst.id, new-name);
+                                        root.renaming-instance-id = "";
+                                        root.renaming-source = "";
+                                        key-scope.focus();
+                                    }
+                                    rename-cancelled => {
+                                        root.renaming-instance-id = "";
+                                        root.renaming-source = "";
+                                        key-scope.focus();
+                                    }
                                     clicked => {
+                                        root.renaming-instance-id = "";
+                                        root.renaming-source = "";
                                         key-scope.focus();
                                         root.dismiss-context-menu();
                                         root.select-instance(inst.id);
@@ -1297,6 +1426,8 @@ export component MainWindow inherits Window {
                                         root.show-instance-context-menu = true;
                                     }
                                     drag-started(dname, ax, ay) => {
+                                        root.instance-snapping = false;
+                                        root.snap-instance-id = "";
                                         root.drag-has-valid-target = false;
                                         root.instance-dragging = true;
                                         root.dragging-instance-id = inst.id;
@@ -1315,13 +1446,24 @@ export component MainWindow inherits Window {
                                         root.drag-cursor-y = ay;
                                         if (root.instance-dragging && root.drag-has-valid-target && root.dragging-instance-id != ""
                                             && root.drag-target-group-id != section.id) {
-                                            root.move-instance-to-group(root.dragging-instance-id, root.drag-target-group-id);
+                                            let moved-id = root.dragging-instance-id;
+                                            let target-group = root.drag-target-group-id;
+                                            if (!Theme.disable-special-effects) {
+                                                root.snap-instance-id = moved-id;
+                                                root.instance-snapping = true;
+                                            }
+                                            root.instance-dragging = false;
+                                            root.drag-has-valid-target = false;
+                                            root.move-instance-to-group(moved-id, target-group);
+                                        } else {
+                                            root.instance-dragging = false;
+                                            root.drag-has-valid-target = false;
                                         }
-                                        root.instance-dragging = false;
-                                        root.drag-has-valid-target = false;
                                     }
                                     drag-cancelled => {
                                         root.instance-dragging = false;
+                                        root.instance-snapping = false;
+                                        root.snap-instance-id = "";
                                         root.drag-has-valid-target = false;
                                     }
                                 }
@@ -1388,6 +1530,9 @@ export component MainWindow inherits Window {
                     install-status-label: root.selected-instance-status-label;
                     install-error: root.selected-instance-error;
                     is-running: root.selected-instance-running;
+                    hide-version-and-modloader: root.hide-sidebar-version-and-modloader;
+                    is-renaming: root.renaming-instance-id != "" && root.renaming-instance-id == root.selected-instance-id && root.renaming-source == "sidebar";
+                    rename-draft <=> root.renaming-draft;
                     window-width: root.width;
                     window-height: root.height;
                     blur-offset-x: root.sidebar-position == "right" ? (root.width - Theme.sidebar-width) : 0px;
@@ -1422,6 +1567,28 @@ export component MainWindow inherits Window {
                     change-group-clicked => { if (!root.customize-layout-mode) { root.change-group-clicked(root.selected-instance-id); } }
                     open-folder-clicked => { if (!root.customize-layout-mode) { root.open-folder-clicked(root.selected-instance-id); } }
                     delete-clicked => { if (!root.customize-layout-mode) { root.request-delete-instance-dialog(root.selected-instance-id, root.selected-instance-name); } }
+                    start-rename-clicked => {
+                        if (!root.customize-layout-mode && root.selected-instance-id != "") {
+                            root.dismiss-context-menu();
+                            root.renaming-instance-id = root.selected-instance-id;
+                            root.renaming-source = "sidebar";
+                            root.renaming-draft = root.selected-instance-name;
+                        }
+                    }
+                    rename-committed(new-name) => {
+                        if (root.renaming-instance-id != "") {
+                            root.rename-instance-committed(root.renaming-instance-id, new-name);
+                        }
+                        root.renaming-instance-id = "";
+                        root.renaming-source = "";
+                        key-scope.focus();
+                    }
+                    rename-cancelled => {
+                        root.renaming-instance-id = "";
+                        root.renaming-source = "";
+                        key-scope.focus();
+                    }
+                    copy-error-details(text) => { root.copy-error-details(text); }
                 }
                 }
             }
@@ -1533,6 +1700,27 @@ export component MainWindow inherits Window {
                 root.drop-preview-zone = "";
             }
           }
+        }
+
+        // Banner de erro de lançamento (legível, copiável e dispensável, sem duplicação)
+        if root.launch-error-message != "": Rectangle {
+            background: Theme.bg-primary;
+            height: launch-err-box.preferred-height;
+            launch-err-box := VerticalLayout {
+                padding-left: Theme.space-md;
+                padding-right: Theme.space-md;
+                padding-top: Theme.space-xs;
+                padding-bottom: Theme.space-xs;
+                CrabErrorBanner {
+                    message: root.launch-error-message;
+                    details: root.launch-error-details;
+                    copy-details(text) => { root.copy-error-details(text); }
+                    dismissed => {
+                        root.launch-error-message = "";
+                        root.launch-error-details = "";
+                    }
+                }
+            }
         }
 
         // Barra de status encaixada na parte inferior (padrão)
@@ -1809,7 +1997,10 @@ export component MainWindow inherits Window {
                 icon: Theme.icon-edit;
                 clicked => {
                     root.show-group-context-menu = false;
-                    root.request-group-dialog("Rename Group", root.group-context-id, root.group-context-name);
+                    if (root.group-context-id != "") {
+                        root.renaming-group-id = root.group-context-id;
+                        root.renaming-group-draft = root.group-context-name;
+                    }
                 }
             }
 
@@ -1893,7 +2084,11 @@ export component MainWindow inherits Window {
                     icon: Theme.icon-edit;
                     clicked => {
                         root.show-instance-context-menu = false;
-                        root.open-rename-instance-clicked(root.selected-instance-id);
+                        if (root.selected-instance-id != "") {
+                            root.renaming-instance-id = root.selected-instance-id;
+                            root.renaming-source = "grid";
+                            root.renaming-draft = root.selected-instance-name;
+                        }
                     }
                 }
                 ContextMenuItem {
@@ -2127,13 +2322,30 @@ export component MainWindow inherits Window {
                 }
     }
 
+    Timer {
+        interval: 175ms;
+        running: root.instance-snapping;
+        triggered => {
+            root.instance-snapping = false;
+            root.snap-instance-id = "";
+        }
+    }
+
     Rectangle {
         width: Theme.instance-card-width;
         height: drag-preview.height;
-        x: clamp(root.drag-cursor-x + 12px, 0px, max(0px, root.width - self.width));
-        y: clamp(root.drag-cursor-y + 12px, 0px, max(0px, root.height - self.height));
-        opacity: root.instance-dragging ? 0.94 : 0.0;
-        animate opacity { duration: Theme.disable-special-effects ? 0ms : 130ms; easing: ease-out; }
+        x: root.instance-snapping
+            ? root.drag-snap-x
+            : clamp(root.drag-cursor-x + 12px, 0px, max(0px, root.width - self.width));
+        y: root.instance-snapping
+            ? root.drag-snap-y
+            : clamp(root.drag-cursor-y + 12px, 0px, max(0px, root.height - self.height));
+        animate x, y {
+            duration: (root.instance-snapping && !Theme.disable-special-effects) ? 170ms : 0ms;
+            easing: ease-out;
+        }
+        opacity: (root.instance-dragging || root.instance-snapping) ? 0.94 : 0.0;
+        animate opacity { duration: Theme.disable-special-effects ? 0ms : 120ms; easing: ease-out; }
         drag-preview := InstanceCard {
             interactive: false;
             drag-preview: true;

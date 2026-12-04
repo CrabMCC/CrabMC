@@ -497,6 +497,9 @@ pub struct Pack {
     pub minecraft: String,
     pub loader: Option<(ModloaderKind, String)>,
     pub icon: Option<Vec<u8>>,
+    pub custom_jar_entry: Option<String>,
+    pub jar_mod_entries: Vec<String>,
+    pub metadata_entries: Vec<(String, String)>,
     files: Vec<PackFile>,
     override_prefixes: [String; 2],
 }
@@ -608,6 +611,9 @@ pub fn inspect(path: &Path) -> Result<Pack> {
             minecraft,
             loader,
             icon,
+            custom_jar_entry: None,
+            jar_mod_entries: Vec::new(),
+            metadata_entries: Vec::new(),
             files: index.files,
             override_prefixes: [overrides, client_overrides],
         });
@@ -656,6 +662,11 @@ pub fn inspect(path: &Path) -> Result<Pack> {
     let components: Components = serde_json::from_slice(&raw).map_err(error)?;
     let mut minecraft = String::new();
     let mut loader = None;
+    let mut has_custom_jar_component = false;
+    let mut custom_jar_uids: Vec<String> = Vec::new();
+    let mut jar_mod_uids: Vec<String> = Vec::new();
+    let all_names: Vec<String> = zip.file_names().map(str::to_owned).collect();
+
     for component in components.components {
         if component.uid == "net.minecraft" {
             minecraft = component.version.unwrap_or_default();
@@ -675,35 +686,216 @@ pub fn inspect(path: &Path) -> Result<Pack> {
             {
                 return Err(error("Multiple modloaders are not supported."));
             }
-        } else if !matches!(
+        } else if matches!(
             component.uid.as_str(),
-            "org.lwjgl"
-                | "org.lwjgl3"
-                | "net.minecraft.launchwrapper"
-                | "net.fabricmc.intermediary"
-        ) {
-            return Err(error(format!(
-                "Unsupported instance component: {}",
-                component.uid
-            )));
+            "customjar" | "org.multimc.customjar" | "org.prismlauncher.customjar"
+        ) || component.uid.starts_with("customjar.")
+        {
+            has_custom_jar_component = true;
+            custom_jar_uids.push(component.uid);
+        } else if component.uid.starts_with("org.multimc.onesix.jarmod.")
+            || component.uid.starts_with("custom.jarmod.")
+            || component.uid.starts_with("jarmod.")
+        {
+            jar_mod_uids.push(component.uid);
+        } else {
+            let patch_path = format!("{prefix}patches/{}.json", component.uid);
+            let known_aux = matches!(
+                component.uid.as_str(),
+                "org.lwjgl"
+                    | "org.lwjgl3"
+                    | "net.minecraft.launchwrapper"
+                    | "net.fabricmc.intermediary"
+                    | "org.quiltmc.hashed"
+                    | "com.mumfrey.liteloader"
+            );
+            if !known_aux && !all_names.iter().any(|n| n == &patch_path) {
+                return Err(error(format!(
+                    "Unsupported instance component: {}",
+                    component.uid
+                )));
+            }
         }
     }
+
+    // Resolve custom Minecraft JAR (customjar) e JAR mods a partir de patches/*.json, libraries/ e jarmods/.
+    let mut custom_jar_entry: Option<String> = None;
+    let mut jar_mod_entries: Vec<String> = Vec::new();
+    if has_custom_jar_component {
+        for uid in &custom_jar_uids {
+            let patch_name = format!("{prefix}patches/{uid}.json");
+            if let Some(patch_bytes) = entry(&mut zip, &patch_name, 1024 * 1024)? {
+                if let Some(jar_path) = resolve_patch_jar_entry(&patch_bytes, &prefix, &all_names) {
+                    custom_jar_entry = Some(jar_path);
+                    break;
+                }
+            }
+        }
+        if custom_jar_entry.is_none() {
+            let libs_prefix = format!("{prefix}libraries/");
+            let jarmods_prefix = format!("{prefix}jarmods/");
+            custom_jar_entry = all_names
+                .iter()
+                .find(|name| {
+                    (name.starts_with(&libs_prefix) || name.starts_with(&jarmods_prefix))
+                        && name.to_ascii_lowercase().ends_with(".jar")
+                })
+                .cloned();
+        }
+    }
+
+    // Coleta JAR mods explícitos (patches/*.json de jarmods ou arquivos em jarmods/*.jar).
+    for uid in &jar_mod_uids {
+        let patch_name = format!("{prefix}patches/{uid}.json");
+        if let Some(patch_bytes) = entry(&mut zip, &patch_name, 1024 * 1024)? {
+            if let Some(jar_path) = resolve_patch_jar_entry(&patch_bytes, &prefix, &all_names) {
+                if custom_jar_entry.as_deref() != Some(jar_path.as_str())
+                    && !jar_mod_entries.contains(&jar_path)
+                {
+                    jar_mod_entries.push(jar_path);
+                }
+            }
+        }
+    }
+    let jarmods_prefix = format!("{prefix}jarmods/");
+    for name in &all_names {
+        if name.starts_with(&jarmods_prefix)
+            && !name.ends_with('/')
+            && (name.to_ascii_lowercase().ends_with(".jar")
+                || name.to_ascii_lowercase().ends_with(".zip"))
+            && custom_jar_entry.as_deref() != Some(name.as_str())
+            && !jar_mod_entries.contains(name)
+        {
+            jar_mod_entries.push(name.clone());
+        }
+    }
+
+    // Preserva patches/*.json, mmc-pack.json e instance.cfg no diretório raiz da instância importada.
+    let patches_prefix = format!("{prefix}patches/");
+    let mut metadata_entries: Vec<(String, String)> = Vec::new();
+    for name in &all_names {
+        if name.ends_with('/') {
+            continue;
+        }
+        let rel = if name == &config {
+            Some("instance.cfg".to_string())
+        } else if name == &format!("{prefix}mmc-pack.json") {
+            Some("mmc-pack.json".to_string())
+        } else if let Some(patch_rel) = name.strip_prefix(&patches_prefix) {
+            if !patch_rel.is_empty() {
+                Some(format!("patches/{patch_rel}"))
+            } else {
+                None
+            }
+        } else {
+            None
+        };
+        if let Some(dest_rel) = rel {
+            if safe_path(&dest_rel).is_ok() {
+                metadata_entries.push((name.clone(), dest_rel));
+            }
+        }
+    }
+
     let icons_folder = format!("{prefix}icons/");
-    let mut icon_names = Vec::with_capacity(3);
-    icon_names.extend(setting("iconKey").filter(|key| safe_version(key)));
-    icon_names.extend(["icon", "logo"]);
-    let icon = pack_icon(&mut zip, &[&prefix, &icons_folder], &icon_names)?;
+    let mc_dot = format!("{prefix}.minecraft/");
+    let mc_plain = format!("{prefix}minecraft/");
+    let mut icon_names: Vec<String> = Vec::with_capacity(4);
+    if let Some(raw_key) = setting("iconKey") {
+        let trimmed = raw_key.trim();
+        let stripped = trimmed
+            .strip_suffix(".png")
+            .or_else(|| trimmed.strip_suffix(".jpg"))
+            .or_else(|| trimmed.strip_suffix(".jpeg"))
+            .or_else(|| trimmed.strip_suffix(".webp"))
+            .unwrap_or(trimmed);
+        if safe_version(stripped) {
+            icon_names.push(stripped.to_owned());
+        }
+    }
+    icon_names.push("icon".to_owned());
+    icon_names.push("logo".to_owned());
+    let icon_name_refs: Vec<&str> = icon_names.iter().map(String::as_str).collect();
+    let mut icon = pack_icon(
+        &mut zip,
+        &[&prefix, &icons_folder, &mc_dot, &mc_plain],
+        &icon_name_refs,
+    )?;
+    if icon.is_none() {
+        icon = fallback_icons_dir_image(&mut zip, &icons_folder, &all_names)?;
+    }
     validate(Pack {
         name,
         minecraft,
         loader,
         icon,
+        custom_jar_entry,
+        jar_mod_entries,
+        metadata_entries,
         files: Vec::new(),
-        override_prefixes: [
-            format!("{prefix}.minecraft/"),
-            format!("{prefix}minecraft/"),
-        ],
+        override_prefixes: [mc_dot, mc_plain],
     })
+}
+
+fn resolve_patch_jar_entry(
+    patch_bytes: &[u8],
+    prefix: &str,
+    all_names: &[String],
+) -> Option<String> {
+    let val: serde_json::Value = serde_json::from_slice(patch_bytes).ok()?;
+    let mut candidates: Vec<&str> = Vec::new();
+    if let Some(fname) = val
+        .get("mainJar")
+        .and_then(|v| v.get("MMC-filename"))
+        .and_then(|v| v.as_str())
+    {
+        candidates.push(fname);
+    }
+    for array_key in ["jarMods", "libraries"] {
+        if let Some(arr) = val.get(array_key).and_then(|v| v.as_array()) {
+            for item in arr {
+                if let Some(fname) = item.get("MMC-filename").and_then(|v| v.as_str()) {
+                    candidates.push(fname);
+                }
+            }
+        }
+    }
+    for fname in candidates {
+        let clean = fname.trim_start_matches('/');
+        for folder in ["libraries/", "jarmods/", ""] {
+            let full = format!("{prefix}{folder}{clean}");
+            if all_names.iter().any(|n| n == &full) {
+                return Some(full);
+            }
+        }
+    }
+    None
+}
+
+fn fallback_icons_dir_image(
+    zip: &mut ZipArchive<File>,
+    icons_folder: &str,
+    all_names: &[String],
+) -> Result<Option<Vec<u8>>> {
+    for name in all_names {
+        if !name.starts_with(icons_folder) || name.ends_with('/') {
+            continue;
+        }
+        let lower = name.to_ascii_lowercase();
+        if !(lower.ends_with(".png")
+            || lower.ends_with(".jpg")
+            || lower.ends_with(".jpeg")
+            || lower.ends_with(".webp"))
+        {
+            continue;
+        }
+        if let Some(bytes) = entry(zip, name, ICON_LIMIT)? {
+            if image::guess_format(&bytes).is_ok() {
+                return Ok(Some(bytes));
+            }
+        }
+    }
+    Ok(None)
 }
 
 fn pack_icon(
@@ -913,6 +1105,11 @@ where
     });
 
     let prefixes = pack.override_prefixes.clone();
+    let custom_jar_entry = pack.custom_jar_entry.clone();
+    let jar_mod_entries = pack.jar_mod_entries.clone();
+    let metadata_entries = pack.metadata_entries.clone();
+    let mc_version_for_manifest = pack.minecraft.clone();
+    let loader_for_manifest = pack.loader.clone();
     let override_files = tokio::task::spawn_blocking(move || -> Result<Vec<String>> {
         let mut zip = archive(&source)?;
         let mut total = 0u64;
@@ -945,6 +1142,125 @@ where
                     return Err(error("Invalid modpack entry size."));
                 }
                 extracted.push(relative);
+            }
+        }
+
+        // Extrai metadados originais (instance.cfg, mmc-pack.json, patches/*.json) e registra
+        // customjar / jarmods no InstanceComponentManifest da instância.
+        if let Some(instance_root) = game.parent() {
+            for (zip_name, dest_rel) in metadata_entries {
+                if let Ok(file) = zip.by_name(&zip_name) {
+                    if file.is_dir() || file.is_symlink() {
+                        continue;
+                    }
+                    let dest = instance_root.join(safe_path(&dest_rel)?);
+                    if let Some(parent) = dest.parent() {
+                        std::fs::create_dir_all(parent).map_err(error)?;
+                    }
+                    let size = file.size().min(16 * 1024 * 1024);
+                    let mut output = File::create(&dest).map_err(error)?;
+                    let _ = std::io::copy(&mut file.take(size), &mut output).map_err(error)?;
+                }
+            }
+
+            let has_jar_components = custom_jar_entry.is_some() || !jar_mod_entries.is_empty();
+            if has_jar_components {
+                use crate::core::components::manager::{
+                    ComponentManifest, ManagedComponent, ManagedComponentKind,
+                };
+                let mut comps = vec![
+                    ManagedComponent {
+                        uid: "org.lwjgl".into(),
+                        name: "LWJGL".into(),
+                        version: "Auto".into(),
+                        kind: ManagedComponentKind::Lwjgl,
+                        enabled: true,
+                        customized: false,
+                        required: true,
+                        local_file: None,
+                    },
+                    ManagedComponent {
+                        uid: "net.minecraft".into(),
+                        name: "Minecraft".into(),
+                        version: mc_version_for_manifest.clone(),
+                        kind: ManagedComponentKind::Minecraft,
+                        enabled: true,
+                        customized: false,
+                        required: true,
+                        local_file: None,
+                    },
+                ];
+                if let Some((kind, ver)) = &loader_for_manifest {
+                    comps.push(ManagedComponent {
+                        uid: format!("loader.{}", kind.short_name().to_lowercase()),
+                        name: kind.label().to_string(),
+                        version: ver.clone(),
+                        kind: ManagedComponentKind::Modloader,
+                        enabled: true,
+                        customized: false,
+                        required: false,
+                        local_file: None,
+                    });
+                }
+                let mut manifest = ComponentManifest {
+                    schema_version: 1,
+                    components: comps,
+                };
+                let tmp_jar_dir = instance_root.join(".crab-import-jars");
+                std::fs::create_dir_all(&tmp_jar_dir).map_err(error)?;
+
+                if let Some(jar_zip_name) = custom_jar_entry {
+                    if let Ok(file) = zip.by_name(&jar_zip_name) {
+                        if !file.is_dir() && !file.is_symlink() {
+                            let fname = Path::new(&jar_zip_name)
+                                .file_name()
+                                .and_then(|n| n.to_str())
+                                .unwrap_or("custom-minecraft.jar");
+                            let tmp_jar = tmp_jar_dir.join(fname);
+                            let size = file.size();
+                            total = total.saturating_add(size);
+                            if total > 4 * ARCHIVE_LIMIT {
+                                return Err(error("Extracted modpack exceeds 4 GiB."));
+                            }
+                            let mut output = File::create(&tmp_jar).map_err(error)?;
+                            if std::io::copy(&mut file.take(size + 1), &mut output)
+                                .map_err(error)?
+                                != size
+                            {
+                                return Err(error("Invalid custom JAR entry size."));
+                            }
+                            manifest.replace_minecraft_jar(instance_root, &tmp_jar)?;
+                        }
+                    }
+                }
+
+                for mod_zip_name in jar_mod_entries {
+                    if let Ok(file) = zip.by_name(&mod_zip_name) {
+                        if !file.is_dir() && !file.is_symlink() {
+                            let fname = Path::new(&mod_zip_name)
+                                .file_name()
+                                .and_then(|n| n.to_str())
+                                .unwrap_or("jarmod.jar");
+                            let tmp_jar = tmp_jar_dir.join(fname);
+                            let size = file.size();
+                            total = total.saturating_add(size);
+                            if total > 4 * ARCHIVE_LIMIT {
+                                return Err(error("Extracted modpack exceeds 4 GiB."));
+                            }
+                            let mut output = File::create(&tmp_jar).map_err(error)?;
+                            if std::io::copy(&mut file.take(size + 1), &mut output)
+                                .map_err(error)?
+                                != size
+                            {
+                                return Err(error("Invalid jar mod entry size."));
+                            }
+                            manifest.add_jar_mod(instance_root, &tmp_jar)?;
+                        }
+                    }
+                }
+
+                let _ = std::fs::remove_dir_all(&tmp_jar_dir);
+                manifest.save(instance_root)?;
             }
         }
         Ok(extracted)
@@ -1523,5 +1839,70 @@ mod tests {
             std::fs::read(target.join("options.txt")).unwrap(),
             b"user-options"
         );
+    }
+
+    #[tokio::test]
+    async fn prism_import_supports_customjar_component_and_icon() {
+        let tmp = tempfile::tempdir().unwrap();
+        let zip = tmp.path().join("customjar-pack.zip");
+        // 1x1 PNG mínimo válido
+        let mut png_bytes = Vec::new();
+        {
+            let img = image::RgbaImage::from_pixel(1, 1, image::Rgba([255, 100, 50, 255]));
+            img.write_to(
+                &mut std::io::Cursor::new(&mut png_bytes),
+                image::ImageFormat::Png,
+            )
+            .unwrap();
+        }
+        make_zip(
+            &zip,
+            &[
+                ("instance.cfg", b"name=Custom Alpha\niconKey=alpha_icon\n"),
+                (
+                    "mmc-pack.json",
+                    br#"{"components":[{"uid":"net.minecraft","version":"b1.7.3"},{"uid":"customjar","cachedName":"Custom JAR"}]}"#,
+                ),
+                (
+                    "patches/customjar.json",
+                    br#"{"uid":"customjar","mainJar":{"MMC-filename":"custom-b1.7.3.jar","MMC-hint":"local"}}"#,
+                ),
+                ("libraries/custom-b1.7.3.jar", b"PK\x03\x04fake-custom-jar"),
+                ("icons/alpha_icon.png", png_bytes.as_slice()),
+                (".minecraft/options.txt", b"fov:0.5\n"),
+            ],
+        );
+
+        let pack = inspect(&zip).expect("customjar pack should inspect cleanly");
+        assert_eq!(pack.name, "Custom Alpha");
+        assert_eq!(pack.minecraft, "b1.7.3");
+        assert_eq!(
+            pack.custom_jar_entry.as_deref(),
+            Some("libraries/custom-b1.7.3.jar")
+        );
+        assert!(
+            pack.icon.is_some(),
+            "original instance icon should be extracted"
+        );
+
+        let instance_root = tmp.path().join("staged-instance");
+        let game = instance_root.join(".minecraft");
+        stage(&Client::new(), &pack, zip, game.clone())
+            .await
+            .unwrap();
+
+        assert!(instance_root.join("patches/customjar.json").is_file());
+        assert!(instance_root.join("jarmods/custom-b1.7.3.jar").is_file());
+        let raw_manifest = std::fs::read_to_string(
+            crate::core::components::manager::ComponentManifest::path_for(&instance_root),
+        )
+        .expect("components.json should be created");
+        let manifest: crate::core::components::manager::ComponentManifest =
+            serde_json::from_str(&raw_manifest).expect("valid components.json");
+        assert!(manifest.components.iter().any(|c| {
+            c.kind == crate::core::components::manager::ManagedComponentKind::CustomJar
+                && c.enabled
+                && c.local_file.as_deref() == Some("jarmods/custom-b1.7.3.jar")
+        }));
     }
 }

@@ -1,0 +1,184 @@
+import { Theme } from "../../theme.slint";
+
+/// Componente padronizado para exibição de erros de importação e lançamento.
+/// Apresenta mensagem legível, detalhes técnicos copiáveis (opcionais) e botão de dispensar.
+export component CrabErrorBanner inherits Rectangle {
+    in property <string> message: "";
+    in property <string> details: "";
+    in property <bool> show-copy: true;
+    in property <bool> dismissible: true;
+    in-out property <bool> expanded: false;
+    in-out property <bool> copied: false;
+
+    callback copy-details(string);
+    callback dismissed();
+
+    private property <bool> active: root.message != "";
+    private property <bool> has-distinct-details: root.details != "" && root.details != root.message;
+    private property <string> copy-payload: root.details != "" ? root.details : root.message;
+
+    visible: root.active;
+    height: root.active ? content.preferred-height : 0px;
+    border-radius: Theme.radius-sm;
+    background: Theme.error-bg;
+    border-width: root.active ? 1px : 0px;
+    border-color: Theme.error-border;
+    clip: true;
+
+    Timer {
+        interval: 2000ms;
+        running: root.copied;
+        triggered => {
+            root.copied = false;
+        }
+    }
+
+    content := VerticalLayout {
+        padding-left: Theme.space-sm;
+        padding-right: Theme.space-sm;
+        padding-top: 7px;
+        padding-bottom: 7px;
+        spacing: 6px;
+
+        HorizontalLayout {
+            spacing: 8px;
+            alignment: start;
+
+            VerticalLayout {
+                alignment: center;
+                Image {
+                    source: Theme.icon-x;
+                    width: 14px;
+                    height: 14px;
+                    colorize: Theme.error-text;
+                }
+            }
+
+            Text {
+                text: root.message;
+                font-family: Theme.font-family;
+                font-size: Theme.font-xs;
+                font-weight: 500;
+                color: Theme.error-text;
+                horizontal-stretch: 1;
+                vertical-alignment: center;
+                wrap: word-wrap;
+            }
+
+            HorizontalLayout {
+                spacing: 4px;
+                alignment: end;
+
+                if root.has-distinct-details: Rectangle {
+                    height: 22px;
+                    width: toggle-lbl.preferred-width + 12px;
+                    border-radius: Theme.radius-sm;
+                    background: toggle-ta.has-hover ? Theme.bg-interactive-hover : transparent;
+                    border-width: 1px;
+                    border-color: Theme.error-border;
+
+                    toggle-ta := TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => { root.expanded = !root.expanded; }
+                    }
+
+                    toggle-lbl := Text {
+                        text: root.expanded ? @tr("Hide details") : @tr("Details");
+                        font-family: Theme.font-family;
+                        font-size: Theme.font-xs;
+                        font-weight: 500;
+                        color: Theme.error-text;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+                }
+
+                if root.show-copy: Rectangle {
+                    height: 22px;
+                    width: copy-row.preferred-width + 12px;
+                    border-radius: Theme.radius-sm;
+                    background: copy-ta.has-hover ? Theme.bg-interactive-hover : transparent;
+                    border-width: 1px;
+                    border-color: Theme.error-border;
+
+                    copy-ta := TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => {
+                            root.copied = true;
+                            root.copy-details(root.copy-payload);
+                        }
+                    }
+
+                    copy-row := HorizontalLayout {
+                        padding-left: 6px;
+                        padding-right: 6px;
+                        spacing: 4px;
+                        alignment: center;
+
+                        VerticalLayout {
+                            alignment: center;
+                            Image {
+                                source: root.copied ? Theme.icon-check : Theme.icon-copy;
+                                width: 11px;
+                                height: 11px;
+                                colorize: root.copied ? Theme.success : Theme.error-text;
+                            }
+                        }
+
+                        Text {
+                            text: root.copied ? @tr("Copied") : @tr("Copy");
+                            font-family: Theme.font-family;
+                            font-size: Theme.font-xs;
+                            font-weight: 500;
+                            color: root.copied ? Theme.success : Theme.error-text;
+                            vertical-alignment: center;
+                        }
+                    }
+                }
+
+                if root.dismissible: Rectangle {
+                    width: 22px;
+                    height: 22px;
+                    border-radius: Theme.radius-sm;
+                    background: close-ta.has-hover ? Theme.bg-interactive-hover : transparent;
+
+                    close-ta := TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => {
+                            root.expanded = false;
+                            root.dismissed();
+                        }
+                    }
+
+                    Image {
+                        x: (parent.width - self.width) / 2;
+                        y: (parent.height - self.height) / 2;
+                        width: 11px;
+                        height: 11px;
+                        source: Theme.icon-x;
+                        colorize: Theme.error-text;
+                    }
+                }
+            }
+        }
+
+        if root.has-distinct-details && root.expanded: Rectangle {
+            border-radius: Theme.radius-sm;
+            background: Theme.bg-primary;
+            border-width: 1px;
+            border-color: Theme.border-subtle;
+            height: details-txt.preferred-height + 12px;
+
+            details-txt := Text {
+                x: 8px;
+                y: 6px;
+                width: parent.width - 16px;
+                text: root.details;
+                font-family: Theme.console-font-family;
+                font-size: Theme.font-xs;
+                color: Theme.text-secondary;
+                wrap: word-wrap;
+            }
+        }
+    }
+}

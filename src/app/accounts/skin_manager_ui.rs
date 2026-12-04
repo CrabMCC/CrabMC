@@ -326,6 +326,25 @@ impl SkinManagerUi {
         }
     }
 
+    fn release_transient_resources(&mut self) {
+        self.profile = None;
+        self.active_skin_sha256 = None;
+        self.active_skin_image = None;
+        self.local_skins.clear();
+        self.local_skins.shrink_to_fit();
+        self.local_skin_images.clear();
+        self.local_skin_images.shrink_to_fit();
+        self.local_capes.clear();
+        self.local_capes.shrink_to_fit();
+        self.cape_images.clear();
+        self.cape_images.shrink_to_fit();
+        if let Some(win) = &self.window {
+            win.set_preview_image(Image::default());
+            win.set_skins(ModelRc::default());
+            win.set_cape_options(ModelRc::default());
+        }
+    }
+
     fn clear_notice(&self) {
         if let Some(win) = &self.window {
             win.set_notice_text(SharedString::new());
@@ -1641,6 +1660,7 @@ fn wire_window_callbacks(win: &SkinManagerWindow) {
             if let Some(w) = &ui.window {
                 window_sizes::hide(w.window());
             }
+            ui.release_transient_resources();
         });
     });
 
@@ -1650,6 +1670,7 @@ fn wire_window_callbacks(win: &SkinManagerWindow) {
             ui.cancel_active_op();
             ui.cancel_camera_transition();
             ui.cancel_remove_skin();
+            ui.release_transient_resources();
         });
         if let Some(w) = weak.upgrade() {
             window_sizes::hide(w.window());

@@ -19,6 +19,9 @@ export component InstanceSidebar inherits Rectangle {
     in property <string> install-status-label: @tr("Not installed");
     in property <string> install-error: "";
     in property <bool> is-running: false;
+    in property <bool> hide-version-and-modloader: false;
+    in property <bool> is-renaming: false;
+    in-out property <string> rename-draft: "";
     in property <length> window-width: 1100px;
     in property <length> window-height: 700px;
     in property <length> blur-offset-x: 0px;
@@ -38,6 +41,10 @@ export component InstanceSidebar inherits Rectangle {
     callback export-clicked(bool);
     callback export-menu-requested(length, length, length);
     callback delete-clicked();
+    callback start-rename-clicked();
+    callback rename-committed(string);
+    callback rename-cancelled();
+    callback copy-error-details(string);
 
     private property <bool> is-installing: root.install-status-code == "installing";
     private property <bool> needs-install: root.install-status-code == "not_installed"
@@ -112,9 +119,11 @@ export component InstanceSidebar inherits Rectangle {
             spacing: Theme.space-sm;
             alignment: start;
 
-        // Cabeçalho compacto: ícone + nome + versão
+        // Cabeçalho compacto: ícone + nome (editável inline) + versão opcional
         VerticalLayout {
-            spacing: 4px;
+            spacing: root.hide-version-and-modloader ? 10px : 4px;
+            padding-top: root.hide-version-and-modloader ? 4px : 0px;
+            padding-bottom: root.hide-version-and-modloader ? 4px : 0px;
             alignment: start;
 
             HorizontalLayout {
@@ -147,17 +156,82 @@ export component InstanceSidebar inherits Rectangle {
                 }
             }
 
-            Text {
-                text: root.instance-name;
-                font-family: Theme.display-font-family;
-                font-size: Theme.is-vice-theme ? 20px : Theme.font-lg;
-                font-weight: 600;
-                color: Theme.text-primary;
-                horizontal-alignment: center;
-                wrap: word-wrap;
+            Rectangle {
+                height: root.is-renaming
+                    ? max(30px, sidebar-rename-input.preferred-height + 10px)
+                    : max(24px, sidebar-name-text.preferred-height + 4px);
+                border-radius: Theme.radius-sm;
+                background: root.is-renaming
+                    ? Theme.bg-primary
+                    : name-touch.has-hover ? Theme.bg-interactive : transparent;
+                border-width: root.is-renaming ? 1px : 0px;
+                border-color: Theme.accent;
+                clip: true;
+
+                name-touch := TouchArea {
+                    enabled: !root.is-renaming;
+                    mouse-cursor: pointer;
+                    clicked => { root.start-rename-clicked(); }
+                }
+
+                sidebar-name-text := Text {
+                    visible: !root.is-renaming;
+                    x: 4px;
+                    y: 2px;
+                    width: parent.width - 8px;
+                    text: root.instance-name;
+                    font-family: Theme.display-font-family;
+                    font-size: Theme.is-vice-theme ? 20px : Theme.font-lg;
+                    font-weight: 600;
+                    color: Theme.text-primary;
+                    horizontal-alignment: center;
+                    wrap: word-wrap;
+                }
+
+                sidebar-rename-input := TextInput {
+                    visible: root.is-renaming;
+                    enabled: root.is-renaming;
+                    changed visible => {
+                        if (self.visible) {
+                            self.focus();
+                            self.select-all();
+                        }
+                    }
+                    changed has-focus => {
+                        if (root.is-renaming && !self.has-focus) {
+                            root.rename-cancelled();
+                        }
+                    }
+                    x: 6px;
+                    y: 4px;
+                    width: parent.width - 12px;
+                    height: parent.height - 8px;
+                    text <=> root.rename-draft;
+                    font-family: Theme.font-family;
+                    font-size: Theme.font-md;
+                    font-weight: 600;
+                    color: Theme.text-primary;
+                    selection-background-color: Theme.accent;
+                    selection-foreground-color: Theme.text-on-accent;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                    single-line: false;
+                    wrap: word-wrap;
+                    key-pressed(ev) => {
+                        if (ev.text == Key.Return) {
+                            root.rename-committed(self.text);
+                            return accept;
+                        }
+                        if (ev.text == Key.Escape) {
+                            root.rename-cancelled();
+                            return accept;
+                        }
+                        reject
+                    }
+                }
             }
 
-            Text {
+            if !root.hide-version-and-modloader: Text {
                 text: root.modloader-display != ""
                     ? "MC " + root.minecraft-version + " • " + root.modloader-display
                     : "Minecraft " + root.minecraft-version;
@@ -167,34 +241,94 @@ export component InstanceSidebar inherits Rectangle {
                 wrap: word-wrap;
             }
 
-            if root.is-running || root.install-status-code != "installed": Text {
-                text: root.is-running ? @tr("Running") : root.install-status-label;
-                font-size: Theme.font-xs;
-                font-weight: 600;
-                horizontal-alignment: center;
-                color: root.is-running
-                    ? Theme.accent
-                    : root.install-status-code == "installing"
-                        ? Theme.accent
-                        : root.install-status-code == "failed"
-                            ? Theme.error-text
-                            : root.install-status-code == "incomplete"
-                                ? Theme.warning-text
-                                : Theme.text-secondary;
-            }
-
+            // Alerta compacto e unificado para status/avisos/erros da instância (sem botão Copy nem duplicação)
             if root.install-error != "": Rectangle {
                 border-radius: Theme.radius-sm;
                 background: Theme.error-bg;
                 border-width: 1px;
                 border-color: Theme.error-border;
 
-                VerticalLayout {
-                    padding: Theme.space-xs;
+                HorizontalLayout {
+                    padding-left: 8px;
+                    padding-right: 8px;
+                    padding-top: 6px;
+                    padding-bottom: 6px;
+                    spacing: 6px;
+                    alignment: start;
+
+                    VerticalLayout {
+                        alignment: start;
+                        padding-top: 1px;
+                        Image {
+                            source: Theme.icon-x;
+                            width: 13px;
+                            height: 13px;
+                            colorize: Theme.error-text;
+                        }
+                    }
+
                     Text {
                         text: root.install-error;
+                        font-family: Theme.font-family;
                         font-size: Theme.font-xs;
+                        font-weight: 500;
                         color: Theme.error-text;
+                        horizontal-stretch: 1;
+                        wrap: word-wrap;
+                    }
+                }
+            }
+
+            if root.install-error == "" && (root.is-running || root.install-status-code != "installed"): Rectangle {
+                private property <bool> is-warn: root.install-status-code == "incomplete" || root.install-status-code == "not_installed";
+                private property <bool> is-err: root.install-status-code == "failed";
+                border-radius: Theme.radius-sm;
+                background: is-err
+                    ? Theme.error-bg
+                    : is-warn
+                        ? Theme.warning-text.mix(Theme.bg-primary, 0.14)
+                        : Theme.accent-muted;
+                border-width: 1px;
+                border-color: is-err
+                    ? Theme.error-border
+                    : is-warn
+                        ? Theme.warning-text.mix(Theme.border, 0.45)
+                        : Theme.accent.mix(Theme.border, 0.45);
+
+                HorizontalLayout {
+                    padding-left: 8px;
+                    padding-right: 8px;
+                    padding-top: 5px;
+                    padding-bottom: 5px;
+                    spacing: 6px;
+                    alignment: start;
+
+                    VerticalLayout {
+                        alignment: center;
+                        Image {
+                            source: is-err ? Theme.icon-x : Theme.icon-info;
+                            width: 12px;
+                            height: 12px;
+                            colorize: is-err
+                                ? Theme.error-text
+                                : is-warn
+                                    ? Theme.warning-text
+                                    : Theme.accent;
+                        }
+                    }
+
+                    Text {
+                        text: root.is-running ? @tr("Running") : root.install-status-label;
+                        font-family: Theme.font-family;
+                        font-size: Theme.font-xs;
+                        font-weight: 500;
+                        color: is-err
+                            ? Theme.error-text
+                            : is-warn
+                                ? Theme.warning-text
+                                : Theme.accent;
+                        horizontal-stretch: 1;
+                        vertical-alignment: center;
                         wrap: word-wrap;
                     }
                 }

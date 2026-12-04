@@ -472,7 +472,7 @@ default-features = false
 version = "3.6"
 default-features = false
 
-[target.'cfg(target_os = "windows")'.dependencies.tracing]
+[dependencies.tracing]
 version = "0.1"
 
 [target.'cfg(target_os = "windows")'.dependencies.windows]
