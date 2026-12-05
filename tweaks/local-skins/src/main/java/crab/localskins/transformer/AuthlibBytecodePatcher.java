@@ -19,17 +19,30 @@ import java.util.List;
  * is preserved, and StackMapTable frames remain valid under strict JVM verification (`-Xverify:all`).
  */
 public final class AuthlibBytecodePatcher {
-    private static final String BRIDGE_CLASS = "crab/localskins/compatibility/ModernAuthlibBridge";
+    private static final String HOOK_PROP_PACKED = "crab.localskins.hook.packed";
+    private static final String HOOK_PROP_MAP = "crab.localskins.hook.map";
+    private static final String HOOK_PROP_SIG = "crab.localskins.hook.sig";
+    private static final String HTTP_BRIDGE_CLASS = "crab/localskins/transformer/LocalHttpBridge";
     private static final String PROPERTY_CLASS = "com/mojang/authlib/properties/Property";
+    private static final String MAP_CLASS = "java/util/Map";
+    private static final String URL_CONNECTION_CLASS = "java/net/URLConnection";
 
     private AuthlibBytecodePatcher() {}
 
     public static byte[] patchSessionService(byte[] classBytes) {
-        return patchMethod(
+        byte[] modern = patchMethod(
                 classBytes,
                 "getPackedTextures",
                 "(Lcom/mojang/authlib/GameProfile;)Lcom/mojang/authlib/properties/Property;",
                 PatchMode.GET_PACKED_TEXTURES);
+        if (modern != null) {
+            return modern;
+        }
+        return patchMethod(
+                classBytes,
+                "getTextures",
+                "(Lcom/mojang/authlib/GameProfile;Z)Ljava/util/Map;",
+                PatchMode.GET_TEXTURES_MAP);
     }
 
     public static byte[] patchProperty(byte[] classBytes) {
@@ -40,13 +53,49 @@ public final class AuthlibBytecodePatcher {
                 PatchMode.IS_SIGNATURE_VALID);
     }
 
+    /**
+     * Patches `sun.net.www.protocol.http.Handler` and `sun.net.www.protocol.https.Handler`
+     * (`openConnection(URL)` and `openConnection(URL, Proxy)`) without claiming the global
+     * `URL.setURLStreamHandlerFactory` slot.
+     */
+    public static byte[] patchUrlProtocolHandler(byte[] classBytes) {
+        byte[] step1 = patchMethod(
+                classBytes,
+                "openConnection",
+                "(Ljava/net/URL;Ljava/net/Proxy;)Ljava/net/URLConnection;",
+                PatchMode.HTTP_OPEN_CONNECTION,
+                true);
+        byte[] base = step1 != null ? step1 : classBytes;
+        byte[] step2 = patchMethod(
+                base,
+                "openConnection",
+                "(Ljava/net/URL;)Ljava/net/URLConnection;",
+                PatchMode.HTTP_OPEN_CONNECTION,
+                step1 == null);
+        if (step2 != null) {
+            return step2;
+        }
+        return step1;
+    }
+
     private enum PatchMode {
         GET_PACKED_TEXTURES,
-        IS_SIGNATURE_VALID
+        GET_TEXTURES_MAP,
+        IS_SIGNATURE_VALID,
+        HTTP_OPEN_CONNECTION
     }
 
     private static byte[] patchMethod(
             byte[] src, String targetName, String targetDesc, PatchMode mode) {
+        return patchMethod(src, targetName, targetDesc, mode, true);
+    }
+
+    private static byte[] patchMethod(
+            byte[] src,
+            String targetName,
+            String targetDesc,
+            PatchMode mode,
+            boolean rejectIfBridgePresent) {
         try {
             Cursor c = new Cursor(src);
             int magic = c.readInt();
@@ -57,7 +106,10 @@ public final class AuthlibBytecodePatcher {
             int majorVersion = c.readU2();
 
             int origCpCount = c.readU2();
-            List<byte[]> cpEntries = new ArrayList<byte[]>(origCpCount + 16);
+            if (origCpCount <= 1 || origCpCount + 48 >= 65535) {
+                return null;
+            }
+            List<byte[]> cpEntries = new ArrayList<byte[]>(origCpCount + 48);
             String[] utf8s = new String[origCpCount];
             cpEntries.add(null); // index 0 unused
 
@@ -68,6 +120,15 @@ public final class AuthlibBytecodePatcher {
                     case 1: { // Utf8
                         int len = c.readU2();
                         String s = new String(src, c.pos, len, StandardCharsets.UTF_8);
+                        if (rejectIfBridgePresent
+                                && (HOOK_PROP_PACKED.equals(s)
+                                        || HOOK_PROP_MAP.equals(s)
+                                        || HOOK_PROP_SIG.equals(s)
+                                        || (mode == PatchMode.HTTP_OPEN_CONNECTION
+                                                && HTTP_BRIDGE_CLASS.equals(s)))) {
+                            // Already instrumented; avoid double-patching on retransform.
+                            return null;
+                        }
                         utf8s[i] = s;
                         c.pos += len;
                         cpEntries.add(slice(src, start, c.pos));
@@ -110,23 +171,48 @@ public final class AuthlibBytecodePatcher {
 
             // Prepare new constant pool entries we may need
             CpBuilder cp = new CpBuilder(cpEntries, utf8s);
-            int cpBridgeMethod;
+            int cpBridgeMethod = -1;
+            int cpSystemGetProps = -1;
+            int cpHookKeyString = -1;
+            int cpHashtableGet = -1;
+            int cpFunctionClass = -1;
+            int cpFunctionApply = -1;
             int cpPropertyClass = -1;
             int cpObjectClass = -1;
             int cpStackMapTableUtf8 = cp.findOrAddUtf8("StackMapTable");
 
-            if (mode == PatchMode.GET_PACKED_TEXTURES) {
+            if (mode == PatchMode.HTTP_OPEN_CONNECTION) {
                 cpBridgeMethod = cp.addMethodRef(
-                        BRIDGE_CLASS,
-                        "tryGetLocalTexturesProperty",
-                        "(Ljava/lang/Object;)Ljava/lang/Object;");
-                cpPropertyClass = cp.addClass(PROPERTY_CLASS);
-                cpObjectClass = cp.addClass("java/lang/Object");
+                        HTTP_BRIDGE_CLASS,
+                        "tryOpenLocalConnection",
+                        "(Ljava/net/URL;)Ljava/net/URLConnection;");
+                cpObjectClass = cp.addClass(URL_CONNECTION_CLASS);
             } else {
-                cpBridgeMethod = cp.addMethodRef(
-                        BRIDGE_CLASS,
-                        "isOurSignedProperty",
-                        "(Ljava/lang/Object;)Z");
+                // Pure java.base dispatch (System.getProperties().get(key) -> Function.apply(arg))
+                // so Authlib classes never link against crab.* under Fabric KnotClassLoader or JPMS.
+                cpSystemGetProps = cp.addMethodRef(
+                        "java/lang/System",
+                        "getProperties",
+                        "()Ljava/util/Properties;");
+                String hookKey = mode == PatchMode.GET_PACKED_TEXTURES
+                        ? HOOK_PROP_PACKED
+                        : (mode == PatchMode.GET_TEXTURES_MAP ? HOOK_PROP_MAP : HOOK_PROP_SIG);
+                cpHookKeyString = cp.addString(hookKey);
+                cpHashtableGet = cp.addMethodRef(
+                        "java/util/Hashtable",
+                        "get",
+                        "(Ljava/lang/Object;)Ljava/lang/Object;");
+                cpFunctionClass = cp.addClass("java/util/function/Function");
+                cpFunctionApply = cp.addInterfaceMethodRef(
+                        "java/util/function/Function",
+                        "apply",
+                        "(Ljava/lang/Object;)Ljava/lang/Object;");
+                cpObjectClass = cp.addClass("java/lang/Object");
+                if (mode == PatchMode.GET_PACKED_TEXTURES) {
+                    cpPropertyClass = cp.addClass(PROPERTY_CLASS);
+                } else if (mode == PatchMode.GET_TEXTURES_MAP) {
+                    cpPropertyClass = cp.addClass(MAP_CLASS);
+                }
             }
 
             // Class header: access_flags(2), this_class(2), super_class(2)
@@ -190,6 +276,11 @@ public final class AuthlibBytecodePatcher {
                                     majorVersion,
                                     mode,
                                     cpBridgeMethod,
+                                    cpSystemGetProps,
+                                    cpHookKeyString,
+                                    cpHashtableGet,
+                                    cpFunctionClass,
+                                    cpFunctionApply,
                                     cpPropertyClass,
                                     cpObjectClass,
                                     cpStackMapTableUtf8);
@@ -246,6 +337,11 @@ public final class AuthlibBytecodePatcher {
             int majorVersion,
             PatchMode mode,
             int cpBridgeMethod,
+            int cpSystemGetProps,
+            int cpHookKeyString,
+            int cpHashtableGet,
+            int cpFunctionClass,
+            int cpFunctionApply,
             int cpPropertyClass,
             int cpObjectClass,
             int cpStackMapTableUtf8) throws IOException {
@@ -260,14 +356,47 @@ public final class AuthlibBytecodePatcher {
 
         byte[] preamble;
         int minStack;
-        if (mode == PatchMode.GET_PACKED_TEXTURES) {
+        if (mode == PatchMode.GET_PACKED_TEXTURES || mode == PatchMode.GET_TEXTURES_MAP) {
+            // 32 bytes (4-byte aligned), pure java.base calls:
+            // 0:      nop
+            // 1..3:   invokestatic System.getProperties()
+            // 4..6:   ldc_w hookKeyString
+            // 7..9:   invokevirtual Hashtable.get(Object)Object
+            // 10:     dup
+            // 11..13: ifnull +20 (target = 31)
+            // 14..16: checkcast java/util/function/Function
+            // 17:     aload_1 (GameProfile)
+            // 18..22: invokeinterface Function.apply(Object)Object (count=2, 0)
+            // 23:     dup
+            // 24..26: ifnull +7 (target = 31)
+            // 27..29: checkcast Property / Map
+            // 30:     areturn
+            // 31:     pop  (single branch target = shift - 1, stack = [Object])
+            preamble = new byte[] {
+                0x00,
+                (byte) 0xB8, (byte) (cpSystemGetProps >>> 8), (byte) cpSystemGetProps,
+                0x13, (byte) (cpHookKeyString >>> 8), (byte) cpHookKeyString,
+                (byte) 0xB6, (byte) (cpHashtableGet >>> 8), (byte) cpHashtableGet,
+                0x59,
+                (byte) 0xC6, 0x00, 0x14,
+                (byte) 0xC0, (byte) (cpFunctionClass >>> 8), (byte) cpFunctionClass,
+                0x2B,
+                (byte) 0xB9, (byte) (cpFunctionApply >>> 8), (byte) cpFunctionApply, 0x02, 0x00,
+                0x59,
+                (byte) 0xC6, 0x00, 0x07,
+                (byte) 0xC0, (byte) (cpPropertyClass >>> 8), (byte) cpPropertyClass,
+                (byte) 0xB0,
+                0x57
+            };
+            minStack = 2;
+        } else if (mode == PatchMode.HTTP_OPEN_CONNECTION) {
             // 16 bytes (4-byte aligned):
             // 0..2: nop, nop, nop
-            // 3: aload_1
-            // 4..6: invokestatic tryGetLocalTexturesProperty
+            // 3: aload_1 (URL)
+            // 4..6: invokestatic tryOpenLocalConnection(URL) -> URLConnection
             // 7: dup
             // 8..10: ifnull +7 (target = 15)
-            // 11..13: checkcast Property
+            // 11..13: nop, nop, nop
             // 14: areturn
             // 15: pop
             preamble = new byte[] {
@@ -276,33 +405,54 @@ public final class AuthlibBytecodePatcher {
                 (byte) 0xB8, (byte) (cpBridgeMethod >>> 8), (byte) cpBridgeMethod,
                 0x59,
                 (byte) 0xC6, 0x00, 0x07,
-                (byte) 0xC0, (byte) (cpPropertyClass >>> 8), (byte) cpPropertyClass,
+                0x00, 0x00, 0x00,
                 (byte) 0xB0,
                 0x57
             };
             minStack = 2;
         } else {
-            // 12 bytes (4-byte aligned):
-            // 0..1: nop, nop
-            // 2: aload_0
-            // 3..5: invokestatic isOurSignedProperty
-            // 6..8: ifeq +5 (target = 11)
-            // 9: iconst_1
-            // 10: ireturn
-            // 11: nop
+            // 32 bytes (4-byte aligned), pure java.base calls for Property.isSignatureValid(PublicKey):
+            // 0:      nop
+            // 1..3:   invokestatic System.getProperties()
+            // 4..6:   ldc_w HOOK_PROP_SIG
+            // 7..9:   invokevirtual Hashtable.get(Object)Object
+            // 10:     dup
+            // 11..13: ifnull +20 (target = 31)
+            // 14..16: checkcast java/util/function/Function
+            // 17:     aload_0 (this Property)
+            // 18..22: invokeinterface Function.apply(Object)Object (count=2, 0)
+            // 23:     dup
+            // 24..26: ifnull +7 (target = 31)
+            // 27:     pop
+            // 28:     nop
+            // 29:     iconst_1
+            // 30:     ireturn
+            // 31:     pop  (single branch target = shift - 1, stack = [Object])
             preamble = new byte[] {
-                0x00, 0x00,
+                0x00,
+                (byte) 0xB8, (byte) (cpSystemGetProps >>> 8), (byte) cpSystemGetProps,
+                0x13, (byte) (cpHookKeyString >>> 8), (byte) cpHookKeyString,
+                (byte) 0xB6, (byte) (cpHashtableGet >>> 8), (byte) cpHashtableGet,
+                0x59,
+                (byte) 0xC6, 0x00, 0x14,
+                (byte) 0xC0, (byte) (cpFunctionClass >>> 8), (byte) cpFunctionClass,
                 0x2A,
-                (byte) 0xB8, (byte) (cpBridgeMethod >>> 8), (byte) cpBridgeMethod,
-                (byte) 0x99, 0x00, 0x05,
+                (byte) 0xB9, (byte) (cpFunctionApply >>> 8), (byte) cpFunctionApply, 0x02, 0x00,
+                0x59,
+                (byte) 0xC6, 0x00, 0x07,
+                0x57,
+                0x00,
                 0x04,
                 (byte) 0xAC,
-                0x00
+                0x57
             };
-            minStack = 1;
+            minStack = 2;
         }
 
         int shift = preamble.length;
+        if (origCodeLen + shift >= 65535) {
+            throw new IOException("Method bytecode too large to patch safely");
+        }
         int newMaxStack = Math.max(maxStack, minStack);
 
         ByteArrayOutputStream out = new ByteArrayOutputStream(length + 64);
@@ -403,8 +553,8 @@ public final class AuthlibBytecodePatcher {
     }
 
     private static byte[] buildPrependedFrame(PatchMode mode, int cpObjectClass) {
-        if (mode == PatchMode.GET_PACKED_TEXTURES) {
-            // same_locals_1_stack_item_frame at offset 15 (frame_type = 64 + 15 = 79), stack = [Object]
+        if (mode == PatchMode.HTTP_OPEN_CONNECTION) {
+            // same_locals_1_stack_item_frame at offset 15 (frame_type = 64 + 15 = 79)
             return new byte[] {
                 (byte) (64 + 15),
                 0x07, // ITEM_Object
@@ -412,8 +562,13 @@ public final class AuthlibBytecodePatcher {
                 (byte) cpObjectClass
             };
         } else {
-            // same_frame at offset 11 (frame_type = 11), empty stack
-            return new byte[] { 11 };
+            // same_locals_1_stack_item_frame at offset 31 (frame_type = 64 + 31 = 95)
+            return new byte[] {
+                (byte) (64 + 31),
+                0x07, // ITEM_Object
+                (byte) (cpObjectClass >>> 8),
+                (byte) cpObjectClass
+            };
         }
     }
 
@@ -500,6 +655,13 @@ public final class AuthlibBytecodePatcher {
             return idx;
         }
 
+        int addString(String value) {
+            int utfIdx = findOrAddUtf8(value);
+            int idx = entries.size();
+            entries.add(new byte[] { 8, (byte) (utfIdx >>> 8), (byte) utfIdx });
+            return idx;
+        }
+
         int addClass(String internalName) {
             int nameIdx = findOrAddUtf8(internalName);
             int idx = entries.size();
@@ -525,6 +687,18 @@ public final class AuthlibBytecodePatcher {
             int idx = entries.size();
             entries.add(new byte[] {
                 10,
+                (byte) (classIdx >>> 8), (byte) classIdx,
+                (byte) (natIdx >>> 8), (byte) natIdx
+            });
+            return idx;
+        }
+
+        int addInterfaceMethodRef(String owner, String name, String desc) {
+            int classIdx = addClass(owner);
+            int natIdx = addNameAndType(name, desc);
+            int idx = entries.size();
+            entries.add(new byte[] {
+                11,
                 (byte) (classIdx >>> 8), (byte) classIdx,
                 (byte) (natIdx >>> 8), (byte) natIdx
             });

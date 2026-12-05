@@ -371,11 +371,13 @@ pub fn build_launch_plan_detailed(
     jvm_args.extend(comp_manifest.java_agent_args(&instance_dir));
 
     let mut warnings = Vec::new();
+
     let mut local_skins_attached = false;
 
-    // Crab Local Skins: activated ONLY for offline accounts that have a custom local skin configured.
-    // Never loaded for Microsoft accounts.
-    if credentials.is_offline {
+    // Crab Local Skins (Experimental): activated ONLY when enabled in effective tweaks AND
+    // launching with an offline account that has a custom local skin and/or cape configured.
+    // Never loaded for Microsoft accounts, and takes priority over Legacy Fix when both are enabled.
+    if credentials.is_offline && settings.tweaks.local_skins {
         if let Some(local_textures) =
             crate::core::launch::local_skins::resolve_offline_textures_for_launch(
                 paths,
@@ -398,7 +400,7 @@ pub fn build_launch_plan_detailed(
                 local_skins_attached = true;
             } else {
                 warnings.push(
-                    "Offline custom skin is configured, but crab-local-skins.jar was not found."
+                    "Crab Local Skins (Experimental) is enabled, but crab-local-skins.jar was not found."
                         .to_string(),
                 );
             }

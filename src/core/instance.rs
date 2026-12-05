@@ -181,6 +181,8 @@ pub struct InstanceOverrides {
     pub override_legacy_tweaks: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub legacy_online_fixes: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub local_skins: Option<bool>,
 
     // Per-instance Account Override
     #[serde(default)]
@@ -445,6 +447,19 @@ impl EffectiveInstanceSettings {
             )
         };
         tweaks.legacy_online_fixes = legacy_online_fixes;
+
+        let local_skins = if overrides.override_legacy_tweaks {
+            overrides.local_skins.unwrap_or_else(|| {
+                overrides
+                    .tweaks
+                    .as_ref()
+                    .map(|t| t.local_skins)
+                    .unwrap_or(global.minecraft.tweaks.local_skins)
+            })
+        } else {
+            global.minecraft.tweaks.local_skins
+        };
+        tweaks.local_skins = local_skins;
 
         let (account_id, account_source) = if overrides.override_account {
             (

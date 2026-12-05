@@ -1122,4 +1122,17 @@ mod memory_args_tests {
         assert!(cfg.general.download_game_files_on_creation);
         assert_eq!(cfg.minecraft.permgen_mb, 128);
     }
+
+    #[test]
+    fn legacy_config_with_removed_window_customization_field_deserializes_cleanly() {
+        let legacy_json = r#"{
+            "appearance": {
+                "theme_id": "crab-dark",
+                "customize_minecraft_window": true
+            }
+        }"#;
+        let parsed: LauncherConfig = serde_json::from_str(legacy_json)
+            .expect("Legacy config containing customize_minecraft_window must still deserialize");
+        assert_eq!(parsed.appearance.theme_id, "crab-dark");
+    }
 }

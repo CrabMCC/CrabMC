@@ -6,6 +6,7 @@ import { DialogLayout, DialogContent, DialogFooter } from "../../components/layo
 /// Janela independente e compacta de progresso da autenticação Microsoft (pós-autorização Device Code).
 export component MicrosoftAuthProgressWindow inherits Window {
     title: @tr("Sign in with Microsoft");
+    always-on-top: true;
     icon: @image-url("../../../assets/branding/logo-icon.svg");
     default-font-family: Theme.font-family;
     default-font-weight: Theme.font-weight;

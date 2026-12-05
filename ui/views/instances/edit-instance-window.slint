@@ -132,7 +132,24 @@ export component EditInstanceWindow inherits Window {
     callback content-clear-selection(string);
     callback content-navigate(string, int, bool);
     callback content-delete-selected(string);
+    callback content-toggle-selected-mods();
+    callback open-content-file-location(string, string); // (kind, file_name)
+    callback request-rename-content-dialog(string, string); // (kind, file_name)
+    callback rename-content-clicked(string, string, string); // (kind, old_file_name, new_name)
+    callback copy-server-address-clicked(string);
     callback request-delete-server-dialog(int, string);
+
+    // Unified Context Menu state for Mods, Texture Packs, Shader Packs, Worlds & Servers
+    private property <bool> show-item-context-menu: false;
+    private property <string> item-ctx-kind: "";
+    private property <string> item-ctx-id: "";
+    private property <string> item-ctx-name: "";
+    private property <string> item-ctx-address: "";
+    private property <int> item-ctx-index: -1;
+    private property <bool> item-ctx-enabled: false;
+    private property <bool> item-ctx-has-project: false;
+    private property <length> item-ctx-x: 0px;
+    private property <length> item-ctx-y: 0px;
     in property <string> system-ram-display: "";
     in property <string> system-avail-ram-display: "";
     in property <int> system-ram-total-mib: 16384;
@@ -388,6 +405,7 @@ export component EditInstanceWindow inherits Window {
     in property <string> gpu-detail: "";
     in-out property <bool> use-zink: false;
     in-out property <bool> legacy-online-fixes: false;
+    in-out property <bool> local-skins: false;
     in property <bool> zink-available: false;
     in property <string> zink-status: "";
 
@@ -933,6 +951,22 @@ export component EditInstanceWindow inherits Window {
                                             double-clicked => {
                                                 root.toggle-mod-clicked(m.file-name);
                                             }
+                                            pointer-event(ev) => {
+                                                if (ev.kind == PointerEventKind.down && ev.button == PointerEventButton.right) {
+                                                    mods-list-scope.focus();
+                                                    if (!m.selected) {
+                                                        root.content-item-clicked("mods", idx, false, false);
+                                                    }
+                                                    root.item-ctx-kind = "mods";
+                                                    root.item-ctx-id = m.file-name;
+                                                    root.item-ctx-name = m.name;
+                                                    root.item-ctx-enabled = m.enabled;
+                                                    root.item-ctx-has-project = m.provider != "" && m.provider != "Local";
+                                                    root.item-ctx-x = self.absolute-position.x + self.mouse-x;
+                                                    root.item-ctx-y = self.absolute-position.y + self.mouse-y;
+                                                    root.show-item-context-menu = true;
+                                                }
+                                            }
                                         }
 
                                     HorizontalLayout {
@@ -1239,6 +1273,21 @@ export component EditInstanceWindow inherits Window {
                                             clicked => {
                                                 tp-list-scope.focus();
                                                 root.content-item-clicked("resourcepacks", idx, tp-list-scope.ctrl-down, tp-list-scope.shift-down);
+                                            }
+                                            pointer-event(ev) => {
+                                                if (ev.kind == PointerEventKind.down && ev.button == PointerEventButton.right) {
+                                                    tp-list-scope.focus();
+                                                    if (!pk.selected) {
+                                                        root.content-item-clicked("resourcepacks", idx, false, false);
+                                                    }
+                                                    root.item-ctx-kind = "resourcepacks";
+                                                    root.item-ctx-id = pk.file-name;
+                                                    root.item-ctx-name = pk.display-name;
+                                                    root.item-ctx-has-project = pk.provider != "" && pk.provider != "Local";
+                                                    root.item-ctx-x = self.absolute-position.x + self.mouse-x;
+                                                    root.item-ctx-y = self.absolute-position.y + self.mouse-y;
+                                                    root.show-item-context-menu = true;
+                                                }
                                             }
                                         }
 
@@ -1607,6 +1656,21 @@ export component EditInstanceWindow inherits Window {
                                                 sp-list-scope.focus();
                                                 root.content-item-clicked("shaderpacks", idx, sp-list-scope.ctrl-down, sp-list-scope.shift-down);
                                             }
+                                            pointer-event(ev) => {
+                                                if (ev.kind == PointerEventKind.down && ev.button == PointerEventButton.right) {
+                                                    sp-list-scope.focus();
+                                                    if (!sp.selected) {
+                                                        root.content-item-clicked("shaderpacks", idx, false, false);
+                                                    }
+                                                    root.item-ctx-kind = "shaderpacks";
+                                                    root.item-ctx-id = sp.file-name;
+                                                    root.item-ctx-name = sp.display-name;
+                                                    root.item-ctx-has-project = sp.provider != "" && sp.provider != "Local";
+                                                    root.item-ctx-x = self.absolute-position.x + self.mouse-x;
+                                                    root.item-ctx-y = self.absolute-position.y + self.mouse-y;
+                                                    root.show-item-context-menu = true;
+                                                }
+                                            }
                                         }
 
                                     HorizontalLayout {
@@ -1831,6 +1895,17 @@ export component EditInstanceWindow inherits Window {
                                 w-touch := TouchArea {
                                     mouse-cursor: pointer;
                                     clicked => { root.selected-world-folder = w.folder-name; }
+                                    pointer-event(ev) => {
+                                        if (ev.kind == PointerEventKind.down && ev.button == PointerEventButton.right) {
+                                            root.selected-world-folder = w.folder-name;
+                                            root.item-ctx-kind = "worlds";
+                                            root.item-ctx-id = w.folder-name;
+                                            root.item-ctx-name = w.display-name;
+                                            root.item-ctx-x = self.absolute-position.x + self.mouse-x;
+                                            root.item-ctx-y = self.absolute-position.y + self.mouse-y;
+                                            root.show-item-context-menu = true;
+                                        }
+                                    }
                                 }
 
                                 HorizontalLayout {
@@ -1928,6 +2003,20 @@ export component EditInstanceWindow inherits Window {
                                         root.selected-server-index = srv.index;
                                         root.server-name-input = srv.name;
                                         root.server-ip-input = srv.ip;
+                                    }
+                                    pointer-event(ev) => {
+                                        if (ev.kind == PointerEventKind.down && ev.button == PointerEventButton.right) {
+                                            root.selected-server-index = srv.index;
+                                            root.server-name-input = srv.name;
+                                            root.server-ip-input = srv.ip;
+                                            root.item-ctx-kind = "servers";
+                                            root.item-ctx-index = srv.index;
+                                            root.item-ctx-name = srv.name;
+                                            root.item-ctx-address = srv.ip;
+                                            root.item-ctx-x = self.absolute-position.x + self.mouse-x;
+                                            root.item-ctx-y = self.absolute-position.y + self.mouse-y;
+                                            root.show-item-context-menu = true;
+                                        }
                                     }
                                 }
 
@@ -2322,11 +2411,16 @@ export component EditInstanceWindow inherits Window {
                             }
 
                             if root.session-log-lines.length > 0: ListView {
+                                width: parent.width;
+                                height: parent.height;
                                 for ln in root.session-log-lines: Rectangle {
-                                    height: 20px;
+                                    min-height: 20px;
+                                    background: transparent;
                                     HorizontalLayout {
                                         padding-left: Theme.space-sm;
                                         padding-right: Theme.space-sm;
+                                        padding-top: 2px;
+                                        padding-bottom: 2px;
                                         Text {
                                             text: ln.text;
                                             font-family: Theme.console-font-family;
@@ -2336,8 +2430,9 @@ export component EditInstanceWindow inherits Window {
                                                 : ln.level == "WARN"
                                                     ? Theme.warning-text
                                                     : Theme.text-primary;
-                                            vertical-alignment: center;
-                                            overflow: elide;
+                                            horizontal-stretch: 1;
+                                            vertical-alignment: top;
+                                            wrap: word-wrap;
                                         }
                                     }
                                 }
@@ -3178,10 +3273,10 @@ export component EditInstanceWindow inherits Window {
                                 }
 
                                 SettingsSection {
-                                    title: @tr("Legacy Tweaks");
+                                    title: @tr("Tweaks");
 
                                     CrabCheckbox {
-                                        label: @tr("Override Global Legacy Tweaks");
+                                        label: @tr("Override Global Tweaks");
                                         checked <=> root.override-legacy-tweaks;
                                         toggled => { root.has-unsaved-changes = true; }
                                     }
@@ -3197,6 +3292,22 @@ export component EditInstanceWindow inherits Window {
                                         }
                                         Text {
                                             text: @tr("Restores discontinued online services, including skins and capes, in legacy Minecraft versions.");
+                                            font-size: Theme.font-xs;
+                                            color: Theme.text-secondary;
+                                            wrap: word-wrap;
+                                        }
+                                    }
+
+                                    VerticalLayout {
+                                        spacing: 2px;
+                                        CrabCheckbox {
+                                            label: @tr("Crab Local Skins (Experimental)");
+                                            checked <=> root.local-skins;
+                                            enabled: root.override-legacy-tweaks;
+                                            toggled => { root.has-unsaved-changes = true; }
+                                        }
+                                        Text {
+                                            text: @tr("Enables custom skins and capes for offline accounts. This experimental feature may cause crashes or compatibility issues with certain Minecraft versions and mods.");
                                             font-size: Theme.font-xs;
                                             color: Theme.text-secondary;
                                             wrap: word-wrap;
@@ -3749,7 +3860,7 @@ export component EditInstanceWindow inherits Window {
                         variant: "flat-danger";
                         enabled: root.selected-mod-file != "";
                         align-left: true;
-                        clicked => { root.remove-mod-clicked(root.selected-mod-file); }
+                        clicked => { root.content-delete-selected("mods"); }
                     }
 
                     CrabButton {
@@ -3855,7 +3966,7 @@ export component EditInstanceWindow inherits Window {
                         variant: "flat-danger";
                         enabled: root.selected-texture-pack != "";
                         align-left: true;
-                        clicked => { root.remove-texture-pack-clicked(root.selected-texture-pack); }
+                        clicked => { root.content-delete-selected("resourcepacks"); }
                     }
 
                     Rectangle { height: 1px; background: Theme.border; }
@@ -3933,7 +4044,7 @@ export component EditInstanceWindow inherits Window {
                         variant: "flat-danger";
                         enabled: root.selected-shader-pack != "";
                         align-left: true;
-                        clicked => { root.remove-shader-pack-clicked(root.selected-shader-pack); }
+                        clicked => { root.content-delete-selected("shaderpacks"); }
                     }
 
                     Rectangle { height: 1px; background: Theme.border; }
@@ -4437,6 +4548,160 @@ export component EditInstanceWindow inherits Window {
             clicked => {
                 root.show-screenshot-context-menu = false;
                 root.request-delete-screenshot-dialog(root.screenshot-ctx-file, root.screenshot-ctx-display);
+            }
+        }
+    }
+
+    CrabMenuOverlay {
+        opened: root.show-item-context-menu;
+        width: root.width;
+        height: root.height;
+        dismissed => { root.show-item-context-menu = false; }
+        anchor-x: root.item-ctx-x;
+        anchor-y: root.item-ctx-y;
+
+        // Mods
+        if root.item-ctx-kind == "mods": ContextMenuItem {
+            text: root.item-ctx-enabled ? @tr("Disable") : @tr("Enable");
+            icon: root.item-ctx-enabled ? Theme.icon-x : Theme.icon-check;
+            enabled: root.item-ctx-id != "";
+            clicked => {
+                root.show-item-context-menu = false;
+                root.content-toggle-selected-mods();
+            }
+        }
+        if root.item-ctx-kind == "mods" && root.item-ctx-has-project: ContextMenuItem {
+            text: @tr("View Project");
+            icon: Theme.icon-external-link;
+            enabled: root.item-ctx-id != "";
+            clicked => {
+                root.show-item-context-menu = false;
+                root.view-mod-homepage-clicked(root.item-ctx-id);
+            }
+        }
+        if root.item-ctx-kind == "mods": ContextMenuItem {
+            text: @tr("Open File Location");
+            icon: Theme.icon-folder;
+            enabled: root.item-ctx-id != "";
+            clicked => {
+                root.show-item-context-menu = false;
+                root.open-content-file-location("mods", root.item-ctx-id);
+            }
+        }
+        if root.item-ctx-kind == "mods": ContextMenuDivider {}
+        if root.item-ctx-kind == "mods": ContextMenuItem {
+            text: @tr("Delete");
+            icon: Theme.icon-trash;
+            danger: true;
+            enabled: root.item-ctx-id != "";
+            clicked => {
+                root.show-item-context-menu = false;
+                root.content-delete-selected("mods");
+            }
+        }
+
+        // Texture Packs & Shader Packs
+        if (root.item-ctx-kind == "resourcepacks" || root.item-ctx-kind == "shaderpacks") && root.item-ctx-has-project: ContextMenuItem {
+            text: @tr("View Project");
+            icon: Theme.icon-external-link;
+            enabled: root.item-ctx-id != "";
+            clicked => {
+                root.show-item-context-menu = false;
+                if (root.item-ctx-kind == "resourcepacks") {
+                    root.view-texture-pack-homepage-clicked(root.item-ctx-id);
+                } else {
+                    root.view-shader-pack-homepage-clicked(root.item-ctx-id);
+                }
+            }
+        }
+        if root.item-ctx-kind == "resourcepacks" || root.item-ctx-kind == "shaderpacks": ContextMenuItem {
+            text: @tr("Open File Location");
+            icon: Theme.icon-folder;
+            enabled: root.item-ctx-id != "";
+            clicked => {
+                root.show-item-context-menu = false;
+                root.open-content-file-location(root.item-ctx-kind, root.item-ctx-id);
+            }
+        }
+        if root.item-ctx-kind == "resourcepacks" || root.item-ctx-kind == "shaderpacks": ContextMenuItem {
+            text: @tr("Rename");
+            icon: Theme.icon-edit;
+            enabled: root.item-ctx-id != "";
+            clicked => {
+                root.show-item-context-menu = false;
+                root.request-rename-content-dialog(root.item-ctx-kind, root.item-ctx-id);
+            }
+        }
+        if root.item-ctx-kind == "resourcepacks" || root.item-ctx-kind == "shaderpacks": ContextMenuDivider {}
+        if root.item-ctx-kind == "resourcepacks" || root.item-ctx-kind == "shaderpacks": ContextMenuItem {
+            text: @tr("Delete");
+            icon: Theme.icon-trash;
+            danger: true;
+            enabled: root.item-ctx-id != "";
+            clicked => {
+                root.show-item-context-menu = false;
+                root.content-delete-selected(root.item-ctx-kind);
+            }
+        }
+
+        // Worlds
+        if root.item-ctx-kind == "worlds": ContextMenuItem {
+            text: @tr("Open Folder");
+            icon: Theme.icon-folder;
+            enabled: root.item-ctx-id != "";
+            clicked => {
+                root.show-item-context-menu = false;
+                root.open-world-folder-clicked(root.item-ctx-id);
+            }
+        }
+        if root.item-ctx-kind == "worlds" && !root.is-running: ContextMenuItem {
+            text: @tr("Rename");
+            icon: Theme.icon-edit;
+            enabled: root.item-ctx-id != "";
+            clicked => {
+                root.show-item-context-menu = false;
+                root.request-rename-world-dialog(root.item-ctx-id);
+            }
+        }
+        if root.item-ctx-kind == "worlds" && !root.is-running: ContextMenuDivider {}
+        if root.item-ctx-kind == "worlds" && !root.is-running: ContextMenuItem {
+            text: @tr("Delete");
+            icon: Theme.icon-trash;
+            danger: true;
+            enabled: root.item-ctx-id != "";
+            clicked => {
+                root.show-item-context-menu = false;
+                root.request-delete-world-dialog(root.item-ctx-id);
+            }
+        }
+
+        // Servers
+        if root.item-ctx-kind == "servers" && !root.is-running: ContextMenuItem {
+            text: @tr("Edit Server");
+            icon: Theme.icon-edit;
+            enabled: root.item-ctx-index >= 0;
+            clicked => {
+                root.show-item-context-menu = false;
+                root.request-server-dialog(true, root.item-ctx-index, root.item-ctx-name, root.item-ctx-address);
+            }
+        }
+        if root.item-ctx-kind == "servers" && root.item-ctx-address != "": ContextMenuItem {
+            text: @tr("Copy Address");
+            icon: Theme.icon-copy;
+            clicked => {
+                root.show-item-context-menu = false;
+                root.copy-server-address-clicked(root.item-ctx-address);
+            }
+        }
+        if root.item-ctx-kind == "servers" && !root.is-running: ContextMenuDivider {}
+        if root.item-ctx-kind == "servers" && !root.is-running: ContextMenuItem {
+            text: @tr("Delete");
+            icon: Theme.icon-trash;
+            danger: true;
+            enabled: root.item-ctx-index >= 0;
+            clicked => {
+                root.show-item-context-menu = false;
+                root.request-delete-server-dialog(root.item-ctx-index, root.item-ctx-name);
             }
         }
     }

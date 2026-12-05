@@ -37,9 +37,11 @@ public final class ModernSessionAdapter {
     private static final String LEGACY_SKIN_PATH_PREFIX = "/texture/crab-local-skin-";
     private static final String LEGACY_CAPE_PATH_PREFIX = "/texture/crab-local-cape-";
 
+    private static final String SHARED_KEYPAIR_PROP = "crab.localskins.internal.keypair";
+    private static final String SHARED_SIGNATURES_PROP = "crab.localskins.internal.signatures";
+
     private static volatile KeyPair ephemeralKeyPair;
-    private static final Set<String> ISSUED_SIGNATURES =
-            Collections.newSetFromMap(new ConcurrentHashMap<String, Boolean>());
+    private static volatile Set<String> issuedSignatures;
 
     private ModernSessionAdapter() {}
 
@@ -61,7 +63,7 @@ public final class ModernSessionAdapter {
             String lookupNamePrefix = "/minecraft/profile/lookup/name/";
             if (!usernameLower.isEmpty() && lowerPath.startsWith(lookupNamePrefix)) {
                 String requestedName = stripTrailingSlash(lowerPath.substring(lookupNamePrefix.length()));
-                if (requestedName.equals(usernameLower) && store.hasSkin()) {
+                if (requestedName.equals(usernameLower) && store.hasAnyTexture()) {
                     return MatchKind.USERNAME_LOOKUP_JSON;
                 }
             }
@@ -69,7 +71,7 @@ public final class ModernSessionAdapter {
             if (!uuid.isEmpty() && lowerPath.startsWith(lookupUuidPrefix)) {
                 String requestedUuid = LocalTextureStore.normalizeUuid(
                         stripTrailingSlash(lowerPath.substring(lookupUuidPrefix.length())));
-                if (requestedUuid.equals(uuid) && store.hasSkin()) {
+                if (requestedUuid.equals(uuid) && store.hasAnyTexture()) {
                     return MatchKind.USERNAME_LOOKUP_JSON;
                 }
             }
@@ -81,7 +83,7 @@ public final class ModernSessionAdapter {
             String usersPrefix = "/users/profiles/minecraft/";
             if (!usernameLower.isEmpty() && lowerPath.startsWith(usersPrefix)) {
                 String requestedName = stripTrailingSlash(lowerPath.substring(usersPrefix.length()));
-                if (requestedName.equals(usernameLower) && store.hasSkin()) {
+                if (requestedName.equals(usernameLower) && store.hasAnyTexture()) {
                     return MatchKind.USERNAME_LOOKUP_JSON;
                 }
             }
@@ -99,7 +101,7 @@ public final class ModernSessionAdapter {
             if (lowerPath.startsWith(prefix)) {
                 String requestedUuid = LocalTextureStore.normalizeUuid(
                         stripTrailingSlash(lowerPath.substring(prefix.length())));
-                if (requestedUuid.equals(uuid) && store.hasSkin()) {
+                if (requestedUuid.equals(uuid) && store.hasAnyTexture()) {
                     return MatchKind.PROFILE_JSON;
                 }
             }
@@ -164,7 +166,7 @@ public final class ModernSessionAdapter {
             sig.initSign(kp.getPrivate());
             sig.update(base64Value.getBytes(StandardCharsets.UTF_8));
             String encoded = encodeBase64(sig.sign());
-            ISSUED_SIGNATURES.add(encoded);
+            getIssuedSignatures().add(encoded);
             return encoded;
         } catch (Exception e) {
             System.err.println("[CrabLocalSkins] Failed to sign textures payload: " + e.getMessage());
@@ -173,7 +175,26 @@ public final class ModernSessionAdapter {
     }
 
     public static boolean isIssuedSignature(String signature) {
-        return signature != null && !signature.isEmpty() && ISSUED_SIGNATURES.contains(signature);
+        return signature != null && !signature.isEmpty() && getIssuedSignatures().contains(signature);
+    }
+
+    @SuppressWarnings("unchecked")
+    private static Set<String> getIssuedSignatures() {
+        Set<String> set = issuedSignatures;
+        if (set != null) {
+            return set;
+        }
+        synchronized (System.getProperties()) {
+            Object existing = System.getProperties().get(SHARED_SIGNATURES_PROP);
+            if (existing instanceof Set<?>) {
+                set = (Set<String>) existing;
+            } else {
+                set = Collections.newSetFromMap(new ConcurrentHashMap<String, Boolean>());
+                System.getProperties().put(SHARED_SIGNATURES_PROP, set);
+            }
+            issuedSignatures = set;
+            return set;
+        }
     }
 
     public static byte[] buildProfileJson(LocalTextureStore store) {
@@ -214,7 +235,12 @@ public final class ModernSessionAdapter {
         if (kp != null) {
             return kp;
         }
-        synchronized (ModernSessionAdapter.class) {
+        synchronized (System.getProperties()) {
+            Object existing = System.getProperties().get(SHARED_KEYPAIR_PROP);
+            if (existing instanceof KeyPair) {
+                ephemeralKeyPair = (KeyPair) existing;
+                return ephemeralKeyPair;
+            }
             kp = ephemeralKeyPair;
             if (kp == null) {
                 try {
@@ -222,6 +248,7 @@ public final class ModernSessionAdapter {
                     gen.initialize(2048);
                     kp = gen.generateKeyPair();
                     ephemeralKeyPair = kp;
+                    System.getProperties().put(SHARED_KEYPAIR_PROP, kp);
                 } catch (Exception e) {
                     throw new IllegalStateException("RSA KeyPairGenerator unavailable", e);
                 }

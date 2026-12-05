@@ -88,6 +88,10 @@ jobs:
 
       - name: Build release binary
         shell: bash
+        env:
+          # Only embed CURSEFORGE_API_KEY in public release binaries when explicitly authorized
+          # under CurseForge terms via repository variable ENABLE_BUNDLED_CURSEFORGE_API_KEY=true.
+          CURSEFORGE_API_KEY: ${{ vars.ENABLE_BUNDLED_CURSEFORGE_API_KEY == 'true' && secrets.CURSEFORGE_API_KEY || '' }}
         run: cargo build --release --locked
 
       - name: Inspect Linux shared libraries and glibc compatibility
@@ -284,6 +288,10 @@ jobs:
 
       - name: Build release binary
         shell: pwsh
+        env:
+          # Only embed CURSEFORGE_API_KEY in public release binaries when explicitly authorized
+          # under CurseForge terms via repository variable ENABLE_BUNDLED_CURSEFORGE_API_KEY=true.
+          CURSEFORGE_API_KEY: ${{ vars.ENABLE_BUNDLED_CURSEFORGE_API_KEY == 'true' && secrets.CURSEFORGE_API_KEY || '' }}
         run: cargo build --release --locked
 
       - name: Package Windows installer and portable ZIP

@@ -5,6 +5,7 @@ import { DialogLayout, DialogContent, DialogFooter } from "../../components/layo
 /// Janela nativa reutilizável de confirmação (exclusões, parada do jogo, etc.).
 export component ConfirmDialogWindow inherits Window {
     title: root.window-title;
+    always-on-top: true;
     icon: @image-url("../../../assets/branding/logo-icon.svg");
     default-font-family: Theme.font-family;
     default-font-weight: Theme.font-weight;
@@ -44,12 +45,33 @@ export component ConfirmDialogWindow inherits Window {
             DialogContent {
                 content-padding: Theme.space-lg;
 
-                Text {
-                    text: root.message;
-                    font-size: Theme.font-sm;
-                    color: Theme.text-secondary;
-                    wrap: word-wrap;
-                    vertical-stretch: 1;
+                HorizontalLayout {
+                    spacing: Theme.space-lg;
+
+                    VerticalLayout {
+                        alignment: center;
+                        Image {
+                            source: root.confirm-variant == "danger"
+                                ? Theme.icon-trash
+                                : Theme.icon-info;
+                            width: 38px;
+                            height: 38px;
+                            colorize: root.confirm-variant == "danger"
+                                ? Theme.danger
+                                : root.confirm-variant == "warning"
+                                    ? Theme.warning-text
+                                    : Theme.accent;
+                        }
+                    }
+
+                    Text {
+                        text: root.message;
+                        font-size: Theme.font-sm;
+                        color: Theme.text-secondary;
+                        wrap: word-wrap;
+                        horizontal-stretch: 1;
+                        vertical-alignment: center;
+                    }
                 }
             }
 

@@ -8,6 +8,7 @@ import crab.localskins.compatibility.ModernSessionAdapter;
 import crab.localskins.compatibility.VersionEra;
 import crab.localskins.textures.LocalSkinProcessor;
 import crab.localskins.textures.LocalTextureStore;
+import crab.localskins.transformer.AuthlibBytecodePatcher;
 
 import java.awt.Color;
 import java.awt.Graphics2D;
@@ -33,6 +34,7 @@ public final class LocalSkinsTests {
         testVersionEras();
         testLegacyAndAlphaMatching();
         testModernSessionMatchingAndCrypto();
+        testCapeOnlyAndFailSafe();
         testSkinConversion();
         if ("true".equalsIgnoreCase(System.getProperty("crab.localskins.testAgentRuntime"))) {
             testAgentRuntimeOnModern26_3();
@@ -154,17 +156,72 @@ public final class LocalSkinsTests {
         Property foreignProp = new Property("textures", "abc", "foreign-sig");
         assertTrue(!foreignProp.isSignatureValid(null), "Foreign property signature must not be accepted");
 
-        // 2. Verify URLStreamHandlerFactory works cleanly on modern Java (no InaccessibleObjectException)
+        // 2. Simulate NeoForge / SecureJarHandler calling URL.setURLStreamHandlerFactory AFTER agent premain.
+        // This MUST NOT throw `java.lang.Error: factory already defined`!
+        java.net.URL.setURLStreamHandlerFactory(new java.net.URLStreamHandlerFactory() {
+            @Override
+            public java.net.URLStreamHandler createURLStreamHandler(String protocol) {
+                return null; // delegate standard protocols to JVM built-in handlers
+            }
+        });
+
+        // 3. Verify sun.net.www.protocol.http(s).Handler bytecode interception works cleanly
+        // both before and after a modloader registers its own URLStreamHandlerFactory.
         String keysBody = readUrl(new URL("https://api.minecraftservices.com/publickeys"));
         assertTrue(keysBody.contains("profilePropertyKeys"), "Intercepted /publickeys returns profilePropertyKeys");
 
         String profileBody = readUrl(new URL(
                 "https://sessionserver.mojang.com/session/minecraft/profile/00112233445566778899aabbccddeeff?unsigned=false"));
         assertTrue(profileBody.contains("\"signature\":\""), "Intercepted sessionserver profile returns signed JSON");
+
+        // Also test openConnection(URL, Proxy) overload explicitly
+        java.net.URLConnection proxyConn = new URL("https://api.minecraftservices.com/publickeys")
+                .openConnection(java.net.Proxy.NO_PROXY);
+        String proxyKeysBody = readStream(proxyConn.getInputStream());
+        assertTrue(proxyKeysBody.contains("profilePropertyKeys"), "Intercepted proxy openConnection returns profilePropertyKeys");
+
+        // 4. Verify patched Authlib classes have ZERO constant-pool references to crab.*
+        //    (guarantees Fabric KnotClassLoader will never throw ClassNotFoundException / NoClassDefFoundError)
+        testNoCrabReferenceInPatchedAuthlib();
+    }
+
+    private static void testNoCrabReferenceInPatchedAuthlib() throws Exception {
+        byte[] sessionRaw = readResourceBytes("com/mojang/authlib/yggdrasil/YggdrasilMinecraftSessionService.class");
+        byte[] patchedSession = AuthlibBytecodePatcher.patchSessionService(sessionRaw);
+        assertTrue(patchedSession != null, "patchSessionService returned patched bytes");
+        String sessionAscii = new String(patchedSession, StandardCharsets.ISO_8859_1);
+        assertTrue(!sessionAscii.contains("crab/localskins/"),
+                "Patched YggdrasilMinecraftSessionService must not reference crab/localskins/* classes");
+
+        byte[] propRaw = readResourceBytes("com/mojang/authlib/properties/Property.class");
+        byte[] patchedProp = AuthlibBytecodePatcher.patchProperty(propRaw);
+        assertTrue(patchedProp != null, "patchProperty returned patched bytes");
+        String propAscii = new String(patchedProp, StandardCharsets.ISO_8859_1);
+        assertTrue(!propAscii.contains("crab/localskins/"),
+                "Patched Property must not reference crab/localskins/* classes");
+    }
+
+    private static byte[] readResourceBytes(String path) throws Exception {
+        InputStream in = LocalSkinsTests.class.getClassLoader().getResourceAsStream(path);
+        assertTrue(in != null, "Missing test class resource: " + path);
+        try {
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            byte[] buf = new byte[4096];
+            int n;
+            while ((n = in.read(buf)) != -1) {
+                out.write(buf, 0, n);
+            }
+            return out.toByteArray();
+        } finally {
+            in.close();
+        }
     }
 
     private static String readUrl(URL url) throws Exception {
-        InputStream in = url.openStream();
+        return readStream(url.openStream());
+    }
+
+    private static String readStream(InputStream in) throws Exception {
         try {
             ByteArrayOutputStream out = new ByteArrayOutputStream();
             byte[] buf = new byte[4096];
@@ -186,6 +243,39 @@ public final class LocalSkinsTests {
         int end = json.indexOf('"', start);
         assertTrue(end > start, "Unterminated JSON field " + field);
         return json.substring(start, end);
+    }
+
+    private static void testCapeOnlyAndFailSafe() throws Exception {
+        String uuid = "00112233445566778899aabbccddeeff";
+        LocalTextureStore capeOnly = new LocalTextureStore(
+                "OfflineHero", uuid, false, null, new byte[] {5, 6, 7, 8});
+        assertTrue(!capeOnly.hasSkin(), "Cape-only store has no skin");
+        assertTrue(capeOnly.hasCape(), "Cape-only store has cape");
+        assertTrue(capeOnly.hasAnyTexture(), "Cape-only store reports hasAnyTexture");
+        assertTrue(
+                ModernSessionAdapter.match(
+                        new URL("https://sessionserver.mojang.com/session/minecraft/profile/" + uuid),
+                        capeOnly) == ModernSessionAdapter.MatchKind.PROFILE_JSON,
+                "Cape-only profile lookup matches");
+        assertTrue(
+                ModernSessionAdapter.match(
+                        new URL("https://textures.minecraft.net/texture/" + capeOnly.getCapeHash()),
+                        capeOnly) == ModernSessionAdapter.MatchKind.CAPE_PNG,
+                "Cape-only texture URL matches");
+
+        String decoded = new String(
+                Base64.getDecoder().decode(ModernSessionAdapter.buildTexturesBase64(capeOnly)),
+                StandardCharsets.UTF_8);
+        assertTrue(!decoded.contains("\"SKIN\""), "Cape-only payload omits SKIN");
+        assertTrue(decoded.contains("\"CAPE\""), "Cape-only payload includes CAPE");
+
+        // Fail-safe: invalid class bytes must return null cleanly without throwing
+        assertTrue(
+                AuthlibBytecodePatcher.patchSessionService(new byte[] {0, 1, 2, 3}) == null,
+                "Corrupted class bytes must fail-safe to null");
+        assertTrue(
+                AuthlibBytecodePatcher.patchProperty(new byte[] {0, 1, 2, 3}) == null,
+                "Corrupted Property class bytes must fail-safe to null");
     }
 
     private static void testSkinConversion() throws Exception {

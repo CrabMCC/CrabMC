@@ -1,8 +1,8 @@
 use crate::app::{
     localization, pick_file_with_filter, reload_account_state, save_config,
     update_account_avatar_views, window_positioning, window_sizes, ConfirmDialogWindow,
-    DropdownOption, MainWindow, Services, SettingsWindow, SkinLibraryItem, SkinManagerWindow,
-    TaskProgressWindow, Theme, ThemeBroadcaster,
+    DropdownOption, LocalSkinsWarningWindow, MainWindow, Services, SettingsWindow, SkinLibraryItem,
+    SkinManagerWindow, TaskProgressWindow, Theme, ThemeBroadcaster,
 };
 use crab_launcher::core::auth::account::AccountKind;
 use crab_launcher::core::auth::skin_renderer::{
@@ -50,6 +50,8 @@ struct SkinManagerUi {
     progress: Option<TaskProgressWindow>,
     confirm_delete: Option<ConfirmDialogWindow>,
     pending_delete_skin_id: Option<String>,
+    local_skins_warning: Option<LocalSkinsWarningWindow>,
+    pending_warning_account_id: Option<String>,
 
     account_id: String,
     account_username: String,
@@ -98,6 +100,8 @@ pub(crate) fn wire(
             progress: None,
             confirm_delete: None,
             pending_delete_skin_id: None,
+            local_skins_warning: None,
+            pending_warning_account_id: None,
             account_id: String::new(),
             account_username: String::new(),
             account_kind: AccountKind::Microsoft,
@@ -208,9 +212,101 @@ impl SkinManagerUi {
         true
     }
 
+    fn ensure_local_skins_warning(&mut self) -> bool {
+        if self.local_skins_warning.is_none() {
+            let Ok(warn_win) = LocalSkinsWarningWindow::new() else {
+                return false;
+            };
+            self.themes
+                .set_skin_manager_local_skins_warning(warn_win.as_weak());
+            self.themes
+                .apply_cached_to_theme(&warn_win.global::<Theme>(), false);
+            warn_win.on_confirmed(|| {
+                with_ui(|ui| ui.confirm_enable_local_skins_and_open());
+            });
+            warn_win.on_cancelled(|| {
+                with_ui(|ui| ui.cancel_local_skins_warning());
+            });
+            let weak_w = warn_win.as_weak();
+            warn_win.window().on_close_requested(move || {
+                with_ui(|ui| ui.pending_warning_account_id = None);
+                if let Some(w) = weak_w.upgrade() {
+                    window_sizes::hide(w.window());
+                }
+                slint::CloseRequestResponse::HideWindow
+            });
+            self.local_skins_warning = Some(warn_win);
+        }
+        true
+    }
+
+    fn show_local_skins_warning(&mut self, account_id: String) {
+        if !self.ensure_local_skins_warning() {
+            return;
+        }
+        self.pending_warning_account_id = Some(account_id);
+        if let Some(warn_win) = &self.local_skins_warning {
+            warn_win.set_enable_checked(false);
+            if let Some(sw) = self.settings.upgrade().filter(|w| w.window().is_visible()) {
+                window_positioning::show_centered_over(
+                    warn_win.window(),
+                    sw.window(),
+                    440.0,
+                    264.0,
+                );
+            } else if let Some(mw) = self.main.upgrade() {
+                window_positioning::show_centered_over(
+                    warn_win.window(),
+                    mw.window(),
+                    440.0,
+                    264.0,
+                );
+            } else {
+                let _ = warn_win.show();
+            }
+        }
+    }
+
+    fn cancel_local_skins_warning(&mut self) {
+        self.pending_warning_account_id = None;
+        if let Some(warn_win) = &self.local_skins_warning {
+            window_sizes::hide(warn_win.window());
+        }
+    }
+
+    fn confirm_enable_local_skins_and_open(&mut self) {
+        if let Some(warn_win) = &self.local_skins_warning {
+            if !warn_win.get_enable_checked() {
+                return;
+            }
+            window_sizes::hide(warn_win.window());
+        }
+        let Some(account_id) = self.pending_warning_account_id.take() else {
+            return;
+        };
+
+        // Habilita Crab Local Skins globalmente e persiste atomicamente em config.json.
+        let cfg_opt = self.services.state.lock().ok().map(|mut g| {
+            g.config.minecraft.tweaks.local_skins = true;
+            g.config.clone()
+        });
+        if let Some(sw) = self.settings.upgrade() {
+            sw.set_local_skins(true);
+        }
+        if let Some(cfg) = cfg_opt {
+            let paths = self.services.paths.clone();
+            self.services.rt.clone().spawn(async move {
+                let _ = save_config(&paths, &cfg).await;
+            });
+        }
+
+        self.open_for_account(&account_id);
+    }
+
     fn open_for_account(&mut self, account_id: &str) {
         let account_info = self.services.state.lock().ok().and_then(|g| {
             let view_mode = g.config.appearance.skin_library_view_mode.clone();
+            let local_skins_enabled = g.config.minecraft.tweaks.local_skins;
             g.accounts
                 .iter()
                 .find(|a| {
@@ -226,14 +322,28 @@ impl SkinManagerUi {
                         a.local_skin_variant.clone(),
                         a.local_cape_id.clone(),
                         view_mode,
+                        local_skins_enabled,
                     )
                 })
         });
-        let Some((id, username, kind, local_skin_id, local_skin_variant, local_cape_id, view_mode)) =
-            account_info
+        let Some((
+            id,
+            username,
+            kind,
+            local_skin_id,
+            local_skin_variant,
+            local_cape_id,
+            view_mode,
+            local_skins_enabled,
+        )) = account_info
         else {
             return;
         };
+
+        if kind == AccountKind::Offline && !local_skins_enabled {
+            self.show_local_skins_warning(id);
+            return;
+        }
 
         if !self.ensure_windows() {
             return;

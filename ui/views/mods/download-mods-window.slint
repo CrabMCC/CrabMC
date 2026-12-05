@@ -161,6 +161,17 @@ export component DownloadModsWindow inherits Window {
                         }
                     }
 
+                    NavigationItem {
+                        label: "CurseForge";
+                        icon: @image-url("../../../assets/icons/providers/curseforge.svg");
+                        preserve-icon-colors: true;
+                        selected: root.active-provider == 1;
+                        clicked => {
+                            root.active-provider = 1;
+                            root.provider-changed(1);
+                        }
+                    }
+
                     Rectangle { vertical-stretch: 1; }
                 }
             }
@@ -395,6 +406,38 @@ export component DownloadModsWindow inherits Window {
 
                             if !root.is-searching && root.results.length > 0: mod-list-scope := FocusScope {
                                 private property <int> selected-idx: 0;
+                                private property <length> row-height: 64px;
+
+                                function select-and-reveal(target-idx: int) {
+                                    if (root.results.length == 0) {
+                                        return;
+                                    }
+                                    let clamped = max(0, min(root.results.length - 1, target-idx));
+                                    self.selected-idx = clamped;
+                                    root.selected-project-id = root.results[clamped].project-id;
+                                    root.mod-selected(root.selected-project-id);
+
+                                    // Auto-scroll minimally so the selected row stays fully visible.
+                                    let row-top = clamped * self.row-height;
+                                    let row-bottom = row-top + self.row-height;
+                                    let view-top = -mod-list-view.content-y;
+                                    let view-h = mod-list-view.height;
+                                    let max-scroll = max(0px, mod-list-view.content-height - view-h);
+                                    if (view-h > 0px) {
+                                        if (row-top < view-top) {
+                                            mod-list-view.content-y = -clamp(row-top, 0px, max-scroll);
+                                        } else if (row-bottom > view-top + view-h) {
+                                            mod-list-view.content-y = -clamp(row-bottom - view-h, 0px, max-scroll);
+                                        }
+                                    }
+
+                                    // Trigger pagination when keyboard navigation approaches the end.
+                                    if (root.can-load-more && !root.is-loading-more
+                                        && -mod-list-view.content-y + mod-list-view.height >= mod-list-view.content-height - 140px)
+                                    {
+                                        root.load-more-triggered();
+                                    }
+                                }
 
                                 key-pressed(ev) => {
                                     if (ev.modifiers.control && (ev.text == "f" || ev.text == "F")) {
@@ -402,39 +445,31 @@ export component DownloadModsWindow inherits Window {
                                         return accept;
                                     }
                                     if (ev.text == Key.DownArrow && root.results.length > 0) {
-                                        self.selected-idx = min(root.results.length - 1, self.selected-idx + 1);
-                                        root.selected-project-id = root.results[self.selected-idx].project-id;
-                                        root.mod-selected(root.selected-project-id);
+                                        let base = max(0, min(root.results.length - 1, self.selected-idx));
+                                        self.select-and-reveal(base + 1);
                                         return accept;
                                     }
                                     if (ev.text == Key.UpArrow && root.results.length > 0) {
-                                        self.selected-idx = max(0, self.selected-idx - 1);
-                                        root.selected-project-id = root.results[self.selected-idx].project-id;
-                                        root.mod-selected(root.selected-project-id);
+                                        let base = max(0, min(root.results.length - 1, self.selected-idx));
+                                        self.select-and-reveal(base - 1);
                                         return accept;
                                     }
                                     if (ev.text == Key.Home && root.results.length > 0) {
-                                        self.selected-idx = 0;
-                                        root.selected-project-id = root.results[0].project-id;
-                                        root.mod-selected(root.selected-project-id);
+                                        self.select-and-reveal(0);
                                         return accept;
                                     }
                                     if (ev.text == Key.End && root.results.length > 0) {
-                                        self.selected-idx = root.results.length - 1;
-                                        root.selected-project-id = root.results[self.selected-idx].project-id;
-                                        root.mod-selected(root.selected-project-id);
+                                        self.select-and-reveal(root.results.length - 1);
                                         return accept;
                                     }
                                     if (ev.text == Key.PageDown && root.results.length > 0) {
-                                        self.selected-idx = min(root.results.length - 1, self.selected-idx + 8);
-                                        root.selected-project-id = root.results[self.selected-idx].project-id;
-                                        root.mod-selected(root.selected-project-id);
+                                        let base = max(0, min(root.results.length - 1, self.selected-idx));
+                                        self.select-and-reveal(base + 8);
                                         return accept;
                                     }
                                     if (ev.text == Key.PageUp && root.results.length > 0) {
-                                        self.selected-idx = max(0, self.selected-idx - 8);
-                                        root.selected-project-id = root.results[self.selected-idx].project-id;
-                                        root.mod-selected(root.selected-project-id);
+                                        let base = max(0, min(root.results.length - 1, self.selected-idx));
+                                        self.select-and-reveal(base - 8);
                                         return accept;
                                     }
                                     if ((ev.text == Key.Return || ev.text == " ") && root.selected-project-id != "") {

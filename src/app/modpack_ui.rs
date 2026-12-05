@@ -2,8 +2,8 @@ use super::*;
 use crab_launcher::core::components::model::ModloaderSpec;
 use crab_launcher::core::instance::ManagedModpackInfo;
 use crab_launcher::core::mods::platform::{
-    fetch_and_cache_mod_icon, fetch_and_cache_remote_image, fetch_modrinth_project_details,
-    ModProvider, ModSortBy,
+    fetch_and_cache_mod_icon, fetch_and_cache_remote_image, fetch_project_details, ModProvider,
+    ModSortBy,
 };
 use crab_launcher::core::mods::rich_text::{parse_rich_description, RichBlock};
 use crab_launcher::services::modpack::{self, PackSearchFilters, Project, Release, StageProgress};
@@ -106,6 +106,21 @@ fn sync_filter_models(win: &AddInstanceWindow, state: &PackBrowserState) {
     win.set_pack_filter_categories(ModelRc::from(Rc::new(VecModel::from(categories))));
 }
 
+fn provider_for_source(source: i32) -> Option<ModProvider> {
+    match source {
+        2 => Some(ModProvider::Modrinth),
+        3 => Some(ModProvider::CurseForge),
+        _ => None,
+    }
+}
+
+fn icon_prefix_for_provider(provider: ModProvider) -> &'static str {
+    match provider {
+        ModProvider::CurseForge => "curseforge",
+        _ => "modrinth",
+    }
+}
+
 fn build_pack_list_model(projects: &[Project], cache_dir: &Path) -> ModelRc<PackResultItem> {
     let items: Vec<PackResultItem> = projects
         .iter()
@@ -115,9 +130,10 @@ fn build_pack_list_model(projects: &[Project], cache_dir: &Path) -> ModelRc<Pack
                 .chars()
                 .map(|c| if c.is_ascii_alphanumeric() { c } else { '_' })
                 .collect();
+            let prefix = icon_prefix_for_provider(p.provider);
             let icon_file = cache_dir
                 .join("mod-icons")
-                .join(format!("modrinth-{safe_id}.png"));
+                .join(format!("{prefix}-{safe_id}.png"));
             let (icon, has_icon) = Image::load_from_path(&icon_file)
                 .ok()
                 .map(|img| (img, true))
@@ -173,7 +189,10 @@ fn search(
     browser: &Arc<Mutex<PackBrowserState>>,
     append: bool,
 ) {
-    if win.get_is_creating() || win.get_active_source() != 2 {
+    let Some(provider) = provider_for_source(win.get_active_source()) else {
+        return;
+    };
+    if win.get_is_creating() {
         return;
     }
     let request = if append {
@@ -209,7 +228,11 @@ fn search(
         win.set_pack_searching(true);
         win.set_pack_loading_more(false);
         win.set_pack_can_load_more(false);
-        win.set_pack_message(localization::message("Searching Modrinth..."));
+        win.set_pack_message(if provider == ModProvider::CurseForge {
+            localization::message("Searching CurseForge...")
+        } else {
+            localization::message("Searching Modrinth...")
+        });
         win.set_pack_results(ModelRc::default());
     }
 
@@ -220,7 +243,9 @@ fn search(
     let browser = Arc::clone(browser);
 
     svc.rt.spawn(async move {
-        let result = modpack::search_filtered_paged(&client, &query, &filters, sort, offset).await;
+        let result =
+            modpack::search_by_provider_paged(&client, provider, &query, &filters, sort, offset)
+                .await;
         match result {
             Ok((hits, total_hits)) => {
                 let icon_jobs: Vec<(String, String)> = hits
@@ -276,14 +301,9 @@ fn search(
                         let client_c = client_icons.clone();
                         let cache_c = cache_icons.clone();
                         async move {
-                            let _ = fetch_and_cache_mod_icon(
-                                &client_c,
-                                &cache_c,
-                                ModProvider::Modrinth,
-                                &pid,
-                                &url,
-                            )
-                            .await;
+                            let _ =
+                                fetch_and_cache_mod_icon(&client_c, &cache_c, provider, &pid, &url)
+                                    .await;
                         }
                     }))
                     .buffer_unordered(6)
@@ -488,11 +508,12 @@ async fn import(
         .map_err(|e| LauncherError::Launch(format!("Could not stage modpack: {e}")))?;
     let staging = temporary.path().join("instance");
 
-    let (source_path, resolved_release_name) = if source == 2 {
+    let (source_path, resolved_release_name) = if let Some(provider) = provider_for_source(source) {
+        let provider_label = provider.label();
         update_task_progress_for_modpack(
             op_id,
             &StageProgress {
-                stage: "Downloading modpack archive from Modrinth...".into(),
+                stage: format!("Downloading modpack archive from {provider_label}..."),
                 completed_files: 0,
                 total_files: 0,
                 downloaded_bytes: 0,
@@ -501,19 +522,24 @@ async fn import(
                 indeterminate: true,
             },
         );
-        let releases = modpack::releases(&svc.http_client, &project).await?;
+        let releases = modpack::releases_by_provider(&svc.http_client, provider, &project).await?;
         let selected_rel = releases.iter().find(|r| r.id == release).ok_or_else(|| {
-            LauncherError::Launch(
-                "This Modrinth version no longer offers a modpack archive.".into(),
-            )
+            LauncherError::Launch(format!(
+                "This {provider_label} version no longer offers a modpack archive."
+            ))
         })?;
         let (url, hash) = selected_rel.archive().ok_or_else(|| {
-            LauncherError::Launch(
-                "This Modrinth version no longer offers a modpack archive.".into(),
-            )
+            LauncherError::Launch(format!(
+                "This {provider_label} version no longer offers a modpack archive."
+            ))
         })?;
         let rel_label = selected_rel.display_label();
-        let path = temporary.path().join("pack.mrpack");
+        let ext = if provider == ModProvider::CurseForge {
+            "zip"
+        } else {
+            "mrpack"
+        };
+        let path = temporary.path().join(format!("pack.{ext}"));
         modpack::download_archive(&svc.http_client, url, hash, &path).await?;
         (path, Some(rel_label))
     } else {
@@ -579,10 +605,10 @@ async fn import(
         kind: *kind,
         version: version.clone(),
     });
-    // Apenas instâncias instaladas via Modrinth Modpack recebem a aba de gerenciamento Modpack.
-    let modpack_info = if source == 2 {
+    // Instâncias instaladas via Modrinth ou CurseForge recebem a aba de gerenciamento Modpack.
+    let modpack_info = if let Some(provider) = provider_for_source(source) {
         Some(ManagedModpackInfo {
-            provider: "Modrinth".to_string(),
+            provider: provider.label().to_string(),
             pack_name: if project_title.trim().is_empty() {
                 pack.name.clone()
             } else {
@@ -715,7 +741,7 @@ pub(super) fn wire(main: &MainWindow, add: &AddInstanceWindow, svc: &Services) {
                 "".into()
             });
             win.set_user_edited_name(false);
-            if source == 2 {
+            if source == 2 || source == 3 {
                 if let Ok(st) = browser.lock() {
                     sync_filter_models(&win, &st);
                 }
@@ -889,11 +915,12 @@ pub(super) fn wire(main: &MainWindow, add: &AddInstanceWindow, svc: &Services) {
                 .chars()
                 .map(|c| if c.is_ascii_alphanumeric() { c } else { '_' })
                 .collect();
+            let icon_prefix = icon_prefix_for_provider(hit.provider);
             let cached_icon = svc
                 .paths
                 .cache_dir
                 .join("mod-icons")
-                .join(format!("modrinth-{safe_id}.png"));
+                .join(format!("{icon_prefix}-{safe_id}.png"));
             if let Ok(img) = Image::load_from_path(&cached_icon) {
                 win.set_pack_icon(img);
                 win.set_has_pack_icon(true);
@@ -913,7 +940,7 @@ pub(super) fn wire(main: &MainWindow, add: &AddInstanceWindow, svc: &Services) {
                         fetch_and_cache_mod_icon(
                             &client,
                             &cache_dir,
-                            ModProvider::Modrinth,
+                            hit.provider,
                             &hit.project_id,
                             &icon_url,
                         )
@@ -922,8 +949,9 @@ pub(super) fn wire(main: &MainWindow, add: &AddInstanceWindow, svc: &Services) {
                         None
                     }
                 };
-                let details_task = fetch_modrinth_project_details(&client, &hit.project_id);
-                let releases_task = modpack::releases(&client, &hit.project_id);
+                let details_task = fetch_project_details(&client, hit.provider, &hit.project_id);
+                let releases_task =
+                    modpack::releases_by_provider(&client, hit.provider, &hit.project_id);
                 let (details_res, releases, cached_icon_path) =
                     tokio::join!(details_task, releases_task, icon_task);
 
@@ -1068,7 +1096,11 @@ pub(super) fn wire(main: &MainWindow, add: &AddInstanceWindow, svc: &Services) {
                     task_progress_ui::TaskSlotSpec::running(
                         "mp-archive",
                         "Fetch & Prepare Modpack Archive",
-                        "Modrinth",
+                        if source == 3 {
+                            "CurseForge"
+                        } else {
+                            "Modrinth"
+                        },
                         "Resolving...",
                     ),
                     task_progress_ui::TaskSlotSpec::queued(
@@ -1417,12 +1449,18 @@ fn load_modpack_releases_for_edit(
         st.request_seq
     };
 
+    let provider_str = win.get_modpack_provider().to_string();
+    let provider = if provider_str.eq_ignore_ascii_case("CurseForge") {
+        ModProvider::CurseForge
+    } else {
+        ModProvider::Modrinth
+    };
     win.set_modpack_loading_versions(true);
     let weak = win.as_weak();
     let client = svc.http_client.clone();
     let edit_state = Arc::clone(edit_state);
     svc.rt.spawn(async move {
-        let res = modpack::releases(&client, &pack_id).await;
+        let res = modpack::releases_by_provider(&client, provider, &pack_id).await;
         let _ = slint::invoke_from_event_loop(move || {
             let Ok(mut st) = edit_state.lock() else {
                 return;

@@ -3413,3 +3413,87 @@ msgstr "Qualquer"
 
 msgid "Restore Native"
 msgstr "Restaurar Nativos"
+
+msgid "Continue"
+msgstr "Continuar"
+
+msgid "Override Global Tweaks"
+msgstr "Sobrescrever ajustes globais"
+
+msgid "Crab Local Skins (Experimental)"
+msgstr "Crab Local Skins (Experimental)"
+
+msgid "Enables custom skins and capes for offline accounts. This experimental feature may cause crashes or compatibility issues with certain Minecraft versions and mods."
+msgstr "Habilita skins e capas personalizadas para contas offline. Este recurso experimental pode causar crashes ou problemas de compatibilidade com certas versões do Minecraft e mods."
+
+msgid "Crab Local Skins — Experimental Feature"
+msgstr "Crab Local Skins — Recurso Experimental"
+
+msgid "Crab Local Skins allows offline accounts to use custom skins and capes."
+msgstr "O Crab Local Skins permite que contas offline utilizem skins e capas personalizadas."
+
+msgid "This feature is experimental and may cause game crashes or compatibility issues with certain Minecraft versions, modloaders, and mods."
+msgstr "Este recurso é experimental e pode causar crashes no jogo ou problemas de compatibilidade com certas versões do Minecraft, modloaders e mods."
+
+msgid "You can disable it at any time in Minecraft → Tweaks."
+msgstr "Você pode desativá-lo a qualquer momento em Minecraft → Ajustes."
+
+msgid "Enable Crab Local Skins (Experimental)"
+msgstr "Habilitar Crab Local Skins (Experimental)"
+
+msgid "Supported: Modrinth (.mrpack or .zip), CurseForge (.zip), and standard Prism/MultiMC instance exports (.zip)."
+msgstr "Suportados: Modrinth (.mrpack ou .zip), CurseForge (.zip) e exportações padrão do Prism/MultiMC (.zip)."
+
+msgid "Searching CurseForge..."
+msgstr "Pesquisando no CurseForge..."
+
+msgid "CurseForge is currently unavailable (CURSEFORGE_API_KEY is not configured)."
+msgstr "O CurseForge está indisponível no momento (CURSEFORGE_API_KEY não configurada)."
+
+msgid "Disable"
+msgstr "Desativar"
+
+msgid "View Project"
+msgstr "Ver Projeto"
+
+msgid "Open File Location"
+msgstr "Abrir Local do Arquivo"
+
+msgid "Edit Server"
+msgstr "Editar Servidor"
+
+msgid "Copy Address"
+msgstr "Copiar Endereço"
+
+msgid "Rename Texture Pack — Crab Launcher"
+msgstr "Renomear Pacote de Texturas — Crab Launcher"
+
+msgid "Rename Texture Pack"
+msgstr "Renomear Pacote de Texturas"
+
+msgid "Enter a new name for this texture pack."
+msgstr "Digite um novo nome para este pacote de texturas."
+
+msgid "Rename Shader Pack — Crab Launcher"
+msgstr "Renomear Pacote de Shaders — Crab Launcher"
+
+msgid "Rename Shader Pack"
+msgstr "Renomear Pacote de Shaders"
+
+msgid "Enter a new name for this shader pack."
+msgstr "Digite um novo nome para este pacote de shaders."
+
+msgid "New name..."
+msgstr "Novo nome..."
+
+msgid "Invalid file name."
+msgstr "Nome de arquivo inválido."
+
+msgid "File no longer exists."
+msgstr "O arquivo não existe mais."
+
+msgid "A file with that name already exists."
+msgstr "Já existe um arquivo com esse nome."
+
+msgid "Server address copied: {0}"
+msgstr "Endereço do servidor copiado: {0}"

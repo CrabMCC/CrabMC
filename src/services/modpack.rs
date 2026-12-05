@@ -263,8 +263,14 @@ fn error(message: impl ToString) -> LauncherError {
     LauncherError::Launch(message.to_string())
 }
 
+fn default_provider_modrinth() -> ModProvider {
+    ModProvider::Modrinth
+}
+
 #[derive(Clone, Deserialize)]
 pub struct Project {
+    #[serde(default = "default_provider_modrinth")]
+    pub provider: ModProvider,
     pub project_id: String,
     #[serde(default)]
     pub slug: String,
@@ -279,10 +285,24 @@ pub struct Project {
 
 impl Project {
     pub fn homepage_url(&self) -> String {
-        if self.slug.is_empty() {
-            format!("https://modrinth.com/modpack/{}", self.project_id)
-        } else {
-            format!("https://modrinth.com/modpack/{}", self.slug)
+        match self.provider {
+            ModProvider::CurseForge => {
+                if self.slug.is_empty() {
+                    format!("https://www.curseforge.com/projects/{}", self.project_id)
+                } else {
+                    format!(
+                        "https://www.curseforge.com/minecraft/modpacks/{}",
+                        self.slug
+                    )
+                }
+            }
+            _ => {
+                if self.slug.is_empty() {
+                    format!("https://modrinth.com/modpack/{}", self.project_id)
+                } else {
+                    format!("https://modrinth.com/modpack/{}", self.slug)
+                }
+            }
         }
     }
 }
@@ -335,7 +355,7 @@ impl Release {
         let mut files = self
             .files
             .iter()
-            .filter(|f| f.filename.ends_with(".mrpack"));
+            .filter(|f| f.filename.ends_with(".mrpack") || f.filename.ends_with(".zip"));
         let first = files.next()?;
         let file = if first.primary {
             first
@@ -441,6 +461,82 @@ pub async fn search(client: &Client, query: &str) -> Result<Vec<Project>> {
     .map(|(hits, _)| hits)
 }
 
+pub async fn search_by_provider_paged(
+    client: &Client,
+    provider: ModProvider,
+    query: &str,
+    filters: &PackSearchFilters,
+    sort: ModSortBy,
+    offset: usize,
+) -> Result<(Vec<Project>, usize)> {
+    match provider {
+        ModProvider::CurseForge => {
+            let (hits, total) = crate::core::mods::curseforge::search_modpacks_filtered_paged(
+                client,
+                query,
+                filters.game_version.as_deref(),
+                &filters.loaders,
+                &filters.categories,
+                sort,
+                offset,
+            )
+            .await?;
+            let projects = hits
+                .into_iter()
+                .map(|m| Project {
+                    provider: ModProvider::CurseForge,
+                    project_id: m.project_id,
+                    slug: m.slug,
+                    title: m.title,
+                    description: m.description,
+                    author: m.author,
+                    downloads: m.downloads,
+                    icon_url: m.icon_url,
+                })
+                .collect();
+            Ok((projects, total))
+        }
+        _ => search_filtered_paged(client, query, filters, sort, offset).await,
+    }
+}
+
+pub async fn releases_by_provider(
+    client: &Client,
+    provider: ModProvider,
+    id: &str,
+) -> Result<Vec<Release>> {
+    match provider {
+        ModProvider::CurseForge => {
+            let versions =
+                crate::core::mods::curseforge::fetch_versions(client, id, "", None, "modpacks")
+                    .await?;
+            let out = versions
+                .into_iter()
+                .filter(|v| !v.download_url.is_empty())
+                .map(|v| Release {
+                    id: v.version_id,
+                    name: v.name,
+                    version_number: v.version_number,
+                    version_type: "release".to_string(),
+                    changelog: None,
+                    game_versions: v.game_versions,
+                    loaders: v.loaders,
+                    files: vec![ReleaseFile {
+                        url: v.download_url,
+                        filename: v.file_name,
+                        primary: true,
+                        hashes: Hashes {
+                            sha1: v.sha1.unwrap_or_default(),
+                        },
+                    }],
+                })
+                .collect();
+            Ok(out)
+        }
+        _ => releases(client, id).await,
+    }
+}
+
 pub async fn releases(client: &Client, id: &str) -> Result<Vec<Release>> {
     if !id.bytes().all(|c| c.is_ascii_alphanumeric()) {
         return Err(error("Invalid Modrinth project ID."));
@@ -492,6 +588,47 @@ struct Environment {
     client: String,
 }
 
+fn default_cf_required() -> bool {
+    true
+}
+
+#[derive(Clone, Debug, Deserialize)]
+pub struct CurseForgeManifestFile {
+    #[serde(rename = "projectID")]
+    pub project_id: u64,
+    #[serde(rename = "fileID")]
+    pub file_id: u64,
+    #[serde(default = "default_cf_required")]
+    pub required: bool,
+}
+
+#[derive(Deserialize)]
+struct CurseForgeManifest {
+    #[serde(rename = "manifestType", default)]
+    manifest_type: String,
+    #[serde(default)]
+    name: String,
+    #[serde(default)]
+    overrides: String,
+    minecraft: CurseForgeMinecraftSpec,
+    #[serde(default)]
+    files: Vec<CurseForgeManifestFile>,
+}
+
+#[derive(Deserialize)]
+struct CurseForgeMinecraftSpec {
+    version: String,
+    #[serde(rename = "modLoaders", default)]
+    mod_loaders: Vec<CurseForgeModLoader>,
+}
+
+#[derive(Deserialize)]
+struct CurseForgeModLoader {
+    id: String,
+    #[serde(default)]
+    primary: bool,
+}
+
 pub struct Pack {
     pub name: String,
     pub minecraft: String,
@@ -501,6 +638,7 @@ pub struct Pack {
     pub jar_mod_entries: Vec<String>,
     pub metadata_entries: Vec<(String, String)>,
     files: Vec<PackFile>,
+    curseforge_files: Vec<CurseForgeManifestFile>,
     override_prefixes: [String; 2],
 }
 
@@ -615,8 +753,63 @@ pub fn inspect(path: &Path) -> Result<Pack> {
             jar_mod_entries: Vec::new(),
             metadata_entries: Vec::new(),
             files: index.files,
+            curseforge_files: Vec::new(),
             override_prefixes: [overrides, client_overrides],
         });
+    }
+
+    // CurseForge modpack ZIP (`manifest.json` with `manifestType == "minecraftModpack"`)
+    let cf_manifest_path = zip
+        .file_names()
+        .filter(|name| {
+            (*name == "manifest.json" || name.ends_with("/manifest.json"))
+                && safe_path(name).is_ok()
+        })
+        .min_by_key(|name| name.matches('/').count())
+        .map(str::to_owned);
+    if let Some(manifest_path) = cf_manifest_path {
+        if let Some(raw) = entry(&mut zip, &manifest_path, 8 * 1024 * 1024)? {
+            if let Ok(manifest) = serde_json::from_slice::<CurseForgeManifest>(&raw) {
+                if manifest.manifest_type == "minecraftModpack"
+                    && !manifest.minecraft.version.trim().is_empty()
+                {
+                    let prefix = manifest_path
+                        .strip_suffix("manifest.json")
+                        .unwrap_or_default();
+                    let chosen_loader = manifest
+                        .minecraft
+                        .mod_loaders
+                        .iter()
+                        .find(|l| l.primary)
+                        .or_else(|| manifest.minecraft.mod_loaders.first());
+                    let loader = chosen_loader.and_then(|l| parse_curseforge_loader(&l.id));
+                    let overrides_dir = manifest.overrides.trim().trim_matches('/');
+                    let overrides_prefix = if overrides_dir.is_empty() {
+                        format!("{prefix}overrides/")
+                    } else {
+                        format!("{prefix}{overrides_dir}/")
+                    };
+                    let icon =
+                        pack_icon(&mut zip, &[prefix, &overrides_prefix], &["icon", "logo"])?;
+                    return validate(Pack {
+                        name: if manifest.name.trim().is_empty() {
+                            archive_name.to_owned()
+                        } else {
+                            manifest.name.trim().to_owned()
+                        },
+                        minecraft: manifest.minecraft.version.trim().to_owned(),
+                        loader,
+                        icon,
+                        custom_jar_entry: None,
+                        jar_mod_entries: Vec::new(),
+                        metadata_entries: Vec::new(),
+                        files: Vec::new(),
+                        curseforge_files: manifest.files,
+                        override_prefixes: [overrides_prefix, String::new()],
+                    });
+                }
+            }
+        }
     }
 
     #[derive(Deserialize)]
@@ -833,8 +1026,26 @@ pub fn inspect(path: &Path) -> Result<Pack> {
         jar_mod_entries,
         metadata_entries,
         files: Vec::new(),
+        curseforge_files: Vec::new(),
         override_prefixes: [mc_dot, mc_plain],
     })
+}
+
+fn parse_curseforge_loader(id: &str) -> Option<(ModloaderKind, String)> {
+    let trimmed = id.trim();
+    if let Some(v) = trimmed.strip_prefix("forge-") {
+        return Some((ModloaderKind::Forge, v.to_string()));
+    }
+    if let Some(v) = trimmed.strip_prefix("fabric-") {
+        return Some((ModloaderKind::Fabric, v.to_string()));
+    }
+    if let Some(v) = trimmed.strip_prefix("neoforge-") {
+        return Some((ModloaderKind::NeoForge, v.to_string()));
+    }
+    if let Some(v) = trimmed.strip_prefix("quilt-") {
+        return Some((ModloaderKind::Quilt, v.to_string()));
+    }
+    None
 }
 
 fn resolve_patch_jar_entry(
@@ -1003,6 +1214,87 @@ where
     let mut paths = std::collections::HashSet::new();
     let mut files = Vec::new();
     let mut tracked_files = Vec::new();
+    let mut restricted_missing: Vec<(String, String)> = Vec::new();
+    let mut cf_mod_records: Vec<InstalledModRecord> = Vec::new();
+
+    // Resolve CurseForge manifest files in batches when installing a CurseForge modpack.
+    if !pack.curseforge_files.is_empty() {
+        let required_entries: Vec<&CurseForgeManifestFile> = pack
+            .curseforge_files
+            .iter()
+            .filter(|f| f.required)
+            .collect();
+        let file_ids: Vec<u64> = required_entries.iter().map(|f| f.file_id).collect();
+        on_progress(StageProgress {
+            stage: format!("Resolving {} CurseForge modpack files...", file_ids.len()),
+            completed_files: 0,
+            total_files: file_ids.len(),
+            downloaded_bytes: 0,
+            total_bytes: 0,
+            current_file: String::new(),
+            indeterminate: true,
+        });
+        let resolved = crate::core::mods::curseforge::fetch_files_batch(client, &file_ids).await?;
+        for entry in required_entries {
+            let Some(info) = resolved.get(&entry.file_id) else {
+                restricted_missing.push((
+                    format!("project-{} / file-{}", entry.project_id, entry.file_id),
+                    format!(
+                        "https://www.curseforge.com/projects/{}/files/{}",
+                        entry.project_id, entry.file_id
+                    ),
+                ));
+                continue;
+            };
+            let rel_str = format!("mods/{}", info.file_name);
+            let rel = safe_path(&rel_str)?;
+            let target = game.join(&rel);
+            if !paths.insert(target.clone()) {
+                continue;
+            }
+            if let Some(ref url) = info.download_url {
+                total_bytes = total_bytes.saturating_add(info.file_length);
+                if total_bytes > 4 * ARCHIVE_LIMIT {
+                    return Err(error("Modpack downloads exceed 4 GiB."));
+                }
+                tracked_files.push(rel_str.clone());
+                cf_mod_records.push(InstalledModRecord {
+                    provider: ModProvider::CurseForge,
+                    project_id: info.mod_id.to_string(),
+                    version_id: info.id.to_string(),
+                    version_number: info.display_name.clone(),
+                    file_name: info.file_name.clone(),
+                    title: info.display_name.clone(),
+                    homepage_url: format!("https://www.curseforge.com/projects/{}", info.mod_id),
+                    author: String::new(),
+                    description: String::new(),
+                    sha1: info.sha1(),
+                    installed_at: Utc::now(),
+                });
+                files.push((
+                    PackFile {
+                        path: rel_str,
+                        downloads: vec![url.clone()],
+                        hashes: Hashes {
+                            sha1: info.sha1().unwrap_or_default(),
+                        },
+                        file_size: info.file_length,
+                        env: None,
+                    },
+                    target,
+                ));
+            } else if target.is_file() {
+                // User already manually downloaded & placed this author-restricted file.
+                tracked_files.push(rel_str);
+            } else {
+                restricted_missing.push((
+                    info.file_name.clone(),
+                    info.manual_download_url(None, "mc-mods"),
+                ));
+            }
+        }
+    }
+
     for file in &pack.files {
         if file.env.as_ref().is_some_and(|e| e.client != "required") {
             continue;
@@ -1057,7 +1349,11 @@ where
                     client,
                     url,
                     file.file_size,
-                    Some(&file.hashes.sha1),
+                    if file.hashes.sha1.is_empty() {
+                        None
+                    } else {
+                        Some(&file.hashes.sha1)
+                    },
                     &target,
                 )
                 .await
@@ -1110,11 +1406,15 @@ where
     let metadata_entries = pack.metadata_entries.clone();
     let mc_version_for_manifest = pack.minecraft.clone();
     let loader_for_manifest = pack.loader.clone();
+    let mods_dir_for_cf = game.join("mods");
     let override_files = tokio::task::spawn_blocking(move || -> Result<Vec<String>> {
         let mut zip = archive(&source)?;
         let mut total = 0u64;
         let mut extracted = Vec::new();
         for prefix in prefixes {
+            if prefix.is_empty() {
+                continue;
+            }
             for i in 0..zip.len() {
                 let file = zip.by_index(i).map_err(error)?;
                 let Some(relative) = file.name().strip_prefix(&prefix).map(str::to_owned) else {
@@ -1267,6 +1567,33 @@ where
     })
     .await
     .map_err(error)??;
+    if !cf_mod_records.is_empty() {
+        let _ = std::fs::create_dir_all(&mods_dir_for_cf);
+        let mut idx = ModIndex::load(&mods_dir_for_cf);
+        for rec in cf_mod_records {
+            idx.upsert(rec);
+        }
+        let _ = idx.save(&mods_dir_for_cf);
+    }
+
+    if !restricted_missing.is_empty() {
+        let list = restricted_missing
+            .iter()
+            .take(8)
+            .map(|(name, url)| format!("• {name}: {url}"))
+            .collect::<Vec<_>>()
+            .join("\n");
+        let extra = if restricted_missing.len() > 8 {
+            format!("\n... and {} more", restricted_missing.len() - 8)
+        } else {
+            String::new()
+        };
+        return Err(error(format!(
+            "CurseForge authors disabled third-party downloads for {} required file(s). Download them manually into the instance's mods folder:\n{list}{extra}",
+            restricted_missing.len()
+        )));
+    }
+
     tracked_files.extend(override_files);
     tracked_files.sort();
     tracked_files.dedup();
@@ -1573,6 +1900,68 @@ mod tests {
         "name":"Test Pack","game":"minecraft","formatVersion":1,
         "dependencies":{"minecraft":"1.20.1","fabric-loader":"0.16.10"},"files":[]
     }"#;
+
+    #[test]
+    fn curseforge_manifest_inspect_supports_fabric_forge_and_neoforge() {
+        let tmp = tempfile::tempdir().unwrap();
+        let cases = [
+            (
+                "cf-fabric.zip",
+                "1.21.1",
+                "fabric-0.16.10",
+                ModloaderKind::Fabric,
+                "0.16.10",
+            ),
+            (
+                "cf-forge.zip",
+                "1.20.1",
+                "forge-47.3.0",
+                ModloaderKind::Forge,
+                "47.3.0",
+            ),
+            (
+                "cf-neoforge.zip",
+                "1.21.1",
+                "neoforge-21.1.72",
+                ModloaderKind::NeoForge,
+                "21.1.72",
+            ),
+        ];
+        for (file_name, mc, loader_id, expected_kind, expected_ver) in cases {
+            let bundle = tmp.path().join(file_name);
+            let manifest = format!(
+                r#"{{
+                    "minecraft": {{
+                        "version": "{mc}",
+                        "modLoaders": [{{ "id": "{loader_id}", "primary": true }}]
+                    }},
+                    "manifestType": "minecraftModpack",
+                    "manifestVersion": 1,
+                    "name": "CF Pack {mc}",
+                    "version": "1.0.0",
+                    "author": "Tester",
+                    "overrides": "overrides",
+                    "files": [
+                        {{ "projectID": 238222, "fileID": 5101366, "required": true }}
+                    ]
+                }}"#
+            );
+            make_zip(
+                &bundle,
+                &[
+                    ("manifest.json", manifest.as_bytes()),
+                    ("overrides/options.txt", b"fov:0.0\n"),
+                ],
+            );
+            let pack = inspect(&bundle).unwrap();
+            assert_eq!(pack.name, format!("CF Pack {mc}"));
+            assert_eq!(pack.minecraft, mc);
+            assert_eq!(pack.loader, Some((expected_kind, expected_ver.to_string())));
+            assert_eq!(pack.curseforge_files.len(), 1);
+            assert_eq!(pack.curseforge_files[0].project_id, 238222);
+            assert_eq!(pack.curseforge_files[0].file_id, 5101366);
+        }
+    }
 
     #[test]
     fn zip_metadata_loads_the_prism_icon_from_the_icons_folder() {

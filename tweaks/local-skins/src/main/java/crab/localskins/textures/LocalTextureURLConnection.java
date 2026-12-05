@@ -56,6 +56,25 @@ public final class LocalTextureURLConnection extends HttpURLConnection {
     }
 
     @Override
+    public long getContentLengthLong() {
+        return payload != null ? payload.length : 0L;
+    }
+
+    @Override
+    public String getHeaderField(String name) {
+        if (name == null) {
+            return null;
+        }
+        if ("content-type".equalsIgnoreCase(name)) {
+            return getContentType();
+        }
+        if ("content-length".equalsIgnoreCase(name)) {
+            return Long.toString(getContentLengthLong());
+        }
+        return super.getHeaderField(name);
+    }
+
+    @Override
     public InputStream getInputStream() throws IOException {
         if (payload == null) {
             throw new IOException("Local texture not available for " + url);

@@ -16,6 +16,8 @@ pub struct PerformanceTweaks {
     pub use_zink: bool,
     #[serde(default)]
     pub legacy_online_fixes: bool,
+    #[serde(default)]
+    pub local_skins: bool,
 }
 
 impl PerformanceTweaks {
@@ -25,6 +27,7 @@ impl PerformanceTweaks {
             || self.use_discrete_gpu
             || self.use_zink
             || self.legacy_online_fixes
+            || self.local_skins
     }
 }
 

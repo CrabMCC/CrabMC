@@ -1,3 +1,4 @@
+pub mod curseforge;
 pub mod manager;
 pub mod metadata;
 pub mod platform;

@@ -9,7 +9,6 @@ import { CrabTextInput } from "components/controls/input.slint";
 import { ChevronIcon } from "components/icons/chevron.slint";
 import { CrabMenuOverlay, ContextMenuHeader, ContextMenuDivider, ContextMenuItem, ContextMenuCheckItem } from "components/navigation/context-menu.slint";
 import { DropdownState } from "components/controls/dropdown.slint";
-import { FloatingDropdownWindow } from "components/controls/floating-dropdown-window.slint";
 import { InstanceCard } from "components/instances/instance-card.slint";
 import { InstanceSidebar } from "components/navigation/sidebar.slint";
 import { LaunchOfflineWindow, OfflineAccountEntry } from "views/launch/launch-offline-window.slint";
@@ -17,6 +16,7 @@ import { CopyInstanceWindow } from "views/instances/copy-instance-dialog.slint";
 import { ExportInstanceWindow, ExportEntry } from "views/instances/export-instance-window.slint";
 import { AddOfflineAccountWindow } from "views/accounts/add-offline-account-dialog.slint";
 import { ConfirmDialogWindow } from "views/dialogs/confirm-dialog-window.slint";
+import { LocalSkinsWarningWindow } from "views/dialogs/local-skins-warning-window.slint";
 import { TextInputDialogWindow } from "views/dialogs/text-input-dialog-window.slint";
 import { ServerDialogWindow } from "views/instances/server-dialog-window.slint";
 import { ReviewModsWindow, ReviewItemEntry } from "views/mods/review-mods-window.slint";
@@ -78,9 +78,9 @@ export {
     ManageJvmPresetsWindow,
     JvmPresetItem,
     MicrosoftAuthProgressWindow,
-    FloatingDropdownWindow,
     RemoveAccountWindow,
     ConfirmDialogWindow,
+    LocalSkinsWarningWindow,
     TextInputDialogWindow,
     ServerDialogWindow,
     AddOfflineAccountWindow,

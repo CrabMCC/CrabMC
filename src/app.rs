@@ -56,10 +56,10 @@ use crab_launcher::core::mods::manager::{
 };
 use crab_launcher::core::mods::platform::{
     download_and_record_content_with_progress, export_mods_list_markdown, fetch_and_cache_mod_icon,
-    fetch_and_cache_remote_image, fetch_curseforge_versions, fetch_modrinth_project_details,
-    fetch_modrinth_versions, render_markdown_plain, resolve_required_dependencies,
-    search_curseforge_content, search_modrinth_filtered_paged, ContentKind, ModIndex, ModProvider,
-    ModRemoteVersion, ModSearchResult, ModSortBy, SearchFilters,
+    fetch_and_cache_remote_image, fetch_content_versions, fetch_curseforge_versions,
+    fetch_modrinth_versions, fetch_project_details, render_markdown_plain,
+    resolve_required_dependencies, search_content_filtered_paged, ContentKind, ModIndex,
+    ModProvider, ModRemoteVersion, ModSearchResult, ModSortBy, SearchFilters,
 };
 use crab_launcher::core::mods::rich_text::{parse_rich_description, RichBlock};
 use crab_launcher::core::resources::logs::{
@@ -693,6 +693,7 @@ struct BroadcasterInner {
     skin_manager: Option<Weak<SkinManagerWindow>>,
     skin_manager_progress: Option<Weak<TaskProgressWindow>>,
     skin_manager_confirm: Option<Weak<ConfirmDialogWindow>>,
+    skin_manager_local_skins_warning: Option<Weak<LocalSkinsWarningWindow>>,
     install_java: Option<Weak<InstallJavaWindow>>,
     install_loader: Option<Weak<InstallLoaderWindow>>,
     change_group: Option<Weak<ChangeGroupWindow>>,
@@ -723,7 +724,6 @@ struct BroadcasterInner {
     java_incompatible: Option<Weak<JavaIncompatibleWindow>>,
     insufficient_memory: Option<Weak<InsufficientMemoryWindow>>,
     manage_jvm_presets: Option<Weak<ManageJvmPresetsWindow>>,
-    floating_dropdown: Option<Weak<FloatingDropdownWindow>>,
     launch_offline: Option<Weak<LaunchOfflineWindow>>,
 }
 
@@ -761,6 +761,10 @@ impl ThemeBroadcaster {
 
     fn set_skin_manager_confirm(&self, win: Weak<ConfirmDialogWindow>) {
         self.inner.borrow_mut().skin_manager_confirm = Some(win);
+    }
+
+    fn set_skin_manager_local_skins_warning(&self, win: Weak<LocalSkinsWarningWindow>) {
+        self.inner.borrow_mut().skin_manager_local_skins_warning = Some(win);
     }
 
     fn apply_cached_to_theme(&self, global: &Theme, apply_wallpaper_opacity: bool) {
@@ -817,6 +821,7 @@ impl ThemeBroadcaster {
             skin_manager,
             skin_manager_progress,
             skin_manager_confirm,
+            skin_manager_local_skins_warning,
             install_java,
             install_loader,
             change_group,
@@ -847,7 +852,6 @@ impl ThemeBroadcaster {
             java_incompatible,
             insufficient_memory,
             manage_jvm_presets,
-            floating_dropdown,
             launch_offline,
         );
     }
@@ -936,7 +940,6 @@ struct SecondaryWindowSet {
     java_incompatible: Rc<JavaIncompatibleWindow>,
     insufficient_memory: Rc<InsufficientMemoryWindow>,
     manage_jvm_presets: Rc<ManageJvmPresetsWindow>,
-    floating_dropdown: Rc<FloatingDropdownWindow>,
     launch_offline: Rc<LaunchOfflineWindow>,
     check_updates: Rc<CheckUpdatesWindow>,
     verify_dependencies: Rc<VerifyDependenciesWindow>,
@@ -944,7 +947,7 @@ struct SecondaryWindowSet {
 
 impl SecondaryWindowSet {
     fn has_any_visible_window(&self) -> bool {
-        let windows: [&slint::Window; 30] = [
+        let windows: [&slint::Window; 29] = [
             self.settings.window(),
             self.add.window(),
             self.ms_auth.window(),
@@ -971,7 +974,6 @@ impl SecondaryWindowSet {
             self.java_incompatible.window(),
             self.insufficient_memory.window(),
             self.manage_jvm_presets.window(),
-            self.floating_dropdown.window(),
             self.launch_offline.window(),
             self.check_updates.window(),
             self.verify_dependencies.window(),
@@ -983,7 +985,7 @@ impl SecondaryWindowSet {
 
 impl Drop for SecondaryWindowSet {
     fn drop(&mut self) {
-        let windows: [&slint::Window; 30] = [
+        let windows: [&slint::Window; 29] = [
             self.settings.window(),
             self.add.window(),
             self.ms_auth.window(),
@@ -1010,7 +1012,6 @@ impl Drop for SecondaryWindowSet {
             self.java_incompatible.window(),
             self.insufficient_memory.window(),
             self.manage_jvm_presets.window(),
-            self.floating_dropdown.window(),
             self.launch_offline.window(),
             self.check_updates.window(),
             self.verify_dependencies.window(),
@@ -1103,8 +1104,6 @@ fn init_secondary_windows(
     );
     let manage_jvm_presets_window =
         Rc::new(ManageJvmPresetsWindow::new().expect("Failed to create ManageJvmPresetsWindow"));
-    let floating_dropdown_window =
-        Rc::new(FloatingDropdownWindow::new().expect("Failed to create FloatingDropdownWindow"));
     let launch_offline_window =
         Rc::new(LaunchOfflineWindow::new().expect("Failed to create LaunchOfflineWindow"));
     JAVA_INCOMPAT_WIN.with(|c| *c.borrow_mut() = Some(java_incompatible_window.as_weak()));
@@ -1338,7 +1337,6 @@ fn init_secondary_windows(
         inner.java_incompatible = Some(java_incompatible_window.as_weak());
         inner.insufficient_memory = Some(insufficient_memory_window.as_weak());
         inner.manage_jvm_presets = Some(manage_jvm_presets_window.as_weak());
-        inner.floating_dropdown = Some(floating_dropdown_window.as_weak());
         inner.launch_offline = Some(launch_offline_window.as_weak());
     }
 
@@ -1376,7 +1374,6 @@ fn init_secondary_windows(
         &java_incompatible_window.global::<Theme>(),
         &insufficient_memory_window.global::<Theme>(),
         &manage_jvm_presets_window.global::<Theme>(),
-        &floating_dropdown_window.global::<Theme>(),
         &launch_offline_window.global::<Theme>(),
     ] {
         theme_broadcaster.apply_cached_to_theme(apply_target, false);
@@ -2010,135 +2007,6 @@ fn init_secondary_windows(
             });
         }
     }
-    // FloatingDropdownWindow (superfície independente fora dos limites da janela em X11/Windows)
-    {
-        type PendingDropdownCallback = Box<dyn FnOnce(String)>;
-        let pending_pick: Rc<std::cell::RefCell<Option<PendingDropdownCallback>>> =
-            Rc::new(std::cell::RefCell::new(None));
-
-        {
-            let fdw = floating_dropdown_window.as_weak();
-            let pending = Rc::clone(&pending_pick);
-            floating_dropdown_window.on_option_picked(move |id| {
-                if let Some(w) = fdw.upgrade() {
-                    let _ = w.hide();
-                }
-                if let Some(cb) = pending.borrow_mut().take() {
-                    cb(id.to_string());
-                }
-            });
-        }
-        {
-            let fdw = floating_dropdown_window.as_weak();
-            let pending = Rc::clone(&pending_pick);
-            floating_dropdown_window.on_dismissed(move || {
-                pending.borrow_mut().take();
-                if let Some(w) = fdw.upgrade() {
-                    let _ = w.hide();
-                }
-            });
-        }
-        {
-            let pending = Rc::clone(&pending_pick);
-            floating_dropdown_window
-                .window()
-                .on_close_requested(move || {
-                    pending.borrow_mut().take();
-                    slint::CloseRequestResponse::HideWindow
-                });
-        }
-        {
-            use slint::winit_030::WinitWindowAccessor;
-            let fdw = floating_dropdown_window.as_weak();
-            let pending = Rc::clone(&pending_pick);
-            floating_dropdown_window
-                .window()
-                .on_winit_window_event(move |_w, ev| {
-                    if matches!(
-                        ev,
-                        slint::winit_030::winit::event::WindowEvent::Focused(false)
-                    ) {
-                        pending.borrow_mut().take();
-                        if let Some(popup) = fdw.upgrade() {
-                            let _ = popup.hide();
-                        }
-                    }
-                    slint::winit_030::EventResult::Propagate
-                });
-        }
-
-        let use_floating = cfg!(target_os = "windows")
-            || (cfg!(target_os = "linux")
-                && (std::env::var_os("WAYLAND_DISPLAY").is_none()
-                    || matches!(std::env::var("WINIT_UNIX_BACKEND").as_deref(), Ok("x11"))));
-        macro_rules! wire_dropdown_host {
-            ($win:expr) => {{
-                let host_weak = $win.as_weak();
-                let popup_weak = floating_dropdown_window.as_weak();
-                let pending = Rc::clone(&pending_pick);
-                let ds = $win.global::<DropdownState>();
-                ds.set_use_floating_window(use_floating);
-                ds.on_request_floating_open(
-                    move |token,
-                          anchor_x,
-                          anchor_y,
-                          trigger_w,
-                          trigger_h,
-                          content_h,
-                          options,
-                          selected_id,
-                          open_upward,
-                          preview_font,
-                          pixelated| {
-                        let (Some(host), Some(popup)) = (host_weak.upgrade(), popup_weak.upgrade())
-                        else {
-                            return;
-                        };
-                        let sf = host.window().scale_factor().max(0.5);
-                        let host_pos = host.window().position();
-                        let popup_w = trigger_w.max(120.0);
-                        let popup_h = content_h.clamp(34.0, 268.0);
-                        let phys_w = (popup_w * sf).round() as u32;
-                        let phys_h = (popup_h * sf).round() as u32;
-                        let x_phys = host_pos.x + (anchor_x * sf).round() as i32;
-                        let y_below =
-                            host_pos.y + ((anchor_y + trigger_h + 2.0) * sf).round() as i32;
-                        let y_above = host_pos.y + ((anchor_y - popup_h - 2.0) * sf).round() as i32;
-                        let y_phys = if open_upward { y_above } else { y_below };
-
-                        popup.set_options(options);
-                        popup.set_selected_id(selected_id);
-                        popup.set_highlighted_index(0);
-                        popup.set_preview_option_font(preview_font);
-                        popup.set_pixelated_icons(pixelated);
-                        popup.set_content_height(content_h);
-                        popup
-                            .window()
-                            .set_size(slint::PhysicalSize::new(phys_w, phys_h));
-                        popup
-                            .window()
-                            .set_position(slint::PhysicalPosition::new(x_phys, y_phys));
-
-                        let host_for_pick = host_weak.clone();
-                        *pending.borrow_mut() = Some(Box::new(move |picked_id: String| {
-                            if let Some(h) = host_for_pick.upgrade() {
-                                let d = h.global::<DropdownState>();
-                                d.set_picked_token(token);
-                                d.set_picked_id(SharedString::from(picked_id));
-                                d.set_picked_seq(d.get_picked_seq().wrapping_add(1));
-                            }
-                        }));
-                        let _ = popup.show();
-                    },
-                );
-            }};
-        }
-        wire_dropdown_host!(main_window);
-        wire_dropdown_host!(settings_window);
-        wire_dropdown_host!(edit_window);
-        wire_dropdown_host!(add_window);
-        wire_dropdown_host!(download_mods_window);
-    }
     // Launch Offline (janela independente com todas as contas offline)
     {
         let main_weak = main_window.as_weak();
@@ -2365,7 +2233,6 @@ fn init_secondary_windows(
         java_incompatible: java_incompatible_window,
         insufficient_memory: insufficient_memory_window,
         manage_jvm_presets: manage_jvm_presets_window,
-        floating_dropdown: floating_dropdown_window,
         launch_offline: launch_offline_window,
         check_updates: check_updates_window,
         verify_dependencies: verify_dependencies_window,
@@ -5813,6 +5680,7 @@ fn wire_settings_callbacks(
                 use_discrete_gpu: win.get_use_discrete_gpu(),
                 use_zink: win.get_use_zink(),
                 legacy_online_fixes: win.get_legacy_online_fixes(),
+                local_skins: win.get_local_skins(),
             };
 
             updated.downloads.max_concurrent = max_dl;
@@ -6566,6 +6434,7 @@ fn wire_edit_instance_callbacks(
             w.set_enable_mangohud(global_mc.tweaks.enable_mangohud);
             w.set_use_discrete_gpu(global_mc.tweaks.use_discrete_gpu);
             w.set_use_zink(global_mc.tweaks.use_zink);
+            w.set_local_skins(global_mc.tweaks.local_skins);
             w.set_override_legacy_tweaks(false);
             w.set_legacy_online_fixes(global_mc.tweaks.legacy_online_fixes);
             w.set_override_account(false);
@@ -7033,9 +6902,11 @@ fn wire_edit_instance_callbacks(
                     use_discrete_gpu: win.get_use_discrete_gpu(),
                     use_zink: win.get_use_zink(),
                     legacy_online_fixes: win.get_legacy_online_fixes(),
+                    local_skins: win.get_local_skins(),
                 }),
                 override_legacy_tweaks: win.get_override_legacy_tweaks(),
                 legacy_online_fixes: Some(win.get_legacy_online_fixes()),
+                local_skins: Some(win.get_local_skins()),
                 override_account: win.get_override_account(),
                 account_id: {
                     let s = win.get_account_override_id().trim().to_string();
@@ -9372,6 +9243,7 @@ fn populate_settings_window(win: &SettingsWindow, state: &Arc<Mutex<AppState>>) 
         win.set_use_discrete_gpu(cfg.minecraft.tweaks.use_discrete_gpu);
         win.set_use_zink(cfg.minecraft.tweaks.use_zink);
         win.set_legacy_online_fixes(cfg.minecraft.tweaks.legacy_online_fixes);
+        win.set_local_skins(cfg.minecraft.tweaks.local_skins);
         win.set_tweaks_feedback(SharedString::new());
         apply_capabilities_to_settings(win, &guard.capabilities);
 
@@ -10008,6 +9880,7 @@ fn populate_edit_instance_window(
     win.set_enable_mangohud(effective.tweaks.enable_mangohud);
     win.set_use_discrete_gpu(effective.tweaks.use_discrete_gpu);
     win.set_use_zink(effective.tweaks.use_zink);
+    win.set_local_skins(effective.tweaks.local_skins);
     win.set_override_legacy_tweaks(inst.overrides.override_legacy_tweaks);
     win.set_legacy_online_fixes(effective.tweaks.legacy_online_fixes);
     if let Ok(g) = svc.state.lock() {
@@ -13517,19 +13390,6 @@ fn trigger_mod_platform_search_page(
         .lock()
         .map(|g| g.filters.clone())
         .unwrap_or_else(|_| default_filters_for_instance(&inst, kind));
-    let mc_ver = filters.game_version.clone().unwrap_or_default();
-    let loader = if kind.uses_modloader_filter() {
-        filters.loaders.first().and_then(|l| match l.as_str() {
-            "fabric" => Some(ModloaderKind::Fabric),
-            "forge" => Some(ModloaderKind::Forge),
-            "neoforge" => Some(ModloaderKind::NeoForge),
-            "quilt" => Some(ModloaderKind::Quilt),
-            "liteloader" => Some(ModloaderKind::LiteLoader),
-            _ => None,
-        })
-    } else {
-        None
-    };
     let target_dir = content_target_dir(svc, &inst, kind);
     let installed_ids =
         ModIndex::load(&target_dir).installed_project_ids_verified(&target_dir, provider);
@@ -13553,38 +13413,17 @@ fn trigger_mod_platform_search_page(
     let cache_dir = svc.paths.cache_dir.clone();
     let rt = svc.rt.clone();
     rt.spawn(async move {
-        let res = match provider {
-            ModProvider::Modrinth => {
-                search_modrinth_filtered_paged(
-                    &client,
-                    kind,
-                    &query,
-                    &filters,
-                    sort,
-                    offset,
-                    &installed_ids,
-                )
-                .await
-            }
-            ModProvider::CurseForge => search_curseforge_content(
-                &client,
-                kind,
-                &query,
-                &mc_ver,
-                loader,
-                sort,
-                &installed_ids,
-            )
-            .await
-            .map(|mut hits| {
-                if filters.hide_installed {
-                    hits.retain(|h| !h.installed);
-                }
-                let len = hits.len();
-                (hits, len)
-            }),
-            ModProvider::Local => Ok((Vec::new(), 0)),
-        };
+        let res = search_content_filtered_paged(
+            &client,
+            provider,
+            kind,
+            &query,
+            &filters,
+            sort,
+            offset,
+            &installed_ids,
+        )
+        .await;
 
         // Baixa e decodifica todos os ícones reais concorrentemente em `.png` no cache local
         let hits_with_icons = match res {
@@ -14837,13 +14676,9 @@ fn wire_download_mods_callbacks(
             let session = session.clone();
             let rt = svc.rt.clone();
             rt.spawn(async move {
-                let details_opt = if hit.provider == ModProvider::Modrinth {
-                    fetch_modrinth_project_details(&client, &hit.project_id)
-                        .await
-                        .ok()
-                } else {
-                    None
-                };
+                let details_opt = fetch_project_details(&client, hit.provider, &hit.project_id)
+                    .await
+                    .ok();
                 let rich_blocks_with_imgs = if let Some(ref d) = details_opt {
                     let parsed = parse_rich_description(&d.body_markdown);
                     let img_dir = cache_dir.join("mod-images");
@@ -14865,15 +14700,15 @@ fn wire_download_mods_callbacks(
                 } else {
                     None
                 };
-                let res = match hit.provider {
-                    ModProvider::Modrinth => {
-                        fetch_modrinth_versions(&client, &hit.project_id, &mc_ver, loader).await
-                    }
-                    ModProvider::CurseForge => {
-                        fetch_curseforge_versions(&client, &hit.project_id, &mc_ver, loader).await
-                    }
-                    ModProvider::Local => Ok(Vec::new()),
-                };
+                let res = fetch_content_versions(
+                    &client,
+                    hit.provider,
+                    kind,
+                    &hit.project_id,
+                    &mc_ver,
+                    loader,
+                )
+                .await;
                 let _ = slint::invoke_from_event_loop(move || {
                     let Some(w) = dm_weak.upgrade() else { return };
                     if let Some(d) = details_opt {
@@ -15085,19 +14920,16 @@ fn wire_download_mods_callbacks(
             let session = session.clone();
             let rt = svc.rt.clone();
             rt.spawn(async move {
-                let versions = match hit.provider {
-                    ModProvider::Modrinth => {
-                        fetch_modrinth_versions(&client, &hit.project_id, &mc_ver, loader)
-                            .await
-                            .ok()
-                    }
-                    ModProvider::CurseForge => {
-                        fetch_curseforge_versions(&client, &hit.project_id, &mc_ver, loader)
-                            .await
-                            .ok()
-                    }
-                    ModProvider::Local => None,
-                };
+                let versions = fetch_content_versions(
+                    &client,
+                    hit.provider,
+                    kind,
+                    &hit.project_id,
+                    &mc_ver,
+                    loader,
+                )
+                .await
+                .ok();
                 if let Some(best) = versions.and_then(|v| v.into_iter().next()) {
                     let pid_clone = hit.project_id.clone();
                     let new_len = if let Ok(mut g) = session.lock() {
@@ -17773,6 +17605,7 @@ fn wire_native_dialog_windows(
                 &[&label],
             ));
             cw.set_confirm_label(localization::message("Delete"));
+            cw.set_confirm_variant(SharedString::from("danger"));
             let ew_inner = ew.clone();
             *act.borrow_mut() = Some(Box::new(move || {
                 if let Some(e) = ew_inner.upgrade() {
@@ -18066,6 +17899,7 @@ fn wire_native_dialog_windows(
                 &[&count, &label],
             ));
             cw.set_confirm_label(localization::message("Delete"));
+            cw.set_confirm_variant(SharedString::from("danger"));
             let ew_inner = ew.clone();
             let state_inner = Rc::clone(&state);
             *act.borrow_mut() = Some(Box::new(move || {
@@ -18087,6 +17921,177 @@ fn wire_native_dialog_windows(
             }));
             center_window_over(cw.window(), e.window());
             let _ = cw.show();
+        });
+    }
+    {
+        let ew = edit_window.as_weak();
+        let state = Rc::clone(&sel_state);
+        edit_window.on_content_toggle_selected_mods(move || {
+            let Some(e) = ew.upgrade() else { return };
+            let files: Vec<SharedString> = {
+                let map = state.borrow();
+                let mut indices: Vec<usize> = map
+                    .get("mods")
+                    .map(|s| s.selected.iter().copied().collect())
+                    .unwrap_or_default();
+                indices.sort_unstable();
+                let m = e.get_mods();
+                let mut out: Vec<SharedString> = indices
+                    .into_iter()
+                    .filter_map(|i| m.row_data(i).map(|r| r.file_name))
+                    .collect();
+                if out.is_empty() && !e.get_selected_mod_file().is_empty() {
+                    out.push(e.get_selected_mod_file());
+                }
+                out
+            };
+            for f in files {
+                e.invoke_toggle_mod_clicked(f);
+            }
+        });
+    }
+    {
+        let ew = edit_window.as_weak();
+        let svc = svc.clone();
+        edit_window.on_open_content_file_location(move |kind, _file_name| {
+            let Some(e) = ew.upgrade() else { return };
+            let id = e.get_instance_id().to_string();
+            let Some((inst, _)) = find_instance_by_id(&svc, &id) else {
+                return;
+            };
+            let dir = content_target_dir(&svc, &inst, ContentKind::from_id(kind.as_str()));
+            let _ = std::fs::create_dir_all(&dir);
+            let _ = open_in_file_manager(&dir);
+        });
+    }
+    {
+        let iw = Rc::clone(input_win);
+        let act = Rc::clone(&input_action);
+        let ew_weak = edit_window.as_weak();
+        edit_window.on_request_rename_content_dialog(move |kind, file_name| {
+            let k = kind.to_string();
+            let raw = file_name.to_string();
+            let stem = raw.strip_suffix(".zip").unwrap_or(&raw).to_string();
+            let (win_title, heading, subtitle) = if k == "shaderpacks" {
+                (
+                    "Rename Shader Pack — Crab Launcher",
+                    "Rename Shader Pack",
+                    "Enter a new name for this shader pack.",
+                )
+            } else {
+                (
+                    "Rename Texture Pack — Crab Launcher",
+                    "Rename Texture Pack",
+                    "Enter a new name for this texture pack.",
+                )
+            };
+            iw.set_window_title(localization::message(win_title));
+            iw.set_heading(localization::message(heading));
+            iw.set_subtitle(localization::message(subtitle));
+            iw.set_input_text(SharedString::from(&stem));
+            iw.set_placeholder(localization::message("New name..."));
+            iw.set_confirm_label(localization::message("Rename"));
+            iw.set_error_message(SharedString::new());
+            let ew = ew_weak.clone();
+            *act.borrow_mut() = Some(Box::new(move |val| {
+                if let Some(w) = ew.upgrade() {
+                    w.invoke_rename_content_clicked(kind, file_name, SharedString::from(val));
+                }
+            }));
+            if let Some(p) = ew_weak.upgrade() {
+                center_window_over(iw.window(), p.window());
+            }
+            let _ = iw.show();
+            iw.invoke_focus_input();
+        });
+    }
+    {
+        let ew = edit_window.as_weak();
+        let svc = svc.clone();
+        edit_window.on_rename_content_clicked(move |kind, old_name, new_name| {
+            let Some(e) = ew.upgrade() else { return };
+            let trimmed = new_name.trim();
+            if trimmed.is_empty()
+                || trimmed.contains('/')
+                || trimmed.contains('\\')
+                || trimmed.contains("..")
+            {
+                e.set_error_message(localization::message("Invalid file name."));
+                return;
+            }
+            let id = e.get_instance_id().to_string();
+            let Some((inst, _)) = find_instance_by_id(&svc, &id) else {
+                return;
+            };
+            let ck = ContentKind::from_id(kind.as_str());
+            let dir = content_target_dir(&svc, &inst, ck);
+            let old_str = old_name.to_string();
+            let old_path = dir.join(&old_str);
+            if !old_path.exists() {
+                e.set_error_message(localization::message("File no longer exists."));
+                return;
+            }
+            let final_name = if old_str.ends_with(".zip") && !trimmed.ends_with(".zip") {
+                format!("{trimmed}.zip")
+            } else {
+                trimmed.to_string()
+            };
+            if final_name == old_str {
+                return;
+            }
+            let new_path = dir.join(&final_name);
+            if new_path.exists() {
+                e.set_error_message(localization::message(
+                    "A file with that name already exists.",
+                ));
+                return;
+            }
+            if let Err(err) = std::fs::rename(&old_path, &new_path) {
+                e.set_error_message(SharedString::from(format!("Could not rename: {err}")));
+                return;
+            }
+            let mut idx = ModIndex::load(&dir);
+            if let Some(mut rec) = idx.find_by_file(&old_str).cloned() {
+                idx.remove_by_file(&old_str);
+                rec.file_name = final_name.clone();
+                idx.upsert(rec);
+                let _ = idx.save(&dir);
+            }
+            e.set_error_message(SharedString::new());
+            match ck {
+                ContentKind::ShaderPack => {
+                    e.set_selected_shader_pack(SharedString::from(&final_name));
+                    e.invoke_refresh_shader_packs_clicked();
+                }
+                _ => {
+                    e.set_selected_texture_pack(SharedString::from(&final_name));
+                    e.invoke_refresh_texture_packs_clicked();
+                }
+            }
+        });
+    }
+    {
+        let ew = edit_window.as_weak();
+        edit_window.on_copy_server_address_clicked(move |address| {
+            let Some(e) = ew.upgrade() else { return };
+            let addr = address.to_string();
+            if addr.is_empty() {
+                return;
+            }
+            match arboard::Clipboard::new().and_then(|mut cb| cb.set_text(&addr)) {
+                Ok(()) => {
+                    e.set_error_message(SharedString::new());
+                    e.set_status_message(localization::template(
+                        "Server address copied: {0}",
+                        &[&addr],
+                    ));
+                }
+                Err(err) => {
+                    e.set_error_message(SharedString::from(format!(
+                        "Could not copy address: {err}"
+                    )));
+                }
+            }
         });
     }
 

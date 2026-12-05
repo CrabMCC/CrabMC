@@ -191,6 +191,8 @@ pub struct ModRemoteVersion {
     pub name: String,
     pub file_name: String,
     pub download_url: String,
+    #[serde(default)]
+    pub manual_download_url: Option<String>,
     pub sha1: Option<String>,
     pub file_size: Option<u64>,
     pub game_versions: Vec<String>,
@@ -301,13 +303,92 @@ impl ModIndex {
     }
 }
 
-/// Retorna a chave da API do CurseForge a partir da variável de ambiente `CRAB_CURSEFORGE_API_KEY`.
-/// Nenhuma chave privada é embutida no repositório.
+/// Retorna a chave da API do CurseForge (delega para `curseforge::api_key()`).
 pub fn curseforge_api_key() -> Option<String> {
-    std::env::var("CRAB_CURSEFORGE_API_KEY")
-        .ok()
-        .map(|s| s.trim().to_string())
-        .filter(|s| !s.is_empty())
+    crate::core::mods::curseforge::api_key()
+}
+
+/// Busca conteúdo de forma unificada para qualquer provedor suportado (Modrinth, CurseForge, ...).
+#[allow(clippy::too_many_arguments)]
+pub async fn search_content_filtered_paged(
+    client: &Client,
+    provider: ModProvider,
+    kind: ContentKind,
+    query: &str,
+    filters: &SearchFilters,
+    sort: ModSortBy,
+    offset: usize,
+    installed_ids: &HashSet<String>,
+) -> Result<(Vec<ModSearchResult>, usize)> {
+    match provider {
+        ModProvider::Modrinth => {
+            search_modrinth_filtered_paged(
+                client,
+                kind,
+                query,
+                filters,
+                sort,
+                offset,
+                installed_ids,
+            )
+            .await
+        }
+        ModProvider::CurseForge => {
+            crate::core::mods::curseforge::search_content_filtered_paged(
+                client,
+                kind,
+                query,
+                filters,
+                sort,
+                offset,
+                installed_ids,
+            )
+            .await
+        }
+        ModProvider::Local => Ok((Vec::new(), 0)),
+    }
+}
+
+/// Busca versões compatíveis de forma unificada para qualquer provedor suportado.
+pub async fn fetch_content_versions(
+    client: &Client,
+    provider: ModProvider,
+    kind: ContentKind,
+    project_id: &str,
+    mc_version: &str,
+    loader: Option<ModloaderKind>,
+) -> Result<Vec<ModRemoteVersion>> {
+    match provider {
+        ModProvider::Modrinth => {
+            fetch_modrinth_versions(client, project_id, mc_version, loader).await
+        }
+        ModProvider::CurseForge => {
+            crate::core::mods::curseforge::fetch_versions(
+                client,
+                project_id,
+                mc_version,
+                loader,
+                kind.curseforge_url_segment(),
+            )
+            .await
+        }
+        ModProvider::Local => Ok(Vec::new()),
+    }
+}
+
+/// Busca detalhes e descrição rica de um projeto de forma unificada para qualquer provedor suportado.
+pub async fn fetch_project_details(
+    client: &Client,
+    provider: ModProvider,
+    project_id: &str,
+) -> Result<ModProjectDetails> {
+    match provider {
+        ModProvider::Modrinth => fetch_modrinth_project_details(client, project_id).await,
+        ModProvider::CurseForge => {
+            crate::core::mods::curseforge::fetch_project_details(client, project_id).await
+        }
+        ModProvider::Local => Ok(ModProjectDetails::default()),
+    }
 }
 
 fn modrinth_loader_slug(loader: Option<ModloaderKind>) -> Option<&'static str> {
@@ -317,17 +398,6 @@ fn modrinth_loader_slug(loader: Option<ModloaderKind>) -> Option<&'static str> {
         Some(ModloaderKind::NeoForge) => Some("neoforge"),
         Some(ModloaderKind::Quilt) => Some("quilt"),
         Some(ModloaderKind::LiteLoader) => Some("liteloader"),
-        None => None,
-    }
-}
-
-fn curseforge_loader_type(loader: Option<ModloaderKind>) -> Option<u32> {
-    match loader {
-        Some(ModloaderKind::Forge) => Some(1),
-        Some(ModloaderKind::LiteLoader) => Some(3),
-        Some(ModloaderKind::Fabric) => Some(4),
-        Some(ModloaderKind::Quilt) => Some(5),
-        Some(ModloaderKind::NeoForge) => Some(6),
         None => None,
     }
 }
@@ -592,6 +662,7 @@ pub async fn fetch_modrinth_versions(
             name: v.name,
             file_name: file.filename.clone(),
             download_url: file.url.clone(),
+            manual_download_url: None,
             sha1: file.hashes.get("sha1").cloned(),
             file_size: Some(file.size),
             game_versions: v.game_versions,
@@ -612,105 +683,34 @@ pub async fn search_curseforge_content(
     sort: ModSortBy,
     installed_ids: &HashSet<String>,
 ) -> Result<Vec<ModSearchResult>> {
-    let api_key = curseforge_api_key().ok_or_else(|| {
-        LauncherError::InvalidMetadata(
-            "CurseForge requires an official API key in the CRAB_CURSEFORGE_API_KEY environment variable."
-                .into(),
-        )
-    })?;
-
-    let mut params: Vec<(&str, String)> = vec![
-        ("gameId", "432".into()),
-        ("classId", kind.curseforge_class_id().into()),
-        ("sortField", sort.curseforge_sort_field().to_string()),
-        ("sortOrder", "desc".into()),
-        ("pageSize", "25".into()),
-    ];
-    if !query.trim().is_empty() {
-        params.push(("searchFilter", query.to_string()));
-    }
+    let mut filters = SearchFilters::default();
     if !mc_version.is_empty() {
-        params.push(("gameVersion", mc_version.to_string()));
+        filters.game_version = Some(mc_version.to_string());
     }
-    if kind.uses_modloader_filter() {
-        if let Some(lt) = curseforge_loader_type(loader) {
-            params.push(("modLoaderType", lt.to_string()));
-        }
+    if let Some(l) = loader {
+        let slug = match l {
+            ModloaderKind::Fabric => "fabric",
+            ModloaderKind::Forge => "forge",
+            ModloaderKind::NeoForge => "neoforge",
+            ModloaderKind::Quilt => "quilt",
+            ModloaderKind::LiteLoader => "liteloader",
+        };
+        filters.loaders.push(slug.to_string());
     }
-
-    let resp = client
-        .get(format!("{CURSEFORGE_API_BASE}/mods/search"))
-        .header("x-api-key", &api_key)
-        .header(reqwest::header::USER_AGENT, CRAB_USER_AGENT)
-        .query(&params)
-        .send()
-        .await?
-        .error_for_status()?;
-
-    #[derive(Deserialize)]
-    struct CfSearchResp {
-        data: Vec<CfMod>,
-    }
-    #[derive(Deserialize)]
-    struct CfMod {
-        id: u64,
-        slug: String,
-        name: String,
-        summary: String,
-        #[serde(rename = "downloadCount")]
-        download_count: u64,
-        #[serde(default)]
-        authors: Vec<CfAuthor>,
-        logo: Option<CfLogo>,
-        links: Option<CfLinks>,
-    }
-    #[derive(Deserialize)]
-    struct CfAuthor {
-        name: String,
-    }
-    #[derive(Deserialize)]
-    struct CfLogo {
-        url: Option<String>,
-    }
-    #[derive(Deserialize)]
-    struct CfLinks {
-        #[serde(rename = "websiteUrl")]
-        website_url: Option<String>,
-    }
-
-    let parsed: CfSearchResp = resp.json().await?;
-    let cf_seg = kind.curseforge_url_segment();
-    Ok(parsed
-        .data
-        .into_iter()
-        .map(|m| {
-            let pid = m.id.to_string();
-            let installed = installed_ids.contains(&pid);
-            let author = m
-                .authors
-                .first()
-                .map(|a| a.name.clone())
-                .unwrap_or_default();
-            let homepage_url = m.links.and_then(|l| l.website_url).unwrap_or_else(|| {
-                format!("https://www.curseforge.com/minecraft/{cf_seg}/{}", m.slug)
-            });
-            ModSearchResult {
-                provider: ModProvider::CurseForge,
-                project_id: pid,
-                slug: m.slug,
-                title: m.name,
-                description: m.summary,
-                author,
-                downloads: m.download_count,
-                icon_url: m.logo.and_then(|l| l.url),
-                homepage_url,
-                installed,
-            }
-        })
-        .collect())
+    let (items, _) = crate::core::mods::curseforge::search_content_filtered_paged(
+        client,
+        kind,
+        query,
+        &filters,
+        sort,
+        0,
+        installed_ids,
+    )
+    .await?;
+    Ok(items)
 }
 
-/// Busca mods na API oficial CurseForge Core v1 (exige `CRAB_CURSEFORGE_API_KEY`).
+/// Busca mods na API oficial CurseForge Core v1.
 pub async fn search_curseforge(
     client: &Client,
     query: &str,
@@ -738,98 +738,8 @@ pub async fn fetch_curseforge_versions(
     mc_version: &str,
     loader: Option<ModloaderKind>,
 ) -> Result<Vec<ModRemoteVersion>> {
-    let api_key = curseforge_api_key().ok_or_else(|| {
-        LauncherError::InvalidMetadata(
-            "CurseForge requires an official API key in the CRAB_CURSEFORGE_API_KEY environment variable."
-                .into(),
-        )
-    })?;
-
-    let mut params: Vec<(&str, String)> = vec![("pageSize", "25".into())];
-    if !mc_version.is_empty() {
-        params.push(("gameVersion", mc_version.to_string()));
-    }
-    if let Some(lt) = curseforge_loader_type(loader) {
-        params.push(("modLoaderType", lt.to_string()));
-    }
-
-    let resp = client
-        .get(format!("{CURSEFORGE_API_BASE}/mods/{project_id}/files"))
-        .header("x-api-key", &api_key)
-        .header(reqwest::header::USER_AGENT, CRAB_USER_AGENT)
-        .query(&params)
-        .send()
-        .await?
-        .error_for_status()?;
-
-    #[derive(Deserialize)]
-    struct CfFilesResp {
-        data: Vec<CfFile>,
-    }
-    #[derive(Deserialize)]
-    struct CfFile {
-        id: u64,
-        #[serde(rename = "displayName")]
-        display_name: String,
-        #[serde(rename = "fileName")]
-        file_name: String,
-        #[serde(rename = "downloadUrl")]
-        download_url: Option<String>,
-        #[serde(rename = "fileLength")]
-        file_length: u64,
-        #[serde(rename = "gameVersions", default)]
-        game_versions: Vec<String>,
-        #[serde(default)]
-        hashes: Vec<CfHash>,
-        #[serde(default)]
-        dependencies: Vec<CfDep>,
-    }
-    #[derive(Deserialize)]
-    struct CfHash {
-        value: String,
-        algo: u32, // 1 = SHA1
-    }
-    #[derive(Deserialize)]
-    struct CfDep {
-        #[serde(rename = "modId")]
-        mod_id: u64,
-        #[serde(rename = "relationType")]
-        relation_type: u32, // 3 = RequiredDependency
-    }
-
-    let parsed: CfFilesResp = resp.json().await?;
-    let mut out = Vec::new();
-    for f in parsed.data {
-        let Some(url) = f.download_url else {
-            continue;
-        };
-        let sha1 = f.hashes.into_iter().find(|h| h.algo == 1).map(|h| h.value);
-        let required_dependencies = f
-            .dependencies
-            .into_iter()
-            .filter(|d| d.relation_type == 3)
-            .map(|d| ModDependency {
-                provider: ModProvider::CurseForge,
-                project_id: d.mod_id.to_string(),
-                version_id: None,
-            })
-            .collect();
-        out.push(ModRemoteVersion {
-            provider: ModProvider::CurseForge,
-            project_id: project_id.to_string(),
-            version_id: f.id.to_string(),
-            version_number: f.display_name.clone(),
-            name: f.display_name,
-            file_name: f.file_name,
-            download_url: url,
-            sha1,
-            file_size: Some(f.file_length),
-            game_versions: f.game_versions,
-            loaders: Vec::new(),
-            required_dependencies,
-        });
-    }
-    Ok(out)
+    crate::core::mods::curseforge::fetch_versions(client, project_id, mc_version, loader, "mc-mods")
+        .await
 }
 
 /// Resolve dependências obrigatórias (1 nível + deduplicação) que ainda não estejam instaladas.
@@ -896,6 +806,16 @@ where
     F: Fn(u64) + Send + Sync,
 {
     let dest = target_dir.join(&version.file_name);
+    if version.download_url.trim().is_empty() {
+        let manual = version
+            .manual_download_url
+            .as_deref()
+            .unwrap_or(homepage_url);
+        return Err(LauncherError::InvalidMetadata(format!(
+            "The author of '{title}' disabled third-party downloads for '{}'. Download it manually from: {manual}",
+            version.file_name
+        )));
+    }
     let req = DownloadRequest {
         url: version.download_url.clone(),
         destination: dest.clone(),

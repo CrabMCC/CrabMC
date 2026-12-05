@@ -9,7 +9,7 @@ include!(concat!(env!("OUT_DIR"), "/local_skins_agent.rs"));
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ResolvedLocalTextures {
-    pub skin_path: PathBuf,
+    pub skin_path: Option<PathBuf>,
     pub variant: String,
     pub cape_path: Option<PathBuf>,
 }
@@ -73,8 +73,8 @@ pub fn resolve_local_skins_jar(paths: &AppPaths) -> Option<PathBuf> {
 
     let data_candidate = paths.data_dir.join("agents").join(AGENT_JAR_NAME);
     if let Some(bytes) = BUNDLED_LOCAL_SKINS_JAR {
-        let needs_write = std::fs::metadata(&data_candidate)
-            .map(|m| m.len() != bytes.len() as u64)
+        let needs_write = std::fs::read(&data_candidate)
+            .map(|existing| existing != bytes)
             .unwrap_or(true);
         if needs_write {
             if let Some(parent) = data_candidate.parent() {
@@ -99,8 +99,8 @@ pub fn resolve_local_skins_jar(paths: &AppPaths) -> Option<PathBuf> {
     None
 }
 
-/// Looks up the offline account's configured local skin and optional cape files on disk.
-/// Returns `None` if the account is not offline or has no custom local skin configured.
+/// Looks up the offline account's configured local skin and/or cape files on disk.
+/// Returns `None` if the account is not offline or has neither a skin nor a cape configured.
 pub fn resolve_offline_textures_for_launch(
     paths: &AppPaths,
     uuid: &str,
@@ -113,15 +113,18 @@ pub fn resolve_offline_textures_for_launch(
             && (a.uuid.eq_ignore_ascii_case(uuid) || a.username.eq_ignore_ascii_case(username))
     })?;
 
-    let skin_id = account.local_skin_id.as_deref().filter(|s| !s.is_empty())?;
-    let skins_dir = paths.skins_dir();
-    let skin_index_raw = std::fs::read(skins_dir.join("library.json")).ok()?;
-    let skin_index: SkinIndexMinimal = serde_json::from_slice(&skin_index_raw).ok()?;
-    let skin_entry = skin_index.skins.into_iter().find(|s| s.id == skin_id)?;
-    let skin_path = skins_dir.join(&skin_entry.file_name);
-    if !skin_path.is_file() {
-        return None;
-    }
+    let skin_path = account
+        .local_skin_id
+        .as_deref()
+        .filter(|s| !s.is_empty())
+        .and_then(|skin_id| {
+            let skins_dir = paths.skins_dir();
+            let skin_index_raw = std::fs::read(skins_dir.join("library.json")).ok()?;
+            let skin_index: SkinIndexMinimal = serde_json::from_slice(&skin_index_raw).ok()?;
+            let skin_entry = skin_index.skins.into_iter().find(|s| s.id == skin_id)?;
+            let path = skins_dir.join(&skin_entry.file_name);
+            path.is_file().then_some(path)
+        });
 
     let variant = account
         .local_skin_variant
@@ -143,6 +146,10 @@ pub fn resolve_offline_textures_for_launch(
             path.is_file().then_some(path)
         });
 
+    if skin_path.is_none() && cape_path.is_none() {
+        return None;
+    }
+
     Some(ResolvedLocalTextures {
         skin_path,
         variant,
@@ -162,12 +169,14 @@ pub fn build_local_skins_jvm_args(
         format!("-Dcrab.localskins.version={version_id}"),
         format!("-Dcrab.localskins.username={username}"),
         format!("-Dcrab.localskins.uuid={uuid}"),
-        format!(
-            "-Dcrab.localskins.skinPath={}",
-            textures.skin_path.to_string_lossy()
-        ),
         format!("-Dcrab.localskins.variant={}", textures.variant),
     ];
+    if let Some(ref skin) = textures.skin_path {
+        args.push(format!(
+            "-Dcrab.localskins.skinPath={}",
+            skin.to_string_lossy()
+        ));
+    }
     if let Some(ref cape) = textures.cape_path {
         args.push(format!(
             "-Dcrab.localskins.capePath={}",
@@ -196,7 +205,7 @@ mod tests {
     #[test]
     fn builds_expected_local_skins_jvm_args() {
         let textures = ResolvedLocalTextures {
-            skin_path: PathBuf::from("/tmp/my-skin.png"),
+            skin_path: Some(PathBuf::from("/tmp/my-skin.png")),
             variant: "slim".to_string(),
             cape_path: Some(PathBuf::from("/tmp/my-cape.png")),
         };
@@ -217,5 +226,66 @@ mod tests {
         assert!(args
             .iter()
             .any(|a| a == "-javaagent:/tmp/crab-local-skins.jar"));
+    }
+
+    #[test]
+    fn builds_cape_only_local_skins_jvm_args() {
+        let textures = ResolvedLocalTextures {
+            skin_path: None,
+            variant: "classic".to_string(),
+            cape_path: Some(PathBuf::from("/tmp/only-cape.png")),
+        };
+        let args = build_local_skins_jvm_args(
+            Path::new("/tmp/crab-local-skins.jar"),
+            "1.21.1",
+            "OfflinePlayer",
+            "00112233445566778899aabbccddeeff",
+            &textures,
+        );
+        assert!(!args
+            .iter()
+            .any(|a| a.starts_with("-Dcrab.localskins.skinPath=")));
+        assert!(args
+            .iter()
+            .any(|a| a == "-Dcrab.localskins.capePath=/tmp/only-cape.png"));
+        assert!(args
+            .iter()
+            .any(|a| a == "-javaagent:/tmp/crab-local-skins.jar"));
+    }
+
+    #[test]
+    fn local_skins_tweak_defaults_off_and_respects_instance_override() {
+        use crate::core::config::LauncherConfig;
+        use crate::core::instance::{EffectiveInstanceSettings, InstanceOverrides};
+        use crate::core::tweaks::model::PerformanceTweaks;
+
+        // Legacy JSON without `local_skins` field must default to false.
+        let legacy: PerformanceTweaks =
+            serde_json::from_str(r#"{"enable_gamemode":true}"#).unwrap();
+        assert!(!legacy.local_skins);
+
+        let mut global = LauncherConfig::default();
+        assert!(!global.minecraft.tweaks.local_skins);
+
+        let mut overrides = InstanceOverrides::default();
+        let eff_default = EffectiveInstanceSettings::resolve(&global, &overrides);
+        assert!(!eff_default.tweaks.local_skins);
+
+        // Global enabled, instance inherits.
+        global.minecraft.tweaks.local_skins = true;
+        let eff_global_on = EffectiveInstanceSettings::resolve(&global, &overrides);
+        assert!(eff_global_on.tweaks.local_skins);
+
+        // Instance overrides to false.
+        overrides.override_legacy_tweaks = true;
+        overrides.local_skins = Some(false);
+        let eff_override_off = EffectiveInstanceSettings::resolve(&global, &overrides);
+        assert!(!eff_override_off.tweaks.local_skins);
+
+        // Global disabled, instance overrides to true.
+        global.minecraft.tweaks.local_skins = false;
+        overrides.local_skins = Some(true);
+        let eff_override_on = EffectiveInstanceSettings::resolve(&global, &overrides);
+        assert!(eff_override_on.tweaks.local_skins);
     }
 }

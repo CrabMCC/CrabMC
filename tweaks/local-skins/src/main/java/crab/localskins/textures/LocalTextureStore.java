@@ -82,6 +82,10 @@ public final class LocalTextureStore {
         return capeBytes != null && capeBytes.length > 0;
     }
 
+    public boolean hasAnyTexture() {
+        return hasSkin() || hasCape();
+    }
+
     public String getSkinHash() {
         return skinHash;
     }

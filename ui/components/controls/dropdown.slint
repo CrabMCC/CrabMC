@@ -13,25 +13,6 @@ export struct DropdownOption {
 
 export global DropdownState {
     in-out property <bool> open;
-    in-out property <bool> use-floating-window: false;
-    in-out property <int> active-token: 0;
-    in-out property <int> picked-token: 0;
-    in-out property <string> picked-id: "";
-    in-out property <int> picked-seq: 0;
-
-    callback request-floating-open(
-        int,               // token
-        length,            // anchor-x (window logical coords)
-        length,            // anchor-y (window logical coords)
-        length,            // trigger width
-        length,            // trigger height
-        length,            // content height
-        [DropdownOption],  // options
-        string,            // selected-id
-        bool,              // open-upward
-        bool,              // preview-option-font
-        bool,              // pixelated-icons
-    );
 }
 
 /// Dropdown reutilizável e temático do Crab renderizado via `PopupWindow`.
@@ -67,34 +48,26 @@ export component CrabDropdown inherits Rectangle {
         ? root.window-height
         : max(root.content-height + root.height + 16px, 320px);
     private property <length> available-below: max(
-        Theme.menu-row-height + 2 * Theme.menu-padding,
-        root.effective-window-height - (root.absolute-position.y + root.height + Theme.space-sm)
+        0px,
+        root.effective-window-height - (root.absolute-position.y + root.height + 2px + Theme.space-sm)
     );
     private property <length> available-above: max(
-        Theme.menu-row-height + 2 * Theme.menu-padding,
-        root.absolute-position.y - Theme.space-sm
+        0px,
+        root.absolute-position.y - 2px - Theme.space-sm
     );
     private property <bool> popup-above: root.open-upward
         || (root.content-height > root.available-below && root.available-above > root.available-below);
     private property <length> popup-height: min(
         268px,
-        min(root.content-height, root.popup-above ? root.available-above : root.available-below)
+        min(
+            root.content-height,
+            max(Theme.menu-row-height + 2 * Theme.menu-padding, root.popup-above ? root.available-above : root.available-below)
+        )
     );
     private property <length> popup-width: min(max(0px, root.effective-window-width - 2 * Theme.space-sm), root.width);
     private property <bool> menu-revealed;
     private property <bool> menu-closing;
     private property <bool> menu-open: popup.is-open;
-    private property <int> my-floating-token: 0;
-    private property <int> watched-picked-seq: DropdownState.picked-seq;
-
-    changed watched-picked-seq => {
-        if (root.my-floating-token != 0 && DropdownState.picked-token == root.my-floating-token) {
-            let id = DropdownState.picked-id;
-            root.my-floating-token = 0;
-            root.selected-id = id;
-            root.selected(id);
-        }
-    }
 
     changed menu-open => {
         DropdownState.open = self.menu-open;
@@ -108,24 +81,6 @@ export component CrabDropdown inherits Rectangle {
     }
 
     function open-menu() {
-        if (DropdownState.use-floating-window) {
-            DropdownState.active-token += 1;
-            root.my-floating-token = DropdownState.active-token;
-            DropdownState.request-floating-open(
-                root.my-floating-token,
-                root.absolute-position.x,
-                root.absolute-position.y,
-                root.width,
-                root.height,
-                root.content-height,
-                root.options,
-                root.selected-id,
-                root.open-upward,
-                root.preview-option-font,
-                root.pixelated-icons,
-            );
-            return;
-        }
         if (root.menu-closing) {
             root.menu-closing = false;
             root.menu-revealed = true;
@@ -318,11 +273,11 @@ export component CrabDropdown inherits Rectangle {
                 }
                 if (ev.text == Key.Return && root.highlighted-index >= 0 && root.highlighted-index < root.options.length) {
                     if (root.options[root.highlighted-index].enabled) {
+                        let picked-id = root.options[root.highlighted-index].id;
                         root.current-index = root.highlighted-index;
-                        let id = root.options[root.highlighted-index].id;
-                        root.selected-id = id;
+                        root.selected(picked-id);
+                        root.selected-id = picked-id;
                         root.close-menu();
-                        root.selected(id);
                     }
                     return accept;
                 }
@@ -429,14 +384,17 @@ export component CrabDropdown inherits Rectangle {
                         }
 
                         opt-touch := TouchArea {
+                            width: parent.width;
+                            height: parent.height;
                             enabled: opt.enabled && !root.menu-closing;
                             mouse-cursor: opt.enabled ? pointer : default;
                             clicked => {
+                                let picked-id = opt.id;
                                 root.current-index = idx;
                                 root.highlighted-index = idx;
-                                root.selected-id = opt.id;
+                                root.selected(picked-id);
+                                root.selected-id = picked-id;
                                 root.close-menu();
-                                root.selected(opt.id);
                             }
                         }
                     }

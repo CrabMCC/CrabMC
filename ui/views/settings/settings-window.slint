@@ -203,6 +203,7 @@ export component SettingsWindow inherits Window {
 
     in-out property <bool> use-zink: false;
     in-out property <bool> legacy-online-fixes: false;
+    in-out property <bool> local-skins: false;
     in property <bool> zink-available: false;
     in property <string> zink-status: "";
 
@@ -250,7 +251,7 @@ export component SettingsWindow inherits Window {
     in-out property <bool> window-decorations-restart-needed: false;
 
     // About / Status
-    in property <string> app-version: "v0.1.0";
+    in property <string> app-version: "v0.1.9";
     in property <string> system-info-text: "";
     in-out property <string> error-message: "";
     in-out property <string> status-message: "";
@@ -1910,7 +1911,7 @@ export component SettingsWindow inherits Window {
                                 }
 
                                 SettingsSection {
-                                    title: @tr("Legacy Tweaks");
+                                    title: @tr("Tweaks");
 
                                     VerticalLayout {
                                         spacing: 2px;
@@ -1922,6 +1923,21 @@ export component SettingsWindow inherits Window {
                                         }
                                         Text {
                                             text: @tr("Restores discontinued online services, including skins and capes, in legacy Minecraft versions.");
+                                            font-size: Theme.font-xs;
+                                            color: Theme.text-secondary;
+                                            wrap: word-wrap;
+                                        }
+                                    }
+
+                                    VerticalLayout {
+                                        spacing: 2px;
+                                        CrabCheckbox {
+                                            label: @tr("Crab Local Skins (Experimental)");
+                                            checked <=> root.local-skins;
+                                            toggled => { root.has-unsaved-changes = true; }
+                                        }
+                                        Text {
+                                            text: @tr("Enables custom skins and capes for offline accounts. This experimental feature may cause crashes or compatibility issues with certain Minecraft versions and mods.");
                                             font-size: Theme.font-xs;
                                             color: Theme.text-secondary;
                                             wrap: word-wrap;

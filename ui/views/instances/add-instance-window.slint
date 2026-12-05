@@ -42,9 +42,9 @@ export component AddInstanceWindow inherits Window {
     icon: @image-url("../../../assets/branding/logo-icon.svg");
     default-font-family: Theme.font-family;
     default-font-weight: Theme.font-weight;
-    preferred-width: root.active-source == 2 ? 860px : 720px;
+    preferred-width: (root.active-source == 2 || root.active-source == 3) ? 860px : 720px;
     preferred-height: 720px;
-    min-width: root.active-source == 2 ? 780px : 700px;
+    min-width: (root.active-source == 2 || root.active-source == 3) ? 780px : 700px;
     min-height: 620px;
     background: Theme.bg-primary;
 
@@ -298,7 +298,7 @@ export component AddInstanceWindow inherits Window {
                             if (next != root.active-source) { root.source-changed(next); }
                             return accept;
                         } else if (ev.delta-y < 0px) {
-                            let next = min(2, root.active-source + 1);
+                            let next = min(3, root.active-source + 1);
                             if (next != root.active-source) { root.source-changed(next); }
                             return accept;
                         }
@@ -328,6 +328,13 @@ export component AddInstanceWindow inherits Window {
                         preserve-icon-colors: true;
                         selected: root.active-source == 2;
                         clicked => { if (!root.is-creating) { root.source-changed(2); } }
+                    }
+                    NavigationItem {
+                        label: "CurseForge";
+                        icon: @image-url("../../../assets/icons/providers/curseforge.svg");
+                        preserve-icon-colors: true;
+                        selected: root.active-source == 3;
+                        clicked => { if (!root.is-creating) { root.source-changed(3); } }
                     }
 
                     Rectangle { vertical-stretch: 1; }
@@ -362,20 +369,20 @@ export component AddInstanceWindow inherits Window {
                     }
                 }
                 Text {
-                    text: @tr("Supported: Modrinth (.mrpack or .zip) and standard Prism/MultiMC instance exports (.zip).");
+                    text: @tr("Supported: Modrinth (.mrpack or .zip), CurseForge (.zip), and standard Prism/MultiMC instance exports (.zip).");
                     color: Theme.text-secondary;
                     wrap: word-wrap;
                 }
                 Text { text: root.pack-message; color: Theme.text-secondary; wrap: word-wrap; }
             }
 
-            if root.active-source == 2: VerticalLayout {
+            if root.active-source == 2 || root.active-source == 3: VerticalLayout {
                 horizontal-stretch: 1;
                 vertical-stretch: 1;
                 spacing: Theme.space-sm;
 
                 Text {
-                    text: "Modrinth";
+                    text: root.active-source == 3 ? "CurseForge" : "Modrinth";
                     font-size: Theme.font-xl;
                     font-weight: 700;
                     color: Theme.text-primary;
