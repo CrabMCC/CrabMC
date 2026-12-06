@@ -2,7 +2,7 @@
 set -euo pipefail
 
 VERSION="${1:?Usage: package-tarball.sh <version> [binary_path] [output_dir]}"
-BINARY_PATH="${2:-target/release/crab-launcher}"
+BINARY_PATH="${2:-target/release/crabmc}"
 OUTPUT_DIR="${3:-dist}"
 
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
@@ -32,7 +32,7 @@ mkdir -p \
     "${PKG_DIR}/share/icons/hicolor/scalable/apps" \
     "${PKG_DIR}/share/metainfo"
 
-install -m 0755 "${BINARY_PATH}" "${PKG_DIR}/crab-launcher"
+install -m 0755 "${BINARY_PATH}" "${PKG_DIR}/crabmc"
 
 LEGACY_FIX_JAR="${REPO_ROOT}/assets/tweaks/legacy-fix/crab-legacy-fix.jar"
 if [[ -f "${LEGACY_FIX_JAR}" ]]; then
@@ -72,7 +72,7 @@ cp "${HERE}/share/icons/hicolor/scalable/apps/org.crablauncher.Crab.svg" \
 cp "${HERE}/share/metainfo/org.crablauncher.Crab.metainfo.xml" \
    "${DATA_HOME}/metainfo/org.crablauncher.Crab.metainfo.xml"
 
-sed "s|^Exec=crab-launcher$|Exec=\"${HERE}/crab-launcher\"|" \
+sed "s|^Exec=crabmc$|Exec=\"${HERE}/crabmc\"|" \
     "${HERE}/share/applications/org.crablauncher.Crab.desktop" \
     > "${DATA_HOME}/applications/org.crablauncher.Crab.desktop"
 
@@ -80,7 +80,7 @@ if command -v update-desktop-database >/dev/null 2>&1; then
     update-desktop-database "${DATA_HOME}/applications" >/dev/null 2>&1 || true
 fi
 
-echo "Installed Crab Launcher desktop entry and icons under ${DATA_HOME}."
+echo "Installed CrabMC desktop entry and icons under ${DATA_HOME}."
 EOF
 chmod 0755 "${PKG_DIR}/install-desktop.sh"
 

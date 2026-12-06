@@ -192,13 +192,49 @@ pub(super) fn wire_setup_callbacks(
     offline_window: &Rc<AddOfflineAccountWindow>,
     theme_broadcaster: &ThemeBroadcaster,
     svc: &Services,
+    pre_wizard_config: Rc<std::cell::RefCell<Option<LauncherConfig>>>,
 ) {
     // Fechar a janela durante o primeiro uso encerra o app mantendo o progresso salvo para retomar depois.
+    // Ao cancelar um "Run Setup Again" (quando setup.completed já era true), restaura a configuração
+    // anterior ao assistente para garantir que cancelar não altere preferências existentes.
     {
         let main_weak = main_window.as_weak();
         let setup_weak = setup_window.as_weak();
+        let sw_weak = settings_window.as_weak();
+        let broadcaster = theme_broadcaster.clone();
         let svc = svc.clone();
+        let pre_cfg = Rc::clone(&pre_wizard_config);
         setup_window.window().on_close_requested(move || {
+            let snapshot = pre_cfg.borrow_mut().take();
+            if let Some(prev_cfg) = snapshot {
+                let prev_theme = svc.state.lock().ok().and_then(|mut g| {
+                    g.config = prev_cfg.clone();
+                    g.themes
+                        .iter()
+                        .find(|t| t.id == prev_cfg.appearance.theme_id)
+                        .cloned()
+                });
+                apply_interface_language(&prev_cfg.language);
+                if let Some(th) = prev_theme {
+                    broadcaster.apply(&th);
+                }
+                broadcaster.apply_icon_pack(&prev_cfg.appearance.icon_pack_id);
+                broadcaster.apply_font(prev_cfg.appearance.interface_font);
+                let paths = svc.paths.clone();
+                svc.rt.clone().spawn(async move {
+                    let _ = save_config(&paths, &prev_cfg).await;
+                });
+                if let Some(sw) = sw_weak.upgrade() {
+                    populate_settings_window(&sw, &svc.state);
+                }
+                if let Some(w) = setup_weak.upgrade() {
+                    window_sizes::hide(w.window());
+                }
+                if let Some(main) = main_weak.upgrade() {
+                    refresh_main_ui(&main, &svc.state, None);
+                }
+                return slint::CloseRequestResponse::HideWindow;
+            }
             let completed = svc
                 .state
                 .lock()
@@ -528,7 +564,10 @@ pub(super) fn wire_setup_callbacks(
         let setup_weak = setup_window.as_weak();
         let sw_weak = settings_window.as_weak();
         let svc = svc.clone();
+        let pre_cfg = Rc::clone(&pre_wizard_config);
         setup_window.on_finish_clicked(move || {
+            // Confirmado pelo usuário: descarta o snapshot de cancelamento e mantém as alterações.
+            pre_cfg.borrow_mut().take();
             let cfg_opt = svc.state.lock().ok().map(|mut guard| {
                 guard.config.setup.completed = true;
                 guard.config.setup.last_step = 5;
@@ -575,30 +614,73 @@ pub(super) fn wire_setup_callbacks(
         });
     }
 
-    // Settings -> General -> Run Setup Again
-    {
-        let setup_weak = setup_window.as_weak();
-        let sw_weak = settings_window.as_weak();
-        let svc = svc.clone();
-        settings_window.on_run_setup_again_clicked(move || {
-            if let Some(sw) = sw_weak.upgrade() {
-                window_sizes::hide(sw.window());
-            }
-            if let Some(win) = setup_weak.upgrade() {
-                win.set_current_step(0);
-                win.set_appearance_subtab(0);
-                win.set_error_message(SharedString::new());
-                win.set_java_status_message(SharedString::new());
-                win.set_account_status_message(SharedString::new());
-                sync_setup_window(&win, &svc);
-                window_positioning::show_centered_on_screen(
-                    win.window(),
-                    "setup",
-                    580.0,
-                    680.0,
-                    None,
+    // (Run Setup Again é registrado separadamente via `wire_run_setup_again` para funcionar
+    // mesmo quando o assistente de primeiro uso não foi criado na inicialização.)
+}
+
+/// Registra sempre o botão `Settings -> General -> Run Setup Again`, instanciando
+/// `FirstRunSetupWindow` sob demanda quando necessário e preservando configurações em caso de cancelamento.
+#[allow(clippy::too_many_arguments)]
+pub(super) fn wire_run_setup_again(
+    main_window: &MainWindow,
+    setup_slot: Rc<std::cell::RefCell<Option<Rc<FirstRunSetupWindow>>>>,
+    settings_window: &Rc<SettingsWindow>,
+    install_java_window: &Rc<InstallJavaWindow>,
+    offline_window: &Rc<AddOfflineAccountWindow>,
+    theme_broadcaster: &ThemeBroadcaster,
+    svc: &Services,
+    pre_wizard_config: Rc<std::cell::RefCell<Option<LauncherConfig>>>,
+) {
+    let main_weak = main_window.as_weak();
+    let sw_ref = Rc::clone(settings_window);
+    let ij_ref = Rc::clone(install_java_window);
+    let aoa_ref = Rc::clone(offline_window);
+    let tb = theme_broadcaster.clone();
+    let svc = svc.clone();
+
+    settings_window.on_run_setup_again_clicked(move || {
+        window_sizes::hide(sw_ref.window());
+
+        // Salva snapshot da configuração atual para restaurar caso o usuário cancele/feche o assistente.
+        if let Ok(guard) = svc.state.lock() {
+            *pre_wizard_config.borrow_mut() = Some(guard.config.clone());
+        }
+
+        let win = {
+            let mut slot = setup_slot.borrow_mut();
+            if let Some(existing) = slot.as_ref() {
+                Rc::clone(existing)
+            } else {
+                let created = Rc::new(
+                    FirstRunSetupWindow::new().expect("Failed to create FirstRunSetupWindow"),
                 );
+                window_sizes::remember(created.window(), "first-run");
+                SETUP_WIN.with(|c| *c.borrow_mut() = Some(created.as_weak()));
+                tb.set_setup(created.as_weak());
+                tb.apply_cached_to_theme(&created.global::<Theme>(), true);
+                if let Some(main_win) = main_weak.upgrade() {
+                    wire_setup_callbacks(
+                        &main_win,
+                        &created,
+                        &sw_ref,
+                        &ij_ref,
+                        &aoa_ref,
+                        &tb,
+                        &svc,
+                        Rc::clone(&pre_wizard_config),
+                    );
+                }
+                *slot = Some(Rc::clone(&created));
+                created
             }
-        });
-    }
+        };
+
+        win.set_current_step(0);
+        win.set_appearance_subtab(0);
+        win.set_error_message(SharedString::new());
+        win.set_java_status_message(SharedString::new());
+        win.set_account_status_message(SharedString::new());
+        sync_setup_window(&win, &svc);
+        window_positioning::show_centered_on_screen(win.window(), "setup", 580.0, 680.0, None);
+    });
 }

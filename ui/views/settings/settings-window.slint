@@ -54,7 +54,7 @@ export struct IconPackItem {
 }
 
 export component SettingsWindow inherits Window {
-    title: @tr("Settings — Crab Launcher");
+    title: @tr("Settings — CrabMC");
     icon: @image-url("../../../assets/branding/logo-icon.svg");
     default-font-family: Theme.font-family;
     default-font-weight: Theme.font-weight;
@@ -65,6 +65,7 @@ export component SettingsWindow inherits Window {
     background: Theme.bg-primary;
 
     in-out property <int> active-tab: 0; // 0=General, 1=Java, 2=Minecraft, 3=Downloads, 4=About, 5=Appearance, 6=Accounts, 7=Language
+    in-out property <int> java-subtab: 0; // 0=General, 1=Installations
     in-out property <int> mc-subtab: 0; // 0=General, 2=Console, 3=Tweaks
     in-out property <bool> has-unsaved-changes: false;
     in-out property <int> appearance-subtab: 0;
@@ -251,7 +252,7 @@ export component SettingsWindow inherits Window {
     in-out property <bool> window-decorations-restart-needed: false;
 
     // About / Status
-    in property <string> app-version: "v0.1.9";
+    in property <string> app-version: "v0.1.10";
     in property <string> system-info-text: "";
     in-out property <string> error-message: "";
     in-out property <string> status-message: "";
@@ -491,7 +492,7 @@ export component SettingsWindow inherits Window {
                                 toggled(enabled) => { root.automatically-check-for-updates-changed(enabled); }
                             }
                             Text {
-                                text: @tr("Check for new versions of Crab Launcher every time the application starts.");
+                                text: @tr("Check for new versions of CrabMC every time the application starts.");
                                 color: Theme.text-secondary;
                                 font-size: Theme.font-xs;
                                 wrap: word-wrap;
@@ -723,7 +724,7 @@ export component SettingsWindow inherits Window {
                         }
 
                         Text {
-                            text: @tr("Choose the language used throughout Crab Launcher.");
+                            text: @tr("Choose the language used throughout CrabMC.");
                             font-size: Theme.font-sm;
                             color: Theme.text-secondary;
                             wrap: word-wrap;
@@ -752,221 +753,279 @@ export component SettingsWindow inherits Window {
                     }
                 }
 
-                if root.active-tab == 1: ScrollView {
+                if root.active-tab == 1: VerticalLayout {
                     width: parent.width;
                     height: parent.height;
+                    padding: Theme.space-lg;
+                    spacing: Theme.space-md;
 
-                    VerticalLayout {
-                        padding: Theme.space-lg;
-                        spacing: Theme.space-md;
-                        alignment: start;
-
-                        Text {
-                            text: "Java";
-                            font-size: Theme.font-xl;
-                            font-weight: 600;
-                            color: Theme.text-primary;
-                        }
-
-                    HorizontalLayout {
-                        spacing: Theme.space-sm;
-                        alignment: start;
-
-                        CrabButton {
-                            text: @tr("Auto-detect");
-                            icon: Theme.icon-scan-search;
-                            has-icon: true;
-                            variant: "secondary";
-                            enabled: !root.java-busy;
-                            clicked => { root.auto-detect-java(); }
-                        }
-
-                        CrabButton {
-                            text: @tr("Install Java...");
-                            icon: Theme.icon-download;
-                            has-icon: true;
-                            variant: "primary";
-                            enabled: !root.java-busy;
-                            clicked => { root.open-install-java-clicked(); }
-                        }
-
-                        CrabButton {
-                            text: @tr("Remove Managed Java");
-                            tooltip: @tr("Remove Selected Managed");
-                            icon: Theme.icon-trash;
-                            has-icon: true;
-                            variant: "flat-danger";
-                            enabled: root.java-manual-path != "" && !root.java-busy;
-                            clicked => { root.remove-managed-java-clicked(root.java-manual-path); }
-                        }
+                    Text {
+                        text: "Java";
+                        font-size: Theme.font-xl;
+                        font-weight: 600;
+                        color: Theme.text-primary;
                     }
 
-                    HorizontalLayout {
-                        spacing: Theme.space-sm;
-                        alignment: start;
-                        Text {
-                            text: @tr("Preferred Provider:");
-                            font-size: Theme.font-xs;
-                            color: Theme.text-secondary;
-                            vertical-alignment: center;
+                    Rectangle {
+                        height: Theme.button-height;
+                        background: transparent;
+
+                        TouchArea {
+                            scroll-event(ev) => {
+                                if (ev.delta-y > 0px) {
+                                    root.java-subtab = max(0, root.java-subtab - 1);
+                                    return accept;
+                                } else if (ev.delta-y < 0px) {
+                                    root.java-subtab = min(1, root.java-subtab + 1);
+                                    return accept;
+                                }
+                                reject
+                            }
                         }
-                        CrabDropdown {
-                            window-width: root.width;
-                            window-height: root.height;
-                            width: 240px;
-                            has-selected-icon: true;
-                            selected-icon: root.java-provider-id == "adoptium"
-                                ? @image-url("../../../assets/icons/java-providers/adoptium.png")
-                                : root.java-provider-id == "azul"
-                                    ? @image-url("../../../assets/icons/java-providers/azul-zulu.png")
-                                    : root.java-provider-id == "semeru"
-                                        ? @image-url("../../../assets/icons/java-providers/ibm-semeru.jpg")
-                                        : @image-url("../../../assets/icons/java-providers/mojang.png");
-                            options: [
-                                { id: "mojang", label: "Mojang", detail: @tr("Official"), enabled: true, icon: @image-url("../../../assets/icons/java-providers/mojang.png"), has-icon: true },
-                                { id: "adoptium", label: "Eclipse Adoptium", detail: "Temurin", enabled: true, icon: @image-url("../../../assets/icons/java-providers/adoptium.png"), has-icon: true },
-                                { id: "azul", label: "Azul Zulu", detail: "OpenJDK", enabled: true, icon: @image-url("../../../assets/icons/java-providers/azul-zulu.png"), has-icon: true },
-                                { id: "semeru", label: "IBM Semeru", detail: "OpenJ9", enabled: true, icon: @image-url("../../../assets/icons/java-providers/ibm-semeru.jpg"), has-icon: true },
-                            ];
-                            selected-id <=> root.java-provider-id;
-                            selected-label: root.java-provider-label;
-                            selected(id) => {
-                                root.has-unsaved-changes = true;
-                                root.java-provider-selected(id);
+
+                        HorizontalLayout {
+                            spacing: 4px;
+                            alignment: start;
+
+                            CrabButton {
+                                text: @tr("General");
+                                icon: Theme.icon-settings;
+                                has-icon: true;
+                                variant: root.java-subtab == 0 ? "primary" : "secondary";
+                                clicked => { root.java-subtab = 0; }
+                            }
+                            CrabButton {
+                                text: @tr("Installations");
+                                icon: Theme.icon-coffee;
+                                has-icon: true;
+                                variant: root.java-subtab == 1 ? "primary" : "secondary";
+                                clicked => { root.java-subtab = 1; }
                             }
                         }
                     }
 
-                    Rectangle {
-                        height: 164px;
-                        border-radius: Theme.radius-sm;
-                        background: Theme.bg-secondary;
-                        border-width: 1px;
-                        border-color: Theme.border;
-                        clip: true;
+                    Flickable {
+                        vertical-stretch: 1;
+                        horizontal-stretch: 1;
+                        content-width: self.width;
+                        content-height: java-inner.preferred-height + 20px;
 
-                        if root.java-runtimes.length == 0: Text {
-                            text: @tr("No Java runtimes detected. Click Auto-detect or Install Java.");
-                            font-size: Theme.font-sm;
-                            color: Theme.text-secondary;
-                            horizontal-alignment: center;
-                            vertical-alignment: center;
-                        }
+                        java-inner := VerticalLayout {
+                            width: parent.width;
+                            spacing: Theme.space-md;
+                            alignment: start;
 
-                        if root.java-runtimes.length > 0: ListView {
-                            for rt in root.java-runtimes: Rectangle {
-                                height: 34px;
-                                background: rt.path == root.java-manual-path
-                                    ? Theme.accent-muted
-                                    : rt-touch.has-hover ? Theme.bg-interactive : transparent;
+                            if root.java-status-message != "": HorizontalLayout {
+                                alignment: start;
+                                CrabStatusBanner {
+                                    text: root.java-status-message;
+                                    is-error: false;
+                                    dismissed => { root.java-status-message = ""; }
+                                }
+                            }
 
-                                rt-touch := TouchArea {
-                                    mouse-cursor: pointer;
-                                    clicked => {
-                                        root.java-manual-path = rt.path;
+                            // Sub-aba 1: Installations
+                            if root.java-subtab == 1: VerticalLayout {
+                                spacing: Theme.space-md;
+                                alignment: start;
+
+                                HorizontalLayout {
+                                    spacing: Theme.space-sm;
+                                    alignment: start;
+
+                                    CrabButton {
+                                        text: @tr("Auto-detect");
+                                        icon: Theme.icon-scan-search;
+                                        has-icon: true;
+                                        variant: "secondary";
+                                        enabled: !root.java-busy;
+                                        clicked => { root.auto-detect-java(); }
+                                    }
+
+                                    CrabButton {
+                                        text: @tr("Install Java...");
+                                        icon: Theme.icon-download;
+                                        has-icon: true;
+                                        variant: "primary";
+                                        enabled: !root.java-busy;
+                                        clicked => { root.open-install-java-clicked(); }
+                                    }
+
+                                    CrabButton {
+                                        text: @tr("Remove Managed Java");
+                                        tooltip: @tr("Remove Selected Managed");
+                                        icon: Theme.icon-trash;
+                                        has-icon: true;
+                                        variant: "flat-danger";
+                                        enabled: root.java-manual-path != "" && !root.java-busy;
+                                        clicked => { root.remove-managed-java-clicked(root.java-manual-path); }
                                     }
                                 }
 
                                 HorizontalLayout {
-                                    padding-left: Theme.space-sm;
-                                    padding-right: Theme.space-sm;
-                                    spacing: 8px;
-
-                                    VerticalLayout {
-                                        alignment: center;
-                                        Rectangle {
-                                            width: 22px;
-                                            height: 22px;
-                                            border-radius: 4px;
-                                            background: rt.provider-key == "ibm" ? #ffffff : Theme.bg-primary;
-                                            border-width: 1px;
-                                            border-color: Theme.border-subtle;
-                                            clip: true;
-
-                                            if rt.provider-key == "mojang" || rt.provider-key == "adoptium" || rt.provider-key == "azul" || rt.provider-key == "ibm": Image {
-                                                x: 2px;
-                                                y: 2px;
-                                                width: 18px;
-                                                height: 18px;
-                                                image-fit: contain;
-                                                source: rt.provider-key == "mojang"
-                                                    ? @image-url("../../../assets/icons/java-providers/mojang.png")
-                                                    : rt.provider-key == "adoptium"
-                                                        ? @image-url("../../../assets/icons/java-providers/adoptium.png")
-                                                        : rt.provider-key == "azul"
-                                                            ? @image-url("../../../assets/icons/java-providers/azul-zulu.png")
-                                                            : @image-url("../../../assets/icons/java-providers/ibm-semeru.jpg");
-                                            }
-                                            if rt.provider-key != "mojang" && rt.provider-key != "adoptium" && rt.provider-key != "azul" && rt.provider-key != "ibm": Image {
-                                                x: 4px;
-                                                y: 4px;
-                                                width: 14px;
-                                                height: 14px;
-                                                source: Theme.icon-coffee;
-                                                colorize: rt.path == root.java-manual-path ? Theme.accent : Theme.icon-secondary;
-                                            }
-                                        }
-                                    }
-
+                                    spacing: Theme.space-sm;
+                                    alignment: start;
                                     Text {
-                                        text: rt.label;
-                                        font-size: Theme.font-sm;
-                                        color: rt.path == root.java-manual-path ? Theme.accent : Theme.text-primary;
-                                        horizontal-stretch: 1;
+                                        text: @tr("Preferred Provider:");
+                                        font-size: Theme.font-xs;
+                                        color: Theme.text-secondary;
                                         vertical-alignment: center;
-                                        overflow: elide;
                                     }
-
-                                    if rt.path == root.java-manual-path: VerticalLayout {
-                                        alignment: center;
-                                        Image {
-                                            width: 15px;
-                                            height: 15px;
-                                            source: Theme.icon-check;
-                                            colorize: Theme.accent;
+                                    CrabDropdown {
+                                        window-width: root.width;
+                                        window-height: root.height;
+                                        width: 240px;
+                                        has-selected-icon: true;
+                                        selected-icon: root.java-provider-id == "adoptium"
+                                            ? @image-url("../../../assets/icons/java-providers/adoptium.png")
+                                            : root.java-provider-id == "azul"
+                                                ? @image-url("../../../assets/icons/java-providers/azul-zulu.png")
+                                                : root.java-provider-id == "semeru"
+                                                    ? @image-url("../../../assets/icons/java-providers/ibm-semeru.jpg")
+                                                    : @image-url("../../../assets/icons/java-providers/mojang.png");
+                                        options: [
+                                            { id: "mojang", label: "Mojang", detail: @tr("Official"), enabled: true, icon: @image-url("../../../assets/icons/java-providers/mojang.png"), has-icon: true },
+                                            { id: "adoptium", label: "Eclipse Adoptium", detail: "Temurin", enabled: true, icon: @image-url("../../../assets/icons/java-providers/adoptium.png"), has-icon: true },
+                                            { id: "azul", label: "Azul Zulu", detail: "OpenJDK", enabled: true, icon: @image-url("../../../assets/icons/java-providers/azul-zulu.png"), has-icon: true },
+                                            { id: "semeru", label: "IBM Semeru", detail: "OpenJ9", enabled: true, icon: @image-url("../../../assets/icons/java-providers/ibm-semeru.jpg"), has-icon: true },
+                                        ];
+                                        selected-id <=> root.java-provider-id;
+                                        selected-label: root.java-provider-label;
+                                        selected(id) => {
+                                            root.has-unsaved-changes = true;
+                                            root.java-provider-selected(id);
                                         }
                                     }
                                 }
 
                                 Rectangle {
-                                    y: parent.height - 1px;
-                                    height: 1px;
-                                    width: parent.width;
-                                    background: Theme.border-subtle;
+                                    height: 220px;
+                                    border-radius: Theme.radius-sm;
+                                    background: Theme.bg-secondary;
+                                    border-width: 1px;
+                                    border-color: Theme.border;
+                                    clip: true;
+
+                                    if root.java-runtimes.length == 0: Text {
+                                        text: @tr("No Java runtimes detected. Click Auto-detect or Install Java.");
+                                        font-size: Theme.font-sm;
+                                        color: Theme.text-secondary;
+                                        horizontal-alignment: center;
+                                        vertical-alignment: center;
+                                        wrap: word-wrap;
+                                    }
+
+                                    if root.java-runtimes.length > 0: ListView {
+                                        for rt in root.java-runtimes: Rectangle {
+                                            height: 34px;
+                                            background: rt.path == root.java-manual-path
+                                                ? Theme.accent-muted
+                                                : rt-touch.has-hover ? Theme.bg-interactive : transparent;
+
+                                            rt-touch := TouchArea {
+                                                mouse-cursor: pointer;
+                                                clicked => {
+                                                    root.java-manual-path = rt.path;
+                                                }
+                                            }
+
+                                            HorizontalLayout {
+                                                padding-left: Theme.space-sm;
+                                                padding-right: Theme.space-sm;
+                                                spacing: 8px;
+
+                                                VerticalLayout {
+                                                    alignment: center;
+                                                    Rectangle {
+                                                        width: 22px;
+                                                        height: 22px;
+                                                        border-radius: 4px;
+                                                        background: rt.provider-key == "ibm" ? #ffffff : Theme.bg-primary;
+                                                        border-width: 1px;
+                                                        border-color: Theme.border-subtle;
+                                                        clip: true;
+
+                                                        if rt.provider-key == "mojang" || rt.provider-key == "adoptium" || rt.provider-key == "azul" || rt.provider-key == "ibm": Image {
+                                                            x: 2px;
+                                                            y: 2px;
+                                                            width: 18px;
+                                                            height: 18px;
+                                                            image-fit: contain;
+                                                            source: rt.provider-key == "mojang"
+                                                                ? @image-url("../../../assets/icons/java-providers/mojang.png")
+                                                                : rt.provider-key == "adoptium"
+                                                                    ? @image-url("../../../assets/icons/java-providers/adoptium.png")
+                                                                    : rt.provider-key == "azul"
+                                                                        ? @image-url("../../../assets/icons/java-providers/azul-zulu.png")
+                                                                        : @image-url("../../../assets/icons/java-providers/ibm-semeru.jpg");
+                                                        }
+                                                        if rt.provider-key != "mojang" && rt.provider-key != "adoptium" && rt.provider-key != "azul" && rt.provider-key != "ibm": Image {
+                                                            x: 4px;
+                                                            y: 4px;
+                                                            width: 14px;
+                                                            height: 14px;
+                                                            source: Theme.icon-coffee;
+                                                            colorize: rt.path == root.java-manual-path ? Theme.accent : Theme.icon-secondary;
+                                                        }
+                                                    }
+                                                }
+
+                                                Text {
+                                                    text: rt.label;
+                                                    font-size: Theme.font-sm;
+                                                    color: rt.path == root.java-manual-path ? Theme.accent : Theme.text-primary;
+                                                    horizontal-stretch: 1;
+                                                    vertical-alignment: center;
+                                                    overflow: elide;
+                                                }
+
+                                                if rt.path == root.java-manual-path: VerticalLayout {
+                                                    alignment: center;
+                                                    Image {
+                                                        width: 15px;
+                                                        height: 15px;
+                                                        source: Theme.icon-check;
+                                                        colorize: Theme.accent;
+                                                    }
+                                                }
+                                            }
+
+                                            Rectangle {
+                                                y: parent.height - 1px;
+                                                height: 1px;
+                                                width: parent.width;
+                                                background: Theme.border-subtle;
+                                            }
+                                        }
+                                    }
+                                }
+
+                                HorizontalLayout {
+                                    spacing: Theme.space-sm;
+                                    CrabTextInput {
+                                        horizontal-stretch: 1;
+                                        text <=> root.java-add-path;
+                                        placeholder: @tr("Add custom Java executable path...");
+                                        edited => { root.has-unsaved-changes = true; }
+                                    }
+                                    CrabButton {
+                                        text: @tr("Add Java");
+                                        icon: Theme.icon-plus;
+                                        has-icon: true;
+                                        variant: "secondary";
+                                        enabled: root.java-add-path != "" && !root.java-busy;
+                                        clicked => {
+                                            root.add-java-clicked(root.java-add-path);
+                                            root.java-add-path = "";
+                                        }
+                                    }
                                 }
                             }
-                        }
-                    }
 
-                    HorizontalLayout {
-                        spacing: Theme.space-sm;
-                        CrabTextInput {
-                            horizontal-stretch: 1;
-                            text <=> root.java-add-path;
-                            placeholder: @tr("Add custom Java executable path...");
-                            edited => { root.has-unsaved-changes = true; }
-                        }
-                        CrabButton {
-                            text: @tr("Add Java");
-                            icon: Theme.icon-plus;
-                            has-icon: true;
-                            variant: "secondary";
-                            enabled: root.java-add-path != "" && !root.java-busy;
-                            clicked => {
-                                root.add-java-clicked(root.java-add-path);
-                                root.java-add-path = "";
-                            }
-                        }
-                    }
-
-                    if root.java-status-message != "": HorizontalLayout {
-                        alignment: start;
-                        CrabStatusBanner {
-                            text: root.java-status-message;
-                            is-error: false;
-                            dismissed => { root.java-status-message = ""; }
-                        }
-                    }
+                            // Sub-aba 0: General
+                            if root.java-subtab == 0: VerticalLayout {
+                                spacing: Theme.space-md;
+                                alignment: start;
 
                     SettingsSection {
                         title: @tr("Java Installation");
@@ -1313,6 +1372,8 @@ export component SettingsWindow inherits Window {
                             wrap: word-wrap;
                         }
                     }
+                            }
+                        }
                     }
                 }
 
@@ -1797,7 +1858,7 @@ export component SettingsWindow inherits Window {
                                             }
                                         }
                                         Text {
-                                            text: @tr("Runs Minecraft through gamemoderun to request OS performance optimizations without affecting the Crab Launcher GUI.");
+                                            text: @tr("Runs Minecraft through gamemoderun to request OS performance optimizations without affecting the CrabMC GUI.");
                                             font-size: Theme.font-xs;
                                             color: Theme.text-secondary;
                                             wrap: word-wrap;
@@ -2364,7 +2425,7 @@ export component SettingsWindow inherits Window {
                                 }
 
                                 if root.window-decorations-restart-needed: Text {
-                                    text: @tr("Restart Crab Launcher to apply the window decoration change.");
+                                    text: @tr("Restart CrabMC to apply the window decoration change.");
                                     font-size: Theme.font-xs;
                                     color: Theme.accent;
                                     wrap: word-wrap;

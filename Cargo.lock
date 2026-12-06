@@ -795,8 +795,8 @@ dependencies = [
 ]
 
 [[package]]
-name = "crab-launcher"
-version = "0.1.9"
+name = "crabmc"
+version = "0.1.10"
 dependencies = [
  "arboard",
  "chrono",

@@ -2,6 +2,21 @@
 
 All notable changes to Crab Launcher are documented in this file.
 
+## [0.1.10] - 2026-12-06
+
+### Rebrand & UI Refinements
+- **Official Rebrand to CrabMC**: Renamed the project, UI titles, dialogs, executable (`crabmc` / `crabmc.exe`), installers, Linux/Windows icons (regenerated from the new logo), packaging, translations, and CI workflows from Crab Launcher to **CrabMC** while preserving existing user data, instances, accounts, and Microsoft auth identifiers.
+- **Add Instance Layout & Modloader Refresh**: Added a `Refresh` button for modloaders, repositioned both `Refresh` buttons below their respective side containers, and removed the `<Version> • <Modloader>` footer label.
+- **Radio Button Centering**: Fixed sub-pixel misalignment of the inner dot in `CrabRadioButton` across all themes and DPI scale factors.
+- **Global Settings — Java Sub-Tabs**: Split the Java category into **General** and **Installations** sub-tabs using the launcher's standard sub-tab bar.
+- **Unified Split Button Hover**: Introduced shared `CrabSplitButton` so hovering either the main button or chevron applies a simultaneous hover state and a single continuous outline around the whole control.
+
+### Fixes & Improvements
+- **CurseForge API Key in Release Builds**: Fixed `.github/workflows/release.yml` so `secrets.CURSEFORGE_API_KEY` is injected during Linux and Windows release builds (with `cargo:rerun-if-env-changed=CURSEFORGE_API_KEY` in `build.rs`), without exposing the key in source, logs, or commits.
+- **Redesigned Warnings, Error Banners & Empty States**: Upgraded shared `CrabPanelState`, `CrabErrorBanner`, and `CrabStatusBanner` with semantic icons, theme colors, automatic word wrap, and centered Empty States across Add Instance, Content Downloaders, and Edit Instance, showing accurate error details instead of generic connection messages.
+- **Run Setup Again Fixed**: Wired `Settings → General → Run Setup Again` unconditionally with lazy `FirstRunSetupWindow` creation and automatic config rollback if the wizard is cancelled, preserving all existing accounts and instances.
+- **Eliminated Recurring Window Cold Starts**: Disabled the obsolete 30-second FemtoVG-era `SecondaryWindowSet` idle eviction timer that destroyed all 29 hidden windows after inactivity, eliminating recurring cold starts and micro-stutters on Windows and Linux while preserving lazy first-open creation and `winit-software` memory efficiency.
+
 ## [0.1.9] - 2026-12-05
 
 ### Edit Instance Context Menus

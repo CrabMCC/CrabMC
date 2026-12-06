@@ -46,6 +46,7 @@ pub fn resolve_local_skins_jar(paths: &AppPaths) -> Option<PathBuf> {
             for candidate in [
                 exe_dir.join(AGENT_JAR_NAME),
                 exe_dir.join("lib").join(AGENT_JAR_NAME),
+                exe_dir.join("../share/crabmc").join(AGENT_JAR_NAME),
                 exe_dir.join("../share/crab-launcher").join(AGENT_JAR_NAME),
             ] {
                 if candidate.is_file() {

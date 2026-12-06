@@ -9,7 +9,7 @@ const DEVICE_CODE_URL: &str = "https://login.microsoftonline.com/consumers/oauth
 pub(super) const TOKEN_URL: &str = "https://login.microsoftonline.com/consumers/oauth2/v2.0/token";
 const OAUTH_SCOPE: &str = "XboxLive.signin offline_access";
 
-/// Identificador público do Crab Launcher registrado na Microsoft.
+/// Identificador público do CrabMC registrado na Microsoft.
 pub const CLIENT_ID: &str = "92b367cc-fd0d-48f6-b2dd-631383a2cda5";
 
 /// Gera a matriz booleana de um QR Code localmente (sem serviços externos).
@@ -120,7 +120,7 @@ async fn start_device_at(
             )
         }) {
             return Err(LauncherError::Auth(
-                "Microsoft rejected Crab Launcher's public-client or scope configuration.".into(),
+                "Microsoft rejected CrabMC's public-client or scope configuration.".into(),
             ));
         }
         return Err(LauncherError::Auth(format!(

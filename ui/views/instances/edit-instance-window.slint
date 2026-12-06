@@ -3,6 +3,7 @@ import { ListView, TextEdit } from "std-widgets.slint";
 import { Theme } from "../../theme.slint";
 import { DialogLayout, DialogContent, DialogFooter } from "../../components/layout/dialog-layout.slint";
 import { CrabButton } from "../../components/controls/button.slint";
+import { CrabSplitButton } from "../../components/controls/split-button.slint";
 import { CrabTextInput } from "../../components/controls/input.slint";
 import { CrabNumberInput } from "../../components/controls/number-input.slint";
 import { CrabCheckbox } from "../../components/controls/checkbox.slint";
@@ -1877,12 +1878,10 @@ export component EditInstanceWindow inherits Window {
                         border-color: Theme.border;
                         clip: true;
 
-                        if root.worlds.length == 0: Text {
-                            text: @tr("No worlds found in saves/.");
-                            font-size: Theme.font-sm;
-                            color: Theme.text-secondary;
-                            horizontal-alignment: center;
-                            vertical-alignment: center;
+                        if root.worlds.length == 0: CrabPanelState {
+                            kind: "empty";
+                            icon: Theme.icon-cube;
+                            title: @tr("No worlds found in saves/.");
                         }
 
                         if root.worlds.length > 0: ListView {
@@ -1982,12 +1981,10 @@ export component EditInstanceWindow inherits Window {
                         border-color: Theme.border;
                         clip: true;
 
-                        if root.servers.length == 0: Text {
-                            text: @tr("No multiplayer servers registered in servers.dat.");
-                            font-size: Theme.font-sm;
-                            color: Theme.text-secondary;
-                            horizontal-alignment: center;
-                            vertical-alignment: center;
+                        if root.servers.length == 0: CrabPanelState {
+                            kind: "empty";
+                            icon: Theme.icon-layers;
+                            title: @tr("No multiplayer servers registered in servers.dat.");
                         }
 
                         if root.servers.length > 0: ListView {
@@ -2093,12 +2090,10 @@ export component EditInstanceWindow inherits Window {
                         border-color: Theme.border;
                         clip: true;
 
-                        if root.screenshots.length == 0: Text {
-                            text: @tr("No screenshots found in screenshots/.");
-                            font-size: Theme.font-sm;
-                            color: Theme.text-secondary;
-                            horizontal-alignment: center;
-                            vertical-alignment: center;
+                        if root.screenshots.length == 0: CrabPanelState {
+                            kind: "empty";
+                            icon: Theme.icon-palette;
+                            title: @tr("No screenshots found in screenshots/.");
                         }
 
                         if root.screenshots.length > 0: ss-key-scope := FocusScope {
@@ -2348,12 +2343,10 @@ export component EditInstanceWindow inherits Window {
                             border-color: Theme.border;
                             clip: true;
 
-                            if root.session-logs.length == 0: Text {
-                                text: @tr("No logs found.");
-                                font-size: Theme.font-sm;
-                                color: Theme.text-secondary;
-                                horizontal-alignment: center;
-                                vertical-alignment: center;
+                            if root.session-logs.length == 0: CrabPanelState {
+                                kind: "empty";
+                                icon: Theme.icon-file-text;
+                                title: @tr("No logs found.");
                             }
 
                             if root.session-logs.length > 0: ListView {
@@ -2402,12 +2395,10 @@ export component EditInstanceWindow inherits Window {
                             border-color: Theme.border;
                             clip: true;
 
-                            if root.session-log-lines.length == 0: Text {
-                                text: @tr("Select a log session to inspect output.");
-                                font-size: Theme.font-sm;
-                                color: Theme.text-secondary;
-                                horizontal-alignment: center;
-                                vertical-alignment: center;
+                            if root.session-log-lines.length == 0: CrabPanelState {
+                                kind: "empty";
+                                icon: Theme.icon-terminal;
+                                title: @tr("Select a log session to inspect output.");
                             }
 
                             if root.session-log-lines.length > 0: ListView {
@@ -4324,106 +4315,21 @@ export component EditInstanceWindow inherits Window {
 
         // 4. Rodapé global padronizado (Launch / Close / OK)
         DialogFooter {
-                launch-split := Rectangle {
-                    private property <bool> can-launch: !root.is-running && !root.modpack-updating && root.instance-name != "";
+                CrabSplitButton {
                     horizontal-stretch: 0;
-                    width: launch-main-layout.preferred-width + 1px + 26px;
                     height: Theme.control-height;
-                    border-radius: Theme.radius-sm;
-                    border-width: 1px;
-                    background: self.can-launch ? Theme.accent : Theme.bg-secondary;
-                    border-color: self.can-launch ? Theme.accent : Theme.border-subtle;
-                    clip: true;
-
-                    HorizontalLayout {
-                        spacing: 0px;
-
-                        Rectangle {
-                            horizontal-stretch: 0;
-                            width: launch-main-layout.preferred-width;
-                            background: !launch-split.can-launch
-                                ? transparent
-                                : launch-main-touch.pressed
-                                    ? Theme.accent-pressed
-                                    : launch-main-touch.has-hover
-                                        ? Theme.accent-hover
-                                        : transparent;
-
-                            launch-main-touch := TouchArea {
-                                enabled: launch-split.can-launch;
-                                mouse-cursor: launch-split.can-launch ? pointer : default;
-                                clicked => {
-                                    root.show-launch-menu = false;
-                                    root.launch-clicked();
-                                }
-                            }
-
-                            launch-main-layout := HorizontalLayout {
-                                padding-left: Theme.space-md;
-                                padding-right: Theme.space-sm;
-                                spacing: 6px;
-                                alignment: center;
-
-                                VerticalLayout {
-                                    alignment: center;
-                                    Image {
-                                        source: Theme.icon-play;
-                                        width: 15px;
-                                        height: 15px;
-                                        colorize: launch-split.can-launch ? Theme.text-on-accent : Theme.text-disabled;
-                                    }
-                                }
-
-                                Text {
-                                    text: root.is-running ? @tr("Running") : @tr("Launch");
-                                    font-size: Theme.font-md;
-                                    font-weight: 600;
-                                    color: launch-split.can-launch ? Theme.text-on-accent : Theme.text-disabled;
-                                    vertical-alignment: center;
-                                }
-                            }
-                        }
-
-                        Rectangle {
-                            width: 1px;
-                            background: launch-split.can-launch ? #00000028 : Theme.border-subtle;
-                        }
-
-                        Rectangle {
-                            horizontal-stretch: 0;
-                            width: 26px;
-                            background: !launch-split.can-launch
-                                ? transparent
-                                : launch-drop-touch.pressed
-                                    ? Theme.accent-pressed
-                                    : launch-drop-touch.has-hover
-                                        ? Theme.accent-hover
-                                        : transparent;
-
-                            launch-drop-touch := TouchArea {
-                                enabled: launch-split.can-launch;
-                                mouse-cursor: launch-split.can-launch ? pointer : default;
-                                clicked => {
-                                    root.launch-menu-x = launch-split.absolute-position.x;
-                                    root.launch-menu-y = launch-split.absolute-position.y - 6px;
-                                    root.show-launch-menu = !root.show-launch-menu;
-                                }
-                            }
-
-                            VerticalLayout {
-                                width: parent.width;
-                                height: parent.height;
-                                alignment: center;
-                                HorizontalLayout {
-                                    alignment: center;
-                                    ChevronIcon {
-                                        direction: "down";
-                                        icon-size: 12px;
-                                        icon-color: launch-split.can-launch ? Theme.text-on-accent : Theme.text-disabled;
-                                    }
-                                }
-                            }
-                        }
+                    chevron-width: 26px;
+                    text: root.is-running ? @tr("Running") : @tr("Launch");
+                    icon: Theme.icon-play;
+                    enabled: !root.is-running && !root.modpack-updating && root.instance-name != "";
+                    clicked => {
+                        root.show-launch-menu = false;
+                        root.launch-clicked();
+                    }
+                    dropdown-clicked(x, y, w, h) => {
+                        root.launch-menu-x = x;
+                        root.launch-menu-y = y - 6px;
+                        root.show-launch-menu = !root.show-launch-menu;
                     }
                 }
 

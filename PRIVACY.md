@@ -1,10 +1,10 @@
-# Crab Launcher Privacy Policy
+# CrabMC Privacy Policy
 
-This policy describes the Crab Launcher desktop application. It does not cover Minecraft itself, multiplayer servers, mods, linked websites, or other third-party services.
+This policy describes the CrabMC desktop application. It does not cover Minecraft itself, multiplayer servers, mods, linked websites, or other third-party services.
 
 ## Microsoft sign-in
 
-Microsoft sign-in is optional. The launcher requests a device code from Microsoft, displays the verification page and code, and waits for you to authorize sign-in in your browser. You enter credentials on Microsoft's site, not in Crab Launcher. The launcher requests the `XboxLive.signin` and `offline_access` scopes so it can sign in and renew your session without prompting every time.
+Microsoft sign-in is optional. The launcher requests a device code from Microsoft, displays the verification page and code, and waits for you to authorize sign-in in your browser. You enter credentials on Microsoft's site, not in CrabMC. The launcher requests the `XboxLive.signin` and `offline_access` scopes so it can sign in and renew your session without prompting every time.
 
 The launcher exchanges the Microsoft access token with Xbox services and uses the resulting Xbox authorization to obtain a Minecraft session. It checks the Java Edition entitlement and fetches the Minecraft profile through official Minecraft services. It may retrieve your active skin from Minecraft's texture service to display a local avatar. When launching with a Microsoft account, it passes the selected profile and Minecraft access token to the local game process.
 

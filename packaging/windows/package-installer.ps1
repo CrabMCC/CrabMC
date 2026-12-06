@@ -1,7 +1,7 @@
 param(
     [Parameter(Mandatory = $true)]
     [string]$Version,
-    [string]$BinaryPath = "target\release\crab-launcher.exe",
+    [string]$BinaryPath = "target\release\crabmc.exe",
     [string]$OutputDir = "dist"
 )
 
@@ -112,7 +112,7 @@ function Copy-VcRuntimeDlls {
     }
 }
 
-Copy-Item -Path $ResolvedBinary -Destination (Join-Path $StageDir "crab-launcher.exe") -Force
+Copy-Item -Path $ResolvedBinary -Destination (Join-Path $StageDir "crabmc.exe") -Force
 Copy-VcRuntimeDlls -ExePath $ResolvedBinary -DestDir $StageDir
 
 $LegacyFixJar = Join-Path $RepoRoot "assets\tweaks\legacy-fix\crab-legacy-fix.jar"

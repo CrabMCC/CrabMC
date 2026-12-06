@@ -1,14 +1,14 @@
-Crab Launcher — Portable Edition (Windows x64)
+CrabMC — Portable Edition (Windows x64)
 ==============================================
 
 How to Run
 ----------
 1. Extract this entire archive to any writable folder (for example, C:\Games\CrabLauncher).
-2. Run crab-launcher.exe.
+2. Run crabmc.exe.
 
 Portable Data Storage
 ---------------------
-Because `portable.txt` is located next to `crab-launcher.exe`, Crab Launcher
+Because `portable.txt` is located next to `crabmc.exe`, CrabMC
 runs in portable mode and stores your settings, instances, worlds, mods,
 themes, Java runtimes, and cache inside the `data\` folder next to the executable.
 
@@ -17,12 +17,12 @@ Credential Manager (never in plaintext files).
 
 Manual Updates
 --------------
-To update Crab Launcher manually while keeping all your data:
-1. Close Crab Launcher.
+To update CrabMC manually while keeping all your data:
+1. Close CrabMC.
 2. Extract the new portable release into the same folder, replacing
-   `crab-launcher.exe` and documentation files.
+   `crabmc.exe` and documentation files.
 3. Do NOT delete the `data\` folder or `portable.txt`.
-4. Launch Crab Launcher again — all instances, settings, and accounts remain intact.
+4. Launch CrabMC again — all instances, settings, and accounts remain intact.
 
 Windows SmartScreen Notice
 --------------------------

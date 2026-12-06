@@ -1,11 +1,11 @@
 name: Feature Request
-description: Suggest a new feature or improvement for Crab Launcher
+description: Suggest a new feature or improvement for CrabMC
 labels: ["enhancement"]
 body:
   - type: markdown
     attributes:
       value: |
-        Have an idea to improve Crab Launcher? Share it below!
+        Have an idea to improve CrabMC? Share it below!
 
   - type: textarea
     id: summary

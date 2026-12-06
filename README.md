@@ -1,7 +1,7 @@
 <div align="center">
 
 <picture>
-  <img src="assets/branding/logo-full.svg" alt="Crab Launcher" width="320" />
+  <img src="assets/branding/logo-full.svg" alt="CrabMC" width="320" />
 </picture>
 
 <h3>A fast, minimalist, native Minecraft launcher built with Rust and Slint.</h3>
@@ -17,7 +17,7 @@
 
 ---
 
-Crab Launcher is an independent, minimalist launcher for Minecraft: Java Edition built from the ground up with Rust and Slint, focusing on speed, reliability, customization, and a clean native user interface.
+CrabMC is an independent, minimalist launcher for Minecraft: Java Edition built from the ground up with Rust and Slint, focusing on speed, reliability, customization, and a clean native user interface.
 
 ## Features
 
@@ -49,7 +49,7 @@ Pre-built binaries are published on the [GitHub Releases](https://github.com/veg
 - **Installer (`Crab-<version>-windows-x64-setup.exe`)** — Recommended for most users:
   1. Download and run `Crab-<version>-windows-x64-setup.exe`.
   2. Follow the setup wizard to choose the installation folder and optional Desktop / Start Menu shortcuts.
-  3. Launch Crab Launcher when installation finishes.
+  3. Launch CrabMC when installation finishes.
   - **SmartScreen notice**: Early alpha builds are not digitally code-signed yet. Verify the file checksum against `SHA256SUMS.txt` before selecting **More info → Run anyway** if Windows SmartScreen prompts.
   - **Manual updates**: Run a newer installer over your existing installation. All instances, worlds, accounts, and settings stored under `%APPDATA%\crab\crab` are preserved.
 
@@ -92,7 +92,7 @@ sha256sum -c --ignore-missing SHA256SUMS.txt
 Get-FileHash .\Crab-<version>-windows-x64-setup.exe -Algorithm SHA256
 ```
 
-> **Note:** Crab Launcher v0.1.0 does not include an automatic updater. Future releases can be installed manually over existing installations without losing your data.
+> **Note:** CrabMC v0.1.0 does not include an automatic updater. Future releases can be installed manually over existing installations without losing your data.
 
 ## Building from Source
 
@@ -120,7 +120,7 @@ Contributions are welcome! Please read [CONTRIBUTING.md](CONTRIBUTING.md) before
 
 ## License
 
-Crab Launcher is licensed under the **GNU General Public License v3.0** — see [LICENSE](LICENSE) for the full text.
+CrabMC is licensed under the **GNU General Public License v3.0** — see [LICENSE](LICENSE) for the full text.
 
 Third-party libraries, icons, fonts, and brand assets are documented in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
@@ -130,4 +130,4 @@ See the [Terms of Use](TERMS.md) and [Privacy Policy](PRIVACY.md).
 
 ## Disclaimer
 
-Crab Launcher is an independent open-source project and is **not** affiliated with, endorsed by, or associated with **Mojang Studios** or **Microsoft Corporation**. Minecraft is a trademark of Mojang Synergies AB.
+CrabMC is an independent open-source project and is **not** affiliated with, endorsed by, or associated with **Mojang Studios** or **Microsoft Corporation**. Minecraft is a trademark of Mojang Synergies AB.

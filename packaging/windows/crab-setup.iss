@@ -20,15 +20,15 @@
 
 [Setup]
 AppId={{B48C9D2F-6A3E-4F1D-9E72-5C8B3A7D2E10}}
-AppName=Crab Launcher
+AppName=CrabMC
 AppVersion={#AppVersion}
-AppVerName=Crab Launcher {#AppVersion}
-AppPublisher=Crab Launcher
+AppVerName=CrabMC {#AppVersion}
+AppPublisher=CrabMC
 AppPublisherURL=https://github.com/vegecederi/crablauncher
 AppSupportURL=https://github.com/vegecederi/crablauncher/issues
 AppUpdatesURL=https://github.com/vegecederi/crablauncher/releases
-DefaultDirName={autopf}\Crab Launcher
-DefaultGroupName=Crab Launcher
+DefaultDirName={autopf}\CrabMC
+DefaultGroupName=CrabMC
 DisableWelcomePage=no
 DisableDirPage=no
 DisableProgramGroupPage=yes
@@ -39,8 +39,8 @@ UsePreviousGroup=yes
 UsePreviousTasks=yes
 LicenseFile={#RepoRoot}\LICENSE
 SetupIconFile={#RepoRoot}\packaging\windows\crab.ico
-UninstallDisplayIcon={app}\crab-launcher.exe
-UninstallDisplayName=Crab Launcher
+UninstallDisplayIcon={app}\crabmc.exe
+UninstallDisplayName=CrabMC
 WizardStyle=modern
 WizardImageFile={#RepoRoot}\packaging\windows\wizard-sidebar.bmp
 WizardSmallImageFile={#RepoRoot}\packaging\windows\wizard-small.bmp
@@ -56,9 +56,9 @@ RestartApplications=no
 OutputDir={#OutputDir}
 OutputBaseFilename={#OutputBaseFilename}
 VersionInfoVersion={#AppVersion}.0
-VersionInfoProductName=Crab Launcher
-VersionInfoDescription=Crab Launcher Setup
-VersionInfoCompany=Crab Launcher
+VersionInfoProductName=CrabMC
+VersionInfoDescription=CrabMC Setup
+VersionInfoCompany=CrabMC
 
 [Languages]
 Name: "english"; MessagesFile: "compiler:Default.isl"
@@ -69,10 +69,10 @@ english.CreateStartMenuShortcut=Create a &Start Menu shortcut
 brazilianportuguese.CreateStartMenuShortcut=Criar atalho no &Menu Iniciar
 english.UpgradeNotice=Existing user data (instances, worlds, accounts, and settings) will be preserved.
 brazilianportuguese.UpgradeNotice=Os dados existentes do usuário (instâncias, mundos, contas e configurações) serão preservados.
-english.RemoveLauncherData=Also permanently delete Crab Launcher data for this Windows profile? This includes instances, worlds, settings, account files, and caches in:%n%n%1%n%2%n%nChoose No to keep your data. Custom folders outside these locations and credentials in Windows Credential Manager will be kept.
-brazilianportuguese.RemoveLauncherData=Também excluir permanentemente os dados do Crab Launcher deste perfil do Windows? Isso inclui instâncias, mundos, configurações, arquivos de contas e caches em:%n%n%1%n%2%n%nEscolha Não para manter seus dados. Pastas personalizadas fora desses locais e credenciais no Gerenciador de Credenciais do Windows serão mantidas.
-english.RemoveLauncherDataIncomplete=Some Crab Launcher data could not be removed. Check the following locations for locked files or links:%n%n%1%n%2
-brazilianportuguese.RemoveLauncherDataIncomplete=Não foi possível excluir todos os dados do Crab Launcher. Verifique se há arquivos em uso ou links nestes locais:%n%n%1%n%2
+english.RemoveLauncherData=Also permanently delete CrabMC data for this Windows profile? This includes instances, worlds, settings, account files, and caches in:%n%n%1%n%2%n%nChoose No to keep your data. Custom folders outside these locations and credentials in Windows Credential Manager will be kept.
+brazilianportuguese.RemoveLauncherData=Também excluir permanentemente os dados do CrabMC deste perfil do Windows? Isso inclui instâncias, mundos, configurações, arquivos de contas e caches em:%n%n%1%n%2%n%nEscolha Não para manter seus dados. Pastas personalizadas fora desses locais e credenciais no Gerenciador de Credenciais do Windows serão mantidas.
+english.RemoveLauncherDataIncomplete=Some CrabMC data could not be removed. Check the following locations for locked files or links:%n%n%1%n%2
+brazilianportuguese.RemoveLauncherDataIncomplete=Não foi possível excluir todos os dados do CrabMC. Verifique se há arquivos em uso ou links nestes locais:%n%n%1%n%2
 
 [Tasks]
 Name: "startmenu"; Description: "{cm:CreateStartMenuShortcut}"; GroupDescription: "{cm:AdditionalIcons}"
@@ -82,12 +82,12 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{
 Source: "{#StageDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
-Name: "{autoprograms}\Crab Launcher\Crab Launcher"; Filename: "{app}\crab-launcher.exe"; IconFilename: "{app}\crab-launcher.exe"; Tasks: startmenu
-Name: "{autoprograms}\Crab Launcher\Uninstall Crab Launcher"; Filename: "{uninstallexe}"; Tasks: startmenu
-Name: "{autodesktop}\Crab Launcher"; Filename: "{app}\crab-launcher.exe"; IconFilename: "{app}\crab-launcher.exe"; Tasks: desktopicon
+Name: "{autoprograms}\CrabMC\CrabMC"; Filename: "{app}\crabmc.exe"; IconFilename: "{app}\crabmc.exe"; Tasks: startmenu
+Name: "{autoprograms}\CrabMC\Uninstall CrabMC"; Filename: "{uninstallexe}"; Tasks: startmenu
+Name: "{autodesktop}\CrabMC"; Filename: "{app}\crabmc.exe"; IconFilename: "{app}\crabmc.exe"; Tasks: desktopicon
 
 [Run]
-Filename: "{app}\crab-launcher.exe"; Description: "{cm:LaunchProgram,Crab Launcher}"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\crabmc.exe"; Description: "{cm:LaunchProgram,CrabMC}"; Flags: nowait postinstall skipifsilent
 
 [Code]
 const

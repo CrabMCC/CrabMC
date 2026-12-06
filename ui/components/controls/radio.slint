@@ -41,8 +41,8 @@ export component CrabRadioButton inherits Rectangle {
         VerticalLayout {
             alignment: center;
             Rectangle {
-                width: 15px;
-                height: 15px;
+                width: 16px;
+                height: 16px;
                 border-radius: 8px;
                 border-width: 1px;
                 background: Theme.bg-primary;
@@ -53,8 +53,8 @@ export component CrabRadioButton inherits Rectangle {
                         : Theme.border;
 
                 if root.selected: Rectangle {
-                    x: 3.5px;
-                    y: 3.5px;
+                    x: (parent.width - self.width) / 2;
+                    y: (parent.height - self.height) / 2;
                     width: 8px;
                     height: 8px;
                     border-radius: 4px;

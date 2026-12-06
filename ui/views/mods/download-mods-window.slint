@@ -2,6 +2,7 @@ import { ListView, ScrollView } from "std-widgets.slint";
 import { Theme } from "../../theme.slint";
 import { DialogLayout, DialogContent, DialogFooter } from "../../components/layout/dialog-layout.slint";
 import { CrabPanelState } from "../../components/feedback/panel-state.slint";
+import { CrabErrorBanner } from "../../components/feedback/error-banner.slint";
 import { CrabButton } from "../../components/controls/button.slint";
 import { CrabCheckbox } from "../../components/controls/checkbox.slint";
 import { CrabTextInput } from "../../components/controls/input.slint";
@@ -95,7 +96,7 @@ export component DownloadModsWindow inherits Window {
     in property <bool> can-load-more: false;
     in property <bool> is-downloading: false;
     in property <string> status-message: "";
-    in property <string> error-message: "";
+    in-out property <string> error-message: "";
 
     // Painel lateral retrátil de filtros integrado
     in-out property <bool> show-filters-panel: false;
@@ -217,23 +218,11 @@ export component DownloadModsWindow inherits Window {
                     }
                 }
 
-                if root.error-message != "": Rectangle {
-                    height: 30px;
-                    border-radius: Theme.radius-sm;
-                    background: Theme.error-bg;
-                    border-width: 1px;
-                    border-color: Theme.error-border;
-                    HorizontalLayout {
-                        padding-left: Theme.space-sm;
-                        padding-right: Theme.space-sm;
-                        Text {
-                            text: root.error-message;
-                            font-size: Theme.font-xs;
-                            color: Theme.error-text;
-                            vertical-alignment: center;
-                            overflow: elide;
-                        }
-                    }
+                if root.error-message != "": CrabErrorBanner {
+                    message: root.error-message;
+                    show-copy: false;
+                    dismissible: true;
+                    dismissed => { root.error-message = ""; }
                 }
 
                 // Divisão central: Painel retrátil de filtros (opcional) + Lista de resultados + Detalhes do projeto
@@ -391,11 +380,13 @@ export component DownloadModsWindow inherits Window {
                             }
 
                             if !root.is-searching && root.results.length == 0 && root.error-message != "": CrabPanelState {
-                                title: @tr("Failed to load results. Check your connection and try again.");
-                                tone: Theme.error-text;
+                                kind: "error";
+                                title: @tr("Could not load results");
+                                detail: root.error-message;
                             }
 
                             if !root.is-searching && root.results.length == 0 && root.error-message == "": CrabPanelState {
+                                kind: "empty";
                                 title: root.content-kind == "resourcepacks"
                                     ? @tr("No compatible resource packs found.")
                                     : root.content-kind == "shaderpacks"
@@ -629,13 +620,19 @@ export component DownloadModsWindow inherits Window {
                             border-color: Theme.border;
                             clip: true;
 
-                            if root.selected-project-id == "": Text {
-                                text: @tr("Select a mod to view its description, links and versions.");
-                                font-size: Theme.font-sm;
-                                color: Theme.text-secondary;
-                                horizontal-alignment: center;
-                                vertical-alignment: center;
-                                wrap: word-wrap;
+                            if root.selected-project-id == "": CrabPanelState {
+                                kind: "empty";
+                                icon: root.content-kind == "resourcepacks"
+                                    ? Theme.icon-palette
+                                    : root.content-kind == "shaderpacks"
+                                        ? Theme.icon-layers
+                                        : Theme.icon-puzzle;
+                                title: root.content-kind == "resourcepacks"
+                                    ? @tr("No resource pack selected")
+                                    : root.content-kind == "shaderpacks"
+                                        ? @tr("No shader pack selected")
+                                        : @tr("No mod selected");
+                                detail: @tr("Select a mod to view its description, links and versions.");
                             }
 
                             if root.selected-project-id != "": Flickable {

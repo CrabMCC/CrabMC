@@ -1,9 +1,9 @@
 [Desktop Entry]
 Type=Application
-Name=Crab Launcher
+Name=CrabMC
 GenericName=Minecraft Launcher
 Comment=A fast, minimalist Minecraft launcher
-Exec=crab-launcher
+Exec=crabmc
 Icon=org.crablauncher.Crab
 Terminal=false
 Categories=Game;

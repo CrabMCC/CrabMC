@@ -271,7 +271,7 @@ fn connect(
         let filter = if window.get_modrinth() {
             localization::message("Modrinth (.mrpack)")
         } else {
-            localization::message("Crab Launcher (.zip)")
+            localization::message("CrabMC (.zip)")
         };
         let title = title.to_string();
         let filter = filter.to_string();

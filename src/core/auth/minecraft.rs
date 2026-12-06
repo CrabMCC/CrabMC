@@ -779,7 +779,7 @@ impl AccountManager {
         )
         .await?;
         if matches!(resp.status().as_u16(), 401 | 403) {
-            return Err(LauncherError::Auth("Minecraft Services denied access. Crab Launcher's application ID may still be awaiting Mojang approval.".into()));
+            return Err(LauncherError::Auth("Minecraft Services denied access. CrabMC's application ID may still be awaiting Mojang approval.".into()));
         }
         if !resp.status().is_success() {
             return Err(LauncherError::Auth(format!(

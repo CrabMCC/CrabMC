@@ -69,6 +69,6 @@ jobs:
           sha256sum -c SHA256SUMS.txt
           gh release create "$TAG" "${ASSETS[@]}" SHA256SUMS.txt \
             --draft --target "$SOURCE_SHA" \
-            --title "Crab Launcher v${VERSION} — Stable" \
+            --title "CrabMC v${VERSION} — Stable" \
             --notes-file "$RUNNER_TEMP/release-notes.md"
           gh release edit "$TAG" --draft=false --latest

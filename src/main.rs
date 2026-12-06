@@ -21,7 +21,7 @@ fn main() {
     }
 
     if args.len() == 2 && (args[1] == "--version" || args[1] == "-V") {
-        println!("crab-launcher {}", env!("CARGO_PKG_VERSION"));
+        println!("crabmc {}", env!("CARGO_PKG_VERSION"));
         return;
     }
 

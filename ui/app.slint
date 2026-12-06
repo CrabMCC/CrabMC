@@ -1775,7 +1775,7 @@ export component MainWindow inherits Window {
         dismissed => { root.show-export-menu = false; }
 
         ContextMenuItem {
-            text: @tr("Crab Launcher (.zip)");
+            text: @tr("CrabMC (.zip)");
             icon: @image-url("../assets/branding/logo-icon.svg");
             preserve-icon-colors: true;
             clicked => {
@@ -1862,7 +1862,7 @@ export component MainWindow inherits Window {
             }
             ContextMenuDivider {}
             ContextMenuItem {
-                text: @tr("About Crab Launcher");
+                text: @tr("About CrabMC");
                 icon: Theme.icon-info;
                 clicked => {
                     root.show-help-menu = false;
@@ -2201,7 +2201,7 @@ export component MainWindow inherits Window {
             anchor-y: root.empty-context-y;
 
             ContextMenuHeader {
-                text: root.empty-context-group-name == "" ? "Crab Launcher" : root.empty-context-group-name;
+                text: root.empty-context-group-name == "" ? "CrabMC" : root.empty-context-group-name;
             }
 
             ContextMenuDivider { }

@@ -581,7 +581,7 @@ impl SkinManagerUi {
         self.pending_delete_skin_id = Some(skin_id);
 
         if let Some(confirm) = &self.confirm_delete {
-            confirm.set_window_title(localization::message("Remove Skin — Crab Launcher"));
+            confirm.set_window_title(localization::message("Remove Skin — CrabMC"));
             confirm.set_heading(localization::message("Remove Skin"));
             confirm.set_message(localization::template(
                 "Are you sure you want to remove '{0}' from your local skin library?",

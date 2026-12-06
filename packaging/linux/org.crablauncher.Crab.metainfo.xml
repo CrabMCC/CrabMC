@@ -1,14 +1,14 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <component type="desktop-application">
   <id>org.crablauncher.Crab</id>
-  <name>Crab Launcher</name>
+  <name>CrabMC</name>
   <summary>A fast, minimalist, native Minecraft launcher</summary>
   <metadata_license>CC0-1.0</metadata_license>
   <project_license>GPL-3.0-only</project_license>
-  <developer_name>Crab Launcher Contributors</developer_name>
+  <developer_name>CrabMC Contributors</developer_name>
   <description>
     <p>
-      Crab Launcher is a lightweight, native Minecraft: Java Edition launcher built with Rust and Slint.
+      CrabMC is a lightweight, native Minecraft: Java Edition launcher built with Rust and Slint.
       It provides isolated instance management, built-in modloader installers (Fabric, Forge, NeoForge,
       Quilt, and LiteLoader), Modrinth content and modpack integration, managed Java runtimes, custom
       themes, icon packs, and full localization support.
@@ -21,10 +21,15 @@
     <category>Game</category>
   </categories>
   <provides>
-    <binary>crab-launcher</binary>
+    <binary>crabmc</binary>
   </provides>
   <content_rating type="oars-1.1" />
   <releases>
+    <release version="0.1.10" date="2026-12-05" type="development">
+      <description>
+        <p>CurseForge release API key wiring, redesigned warnings/errors/empty states, Run Setup Again fix with cancel rollback, and elimination of recurring window cold starts after inactivity.</p>
+      </description>
+    </release>
     <release version="0.1.9" date="2026-12-05" type="development">
       <description>
         <p>CurseForge integration for modpacks and content downloaders, Edit Instance context menus, warning/confirmation dialog icons and always-on-top priority, Crab Local Skins NeoForge/Fabric fixes, and Windows dropdown positioning fix.</p>

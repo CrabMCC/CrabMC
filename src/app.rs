@@ -1453,6 +1453,10 @@ fn init_secondary_windows(
         &select_java_window,
         services,
     );
+    let pre_wizard_config: Rc<std::cell::RefCell<Option<LauncherConfig>>> =
+        Rc::new(std::cell::RefCell::new(None));
+    let setup_slot: Rc<std::cell::RefCell<Option<Rc<FirstRunSetupWindow>>>> =
+        Rc::new(std::cell::RefCell::new(setup_window.clone()));
     if let Some(setup_window) = &setup_window {
         setup_ui::wire_setup_callbacks(
             main_window,
@@ -1462,8 +1466,19 @@ fn init_secondary_windows(
             &add_offline_account_window,
             theme_broadcaster,
             services,
+            Rc::clone(&pre_wizard_config),
         );
     }
+    setup_ui::wire_run_setup_again(
+        main_window,
+        setup_slot,
+        &settings_window,
+        &install_java_window,
+        &add_offline_account_window,
+        theme_broadcaster,
+        services,
+        pre_wizard_config,
+    );
 
     // Instance Renaming — janela de confirmação "Ask what to do" (Rename Folder / Keep Folder / Cancel)
     {
@@ -2242,11 +2257,11 @@ fn init_secondary_windows(
 fn set_desktop_app_id() {
     #[cfg(target_os = "linux")]
     if let Err(error) = slint::set_xdg_app_id(crab_launcher::platform::desktop::APP_ID) {
-        tracing::warn!("Could not register the Crab Launcher desktop app ID: {error}");
+        tracing::warn!("Could not register the CrabMC desktop app ID: {error}");
     }
 }
 
-/// Inicializa o Crab Launcher com carregamento rápido da janela inicial, lazy loading
+/// Inicializa o CrabMC com carregamento rápido da janela inicial, lazy loading
 /// das janelas secundárias pós-primeiro-frame e tarefas de background não bloqueantes.
 pub fn run(rt: Handle, started_at: Instant) -> Result<()> {
     let log_step = |name: &str, t: Instant| {
@@ -2764,11 +2779,17 @@ fn wire_main_lazy_entry_points(
     lazy_cb_6!(on_copy_instance_confirmed, invoke_copy_instance_confirmed);
 }
 
+/// Controls optional idle eviction of `SecondaryWindowSet`.
+/// With `winit-software` as the default renderer (v0.1.8+), hidden Slint windows hold zero
+/// OpenGL/GPU contexts and minimal memory, so evicting all 29 secondary windows every 30s
+/// caused recurring cold starts and micro-stutters on Windows and Linux without meaningful RAM
+/// savings. Default is now disabled (`None`); explicit `CRAB_SECONDARY_EVICT_DELAY_MS=<ms>`
+/// remains supported for memory lifecycle benchmarks.
 fn secondary_evict_delay_ms() -> Option<u64> {
     match std::env::var("CRAB_SECONDARY_EVICT_DELAY_MS") {
         Ok(val) if val.eq_ignore_ascii_case("never") || val.eq_ignore_ascii_case("off") => None,
-        Ok(val) => val.trim().parse::<u64>().ok().or(Some(30_000)),
-        Err(_) => Some(30_000),
+        Ok(val) => val.trim().parse::<u64>().ok(),
+        Err(_) => None,
     }
 }
 
@@ -2981,7 +3002,7 @@ fn wire_launcher_about(main: &MainWindow, themes: &ThemeBroadcaster, rt: &Handle
         let parent = parent.clone();
         rt.spawn_blocking(move || {
             if let Err(error) = open::that("https://github.com/vegecederi/crablauncher") {
-                tracing::warn!("Could not open Crab Launcher's repository: {error}");
+                tracing::warn!("Could not open CrabMC's repository: {error}");
                 set_status(&parent, "Could not open the GitHub repository.");
             }
         });
@@ -2997,8 +3018,8 @@ fn wire_launcher_about(main: &MainWindow, themes: &ThemeBroadcaster, rt: &Handle
             let window = match AboutLauncherWindow::new() {
                 Ok(window) => window,
                 Err(error) => {
-                    tracing::warn!("Could not create About Crab Launcher: {error}");
-                    apply_main_status(&main, "Could not open About Crab Launcher.");
+                    tracing::warn!("Could not create About CrabMC: {error}");
+                    apply_main_status(&main, "Could not open About CrabMC.");
                     return;
                 }
             };
@@ -4245,6 +4266,24 @@ fn wire_add_window_callbacks(
                 w.set_loader_versions(ModelRc::from(Rc::new(VecModel::from(Vec::new()))));
                 return;
             }
+            let mc_ver = w.get_selected_version_id().to_string();
+            if mc_ver.is_empty() {
+                w.set_loader_status_text(localization::message(
+                    "Select a Minecraft version first.",
+                ));
+                return;
+            }
+            if let Some(kind) = modloader_kind_from_add_idx(ml_idx) {
+                trigger_add_loader_fetch(&add_weak, &svc, kind, mc_ver);
+            }
+        });
+    }
+    {
+        let add_weak = add_window.as_weak();
+        let svc = svc.clone();
+        add_window.on_refresh_modloaders(move || {
+            let Some(w) = add_weak.upgrade() else { return };
+            let ml_idx = w.get_selected_modloader();
             let mc_ver = w.get_selected_version_id().to_string();
             if mc_ver.is_empty() {
                 w.set_loader_status_text(localization::message(
@@ -17263,7 +17302,7 @@ fn wire_native_dialog_windows(
         let act = Rc::clone(&confirm_action);
         let main_weak = main_window.as_weak();
         main_window.on_request_delete_instance_dialog(move |id, name| {
-            cw.set_window_title(localization::message("Delete Instance — Crab Launcher"));
+            cw.set_window_title(localization::message("Delete Instance — CrabMC"));
             cw.set_heading(localization::template("Delete '{0}'?", &[&name]));
             cw.set_message(localization::message("This permanently deletes the instance directory, worlds, mods, and configs. Shared versions and libraries are preserved."));
             cw.set_confirm_label(localization::message("Delete"));
@@ -17286,7 +17325,7 @@ fn wire_native_dialog_windows(
         let main_weak = main_window.as_weak();
         main_window.on_request_group_dialog(move |title, target_id, initial| {
             let title = localization::message(&title);
-            iw.set_window_title(format!("{title} — Crab Launcher").into());
+            iw.set_window_title(format!("{title} — CrabMC").into());
             iw.set_heading(title);
             iw.set_subtitle(localization::message(
                 "Organize your instances into groups.",
@@ -17317,7 +17356,7 @@ fn wire_native_dialog_windows(
         let act = Rc::clone(&confirm_action);
         let main_weak = main_window.as_weak();
         main_window.on_request_delete_group_dialog(move |gid, gname| {
-            cw.set_window_title(localization::message("Delete Group — Crab Launcher"));
+            cw.set_window_title(localization::message("Delete Group — CrabMC"));
             cw.set_heading(localization::template("Delete Group '{0}'?", &[&gname]));
             cw.set_message(localization::message("All instances in this group will be moved to Ungrouped. No instance files will be deleted."));
             cw.set_confirm_label(localization::message("Delete Group"));
@@ -17356,7 +17395,7 @@ fn wire_native_dialog_windows(
                 })
                 .unwrap_or((false, "Minecraft".to_string()));
             if confirm {
-                cw.set_window_title(localization::message("Stop Minecraft — Crab Launcher"));
+                cw.set_window_title(localization::message("Stop Minecraft — CrabMC"));
                 cw.set_heading(localization::message("Stop Minecraft?"));
                 cw.set_message(localization::template(
                     "Force stopping '{0}' may cause unsaved world progress to be lost.",
@@ -17392,7 +17431,7 @@ fn wire_native_dialog_windows(
         let act = Rc::clone(&input_action);
         let ew_weak = edit_window.as_weak();
         edit_window.on_request_rename_world_dialog(move |folder| {
-            iw.set_window_title(localization::message("Rename World — Crab Launcher"));
+            iw.set_window_title(localization::message("Rename World — CrabMC"));
             iw.set_heading(localization::message("Rename World"));
             iw.set_subtitle(localization::message("Enter a new name for this world."));
             iw.set_input_text(folder.clone());
@@ -17417,7 +17456,7 @@ fn wire_native_dialog_windows(
         let act = Rc::clone(&confirm_action);
         let ew_weak = edit_window.as_weak();
         edit_window.on_request_delete_world_dialog(move |folder| {
-            cw.set_window_title(localization::message("Delete World — Crab Launcher"));
+            cw.set_window_title(localization::message("Delete World — CrabMC"));
             cw.set_heading(localization::template("Delete World '{0}'?", &[&folder]));
             cw.set_message(localization::message(
                 "Permanently delete this world folder? This cannot be undone.",
@@ -17446,7 +17485,7 @@ fn wire_native_dialog_windows(
             } else {
                 display.as_str()
             };
-            cw.set_window_title(localization::message("Delete Screenshot — Crab Launcher"));
+            cw.set_window_title(localization::message("Delete Screenshot — CrabMC"));
             cw.set_heading(localization::message("Delete Screenshot"));
             cw.set_message(localization::template(
                 "Are you sure you want to permanently delete screenshot \"{0}\"? This action cannot be undone.",
@@ -17471,7 +17510,7 @@ fn wire_native_dialog_windows(
         let act = Rc::clone(&input_action);
         let ew_weak = edit_window.as_weak();
         edit_window.on_request_rename_screenshot_dialog(move |file| {
-            iw.set_window_title(localization::message("Rename Screenshot — Crab Launcher"));
+            iw.set_window_title(localization::message("Rename Screenshot — CrabMC"));
             iw.set_heading(localization::message("Rename Screenshot"));
             iw.set_subtitle(localization::message(
                 "Enter a new filename for this screenshot (extension is preserved).",
@@ -17533,7 +17572,7 @@ fn wire_native_dialog_windows(
         let act = Rc::clone(&input_action);
         let cgw_weak = change_group_window.as_weak();
         change_group_window.on_request_rename_group_dialog(move |gid, gname| {
-            iw.set_window_title(localization::message("Rename Group — Crab Launcher"));
+            iw.set_window_title(localization::message("Rename Group — CrabMC"));
             iw.set_heading(localization::message("Rename Group"));
             iw.set_subtitle(localization::message(
                 "Enter a new display name for this group.",
@@ -17562,7 +17601,7 @@ fn wire_native_dialog_windows(
         let act = Rc::clone(&confirm_action);
         let siw_weak = select_icon_window.as_weak();
         select_icon_window.on_request_delete_icon_dialog(move |icon_id, icon_name, usage| {
-            cw.set_window_title(localization::message("Delete Icon — Crab Launcher"));
+            cw.set_window_title(localization::message("Delete Icon — CrabMC"));
             cw.set_heading(localization::template("Delete Icon '{0}'?", &[&icon_name]));
             cw.set_message(if usage > 0 {
                 localization::template(
@@ -17570,7 +17609,7 @@ fn wire_native_dialog_windows(
                     &[&usage],
                 )
             } else {
-                localization::message("Delete this custom icon from Crab Launcher?")
+                localization::message("Delete this custom icon from CrabMC?")
             });
             cw.set_confirm_label(localization::message("Delete"));
             cw.set_confirm_variant(SharedString::from("danger"));
@@ -17598,7 +17637,7 @@ fn wire_native_dialog_windows(
             } else {
                 format!("'{name}'")
             };
-            cw.set_window_title(localization::message("Delete Server — Crab Launcher"));
+            cw.set_window_title(localization::message("Delete Server — CrabMC"));
             cw.set_heading(localization::message("Delete Server"));
             cw.set_message(localization::template(
                 "Remove {0} from servers.dat?",
@@ -17892,7 +17931,7 @@ fn wire_native_dialog_windows(
                 "resourcepacks" => "resource pack(s)",
                 _ => "shader pack(s)",
             };
-            cw.set_window_title(localization::message("Delete Selected — Crab Launcher"));
+            cw.set_window_title(localization::message("Delete Selected — CrabMC"));
             cw.set_heading(localization::template("Delete {0} {1}", &[&count, &label]));
             cw.set_message(localization::template(
                 "Permanently delete {0} selected {1} from this instance?",
@@ -17974,13 +18013,13 @@ fn wire_native_dialog_windows(
             let stem = raw.strip_suffix(".zip").unwrap_or(&raw).to_string();
             let (win_title, heading, subtitle) = if k == "shaderpacks" {
                 (
-                    "Rename Shader Pack — Crab Launcher",
+                    "Rename Shader Pack — CrabMC",
                     "Rename Shader Pack",
                     "Enter a new name for this shader pack.",
                 )
             } else {
                 (
-                    "Rename Texture Pack — Crab Launcher",
+                    "Rename Texture Pack — CrabMC",
                     "Rename Texture Pack",
                     "Enter a new name for this texture pack.",
                 )

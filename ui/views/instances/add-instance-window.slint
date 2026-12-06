@@ -138,6 +138,7 @@ export component AddInstanceWindow inherits Window {
     callback loader-search-changed();
     callback loader-version-selected(string);
     callback refresh-versions();
+    callback refresh-modloaders();
     callback create-clicked();
     callback cancel-clicked();
     callback copy-error-details(string);
@@ -536,21 +537,16 @@ export component AddInstanceWindow inherits Window {
                                 loading: true;
                             }
 
-                            if !root.pack-searching && root.pack-results.length == 0 && root.error-message != "": Text {
-                                text: @tr("Failed to load modpacks. Check your connection and try again.");
-                                font-size: Theme.font-sm;
-                                color: Theme.error-text;
-                                horizontal-alignment: center;
-                                vertical-alignment: center;
-                                wrap: word-wrap;
+                            if !root.pack-searching && root.pack-results.length == 0 && root.error-message != "": CrabPanelState {
+                                kind: "error";
+                                title: @tr("Could not load modpacks");
+                                detail: root.error-message;
                             }
 
-                            if !root.pack-searching && root.pack-results.length == 0 && root.error-message == "": Text {
-                                text: root.pack-message != "" ? root.pack-message : @tr("No modpacks found.");
-                                font-size: Theme.font-sm;
-                                color: Theme.text-secondary;
-                                horizontal-alignment: center;
-                                vertical-alignment: center;
+                            if !root.pack-searching && root.pack-results.length == 0 && root.error-message == "": CrabPanelState {
+                                kind: "empty";
+                                icon: Theme.icon-search;
+                                title: root.pack-message != "" ? root.pack-message : @tr("No modpacks found.");
                             }
 
                             if !root.pack-searching && root.pack-results.length > 0: ListView {
@@ -683,13 +679,11 @@ export component AddInstanceWindow inherits Window {
                             border-color: Theme.border;
                             clip: true;
 
-                            if root.pack-project == "": Text {
-                                text: @tr("Select a modpack to view its description, links and versions.");
-                                font-size: Theme.font-sm;
-                                color: Theme.text-secondary;
-                                horizontal-alignment: center;
-                                vertical-alignment: center;
-                                wrap: word-wrap;
+                            if root.pack-project == "": CrabPanelState {
+                                kind: "empty";
+                                icon: Theme.icon-layers;
+                                title: @tr("No modpack selected");
+                                detail: @tr("Select a modpack to view its description, links and versions.");
                             }
 
                             if root.pack-project != "": Flickable {
@@ -1124,61 +1118,67 @@ export component AddInstanceWindow inherits Window {
                             }
                         }
 
-                        // Direita: Filter + Refresh
-                        Rectangle {
+                        // Direita: Filter + botão Refresh abaixo do contêiner lateral
+                        VerticalLayout {
                             width: 132px;
-                            border-radius: Theme.radius-sm;
-                            background: Theme.bg-secondary;
-                            border-width: 1px;
-                            border-color: Theme.border;
+                            spacing: 4px;
 
-                            VerticalLayout {
-                                padding: Theme.space-sm;
-                                spacing: Theme.space-xs;
-                                alignment: start;
+                            Rectangle {
+                                vertical-stretch: 1;
+                                border-radius: Theme.radius-sm;
+                                background: Theme.bg-secondary;
+                                border-width: 1px;
+                                border-color: Theme.border;
 
-                                Text {
-                                    text: @tr("Filter");
-                                    font-size: Theme.font-xs;
-                                    font-weight: 600;
-                                    color: Theme.text-secondary;
+                                VerticalLayout {
+                                    padding: Theme.space-sm;
+                                    spacing: Theme.space-xs;
+                                    alignment: start;
+
+                                    Text {
+                                        text: @tr("Filter");
+                                        font-size: Theme.font-xs;
+                                        font-weight: 600;
+                                        color: Theme.text-secondary;
+                                    }
+
+                                    CrabCheckbox {
+                                        label: Strings.filter-releases;
+                                        checked <=> root.show-releases;
+                                        toggled => { root.filters-changed(); }
+                                    }
+
+                                    CrabCheckbox {
+                                        label: Strings.filter-snapshots;
+                                        checked <=> root.show-snapshots;
+                                        toggled => { root.filters-changed(); }
+                                    }
+
+                                    CrabCheckbox {
+                                        label: @tr("Betas");
+                                        checked <=> root.show-betas;
+                                        toggled => { root.filters-changed(); }
+                                    }
+
+                                    CrabCheckbox {
+                                        label: @tr("Alphas");
+                                        checked <=> root.show-alphas;
+                                        toggled => { root.filters-changed(); }
+                                    }
+
+                                    Rectangle { vertical-stretch: 1; }
                                 }
+                            }
 
-                                CrabCheckbox {
-                                    label: Strings.filter-releases;
-                                    checked <=> root.show-releases;
-                                    toggled => { root.filters-changed(); }
-                                }
-
-                                CrabCheckbox {
-                                    label: Strings.filter-snapshots;
-                                    checked <=> root.show-snapshots;
-                                    toggled => { root.filters-changed(); }
-                                }
-
-                                CrabCheckbox {
-                                    label: @tr("Betas");
-                                    checked <=> root.show-betas;
-                                    toggled => { root.filters-changed(); }
-                                }
-
-                                CrabCheckbox {
-                                    label: @tr("Alphas");
-                                    checked <=> root.show-alphas;
-                                    toggled => { root.filters-changed(); }
-                                }
-
-                                CrabButton {
-                                    text: @tr("Refresh");
-                                    icon: Theme.icon-refresh;
-                                    has-icon: true;
-                                    variant: "secondary";
-                                    horizontal-padding: Theme.space-sm;
-                                    enabled: !root.is-loading;
-                                    clicked => { root.refresh-versions(); }
-                                }
-
-                                Rectangle { vertical-stretch: 1; }
+                            CrabButton {
+                                width: parent.width;
+                                text: @tr("Refresh");
+                                icon: Theme.icon-refresh;
+                                has-icon: true;
+                                variant: "secondary";
+                                horizontal-padding: Theme.space-sm;
+                                enabled: !root.is-loading && !root.is-creating;
+                                clicked => { root.refresh-versions(); }
                             }
                         }
                     }
@@ -1203,76 +1203,92 @@ export component AddInstanceWindow inherits Window {
                         vertical-stretch: 1;
                         spacing: Theme.space-sm;
 
-                        // Esquerda: Vanilla / Fabric / Forge / NeoForge / Quilt / LiteLoader (com ScrollView para nunca sobrepor o rodapé)
-                        Rectangle {
+                        // Direita: Vanilla / Fabric / Forge / NeoForge / Quilt / LiteLoader + botão Refresh abaixo do contêiner lateral
+                        VerticalLayout {
                             col: 1;
                             row: 0;
                             width: 132px;
-                            border-radius: Theme.radius-sm;
-                            background: Theme.bg-secondary;
-                            border-width: 1px;
-                            border-color: Theme.border;
-                            clip: true;
+                            spacing: 4px;
 
-                            ScrollView {
-                                width: parent.width;
-                                height: parent.height;
+                            Rectangle {
+                                vertical-stretch: 1;
+                                border-radius: Theme.radius-sm;
+                                background: Theme.bg-secondary;
+                                border-width: 1px;
+                                border-color: Theme.border;
+                                clip: true;
 
-                                VerticalLayout {
-                                    padding: 4px;
-                                    spacing: 2px;
-                                    alignment: start;
+                                ScrollView {
+                                    width: parent.width;
+                                    height: parent.height;
 
-                                    for ml in [
-                                        { idx: 0, label: "Vanilla", icon: @image-url("../../../assets/icons/modloaders/vanilla.svg") },
-                                        { idx: 1, label: "Fabric", icon: @image-url("../../../assets/icons/modloaders/fabric.png") },
-                                        { idx: 2, label: "Forge", icon: @image-url("../../../assets/icons/modloaders/forge.jpg") },
-                                        { idx: 3, label: "NeoForge", icon: @image-url("../../../assets/icons/modloaders/neoforge.png") },
-                                        { idx: 4, label: "Quilt", icon: @image-url("../../../assets/icons/modloaders/quilt.png") },
-                                        { idx: 5, label: "LiteLoader", icon: @image-url("../../../assets/icons/modloaders/liteloader.png") },
-                                    ]: Rectangle {
-                                        height: 28px;
-                                        border-radius: Theme.radius-sm;
-                                        border-width: root.selected-modloader == ml.idx ? 1px : 0px;
-                                        background: root.selected-modloader == ml.idx
-                                            ? Theme.accent-muted
-                                            : ml-touch.has-hover ? Theme.bg-interactive-hover : transparent;
-                                        border-color: Theme.accent;
+                                    VerticalLayout {
+                                        padding: 4px;
+                                        spacing: 2px;
+                                        alignment: start;
 
-                                        ml-touch := TouchArea {
-                                            enabled: !root.is-creating;
-                                            mouse-cursor: pointer;
-                                            clicked => {
-                                                root.selected-modloader = ml.idx;
-                                                root.modloader-changed(ml.idx);
-                                            }
-                                        }
+                                        for ml in [
+                                            { idx: 0, label: "Vanilla", icon: @image-url("../../../assets/icons/modloaders/vanilla.svg") },
+                                            { idx: 1, label: "Fabric", icon: @image-url("../../../assets/icons/modloaders/fabric.png") },
+                                            { idx: 2, label: "Forge", icon: @image-url("../../../assets/icons/modloaders/forge.jpg") },
+                                            { idx: 3, label: "NeoForge", icon: @image-url("../../../assets/icons/modloaders/neoforge.png") },
+                                            { idx: 4, label: "Quilt", icon: @image-url("../../../assets/icons/modloaders/quilt.png") },
+                                            { idx: 5, label: "LiteLoader", icon: @image-url("../../../assets/icons/modloaders/liteloader.png") },
+                                        ]: Rectangle {
+                                            height: 28px;
+                                            border-radius: Theme.radius-sm;
+                                            border-width: root.selected-modloader == ml.idx ? 1px : 0px;
+                                            background: root.selected-modloader == ml.idx
+                                                ? Theme.accent-muted
+                                                : ml-touch.has-hover ? Theme.bg-interactive-hover : transparent;
+                                            border-color: Theme.accent;
 
-                                        HorizontalLayout {
-                                            padding-left: Theme.space-sm;
-                                            padding-right: Theme.space-sm;
-                                            spacing: 8px;
-
-                                            VerticalLayout {
-                                                alignment: center;
-                                                Image {
-                                                    source: ml.icon;
-                                                    width: 16px;
-                                                    height: 16px;
-                                                    image-fit: contain;
+                                            ml-touch := TouchArea {
+                                                enabled: !root.is-creating;
+                                                mouse-cursor: pointer;
+                                                clicked => {
+                                                    root.selected-modloader = ml.idx;
+                                                    root.modloader-changed(ml.idx);
                                                 }
                                             }
 
-                                            Text {
-                                                text: ml.label;
-                                                font-size: Theme.font-sm;
-                                                font-weight: root.selected-modloader == ml.idx ? 600 : 500;
-                                                color: root.selected-modloader == ml.idx ? Theme.accent : Theme.text-primary;
-                                                vertical-alignment: center;
+                                            HorizontalLayout {
+                                                padding-left: Theme.space-sm;
+                                                padding-right: Theme.space-sm;
+                                                spacing: 8px;
+
+                                                VerticalLayout {
+                                                    alignment: center;
+                                                    Image {
+                                                        source: ml.icon;
+                                                        width: 16px;
+                                                        height: 16px;
+                                                        image-fit: contain;
+                                                    }
+                                                }
+
+                                                Text {
+                                                    text: ml.label;
+                                                    font-size: Theme.font-sm;
+                                                    font-weight: root.selected-modloader == ml.idx ? 600 : 500;
+                                                    color: root.selected-modloader == ml.idx ? Theme.accent : Theme.text-primary;
+                                                    vertical-alignment: center;
+                                                }
                                             }
                                         }
                                     }
                                 }
+                            }
+
+                            CrabButton {
+                                width: parent.width;
+                                text: @tr("Refresh");
+                                icon: Theme.icon-refresh;
+                                has-icon: true;
+                                variant: "secondary";
+                                horizontal-padding: Theme.space-sm;
+                                enabled: !root.is-creating && root.selected-modloader != 0 && !root.loader-loading;
+                                clicked => { root.refresh-modloaders(); }
                             }
                         }
 
@@ -1390,22 +1406,16 @@ export component AddInstanceWindow inherits Window {
         }
 
         DialogFooter {
-            Text {
-                text: root.active-source != 0
-                    ? (root.is-creating ? @tr("Installing modpack files…") : "")
-                    : root.selected-version-id != ""
-                    ? (root.selected-modloader == 0
-                        ? "Minecraft " + root.selected-version-id + " • Vanilla"
-                        : "Minecraft " + root.selected-version-id + " • " + root.modloader-name
-                            + (root.selected-loader-version != "" ? " " + root.selected-loader-version : ""))
-                    : "Select a Minecraft version";
+            if root.active-source != 0 && root.is-creating: Text {
+                text: @tr("Installing modpack files…");
                 font-size: Theme.font-xs;
                 font-weight: 500;
                 color: Theme.text-secondary;
-                horizontal-stretch: 1;
                 vertical-alignment: center;
                 overflow: elide;
             }
+
+            Rectangle { horizontal-stretch: 1; }
 
             CrabButton {
                 text: Strings.cancel;

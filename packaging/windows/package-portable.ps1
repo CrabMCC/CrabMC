@@ -1,7 +1,7 @@
 param(
     [Parameter(Mandatory = $true)]
     [string]$Version,
-    [string]$BinaryPath = "target\release\crab-launcher.exe",
+    [string]$BinaryPath = "target\release\crabmc.exe",
     [string]$OutputDir = "dist"
 )
 
@@ -114,7 +114,7 @@ function Copy-VcRuntimeDlls {
     }
 }
 
-Copy-Item -Path $ResolvedBinary -Destination (Join-Path $PackageDir "crab-launcher.exe") -Force
+Copy-Item -Path $ResolvedBinary -Destination (Join-Path $PackageDir "crabmc.exe") -Force
 Copy-VcRuntimeDlls -ExePath $ResolvedBinary -DestDir $PackageDir
 
 $LegacyFixJar = Join-Path $RepoRoot "assets\tweaks\legacy-fix\crab-legacy-fix.jar"
@@ -128,9 +128,9 @@ if (Test-Path $LocalSkinsJar) {
 }
 
 @(
-    "Crab Launcher Portable Mode"
+    "CrabMC Portable Mode"
     ""
-    "Because this file exists next to crab-launcher.exe, Crab Launcher stores all"
+    "Because this file exists next to crabmc.exe, CrabMC stores all"
     "configuration, instances, accounts metadata, themes, and caches inside .\data\."
     ""
     "Remove this file if you prefer using standard Windows AppData folders."

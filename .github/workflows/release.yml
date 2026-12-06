@@ -89,17 +89,15 @@ jobs:
       - name: Build release binary
         shell: bash
         env:
-          # Only embed CURSEFORGE_API_KEY in public release binaries when explicitly authorized
-          # under CurseForge terms via repository variable ENABLE_BUNDLED_CURSEFORGE_API_KEY=true.
-          CURSEFORGE_API_KEY: ${{ vars.ENABLE_BUNDLED_CURSEFORGE_API_KEY == 'true' && secrets.CURSEFORGE_API_KEY || '' }}
+          CURSEFORGE_API_KEY: ${{ secrets.CURSEFORGE_API_KEY }}
         run: cargo build --release --locked
 
       - name: Inspect Linux shared libraries and glibc compatibility
         shell: bash
         run: |
           echo "Dynamic dependencies:"
-          ldd target/release/crab-launcher
-          MAX_GLIBC="$(objdump -T target/release/crab-launcher | grep -oE 'GLIBC_[0-9]+\.[0-9]+(\.[0-9]+)?' | sort -Vu | tail -n1 || true)"
+          ldd target/release/crabmc
+          MAX_GLIBC="$(objdump -T target/release/crabmc | grep -oE 'GLIBC_[0-9]+\.[0-9]+(\.[0-9]+)?' | sort -Vu | tail -n1 || true)"
           echo "Maximum GLIBC symbol requirement: ${MAX_GLIBC}"
           if [[ -n "${MAX_GLIBC}" ]]; then
             VER="${MAX_GLIBC#GLIBC_}"
@@ -150,11 +148,11 @@ jobs:
           TEST_TAR="${RUNNER_TEMP}/test-tar"
           mkdir -p "${TEST_TAR}/extract" "${TEST_TAR}/xdg-config" "${TEST_TAR}/xdg-data" "${TEST_TAR}/xdg-cache"
           tar -xzf "${TARBALL}" -C "${TEST_TAR}/extract"
-          BIN="${TEST_TAR}/extract/Crab-${VERSION}-linux-x64/crab-launcher"
+          BIN="${TEST_TAR}/extract/Crab-${VERSION}-linux-x64/crabmc"
 
           VER_OUT="$("${BIN}" --version)"
           echo "Tarball --version: ${VER_OUT}"
-          test "${VER_OUT}" = "crab-launcher ${VERSION}"
+          test "${VER_OUT}" = "crabmc ${VERSION}"
 
           XDG_CONFIG_HOME="${TEST_TAR}/xdg-config" \
           XDG_DATA_HOME="${TEST_TAR}/xdg-data" \
@@ -179,7 +177,7 @@ jobs:
           mkdir -p "${TEST_APP}/xdg-config" "${TEST_APP}/xdg-data" "${TEST_APP}/xdg-cache"
           APP_VER_OUT="$(APPIMAGE_EXTRACT_AND_RUN=1 "${APPIMAGE}" --version)"
           echo "AppImage --version: ${APP_VER_OUT}"
-          test "${APP_VER_OUT}" = "crab-launcher ${VERSION}"
+          test "${APP_VER_OUT}" = "crabmc ${VERSION}"
 
           APPIMAGE_EXTRACT_AND_RUN=1 \
           XDG_CONFIG_HOME="${TEST_APP}/xdg-config" \
@@ -289,9 +287,7 @@ jobs:
       - name: Build release binary
         shell: pwsh
         env:
-          # Only embed CURSEFORGE_API_KEY in public release binaries when explicitly authorized
-          # under CurseForge terms via repository variable ENABLE_BUNDLED_CURSEFORGE_API_KEY=true.
-          CURSEFORGE_API_KEY: ${{ vars.ENABLE_BUNDLED_CURSEFORGE_API_KEY == 'true' && secrets.CURSEFORGE_API_KEY || '' }}
+          CURSEFORGE_API_KEY: ${{ secrets.CURSEFORGE_API_KEY }}
         run: cargo build --release --locked
 
       - name: Package Windows installer and portable ZIP
@@ -316,9 +312,9 @@ jobs:
           if (Test-Path $portableTest) { Remove-Item -Recurse -Force $portableTest }
           Expand-Archive -Path $zipPath -DestinationPath $portableTest
           $portableDir = Join-Path $portableTest "Crab-$ver-windows-x64-portable"
-          $portableExe = Join-Path $portableDir "crab-launcher.exe"
+          $portableExe = Join-Path $portableDir "crabmc.exe"
 
-          foreach ($req in @("crab-launcher.exe", "portable.txt", "README-PORTABLE.txt", "LICENSE", "TERMS.md", "PRIVACY.md", "THIRD_PARTY_NOTICES.md")) {
+          foreach ($req in @("crabmc.exe", "portable.txt", "README-PORTABLE.txt", "LICENSE", "TERMS.md", "PRIVACY.md", "THIRD_PARTY_NOTICES.md")) {
             if (-not (Test-Path (Join-Path $portableDir $req))) {
               throw "Missing expected file in portable archive: $req"
             }
@@ -331,7 +327,7 @@ jobs:
           }
           $verOut = (Get-Content -Raw $verFile).Trim()
           Write-Host "Portable --version: $verOut"
-          if ($verOut -ne "crab-launcher $ver") {
+          if ($verOut -ne "crabmc $ver") {
             throw "Unexpected portable --version output: '$verOut'"
           }
 
@@ -343,7 +339,7 @@ jobs:
           if ($proc.HasExited) {
             if (Test-Path $portableOut) { Get-Content $portableOut | Write-Host }
             if (Test-Path $portableErr) { Get-Content $portableErr | Write-Host }
-            throw "Portable crab-launcher.exe exited prematurely (code $($proc.ExitCode))"
+            throw "Portable crabmc.exe exited prematurely (code $($proc.ExitCode))"
           }
           Stop-Process -Id $proc.Id -Force
           $proc.WaitForExit()
@@ -370,7 +366,7 @@ jobs:
             throw "Inno Setup installer failed with exit code $($setupProc.ExitCode)"
           }
 
-          $installedExe = Join-Path $installDir "crab-launcher.exe"
+          $installedExe = Join-Path $installDir "crabmc.exe"
           $uninstaller = Join-Path $installDir "unins000.exe"
           foreach ($req in @($installedExe, $uninstaller, (Join-Path $installDir "LICENSE"), (Join-Path $installDir "TERMS.md"), (Join-Path $installDir "PRIVACY.md"))) {
             if (-not (Test-Path $req)) {
@@ -385,7 +381,7 @@ jobs:
           }
           $instVerOut = (Get-Content -Raw $instVerFile).Trim()
           Write-Host "Installed --version: $instVerOut"
-          if ($instVerOut -ne "crab-launcher $ver") {
+          if ($instVerOut -ne "crabmc $ver") {
             throw "Unexpected installed --version output: '$instVerOut'"
           }
 
@@ -399,7 +395,7 @@ jobs:
           if ($proc2.HasExited) {
             if (Test-Path $instOut) { Get-Content $instOut | Write-Host }
             if (Test-Path $instErr) { Get-Content $instErr | Write-Host }
-            throw "Installed crab-launcher.exe exited prematurely (code $($proc2.ExitCode))"
+            throw "Installed crabmc.exe exited prematurely (code $($proc2.ExitCode))"
           }
           Stop-Process -Id $proc2.Id -Force
           $proc2.WaitForExit()
@@ -512,6 +508,6 @@ jobs:
             gh release create "${TAG}" "${ASSETS[@]}" \
               --draft \
               --prerelease \
-              --title "Crab Launcher ${TAG}" \
+              --title "CrabMC ${TAG}" \
               --generate-notes
           fi

@@ -1,5 +1,6 @@
 fn main() {
-    let catalog_path = "ui/translations/pt-BR/LC_MESSAGES/crab-launcher.po";
+    println!("cargo:rerun-if-env-changed=CURSEFORGE_API_KEY");
+    let catalog_path = "ui/translations/pt-BR/LC_MESSAGES/crabmc.po";
     println!("cargo:rerun-if-changed={catalog_path}");
     let catalog = rspolib::pofile(catalog_path).expect("Failed to read pt-BR catalog");
     let mut entries = catalog.translated_entries();
@@ -29,12 +30,9 @@ fn main() {
         println!("cargo:rerun-if-changed=packaging/windows/crab.ico");
         let mut res = winresource::WindowsResource::new();
         res.set_icon("packaging/windows/crab.ico");
-        res.set("ProductName", "Crab Launcher");
-        res.set(
-            "FileDescription",
-            "Crab Launcher — Native Minecraft Launcher",
-        );
-        res.set("CompanyName", "Crab Launcher");
+        res.set("ProductName", "CrabMC");
+        res.set("FileDescription", "CrabMC — Native Minecraft Launcher");
+        res.set("CompanyName", "CrabMC");
         res.set("LegalCopyright", "GNU General Public License v3.0");
         res.compile()
             .expect("Failed to compile Windows icon and version resources");

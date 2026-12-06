@@ -8,7 +8,7 @@ import { GroupOption } from "edit-instance-window.slint";
 
 /// Janela independente "Change Group" reutilizada por toda a interface.
 export component ChangeGroupWindow inherits Window {
-    title: root.manage-mode ? @tr("Manage Groups — Crab Launcher") : @tr("Change Group — Crab Launcher");
+    title: root.manage-mode ? @tr("Manage Groups — CrabMC") : @tr("Change Group — CrabMC");
     in-out property <bool> manage-mode: false;
     icon: @image-url("../../../assets/branding/logo-icon.svg");
     default-font-family: Theme.font-family;

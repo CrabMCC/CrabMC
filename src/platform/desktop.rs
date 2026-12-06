@@ -51,12 +51,12 @@ pub fn ensure_linux_desktop_integration(
 
     let exec_path = current_exe
         .map(|p| p.to_string_lossy().into_owned())
-        .unwrap_or_else(|| "crab-launcher".to_string());
+        .unwrap_or_else(|| "crabmc".to_string());
 
     let desktop_content = format!(
         "[Desktop Entry]\n\
          Type=Application\n\
-         Name=Crab Launcher\n\
+         Name=CrabMC\n\
          Comment=A fast, minimalist Minecraft launcher\n\
          Exec=\"{exec_path}\"\n\
          Icon={APP_ID}\n\

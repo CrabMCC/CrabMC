@@ -15,7 +15,7 @@ export component CrabStatusBanner inherits Rectangle {
 
     opacity: root.active ? 1.0 : 0.0;
     visible: root.active || self.opacity > 0.01;
-    height: root.active ? 30px : 0px;
+    height: root.active ? max(30px, status-row.preferred-height) : 0px;
     border-radius: Theme.radius-sm;
     background: root.effective-error
         ? Theme.error-bg
@@ -43,9 +43,11 @@ export component CrabStatusBanner inherits Rectangle {
         }
     }
 
-    HorizontalLayout {
+    status-row := HorizontalLayout {
         padding-left: 10px;
         padding-right: 6px;
+        padding-top: 6px;
+        padding-bottom: 6px;
         spacing: 7px;
 
         VerticalLayout {
@@ -73,7 +75,7 @@ export component CrabStatusBanner inherits Rectangle {
             color: root.effective-error ? Theme.error-text : Theme.text-primary;
             horizontal-stretch: 1;
             vertical-alignment: center;
-            overflow: elide;
+            wrap: word-wrap;
         }
 
         Rectangle {

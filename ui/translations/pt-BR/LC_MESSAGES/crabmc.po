@@ -75,8 +75,8 @@ msgstr "Conta"
 msgid "Accounts"
 msgstr "Contas"
 
-msgid "Accounts — Crab Launcher"
-msgstr "Contas — Crab Launcher"
+msgid "Accounts — CrabMC"
+msgstr "Contas — CrabMC"
 
 msgid "Active Wrappers / Env"
 msgstr "Wrappers e variáveis de ambiente ativos"
@@ -99,8 +99,8 @@ msgstr "Adicionar arquivo"
 msgid "Add Instance"
 msgstr "Nova Instância"
 
-msgid "Add Instance — Crab Launcher"
-msgstr "Nova instância — Crab Launcher"
+msgid "Add Instance — CrabMC"
+msgstr "Nova instância — CrabMC"
 
 msgid "Add Java"
 msgstr "Adicionar Java"
@@ -117,14 +117,14 @@ msgstr "Adicionar conta offline"
 msgid "Add Offline Account"
 msgstr "Adicionar conta offline"
 
-msgid "Add Offline Account — Crab Launcher"
-msgstr "Adicionar conta offline — Crab Launcher"
+msgid "Add Offline Account — CrabMC"
+msgstr "Adicionar conta offline — CrabMC"
 
 msgid "Add Server"
 msgstr "Adicionar servidor"
 
-msgid "Add Server — Crab Launcher"
-msgstr "Adicionar servidor — Crab Launcher"
+msgid "Add Server — CrabMC"
+msgstr "Adicionar servidor — CrabMC"
 
 msgid "Add a multiplayer server to servers.dat."
 msgstr "Adicione um servidor multiplayer ao arquivo servers.dat."
@@ -186,8 +186,8 @@ msgstr "Arq."
 msgid "Are you sure you want to permanently delete"
 msgstr "Tem certeza de que deseja excluir permanentemente"
 
-msgid "Are you sure you want to remove this account? Only the account and its local credentials will be removed from Crab Launcher. Your instances and Microsoft account will not be affected."
-msgstr "Remover esta conta? Apenas a conta e suas credenciais locais serão removidas do Crab Launcher. Suas instâncias e sua conta Microsoft não serão afetadas."
+msgid "Are you sure you want to remove this account? Only the account and its local credentials will be removed from CrabMC. Your instances and Microsoft account will not be affected."
+msgstr "Remover esta conta? Apenas a conta e suas credenciais locais serão removidas do CrabMC. Suas instâncias e sua conta Microsoft não serão afetadas."
 
 msgid "Ask what to do"
 msgstr "Perguntar o que fazer"
@@ -315,8 +315,8 @@ msgstr "Alterar "
 msgid "Change Group"
 msgstr "Alterar grupo"
 
-msgid "Change Group — Crab Launcher"
-msgstr "Alterar grupo — Crab Launcher"
+msgid "Change Group — CrabMC"
+msgstr "Alterar grupo — CrabMC"
 
 msgid "Change Icon"
 msgstr "Alterar ícone"
@@ -336,8 +336,8 @@ msgstr "Verificar a compatibilidade do Java antes de iniciar"
 msgid "Check for Updates"
 msgstr "Verificar atualizações"
 
-msgid "Check for Updates — Crab Launcher"
-msgstr "Verificar atualizações — Crab Launcher"
+msgid "Check for Updates — CrabMC"
+msgstr "Verificar atualizações — CrabMC"
 
 msgid "Check for Updates — {0}"
 msgstr "Verificar atualizações — {0}"
@@ -447,8 +447,8 @@ msgstr "Confirmar antes de excluir uma instância"
 msgid "Confirm before stopping Minecraft"
 msgstr "Confirmar antes de parar o Minecraft"
 
-msgid "Confirm — Crab Launcher"
-msgstr "Confirmar — Crab Launcher"
+msgid "Confirm — CrabMC"
+msgstr "Confirmar — CrabMC"
 
 msgid "Confirmations & Interaction"
 msgstr "Confirmações e interação"
@@ -498,8 +498,8 @@ msgstr "Copiar imagem"
 msgid "Copy Instance"
 msgstr "Copiar instância"
 
-msgid "Copy Instance — Crab Launcher"
-msgstr "Copiar instância — Crab Launcher"
+msgid "Copy Instance — CrabMC"
+msgstr "Copiar instância — CrabMC"
 
 msgid "Copy Latest Log"
 msgstr "Copiar log mais recente"
@@ -555,8 +555,8 @@ msgstr "Não foi possível preparar o modpack"
 msgid "Could not stage modpack update"
 msgstr "Não foi possível preparar a atualização do modpack"
 
-msgid "Crab Launcher — Setup"
-msgstr "Crab Launcher — Configuração inicial"
+msgid "CrabMC — Setup"
+msgstr "CrabMC — Configuração inicial"
 
 msgid "Crab can take care of Java automatically, matching and downloading the right version for each Minecraft release."
 msgstr "O Crab pode cuidar do Java automaticamente, escolhendo e baixando a versão certa para cada Minecraft."
@@ -654,8 +654,8 @@ msgstr "Excluir grupo"
 msgid "Delete Group '{0}'?"
 msgstr "Excluir o grupo '{0}'?"
 
-msgid "Delete Group — Crab Launcher"
-msgstr "Excluir grupo — Crab Launcher"
+msgid "Delete Group — CrabMC"
+msgstr "Excluir grupo — CrabMC"
 
 msgid "Delete Icon"
 msgstr "Excluir ícone"
@@ -663,23 +663,23 @@ msgstr "Excluir ícone"
 msgid "Delete Icon '{0}'?"
 msgstr "Excluir o ícone '{0}'?"
 
-msgid "Delete Icon — Crab Launcher"
-msgstr "Excluir ícone — Crab Launcher"
+msgid "Delete Icon — CrabMC"
+msgstr "Excluir ícone — CrabMC"
 
 msgid "Delete Instance"
 msgstr "Excluir instância"
 
-msgid "Delete Instance — Crab Launcher"
-msgstr "Excluir instância — Crab Launcher"
+msgid "Delete Instance — CrabMC"
+msgstr "Excluir instância — CrabMC"
 
-msgid "Delete Selected — Crab Launcher"
-msgstr "Excluir selecionados — Crab Launcher"
+msgid "Delete Selected — CrabMC"
+msgstr "Excluir selecionados — CrabMC"
 
 msgid "Delete Server"
 msgstr "Excluir servidor"
 
-msgid "Delete Server — Crab Launcher"
-msgstr "Excluir servidor — Crab Launcher"
+msgid "Delete Server — CrabMC"
+msgstr "Excluir servidor — CrabMC"
 
 msgid "Delete World"
 msgstr "Excluir mundo"
@@ -687,11 +687,11 @@ msgstr "Excluir mundo"
 msgid "Delete World '{0}'?"
 msgstr "Excluir o mundo '{0}'?"
 
-msgid "Delete World — Crab Launcher"
-msgstr "Excluir mundo — Crab Launcher"
+msgid "Delete World — CrabMC"
+msgstr "Excluir mundo — CrabMC"
 
-msgid "Delete this custom icon from Crab Launcher?"
-msgstr "Excluir este ícone personalizado do Crab Launcher?"
+msgid "Delete this custom icon from CrabMC?"
+msgstr "Excluir este ícone personalizado do CrabMC?"
 
 msgid "Delete {0} {1}"
 msgstr "Excluir {0} {1}"
@@ -756,8 +756,8 @@ msgstr "Baixar pacotes de recursos"
 msgid "Download Shaders"
 msgstr "Baixar shaders"
 
-msgid "Download an isolated Java runtime managed by Crab Launcher."
-msgstr "Baixar uma instalação isolada do Java gerenciada pelo Crab Launcher."
+msgid "Download an isolated Java runtime managed by CrabMC."
+msgstr "Baixar uma instalação isolada do Java gerenciada pelo CrabMC."
 
 msgid "Download and install game files"
 msgstr "Baixar e instalar arquivos do jogo"
@@ -1128,8 +1128,8 @@ msgstr "Incompatível"
 msgid "Incompatible Java Runtime"
 msgstr "Java incompatível"
 
-msgid "Incompatible Java Version — Crab Launcher"
-msgstr "Versão incompatível do Java — Crab Launcher"
+msgid "Incompatible Java Version — CrabMC"
+msgstr "Versão incompatível do Java — CrabMC"
 
 msgid "Incomplete"
 msgstr "Incompleto"
@@ -1137,8 +1137,8 @@ msgstr "Incompleto"
 msgid "Initialization error"
 msgstr "Erro de inicialização"
 
-msgid "Input — Crab Launcher"
-msgstr "Entrada — Crab Launcher"
+msgid "Input — CrabMC"
+msgstr "Entrada — CrabMC"
 
 msgid "Install"
 msgstr "Instalar"
@@ -1146,8 +1146,8 @@ msgstr "Instalar"
 msgid "Install Java Runtime"
 msgstr "Instalar Java"
 
-msgid "Install Java — Crab Launcher"
-msgstr "Instalar Java — Crab Launcher"
+msgid "Install Java — CrabMC"
+msgstr "Instalar Java — CrabMC"
 
 msgid "Install Java..."
 msgstr "Instalar Java..."
@@ -1392,8 +1392,8 @@ msgstr "Jogar offline"
 msgid "Launch Offline — "
 msgstr "Jogar offline — "
 
-msgid "Launch Offline — Crab Launcher"
-msgstr "Jogar offline — Crab Launcher"
+msgid "Launch Offline — CrabMC"
+msgstr "Jogar offline — CrabMC"
 
 msgid "Launch Preferences"
 msgstr "Preferências de inicialização"
@@ -1527,8 +1527,8 @@ msgstr "Gerenciar contas"
 msgid "Manage Groups"
 msgstr "Gerenciar grupos"
 
-msgid "Manage Groups — Crab Launcher"
-msgstr "Gerenciar grupos — Crab Launcher"
+msgid "Manage Groups — CrabMC"
+msgstr "Gerenciar grupos — CrabMC"
 
 msgid "Manual"
 msgstr "Manual"
@@ -1563,8 +1563,8 @@ msgstr "Contas Microsoft exigem um cofre de credenciais compatível no sistema."
 msgid "Microsoft session expired or was revoked. Please sign in again."
 msgstr "A sessão Microsoft expirou ou foi revogada. Entre novamente."
 
-msgid "Minecraft Console — Crab Launcher"
-msgstr "Console do Minecraft — Crab Launcher"
+msgid "Minecraft Console — CrabMC"
+msgstr "Console do Minecraft — CrabMC"
 
 msgid "Minecraft Version"
 msgstr "Versão do Minecraft"
@@ -1929,8 +1929,8 @@ msgstr "Selecione uma versão do Minecraft."
 msgid "Please select a compatible modloader version."
 msgstr "Selecione uma versão compatível do modloader."
 
-msgid "Please wait... — Crab Launcher"
-msgstr "Aguarde... — Crab Launcher"
+msgid "Please wait... — CrabMC"
+msgstr "Aguarde... — CrabMC"
 
 msgid "Preferred Provider:"
 msgstr "Provedor preferido:"
@@ -2013,8 +2013,8 @@ msgstr "Remover"
 msgid "Remove Account"
 msgstr "Remover conta"
 
-msgid "Remove Account — Crab Launcher"
-msgstr "Remover conta — Crab Launcher"
+msgid "Remove Account — CrabMC"
+msgstr "Remover conta — CrabMC"
 
 msgid "Remove Managed Java"
 msgstr "Remover Java"
@@ -2037,35 +2037,35 @@ msgstr "Renomear pasta"
 msgid "Rename Group"
 msgstr "Renomear grupo"
 
-msgid "Rename Group — Crab Launcher"
-msgstr "Renomear grupo — Crab Launcher"
+msgid "Rename Group — CrabMC"
+msgstr "Renomear grupo — CrabMC"
 
 msgid "Rename Icon"
 msgstr "Renomear ícone"
 
-msgid "Rename Icon — Crab Launcher"
-msgstr "Renomear ícone — Crab Launcher"
+msgid "Rename Icon — CrabMC"
+msgstr "Renomear ícone — CrabMC"
 
 msgid "Rename Instance"
 msgstr "Renomear instância"
 
-msgid "Rename Instance Folder — Crab Launcher"
-msgstr "Renomear pasta da instância — Crab Launcher"
+msgid "Rename Instance Folder — CrabMC"
+msgstr "Renomear pasta da instância — CrabMC"
 
-msgid "Rename Instance — Crab Launcher"
-msgstr "Renomear instância — Crab Launcher"
+msgid "Rename Instance — CrabMC"
+msgstr "Renomear instância — CrabMC"
 
 msgid "Rename Screenshot"
 msgstr "Renomear captura de tela"
 
-msgid "Rename Screenshot — Crab Launcher"
-msgstr "Renomear captura de tela — Crab Launcher"
+msgid "Rename Screenshot — CrabMC"
+msgstr "Renomear captura de tela — CrabMC"
 
 msgid "Rename World"
 msgstr "Renomear mundo"
 
-msgid "Rename World — Crab Launcher"
-msgstr "Renomear mundo — Crab Launcher"
+msgid "Rename World — CrabMC"
+msgstr "Renomear mundo — CrabMC"
 
 msgid "Rename instance folder?"
 msgstr "Renomear a pasta da instância?"
@@ -2154,8 +2154,8 @@ msgstr "Reverter"
 msgid "Review & Confirm ({0})"
 msgstr "Revisar e confirmar ({0})"
 
-msgid "Review & Confirm — Crab Launcher"
-msgstr "Revisar e confirmar — Crab Launcher"
+msgid "Review & Confirm — CrabMC"
+msgstr "Revisar e confirmar — CrabMC"
 
 msgid "Review and confirm ("
 msgstr "Revisar e confirmar ("
@@ -2181,8 +2181,8 @@ msgstr "Para proteger seus mundos e dados salvos, a mesma instância não pode s
 msgid "Running."
 msgstr "Em execução."
 
-msgid "Runs Minecraft through gamemoderun to request OS performance optimizations without affecting the Crab Launcher GUI."
-msgstr "Executa o Minecraft com gamemoderun para solicitar otimizações do sistema sem afetar a interface do Crab Launcher."
+msgid "Runs Minecraft through gamemoderun to request OS performance optimizations without affecting the CrabMC GUI."
+msgstr "Executa o Minecraft com gamemoderun para solicitar otimizações do sistema sem afetar a interface do CrabMC."
 
 msgid "Runs OpenGL through Vulkan using Mesa Zink. Compatibility and performance may vary."
 msgstr "Executa OpenGL sobre Vulkan com Mesa Zink. A compatibilidade e o desempenho podem variar."
@@ -2203,7 +2203,7 @@ msgid "Scanning Java installations..."
 msgstr "Buscando instalações do Java..."
 
 msgid "Scanning system and Crab-managed Java runtimes..."
-msgstr "Buscando instalações do Java no sistema e no Crab Launcher..."
+msgstr "Buscando instalações do Java no sistema e no CrabMC..."
 
 msgid "Screenshot file copied to clipboard."
 msgstr "Arquivo da captura de tela copiado para a área de transferência."
@@ -2268,14 +2268,14 @@ msgstr "Buscando no Modrinth..."
 msgid "Select"
 msgstr "Selecionar"
 
-msgid "Select Instance Icon — Crab Launcher"
-msgstr "Selecionar ícone da instância — Crab Launcher"
+msgid "Select Instance Icon — CrabMC"
+msgstr "Selecionar ícone da instância — CrabMC"
 
 msgid "Select Java"
 msgstr "Selecionar Java"
 
-msgid "Select Java Runtime — Crab Launcher"
-msgstr "Selecionar instalação do Java — Crab Launcher"
+msgid "Select Java Runtime — CrabMC"
+msgstr "Selecionar instalação do Java — CrabMC"
 
 msgid "Select a Minecraft version first."
 msgstr "Selecione primeiro uma versão do Minecraft."
@@ -2355,8 +2355,8 @@ msgstr "Configurações"
 msgid "Settings saved."
 msgstr "Configurações salvas."
 
-msgid "Settings — Crab Launcher"
-msgstr "Configurações — Crab Launcher"
+msgid "Settings — CrabMC"
+msgstr "Configurações — CrabMC"
 
 msgid "Setup"
 msgstr "Configuração inicial"
@@ -2391,8 +2391,8 @@ msgstr "Entrar com a Microsoft"
 msgid "Sign in with Microsoft to play online, or create an offline profile to jump into local worlds. You can also do this later."
 msgstr "Entre com sua conta Microsoft para jogar online ou crie um perfil offline para explorar mundos locais. Se preferir, faça isso depois."
 
-msgid "Sign in with Microsoft — Crab Launcher"
-msgstr "Entrar com a Microsoft — Crab Launcher"
+msgid "Sign in with Microsoft — CrabMC"
+msgstr "Entrar com a Microsoft — CrabMC"
 
 msgid "Skip"
 msgstr "Pular"
@@ -2454,8 +2454,8 @@ msgstr "Etapa {0} de 6"
 msgid "Stop Game"
 msgstr "Parar jogo"
 
-msgid "Stop Minecraft — Crab Launcher"
-msgstr "Parar Minecraft — Crab Launcher"
+msgid "Stop Minecraft — CrabMC"
+msgstr "Parar Minecraft — CrabMC"
 
 msgid "Stop Minecraft?"
 msgstr "Parar Minecraft?"
@@ -2568,8 +2568,8 @@ msgstr "Sem grupo"
 msgid "Unknown"
 msgstr "Desconhecido"
 
-msgid "Unsaved Changes — Crab Launcher"
-msgstr "Alterações não salvas — Crab Launcher"
+msgid "Unsaved Changes — CrabMC"
+msgstr "Alterações não salvas — CrabMC"
 
 msgid "Unsaved changes"
 msgstr "Alterações não salvas"
@@ -2628,8 +2628,8 @@ msgstr "Vanilla (nenhum)"
 msgid "Verify Dependencies"
 msgstr "Verificar dependências"
 
-msgid "Verify Dependencies — Crab Launcher"
-msgstr "Verificar dependências — Crab Launcher"
+msgid "Verify Dependencies — CrabMC"
+msgstr "Verificar dependências — CrabMC"
 
 msgid "Verify required game files before launch"
 msgstr "Verificar arquivos necessários antes de iniciar"
@@ -2676,8 +2676,8 @@ msgstr "Aviso: não foi possível confirmar o suporte a Mesa Zink ou Vulkan nest
 msgid "Welcome"
 msgstr "Boas-vindas"
 
-msgid "Welcome to Crab Launcher!"
-msgstr "Boas-vindas ao Crab Launcher!"
+msgid "Welcome to CrabMC!"
+msgstr "Boas-vindas ao CrabMC!"
 
 msgid "When Minecraft Exits"
 msgstr "Ao sair do Minecraft"
@@ -2823,8 +2823,8 @@ msgstr "Formatos de exportação"
 msgid "Export Instance"
 msgstr "Exportar instância"
 
-msgid "Export Instance — Crab Launcher"
-msgstr "Exportar instância — Crab Launcher"
+msgid "Export Instance — CrabMC"
+msgstr "Exportar instância — CrabMC"
 
 msgid "Choose the files to include. Minecraft version and loader information are added automatically."
 msgstr "Escolha os arquivos que deseja incluir. A versão do Minecraft e os dados do modloader são adicionados automaticamente."
@@ -2871,8 +2871,8 @@ msgstr "Buscando modpacks…"
 msgid "This instance will run vanilla Minecraft."
 msgstr "Esta instância executará o Minecraft sem modloader."
 
-msgid "Choose the language used throughout Crab Launcher."
-msgstr "Escolha o idioma usado em todo o Crab Launcher."
+msgid "Choose the language used throughout CrabMC."
+msgstr "Escolha o idioma usado em todo o CrabMC."
 
 msgid "Stop the instance before exporting."
 msgstr "Feche o jogo antes de exportar a instância."
@@ -2898,14 +2898,14 @@ msgstr "Atualizações"
 msgid "Automatically check for updates"
 msgstr "Verificar atualizações automaticamente"
 
-msgid "Check for new versions of Crab Launcher every time the application starts."
-msgstr "Procure novas versões do Crab Launcher sempre que o aplicativo for iniciado."
+msgid "Check for new versions of CrabMC every time the application starts."
+msgstr "Procure novas versões do CrabMC sempre que o aplicativo for iniciado."
 
-msgid "Crab Launcher Updates"
-msgstr "Atualizações do Crab Launcher"
+msgid "CrabMC Updates"
+msgstr "Atualizações do CrabMC"
 
-msgid "Update — Crab Launcher"
-msgstr "Atualização — Crab Launcher"
+msgid "Update — CrabMC"
+msgstr "Atualização — CrabMC"
 
 msgid "Current version"
 msgstr "Versão atual"
@@ -2913,11 +2913,11 @@ msgstr "Versão atual"
 msgid "New version"
 msgstr "Nova versão"
 
-msgid "A new version of Crab Launcher is ready to download and install."
-msgstr "Uma nova versão do Crab Launcher está pronta para baixar e instalar."
+msgid "A new version of CrabMC is ready to download and install."
+msgstr "Uma nova versão do CrabMC está pronta para baixar e instalar."
 
-msgid "About Crab Launcher"
-msgstr "Sobre o Crab Launcher"
+msgid "About CrabMC"
+msgstr "Sobre o CrabMC"
 
 msgid "A fast, minimalist, native Minecraft launcher built with Rust and Slint."
 msgstr "Um launcher nativo, rápido e minimalista para Minecraft, feito com Rust e Slint."
@@ -2937,20 +2937,20 @@ msgstr "Créditos e avisos de terceiros"
 msgid "Could not open the GitHub repository."
 msgstr "Não foi possível abrir o repositório no GitHub."
 
-msgid "Could not open About Crab Launcher."
-msgstr "Não foi possível abrir a janela Sobre o Crab Launcher."
+msgid "Could not open About CrabMC."
+msgstr "Não foi possível abrir a janela Sobre o CrabMC."
 
 msgid "Checking for updates..."
 msgstr "Verificando atualizações..."
 
-msgid "Looking for new Crab Launcher versions on GitHub."
-msgstr "Buscando novas versões do Crab Launcher no GitHub."
+msgid "Looking for new CrabMC versions on GitHub."
+msgstr "Buscando novas versões do CrabMC no GitHub."
 
 msgid "A new update is available!"
 msgstr "Uma nova atualização está disponível!"
 
-msgid "A fresh version of Crab Launcher is ready to download."
-msgstr "Uma nova versão do Crab Launcher está pronta para baixar."
+msgid "A fresh version of CrabMC is ready to download."
+msgstr "Uma nova versão do CrabMC está pronta para baixar."
 
 msgid "No matching package was found. See the release notes for installation options."
 msgstr "Nenhum pacote compatível foi encontrado. Consulte as notas da versão para ver as opções de instalação."
@@ -2958,8 +2958,8 @@ msgstr "Nenhum pacote compatível foi encontrado. Consulte as notas da versão p
 msgid "You're up to date!"
 msgstr "Você está em dia!"
 
-msgid "You already have the latest version of Crab Launcher."
-msgstr "Você já tem a versão mais recente do Crab Launcher."
+msgid "You already have the latest version of CrabMC."
+msgstr "Você já tem a versão mais recente do CrabMC."
 
 msgid "Current: {0}"
 msgstr "Atual: {0}"
@@ -2979,8 +2979,8 @@ msgstr "Atualizar agora"
 msgid "Open Download Folder"
 msgstr "Abrir pasta de downloads"
 
-msgid "Downloading Crab Launcher"
-msgstr "Baixando o Crab Launcher"
+msgid "Downloading CrabMC"
+msgstr "Baixando o CrabMC"
 
 msgid "Downloading and verifying the update..."
 msgstr "Baixando e verificando a atualização..."
@@ -3027,8 +3027,8 @@ msgstr "Não foi possível salvar a preferência de atualizações automáticas.
 msgid "Manage Skins"
 msgstr "Gerenciar Skins"
 
-msgid "Skin Manager — Crab Launcher"
-msgstr "Gerenciador de Skins — Crab Launcher"
+msgid "Skin Manager — CrabMC"
+msgstr "Gerenciador de Skins — CrabMC"
 
 msgid "Skin Manager"
 msgstr "Gerenciador de Skins"
@@ -3159,8 +3159,8 @@ msgstr "Renomear skin"
 msgid "Remove skin"
 msgstr "Remover skin"
 
-msgid "Remove Skin — Crab Launcher"
-msgstr "Remover Skin — Crab Launcher"
+msgid "Remove Skin — CrabMC"
+msgstr "Remover Skin — CrabMC"
 
 msgid "Remove Skin"
 msgstr "Remover Skin"
@@ -3216,8 +3216,8 @@ msgstr "Quando desativado, esta instância usa a conta padrão global."
 msgid "No accounts configured. Add a Microsoft or Offline account in Settings → Accounts."
 msgstr "Nenhuma conta configurada. Adicione uma conta Microsoft ou Offline em Configurações → Contas."
 
-msgid "Restart Crab Launcher to apply the window decoration change."
-msgstr "Reinicie o Crab Launcher para aplicar a alteração na barra de título."
+msgid "Restart CrabMC to apply the window decoration change."
+msgstr "Reinicie o CrabMC para aplicar a alteração na barra de título."
 
 msgid "The GitHub Release or update package could not be found (HTTP 404)."
 msgstr "A Release ou o pacote de atualização no GitHub não foi encontrado (HTTP 404)."
@@ -3231,8 +3231,8 @@ msgstr "O GitHub Releases retornou uma resposta inválida."
 msgid "Remove Icon"
 msgstr "Remover Ícone"
 
-msgid "Rename Offline Account — Crab Launcher"
-msgstr "Renomear Conta Offline — Crab Launcher"
+msgid "Rename Offline Account — CrabMC"
+msgstr "Renomear Conta Offline — CrabMC"
 
 msgid "Rename Offline Account"
 msgstr "Renomear Conta Offline"
@@ -3250,8 +3250,8 @@ msgid "Microsoft accounts cannot be renamed."
 msgstr "Contas Microsoft não podem ser renomeadas."
 
 
-msgid "Select Icon — Crab Launcher"
-msgstr "Selecionar Ícone — Crab Launcher"
+msgid "Select Icon — CrabMC"
+msgstr "Selecionar Ícone — CrabMC"
 
 msgid "Select Icon"
 msgstr "Selecionar Ícone"
@@ -3274,8 +3274,8 @@ msgstr "PermGen é suportado apenas no Java 7 e anteriores."
 msgid "Invalid PermGen value."
 msgstr "Valor de PermGen inválido."
 
-msgid "Insufficient Memory — Crab Launcher"
-msgstr "Memória Insuficiente — Crab Launcher"
+msgid "Insufficient Memory — CrabMC"
+msgstr "Memória Insuficiente — CrabMC"
 
 msgid "Insufficient Memory"
 msgstr "Memória Insuficiente"
@@ -3296,8 +3296,8 @@ msgid "Launching with more memory than currently available may cause freezes, cr
 msgstr "Iniciar com mais memória do que a disponível no momento pode causar travamentos, fechamentos inesperados ou instabilidade do sistema."
 
 
-msgid "Manage JVM Presets — Crab Launcher"
-msgstr "Gerenciar Presets de JVM — Crab Launcher"
+msgid "Manage JVM Presets — CrabMC"
+msgstr "Gerenciar Presets de JVM — CrabMC"
 
 msgid "JVM Arguments Presets"
 msgstr "Presets de Argumentos JVM"
@@ -3465,8 +3465,8 @@ msgstr "Editar Servidor"
 msgid "Copy Address"
 msgstr "Copiar Endereço"
 
-msgid "Rename Texture Pack — Crab Launcher"
-msgstr "Renomear Pacote de Texturas — Crab Launcher"
+msgid "Rename Texture Pack — CrabMC"
+msgstr "Renomear Pacote de Texturas — CrabMC"
 
 msgid "Rename Texture Pack"
 msgstr "Renomear Pacote de Texturas"
@@ -3474,8 +3474,8 @@ msgstr "Renomear Pacote de Texturas"
 msgid "Enter a new name for this texture pack."
 msgstr "Digite um novo nome para este pacote de texturas."
 
-msgid "Rename Shader Pack — Crab Launcher"
-msgstr "Renomear Pacote de Shaders — Crab Launcher"
+msgid "Rename Shader Pack — CrabMC"
+msgstr "Renomear Pacote de Shaders — CrabMC"
 
 msgid "Rename Shader Pack"
 msgstr "Renomear Pacote de Shaders"
@@ -3497,3 +3497,24 @@ msgstr "Já existe um arquivo com esse nome."
 
 msgid "Server address copied: {0}"
 msgstr "Endereço do servidor copiado: {0}"
+
+msgid "Could not load modpacks"
+msgstr "Não foi possível carregar os modpacks"
+
+msgid "No modpack selected"
+msgstr "Nenhum modpack selecionado"
+
+msgid "Could not load results"
+msgstr "Não foi possível carregar os resultados"
+
+msgid "No mod selected"
+msgstr "Nenhum mod selecionado"
+
+msgid "No resource pack selected"
+msgstr "Nenhum pacote de texturas selecionado"
+
+msgid "No shader pack selected"
+msgstr "Nenhum pacote de shaders selecionado"
+
+msgid "Installations"
+msgstr "Instalações"

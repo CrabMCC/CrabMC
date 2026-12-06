@@ -1,39 +1,69 @@
 import { Theme } from "../../theme.slint";
 
+/// Shared Empty State / Loading / Error / Warning panel with semantic icon badge,
+/// centered typography, and automatic word wrap.
 export component CrabPanelState inherits Rectangle {
+    in property <string> kind: "info"; // "info" | "empty" | "warning" | "error"
     in property <string> title;
     in property <string> detail;
-    in property <image> icon: Theme.icon-info;
-    in property <color> tone: Theme.accent;
+    in property <image> icon: root.kind == "error"
+        ? Theme.icon-x
+        : root.kind == "empty"
+            ? Theme.icon-search
+            : Theme.icon-info;
+    in property <color> tone: root.kind == "error"
+        ? Theme.error-text
+        : root.kind == "warning"
+            ? Theme.warning-text
+            : root.kind == "empty"
+                ? Theme.text-secondary
+                : Theme.accent;
     in property <bool> loading: false;
 
+    private property <color> badge-bg: root.kind == "error"
+        ? Theme.error-bg
+        : root.kind == "warning"
+            ? Theme.warning-bg
+            : root.kind == "empty"
+                ? Theme.bg-interactive
+                : Theme.accent-muted;
+    private property <color> badge-border: root.kind == "error"
+        ? Theme.error-border
+        : root.kind == "warning"
+            ? Theme.warning-text.mix(Theme.border, 0.35)
+            : Theme.border-subtle;
+
     VerticalLayout {
+        width: parent.width;
+        height: parent.height;
         alignment: center;
-        padding: Theme.space-md;
+        padding: Theme.space-lg;
         spacing: Theme.space-sm;
 
         HorizontalLayout {
             alignment: center;
             Rectangle {
-                width: 34px;
-                height: 34px;
-                border-radius: 17px;
-                background: Theme.bg-interactive;
+                width: 44px;
+                height: 44px;
+                border-radius: 22px;
+                background: root.loading ? Theme.bg-interactive : root.badge-bg;
+                border-width: 1px;
+                border-color: root.loading ? Theme.border-subtle : root.badge-border;
 
                 if root.loading: spinner := Rectangle {
-                    x: 3px;
-                    y: 3px;
-                    width: 28px;
-                    height: 28px;
-                    border-radius: 14px;
+                    x: 6px;
+                    y: 6px;
+                    width: 32px;
+                    height: 32px;
+                    border-radius: 16px;
                     border-width: 2px;
                     border-color: Theme.border;
                     private property <angle> angle: Theme.disable-special-effects ? -90deg
                         : mod(animation-tick() / 1ms, 900) / 900.0 * 360deg;
 
                     Rectangle {
-                        x: 11px + 11px * Math.cos(spinner.angle);
-                        y: 11px + 11px * Math.sin(spinner.angle);
+                        x: 13px + 13px * Math.cos(spinner.angle);
+                        y: 13px + 13px * Math.sin(spinner.angle);
                         width: 6px;
                         height: 6px;
                         border-radius: 3px;
@@ -42,10 +72,10 @@ export component CrabPanelState inherits Rectangle {
                 }
 
                 if !root.loading: Image {
-                    x: 7.5px;
-                    y: 7.5px;
-                    width: 19px;
-                    height: 19px;
+                    x: 11px;
+                    y: 11px;
+                    width: 22px;
+                    height: 22px;
                     source: root.icon;
                     colorize: root.tone;
                 }
@@ -54,7 +84,11 @@ export component CrabPanelState inherits Rectangle {
 
         Text {
             text: root.title;
-            color: Theme.text-primary;
+            color: root.kind == "error"
+                ? Theme.error-text
+                : root.kind == "warning"
+                    ? Theme.warning-text
+                    : Theme.text-primary;
             font-size: Theme.font-md;
             font-weight: 600;
             horizontal-alignment: center;
@@ -64,7 +98,7 @@ export component CrabPanelState inherits Rectangle {
         if root.detail != "": Text {
             text: root.detail;
             color: Theme.text-secondary;
-            font-size: Theme.font-xs;
+            font-size: Theme.font-sm;
             horizontal-alignment: center;
             wrap: word-wrap;
         }

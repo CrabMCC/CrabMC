@@ -1,6 +1,6 @@
 import { Theme } from "../../theme.slint";
 
-/// Barra de status unificada do Crab Launcher (utilizada identicamente no topo e no rodapé).
+/// Barra de status unificada do CrabMC (utilizada identicamente no topo e no rodapé).
 export component CrabStatusBar inherits Rectangle {
     in property <string> position: "bottom"; // "top" | "bottom"
     in property <int> instance-count: 0;
@@ -11,7 +11,7 @@ export component CrabStatusBar inherits Rectangle {
     in property <string> selected-instance-id: "";
     in property <string> selected-instance-playtime: "";
     in property <string> selected-instance-last-played: "";
-    in property <string> app-version: "v0.1.9";
+    in property <string> app-version: "v0.1.10";
     in property <bool> customize-layout-mode: false;
     in property <length> blur-offset-y: 0px;
     in property <length> window-width: 1000px;

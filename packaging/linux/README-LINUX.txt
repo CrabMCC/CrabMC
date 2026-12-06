@@ -1,14 +1,14 @@
-Crab Launcher — Linux x86_64 Archive
+CrabMC — Linux x86_64 Archive
 ====================================
 
 How to Run
 ----------
-1. Extract this archive to any folder (for example, ~/.local/opt/crab-launcher).
-2. Run ./crab-launcher
+1. Extract this archive to any folder (for example, ~/.local/opt/crabmc).
+2. Run ./crabmc
 
 Optional Desktop Integration
 ----------------------------
-Run ./install-desktop.sh to register Crab Launcher's .desktop launcher entry,
+Run ./install-desktop.sh to register CrabMC's .desktop launcher entry,
 AppStream metadata, and icons under ~/.local/share (no root permissions needed).
 
 Runtime Libraries
@@ -18,16 +18,16 @@ Most Linux desktop distributions already include these libraries by default:
 
 Data Storage & Manual Updates
 -----------------------------
-By default, Crab Launcher follows the XDG Base Directory specification:
+By default, CrabMC follows the XDG Base Directory specification:
 - Config: ~/.config/crab
 - Data (instances, worlds, mods, themes, runtimes): ~/.local/share/crab
 - Cache: ~/.cache/crab
 
-To update manually, simply replace the extracted Crab Launcher folder with the
+To update manually, simply replace the extracted CrabMC folder with the
 new release — all instances, accounts, and settings in your XDG directories are
 automatically preserved.
 
 Optional Portable Mode
 ----------------------
-If you create an empty file named `portable.txt` next to `crab-launcher`,
-Crab Launcher will store all data inside `./data/` next to the binary instead.
+If you create an empty file named `portable.txt` next to `crabmc`,
+CrabMC will store all data inside `./data/` next to the binary instead.

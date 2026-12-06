@@ -2,7 +2,7 @@
 set -euo pipefail
 
 VERSION="${1:?Usage: package-appimage.sh <version> [binary_path] [output_dir]}"
-BINARY_PATH="${2:-target/release/crab-launcher}"
+BINARY_PATH="${2:-target/release/crabmc}"
 OUTPUT_DIR="${3:-dist}"
 
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
@@ -32,9 +32,9 @@ mkdir -p \
     "${APPDIR}/usr/share/icons/hicolor/256x256/apps" \
     "${APPDIR}/usr/share/icons/hicolor/scalable/apps" \
     "${APPDIR}/usr/share/metainfo" \
-    "${APPDIR}/usr/share/doc/crab-launcher"
+    "${APPDIR}/usr/share/doc/crabmc"
 
-install -m 0755 "${BINARY_PATH}" "${APPDIR}/usr/bin/crab-launcher"
+install -m 0755 "${BINARY_PATH}" "${APPDIR}/usr/bin/crabmc"
 
 LEGACY_FIX_JAR="${REPO_ROOT}/assets/tweaks/legacy-fix/crab-legacy-fix.jar"
 if [[ -f "${LEGACY_FIX_JAR}" ]]; then
@@ -63,7 +63,7 @@ install -m 0644 "${REPO_ROOT}/assets/branding/logo-icon.svg" "${APPDIR}/usr/shar
 install -m 0644 "${SCRIPT_DIR}/org.crablauncher.Crab.metainfo.xml" "${APPDIR}/usr/share/metainfo/org.crablauncher.Crab.metainfo.xml"
 
 for doc in LICENSE TERMS.md PRIVACY.md THIRD_PARTY_NOTICES.md; do
-    install -m 0644 "${REPO_ROOT}/${doc}" "${APPDIR}/usr/share/doc/crab-launcher/${doc}"
+    install -m 0644 "${REPO_ROOT}/${doc}" "${APPDIR}/usr/share/doc/crabmc/${doc}"
 done
 
 cat > "${APPDIR}/AppRun" <<'EOF'
@@ -72,7 +72,7 @@ set -eu
 HERE="$(dirname "$(readlink -f "$0")")"
 export PATH="${HERE}/usr/bin:${PATH}"
 export LD_LIBRARY_PATH="${LD_LIBRARY_PATH:+${LD_LIBRARY_PATH}:}${HERE}/usr/lib"
-exec "${HERE}/usr/bin/crab-launcher" "$@"
+exec "${HERE}/usr/bin/crabmc" "$@"
 EOF
 chmod 0755 "${APPDIR}/AppRun"
 

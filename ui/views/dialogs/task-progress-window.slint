@@ -15,11 +15,11 @@ export struct DownloadTaskRow {
     bytes-text: string,
 }
 
-/// Janela única e padronizada de progresso do Crab Launcher.
+/// Janela única e padronizada de progresso do CrabMC.
 /// Compartilhada por todas as operações: instalação/reparação/inicialização de instâncias,
 /// modloaders, runtimes Java, mods, resource packs, shaders e modpacks.
 export component TaskProgressWindow inherits Window {
-    title: @tr("Please wait... — Crab Launcher");
+    title: @tr("Please wait... — CrabMC");
     always-on-top: true;
     icon: @image-url("../../../assets/branding/logo-icon.svg");
     default-font-family: Theme.font-family;

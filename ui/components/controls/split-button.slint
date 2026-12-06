@@ -1,0 +1,276 @@
+import { Theme } from "../../theme.slint";
+import { ChevronIcon } from "../icons/chevron.slint";
+import { CrabHoverOutline } from "hover-outline.slint";
+
+/// Shared Split Button component (primary action + dropdown chevron).
+/// Hovering either segment highlights the entire control and renders a single
+/// continuous `CrabHoverOutline` around the combined button while keeping click
+/// actions, pressed feedback, focus, and disabled states independent and crisp.
+export component CrabSplitButton inherits Rectangle {
+    in property <string> text;
+    in property <image> icon;
+    in property <bool> has-icon: true;
+    in property <bool> enabled: true;
+    in property <bool> align-left: false;
+    in property <bool> full-width: false;
+    in property <length> chevron-width: 28px;
+    in property <string> main-tooltip: "";
+    in property <string> dropdown-tooltip: "";
+
+    callback clicked();
+    callback dropdown-clicked(length, length, length, length); // x, y, w, h
+
+    private property <bool> any-hover: root.enabled && (main-touch.has-hover || drop-touch.has-hover);
+    private property <bool> main-tip-shown: false;
+    private property <bool> drop-tip-shown: false;
+    private property <length> main-tip-x: 0px;
+    private property <length> main-tip-y: 0px;
+    private property <length> drop-tip-x: 0px;
+    private property <length> drop-tip-y: 0px;
+
+    height: Theme.button-height;
+    preferred-width: main-layout.preferred-width + 1px + root.chevron-width;
+    min-width: main-layout.preferred-width + 1px + root.chevron-width;
+    border-radius: Theme.radius-sm;
+    border-width: 1px;
+    border-color: !root.enabled
+        ? Theme.border-subtle
+        : focus-scope.has-focus
+            ? Theme.text-on-accent
+            : Theme.accent;
+    background: !root.enabled
+        ? Theme.bg-secondary
+        : root.any-hover
+            ? Theme.accent-hover
+            : Theme.accent;
+    clip: true;
+
+    focus-scope := FocusScope {
+        enabled: root.enabled;
+        key-pressed(ev) => {
+            if (ev.text == Key.Return || ev.text == " ") {
+                root.clicked();
+                return accept;
+            }
+            if (ev.text == Key.DownArrow) {
+                root.dropdown-clicked(
+                    root.absolute-position.x,
+                    root.absolute-position.y,
+                    root.width,
+                    root.height,
+                );
+                return accept;
+            }
+            reject
+        }
+    }
+
+    Timer {
+        interval: 1000ms;
+        running: root.main-tooltip != "" && main-touch.has-hover && !main-touch.pressed && !root.main-tip-shown;
+        triggered => {
+            root.main-tip-x = main-touch.mouse-x;
+            root.main-tip-y = main-touch.mouse-y;
+            root.main-tip-shown = true;
+            main-tip.show();
+        }
+    }
+
+    Timer {
+        interval: 1000ms;
+        running: root.dropdown-tooltip != "" && drop-touch.has-hover && !drop-touch.pressed && !root.drop-tip-shown;
+        triggered => {
+            root.drop-tip-x = drop-touch.mouse-x;
+            root.drop-tip-y = drop-touch.mouse-y;
+            root.drop-tip-shown = true;
+            drop-tip.show();
+        }
+    }
+
+    HorizontalLayout {
+        width: parent.width;
+        height: parent.height;
+        spacing: 0px;
+
+        // Primary action half
+        Rectangle {
+            horizontal-stretch: 1;
+            background: !root.enabled
+                ? transparent
+                : main-touch.pressed
+                    ? Theme.accent-pressed
+                    : transparent;
+
+            main-touch := TouchArea {
+                enabled: root.enabled;
+                mouse-cursor: root.enabled ? pointer : default;
+                moved => {
+                    root.main-tip-x = self.mouse-x;
+                    root.main-tip-y = self.mouse-y;
+                }
+                clicked => {
+                    if (root.main-tip-shown) {
+                        root.main-tip-shown = false;
+                        main-tip.close();
+                    }
+                    root.clicked();
+                }
+                changed has-hover => {
+                    if (!self.has-hover && root.main-tip-shown) {
+                        root.main-tip-shown = false;
+                        main-tip.close();
+                    }
+                }
+                changed pressed => {
+                    if (self.pressed && root.main-tip-shown) {
+                        root.main-tip-shown = false;
+                        main-tip.close();
+                    }
+                }
+            }
+
+            main-layout := HorizontalLayout {
+                padding-left: Theme.space-md;
+                padding-right: Theme.space-sm;
+                spacing: 8px;
+                alignment: root.align-left ? start : center;
+
+                if root.has-icon: VerticalLayout {
+                    alignment: center;
+                    Image {
+                        source: root.icon;
+                        width: 15px;
+                        height: 15px;
+                        colorize: root.enabled ? Theme.text-on-accent : Theme.text-disabled;
+                    }
+                }
+
+                Text {
+                    text: root.text;
+                    font-size: Theme.font-md;
+                    font-weight: 600;
+                    color: root.enabled ? Theme.text-on-accent : Theme.text-disabled;
+                    vertical-alignment: center;
+                }
+            }
+        }
+
+        // Subtle inner divider
+        Rectangle {
+            width: 1px;
+            background: root.enabled ? #00000028 : Theme.border-subtle;
+        }
+
+        // Dropdown chevron half
+        Rectangle {
+            horizontal-stretch: 0;
+            width: root.chevron-width;
+            background: !root.enabled
+                ? transparent
+                : drop-touch.pressed
+                    ? Theme.accent-pressed
+                    : transparent;
+
+            drop-touch := TouchArea {
+                enabled: root.enabled;
+                mouse-cursor: root.enabled ? pointer : default;
+                moved => {
+                    root.drop-tip-x = self.mouse-x;
+                    root.drop-tip-y = self.mouse-y;
+                }
+                clicked => {
+                    if (root.drop-tip-shown) {
+                        root.drop-tip-shown = false;
+                        drop-tip.close();
+                    }
+                    root.dropdown-clicked(
+                        root.absolute-position.x,
+                        root.absolute-position.y,
+                        root.width,
+                        root.height,
+                    );
+                }
+                changed has-hover => {
+                    if (!self.has-hover && root.drop-tip-shown) {
+                        root.drop-tip-shown = false;
+                        drop-tip.close();
+                    }
+                }
+                changed pressed => {
+                    if (self.pressed && root.drop-tip-shown) {
+                        root.drop-tip-shown = false;
+                        drop-tip.close();
+                    }
+                }
+            }
+
+            VerticalLayout {
+                width: parent.width;
+                height: parent.height;
+                alignment: center;
+                HorizontalLayout {
+                    alignment: center;
+                    ChevronIcon {
+                        direction: "down";
+                        icon-size: 12px;
+                        icon-color: root.enabled ? Theme.text-on-accent : Theme.text-disabled;
+                    }
+                }
+            }
+        }
+    }
+
+    // Continuous unified hover outline around the entire Split Button
+    CrabHoverOutline {
+        active: root.any-hover;
+        radius: root.border-radius;
+    }
+
+    main-tip := PopupWindow {
+        x: min(root.main-tip-x + 12px, root.width - mtip-box.preferred-width);
+        y: root.main-tip-y + 18px;
+        close-policy: no-auto-close;
+
+        mtip-box := Rectangle {
+            border-radius: Theme.radius-sm;
+            background: Theme.bg-secondary;
+            border-width: 1px;
+            border-color: Theme.border;
+            HorizontalLayout {
+                padding-left: 8px;
+                padding-right: 8px;
+                padding-top: 4px;
+                padding-bottom: 4px;
+                Text {
+                    text: root.main-tooltip;
+                    font-size: Theme.font-xs;
+                    color: Theme.text-primary;
+                }
+            }
+        }
+    }
+
+    drop-tip := PopupWindow {
+        x: min((root.width - root.chevron-width) + root.drop-tip-x + 12px, root.width - dtip-box.preferred-width);
+        y: root.drop-tip-y + 18px;
+        close-policy: no-auto-close;
+
+        dtip-box := Rectangle {
+            border-radius: Theme.radius-sm;
+            background: Theme.bg-secondary;
+            border-width: 1px;
+            border-color: Theme.border;
+            HorizontalLayout {
+                padding-left: 8px;
+                padding-right: 8px;
+                padding-top: 4px;
+                padding-bottom: 4px;
+                Text {
+                    text: root.dropdown-tooltip;
+                    font-size: Theme.font-xs;
+                    color: Theme.text-primary;
+                }
+            }
+        }
+    }
+}

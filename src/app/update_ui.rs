@@ -298,7 +298,7 @@ impl UpdateUi {
                 dialog.set_new_version(update.version.to_string().into());
                 dialog.set_heading(localization::message("A new update is available!"));
                 dialog.set_description(localization::message(if self.package.is_some() {
-                    "A new version of Crab Launcher is ready to download and install."
+                    "A new version of CrabMC is ready to download and install."
                 } else {
                     "No matching package was found. See the release notes for installation options."
                 }));
@@ -307,7 +307,7 @@ impl UpdateUi {
             }
             Ok(None) if manual => self.show_message(
                 "You're up to date!",
-                localization::message("You already have the latest version of Crab Launcher."),
+                localization::message("You already have the latest version of CrabMC."),
                 true,
             ),
             Err(error) if manual => {
@@ -373,7 +373,7 @@ impl UpdateUi {
         self.themes
             .apply_cached_to_theme(&progress.global::<Theme>(), false);
         self.themes.inner.borrow_mut().launcher_update_progress = Some(progress.as_weak());
-        progress.set_task_title(localization::message("Downloading Crab Launcher"));
+        progress.set_task_title(localization::message("Downloading CrabMC"));
         progress.set_step_text(localization::message(
             "Downloading and verifying the update...",
         ));

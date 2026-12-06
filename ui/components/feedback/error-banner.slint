@@ -3,6 +3,7 @@ import { Theme } from "../../theme.slint";
 /// Componente padronizado para exibição de erros de importação e lançamento.
 /// Apresenta mensagem legível, detalhes técnicos copiáveis (opcionais) e botão de dispensar.
 export component CrabErrorBanner inherits Rectangle {
+    in property <string> kind: "error"; // "error" | "warning" | "info"
     in property <string> message: "";
     in property <string> details: "";
     in property <bool> show-copy: true;
@@ -16,13 +17,28 @@ export component CrabErrorBanner inherits Rectangle {
     private property <bool> active: root.message != "";
     private property <bool> has-distinct-details: root.details != "" && root.details != root.message;
     private property <string> copy-payload: root.details != "" ? root.details : root.message;
+    private property <color> fg-color: root.kind == "warning"
+        ? Theme.warning-text
+        : root.kind == "info"
+            ? Theme.accent
+            : Theme.error-text;
+    private property <color> bg-color: root.kind == "warning"
+        ? Theme.warning-bg
+        : root.kind == "info"
+            ? Theme.accent-muted
+            : Theme.error-bg;
+    private property <color> bd-color: root.kind == "warning"
+        ? Theme.warning-text.mix(Theme.border, 0.35)
+        : root.kind == "info"
+            ? Theme.accent.mix(Theme.border, 0.45)
+            : Theme.error-border;
 
     visible: root.active;
     height: root.active ? content.preferred-height : 0px;
     border-radius: Theme.radius-sm;
-    background: Theme.error-bg;
+    background: root.bg-color;
     border-width: root.active ? 1px : 0px;
-    border-color: Theme.error-border;
+    border-color: root.bd-color;
     clip: true;
 
     Timer {
@@ -34,23 +50,24 @@ export component CrabErrorBanner inherits Rectangle {
     }
 
     content := VerticalLayout {
-        padding-left: Theme.space-sm;
+        padding-left: Theme.space-md;
         padding-right: Theme.space-sm;
-        padding-top: 7px;
-        padding-bottom: 7px;
+        padding-top: 8px;
+        padding-bottom: 8px;
         spacing: 6px;
 
         HorizontalLayout {
-            spacing: 8px;
+            spacing: 10px;
             alignment: start;
 
             VerticalLayout {
-                alignment: center;
+                alignment: start;
+                padding-top: 2px;
                 Image {
-                    source: Theme.icon-x;
-                    width: 14px;
-                    height: 14px;
-                    colorize: Theme.error-text;
+                    source: root.kind == "error" ? Theme.icon-x : Theme.icon-info;
+                    width: 15px;
+                    height: 15px;
+                    colorize: root.fg-color;
                 }
             }
 
@@ -59,7 +76,7 @@ export component CrabErrorBanner inherits Rectangle {
                 font-family: Theme.font-family;
                 font-size: Theme.font-xs;
                 font-weight: 500;
-                color: Theme.error-text;
+                color: root.fg-color;
                 horizontal-stretch: 1;
                 vertical-alignment: center;
                 wrap: word-wrap;
@@ -75,7 +92,7 @@ export component CrabErrorBanner inherits Rectangle {
                     border-radius: Theme.radius-sm;
                     background: toggle-ta.has-hover ? Theme.bg-interactive-hover : transparent;
                     border-width: 1px;
-                    border-color: Theme.error-border;
+                    border-color: root.bd-color;
 
                     toggle-ta := TouchArea {
                         mouse-cursor: pointer;
@@ -87,7 +104,7 @@ export component CrabErrorBanner inherits Rectangle {
                         font-family: Theme.font-family;
                         font-size: Theme.font-xs;
                         font-weight: 500;
-                        color: Theme.error-text;
+                        color: root.fg-color;
                         horizontal-alignment: center;
                         vertical-alignment: center;
                     }
@@ -99,7 +116,7 @@ export component CrabErrorBanner inherits Rectangle {
                     border-radius: Theme.radius-sm;
                     background: copy-ta.has-hover ? Theme.bg-interactive-hover : transparent;
                     border-width: 1px;
-                    border-color: Theme.error-border;
+                    border-color: root.bd-color;
 
                     copy-ta := TouchArea {
                         mouse-cursor: pointer;
@@ -121,7 +138,7 @@ export component CrabErrorBanner inherits Rectangle {
                                 source: root.copied ? Theme.icon-check : Theme.icon-copy;
                                 width: 11px;
                                 height: 11px;
-                                colorize: root.copied ? Theme.success : Theme.error-text;
+                                colorize: root.copied ? Theme.success : root.fg-color;
                             }
                         }
 
@@ -130,7 +147,7 @@ export component CrabErrorBanner inherits Rectangle {
                             font-family: Theme.font-family;
                             font-size: Theme.font-xs;
                             font-weight: 500;
-                            color: root.copied ? Theme.success : Theme.error-text;
+                            color: root.copied ? Theme.success : root.fg-color;
                             vertical-alignment: center;
                         }
                     }
@@ -156,7 +173,7 @@ export component CrabErrorBanner inherits Rectangle {
                         width: 11px;
                         height: 11px;
                         source: Theme.icon-x;
-                        colorize: Theme.error-text;
+                        colorize: root.fg-color;
                     }
                 }
             }
