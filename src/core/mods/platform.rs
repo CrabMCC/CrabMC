@@ -11,9 +11,9 @@ use tokio_util::sync::CancellationToken;
 pub const MODRINTH_API_BASE: &str = "https://api.modrinth.com/v2";
 pub const CURSEFORGE_API_BASE: &str = "https://api.curseforge.com/v1";
 pub const CRAB_USER_AGENT: &str = concat!(
-    "CrabLauncher/",
+    "CrabMC/",
     env!("CARGO_PKG_VERSION"),
-    " (https://crablauncher.org)"
+    " (https://github.com/CrabMCC/CrabMC)"
 );
 
 /// Tipo de conteúdo gerenciado pelo downloader unificado (Mods, Resource Packs, Shaders).

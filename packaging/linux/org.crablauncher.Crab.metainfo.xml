@@ -15,8 +15,8 @@
     </p>
   </description>
   <launchable type="desktop-id">org.crablauncher.Crab.desktop</launchable>
-  <url type="homepage">https://github.com/vegecederi/crablauncher</url>
-  <url type="bugtracker">https://github.com/vegecederi/crablauncher/issues</url>
+  <url type="homepage">https://github.com/CrabMCC/CrabMC</url>
+  <url type="bugtracker">https://github.com/CrabMCC/CrabMC/issues</url>
   <categories>
     <category>Game</category>
   </categories>

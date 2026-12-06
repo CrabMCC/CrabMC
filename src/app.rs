@@ -3001,7 +3001,7 @@ fn wire_launcher_about(main: &MainWindow, themes: &ThemeBroadcaster, rt: &Handle
     let open_github = move || {
         let parent = parent.clone();
         rt.spawn_blocking(move || {
-            if let Err(error) = open::that("https://github.com/vegecederi/crablauncher") {
+            if let Err(error) = open::that("https://github.com/CrabMCC/CrabMC") {
                 tracing::warn!("Could not open CrabMC's repository: {error}");
                 set_status(&parent, "Could not open the GitHub repository.");
             }

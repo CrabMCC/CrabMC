@@ -3,7 +3,7 @@ CrabMC — Portable Edition (Windows x64)
 
 How to Run
 ----------
-1. Extract this entire archive to any writable folder (for example, C:\Games\CrabLauncher).
+1. Extract this entire archive to any writable folder (for example, C:\Games\CrabMC).
 2. Run crabmc.exe.
 
 Portable Data Storage

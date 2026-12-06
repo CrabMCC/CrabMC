@@ -1,6 +1,6 @@
-# Contributing to Crab Launcher
+# Contributing to CrabMC
 
-Thank you for your interest in contributing to **Crab Launcher**!
+Thank you for your interest in contributing to **CrabMC**!
 
 ## Getting Started
 
@@ -13,8 +13,8 @@ Thank you for your interest in contributing to **Crab Launcher**!
 ### Building Locally
 
 ```bash
-git clone https://github.com/vegecederi/crablauncher.git
-cd crablauncher
+git clone https://github.com/CrabMCC/CrabMC.git
+cd CrabMC
 cargo check
 cargo run
 ```

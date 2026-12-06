@@ -11,9 +11,8 @@ use std::time::{Duration, Instant};
 use tokio::io::AsyncWriteExt;
 use tokio_util::sync::CancellationToken;
 
-const REPOSITORY: &str = "vegecederi/CrabLauncher";
-const RELEASE_ASSETS_PREFIX_LOWER: &str =
-    "https://github.com/vegecederi/crablauncher/releases/download/";
+const REPOSITORY: &str = "CrabMCC/CrabMC";
+const RELEASE_ASSETS_PREFIX_LOWER: &str = "https://github.com/crabmcc/crabmc/releases/download/";
 
 #[derive(Debug, thiserror::Error)]
 pub enum UpdateError {
@@ -76,10 +75,7 @@ pub struct Package {
 fn request(client: &Client, url: &str) -> reqwest::RequestBuilder {
     client
         .get(url)
-        .header(
-            "User-Agent",
-            concat!("CrabLauncher/", env!("CARGO_PKG_VERSION")),
-        )
+        .header("User-Agent", concat!("CrabMC/", env!("CARGO_PKG_VERSION")))
         .timeout(Duration::from_secs(300))
 }
 
@@ -768,19 +764,19 @@ mod tests {
     #[test]
     fn trusted_release_asset_url_accepts_mixed_case_repo_and_rejects_untrusted_urls() {
         assert!(is_trusted_release_asset_url(
-            "https://github.com/vegecederi/CrabLauncher/releases/download/v0.1.3/Crab-0.1.3-windows-x64-setup.exe"
+            "https://github.com/CrabMCC/CrabMC/releases/download/v0.1.10/Crab-0.1.10-windows-x64-setup.exe"
         ));
         assert!(is_trusted_release_asset_url(
-            "https://github.com/vegecederi/crablauncher/releases/download/v0.1.3/Crab-0.1.3-linux-x64.AppImage"
+            "https://github.com/crabmcc/crabmc/releases/download/v0.1.10/Crab-0.1.10-linux-x64.AppImage"
         ));
         assert!(!is_trusted_release_asset_url(
-            "http://github.com/vegecederi/CrabLauncher/releases/download/v0.1.3/Crab-0.1.3-linux-x64.AppImage"
+            "http://github.com/CrabMCC/CrabMC/releases/download/v0.1.10/Crab-0.1.10-linux-x64.AppImage"
         ));
         assert!(!is_trusted_release_asset_url(
-            "https://evil.example/vegecederi/CrabLauncher/releases/download/v0.1.3/payload.exe"
+            "https://evil.example/CrabMCC/CrabMC/releases/download/v0.1.10/payload.exe"
         ));
         assert!(!is_trusted_release_asset_url(
-            "https://github.com/vegecederi/CrabLauncher/releases/download/../other/file"
+            "https://github.com/CrabMCC/CrabMC/releases/download/../other/file"
         ));
     }
 }
