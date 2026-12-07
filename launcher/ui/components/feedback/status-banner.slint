@@ -1,0 +1,138 @@
+import { Theme } from "../../theme.slint";
+
+/// Componente unificado de feedback no rodapé das janelas de Settings (Success, Error, Warning, Info).
+/// Mantém altura estável sem deslocar os botões do rodapé, oferece botão para dispensar e
+/// botão discreto para copiar mensagens de erro.
+export component CrabStatusBanner inherits Rectangle {
+    in property <string> text: "";
+    in property <bool> is-error: false;
+    in property <string> kind: root.is-error ? "error" : "success"; // "success" | "warning" | "info" | "error"
+    in property <duration> auto-hide-after: 4000ms;
+    in property <bool> copyable-on-error: true;
+
+    callback dismissed();
+    callback copy-clicked(string);
+
+    private property <bool> active: root.text != "";
+    private property <bool> effective-error: root.kind == "error" || root.is-error;
+    private property <bool> effective-warning: !root.effective-error && root.kind == "warning";
+    private property <bool> effective-info: !root.effective-error && !root.effective-warning && root.kind == "info";
+
+    opacity: root.active ? 1.0 : 0.0;
+    visible: root.active || self.opacity > 0.01;
+    height: root.active ? 28px : 0px;
+    border-radius: Theme.radius-sm;
+    background: root.effective-error
+        ? Theme.error-bg
+        : root.effective-warning
+            ? Theme.warning-bg
+            : root.effective-info
+                ? Theme.accent-muted
+                : Theme.success.mix(Theme.bg-secondary, 0.16);
+    border-width: root.active ? 1px : 0px;
+    border-color: root.effective-error
+        ? Theme.error-border
+        : root.effective-warning
+            ? Theme.warning-text.mix(Theme.border, 0.45)
+            : root.effective-info
+                ? Theme.accent
+                : Theme.success.mix(Theme.border, 0.45);
+    clip: true;
+
+    animate opacity {
+        duration: Theme.disable-special-effects ? 0ms : 180ms;
+        easing: ease-out;
+    }
+
+    Timer {
+        interval: root.auto-hide-after;
+        running: root.active && !root.effective-error && !root.effective-warning;
+        triggered => {
+            root.dismissed();
+        }
+    }
+
+    status-row := HorizontalLayout {
+        padding-left: 8px;
+        padding-right: 4px;
+        spacing: 6px;
+
+        VerticalLayout {
+            alignment: center;
+            Image {
+                source: root.effective-error
+                    ? Theme.icon-x
+                    : (root.effective-warning || root.effective-info)
+                        ? Theme.icon-info
+                        : Theme.icon-check;
+                width: 13px;
+                height: 13px;
+                colorize: root.effective-error
+                    ? Theme.error-text
+                    : root.effective-warning
+                        ? Theme.warning-text
+                        : root.effective-info
+                            ? Theme.accent
+                            : Theme.success;
+            }
+        }
+
+        Text {
+            text: root.text;
+            font-size: Theme.font-xs;
+            font-weight: Theme.font-weight;
+            color: root.effective-error
+                ? Theme.error-text
+                : root.effective-warning
+                    ? Theme.warning-text
+                    : Theme.text-primary;
+            horizontal-stretch: 1;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+
+        if root.effective-error && root.copyable-on-error: Rectangle {
+            width: 20px;
+            height: 20px;
+            y: (parent.height - self.height) / 2;
+            border-radius: 3px;
+            background: copy-touch.has-hover ? Theme.bg-interactive-hover : transparent;
+
+            copy-touch := TouchArea {
+                mouse-cursor: pointer;
+                clicked => { root.copy-clicked(root.text); }
+            }
+
+            Image {
+                x: 4px;
+                y: 4px;
+                width: 12px;
+                height: 12px;
+                source: Theme.icon-copy;
+                colorize: copy-touch.has-hover ? Theme.text-primary : Theme.text-secondary;
+            }
+        }
+
+        Rectangle {
+            width: 20px;
+            height: 20px;
+            y: (parent.height - self.height) / 2;
+            border-radius: 3px;
+            background: close-touch.has-hover ? Theme.bg-interactive-hover : transparent;
+
+            close-touch := TouchArea {
+                mouse-cursor: pointer;
+                clicked => { root.dismissed(); }
+            }
+
+            Image {
+                x: 5px;
+                y: 5px;
+                width: 10px;
+                height: 10px;
+                source: Theme.icon-x;
+                colorize: close-touch.has-hover ? Theme.text-primary : Theme.text-secondary;
+            }
+        }
+    }
+}

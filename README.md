@@ -1,12 +1,18 @@
 <div align="center">
-  <img src="assets/branding/logo-full.svg" alt="CrabMC" width="320" />
+  <a href="#crabmc">
+    <picture>
+      <source media="(prefers-color-scheme: light)" srcset="assets/branding/logos/logo-full-dark.svg" />
+      <source media="(prefers-color-scheme: dark)" srcset="assets/branding/logos/logo-full.svg" />
+      <img src="assets/branding/logos/logo-full.svg" alt="CrabMC" width="320" />
+    </picture>
+  </a>
 </div>
 
 <br />
 
 CrabMC is a custom launcher for Minecraft: Java Edition built with Rust and Slint that focuses on speed, reliability, and simplicity.
 
-It provides isolated instance management, built-in modloader installers (Fabric, Forge, NeoForge, Quilt, LiteLoader), integrated Modrinth and CurseForge support, managed Java runtimes, custom themes, and native Windows & Linux performance.
+It provides isolated instance management, built-in modloader installers (Fabric, Forge, NeoForge, Quilt, LiteLoader), integrated Modrinth, CurseForge, FTB, and Technic support, managed Java runtimes, custom themes, and native Windows & Linux performance.
 
 ## Installation
 

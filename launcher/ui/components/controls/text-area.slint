@@ -1,0 +1,225 @@
+import { Theme } from "../../theme.slint";
+import { TextInputContextMenu } from "../navigation/text-input-context-menu.slint";
+
+/// Editor multilinha temático do CrabMC (substitui `std-widgets.slint::TextEdit`).
+/// Respeita integralmente as cores semânticas do tema ativo (texto, fundo, seleção,
+/// placeholder, bordas e estados desabilitado/somente leitura), com suporte a quebra
+/// automática de linha, seleção/cópia e menu de contexto reutilizável.
+export component CrabTextArea inherits Rectangle {
+    in-out property <string> text;
+    in property <string> placeholder: "";
+    in property <bool> enabled: true;
+    in property <bool> read-only: false;
+    in property <bool> monospace: false;
+    in property <length> font-size: Theme.font-sm;
+    out property <bool> input-focused: input.has-focus;
+
+    private property <string> undo-snapshot: "";
+    private property <bool> has-undo: false;
+    private property <string> redo-snapshot: "";
+    private property <bool> has-redo: false;
+    private property <string> last-known-text: "";
+    private property <length> ctx-x: 0px;
+    private property <length> ctx-y: 0px;
+
+    callback edited(string);
+
+    public function focus-input() {
+        input.focus();
+    }
+
+    public function select-all() {
+        input.focus();
+        input.select-all();
+    }
+
+    public function copy-all() {
+        input.focus();
+        input.select-all();
+        input.copy();
+    }
+
+    changed input-focused => {
+        if (root.input-focused && !root.has-undo && !root.has-redo) {
+            root.last-known-text = root.text;
+        }
+    }
+
+    border-radius: Theme.radius-sm;
+    border-width: 1px;
+    background: !root.enabled
+        ? Theme.bg-secondary
+        : root.read-only
+            ? Theme.bg-secondary
+            : Theme.bg-primary;
+    border-color: !root.enabled
+        ? Theme.border-subtle
+        : input.has-focus
+            ? Theme.accent
+            : Theme.border;
+    clip: true;
+
+    scroll := Flickable {
+        x: Theme.space-sm;
+        y: Theme.space-xs + 2px;
+        width: max(0px, parent.width - 2 * Theme.space-sm);
+        height: max(0px, parent.height - 2 * (Theme.space-xs + 2px));
+        content-width: self.width;
+        content-height: max(self.height, input.preferred-height + 8px);
+        interactive: self.content-height > self.height;
+
+        if root.text == "" && root.placeholder != "": Text {
+            x: 0px;
+            y: 2px;
+            width: parent.width;
+            text: root.placeholder;
+            font-family: root.monospace ? Theme.console-font-family : Theme.font-family;
+            font-size: root.font-size;
+            color: !root.enabled ? Theme.text-disabled : Theme.text-secondary;
+            wrap: word-wrap;
+        }
+
+        TouchArea {
+            width: scroll.content-width;
+            height: scroll.content-height;
+            mouse-cursor: root.enabled ? MouseCursor.text : MouseCursor.default;
+            clicked => {
+                if (root.enabled) {
+                    input.focus();
+                }
+            }
+            pointer-event(ev) => {
+                if (ev.kind == PointerEventKind.down && ev.button == PointerEventButton.right) {
+                    if (!input.has-focus && root.enabled) {
+                        input.focus();
+                    }
+                    root.ctx-x = self.absolute-position.x - root.absolute-position.x + self.mouse-x + 2px;
+                    root.ctx-y = self.absolute-position.y - root.absolute-position.y + self.mouse-y + 2px;
+                    ctx-menu.show();
+                }
+            }
+        }
+
+        FocusScope {
+            width: scroll.content-width;
+            height: scroll.content-height;
+            focus-on-click: false;
+            focus-on-tab-navigation: false;
+            key-pressed(ev) => {
+                if (ev.text == Key.Escape && ctx-menu.is-open) {
+                    ctx-menu.close();
+                    return accept;
+                }
+                reject
+            }
+
+            input := TextInput {
+                x: 0px;
+                y: 2px;
+                width: parent.width;
+                height: max(scroll.height - 4px, self.preferred-height);
+                text <=> root.text;
+                enabled: root.enabled;
+                read-only: root.read-only;
+                single-line: false;
+                wrap: word-wrap;
+                font-family: root.monospace ? Theme.console-font-family : Theme.font-family;
+                font-size: root.font-size;
+                color: !root.enabled
+                    ? Theme.text-disabled
+                    : Theme.text-primary;
+                selection-background-color: Theme.accent;
+                selection-foreground-color: Theme.text-on-accent;
+
+                edited => {
+                    if (self.text != root.last-known-text) {
+                        root.undo-snapshot = root.last-known-text;
+                        root.has-undo = true;
+                        root.has-redo = false;
+                        root.last-known-text = self.text;
+                    }
+                    root.edited(self.text);
+                }
+            }
+        }
+    }
+
+    ctx-menu := TextInputContextMenu {
+        x: root.ctx-x;
+        y: root.ctx-y;
+        can-undo: root.enabled && !root.read-only && root.has-undo;
+        can-redo: root.enabled && !root.read-only && root.has-redo;
+        can-cut: root.enabled && !root.read-only && root.text != "";
+        can-copy: root.text != "";
+        can-paste: root.enabled && !root.read-only;
+        can-delete: root.enabled && !root.read-only && root.text != "";
+        can-select-all: root.text != "";
+
+        undo-clicked => {
+            if (root.has-undo && root.enabled && !root.read-only) {
+                let current = root.text;
+                root.redo-snapshot = current;
+                root.has-redo = true;
+                root.text = root.undo-snapshot;
+                root.last-known-text = root.text;
+                root.has-undo = false;
+                root.edited(root.text);
+            }
+        }
+        redo-clicked => {
+            if (root.has-redo && root.enabled && !root.read-only) {
+                let current = root.text;
+                root.undo-snapshot = current;
+                root.has-undo = true;
+                root.text = root.redo-snapshot;
+                root.last-known-text = root.text;
+                root.has-redo = false;
+                root.edited(root.text);
+            }
+        }
+        cut-clicked => {
+            if (root.enabled && !root.read-only) {
+                let before = root.text;
+                input.cut();
+                if (root.text != before) {
+                    root.undo-snapshot = before;
+                    root.has-undo = true;
+                    root.has-redo = false;
+                    root.last-known-text = root.text;
+                    root.edited(root.text);
+                }
+            }
+        }
+        copy-clicked => {
+            input.copy();
+        }
+        paste-clicked => {
+            if (root.enabled && !root.read-only) {
+                let before = root.text;
+                input.paste();
+                if (root.text != before) {
+                    root.undo-snapshot = before;
+                    root.has-undo = true;
+                    root.has-redo = false;
+                    root.last-known-text = root.text;
+                    root.edited(root.text);
+                }
+            }
+        }
+        delete-clicked => {
+            if (root.enabled && !root.read-only && root.text != "") {
+                let before = root.text;
+                root.undo-snapshot = before;
+                root.has-undo = true;
+                root.has-redo = false;
+                root.text = "";
+                root.last-known-text = "";
+                root.edited("");
+            }
+        }
+        select-all-clicked => {
+            input.focus();
+            input.select-all();
+        }
+    }
+}

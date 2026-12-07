@@ -59,7 +59,7 @@ install -m 0644 "${SCRIPT_DIR}/org.crablauncher.Crab.desktop" "${APPDIR}/org.cra
 install -m 0644 "${SCRIPT_DIR}/org.crablauncher.Crab.png" "${APPDIR}/usr/share/icons/hicolor/256x256/apps/org.crablauncher.Crab.png"
 install -m 0644 "${SCRIPT_DIR}/org.crablauncher.Crab.png" "${APPDIR}/org.crablauncher.Crab.png"
 ln -sf "org.crablauncher.Crab.png" "${APPDIR}/.DirIcon"
-install -m 0644 "${REPO_ROOT}/assets/branding/logo-icon.svg" "${APPDIR}/usr/share/icons/hicolor/scalable/apps/org.crablauncher.Crab.svg"
+install -m 0644 "${REPO_ROOT}/assets/branding/app-icons/logo-icon.svg" "${APPDIR}/usr/share/icons/hicolor/scalable/apps/org.crablauncher.Crab.svg"
 install -m 0644 "${SCRIPT_DIR}/org.crablauncher.Crab.metainfo.xml" "${APPDIR}/usr/share/metainfo/org.crablauncher.Crab.metainfo.xml"
 
 for doc in LICENSE TERMS.md PRIVACY.md THIRD_PARTY_NOTICES.md; do

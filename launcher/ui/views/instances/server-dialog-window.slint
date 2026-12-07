@@ -1,0 +1,98 @@
+import { Theme } from "../../theme.slint";
+import { CrabButton } from "../../components/controls/button.slint";
+import { CrabTextInput } from "../../components/controls/input.slint";
+import { DialogLayout, DialogContent, DialogFooter } from "../../components/layout/dialog-layout.slint";
+
+/// Janela nativa para adicionar ou editar um servidor na aba Servers.
+export component ServerDialogWindow inherits Window {
+    title: @tr("Add Server — CrabMC");
+    icon: @image-url("../../../../assets/branding/app-icons/logo-icon.svg");
+    default-font-family: Theme.font-family;
+    default-font-weight: Theme.font-weight;
+    preferred-width: 400px;
+    preferred-height: 226px;
+    min-width: 350px;
+    min-height: 214px;
+    background: Theme.bg-primary;
+
+    in-out property <string> server-name: "";
+    in-out property <string> server-address: "";
+    in-out property <string> error-message: "";
+
+    callback confirmed(string, string); // (name, address)
+    callback cancelled();
+
+    public function focus-name() {
+        name-field.focus-and-select-all();
+    }
+
+    FocusScope {
+        width: parent.width;
+        height: parent.height;
+        key-pressed(ev) => {
+            if (ev.text == Key.Escape) {
+                root.cancelled();
+                return accept;
+            }
+            reject
+        }
+
+        DialogLayout {
+            heading: @tr("Add Server");
+            subtitle: @tr("Add a multiplayer server to servers.dat.");
+
+            DialogContent {
+                content-padding: Theme.space-lg;
+                content-spacing: Theme.space-sm;
+
+                name-field := CrabTextInput {
+                    text <=> root.server-name;
+                    placeholder: @tr("Server Name");
+                    accepted => {
+                        if (root.server-name != "" && root.server-address != "") {
+                            root.confirmed(root.server-name, root.server-address);
+                        }
+                    }
+                }
+
+                CrabTextInput {
+                    text <=> root.server-address;
+                    placeholder: @tr("Server Address (e.g. play.example.net)");
+                    accepted => {
+                        if (root.server-name != "" && root.server-address != "") {
+                            root.confirmed(root.server-name, root.server-address);
+                        }
+                    }
+                }
+
+                if root.error-message != "": Text {
+                    text: root.error-message;
+                    font-size: Theme.font-xs;
+                    color: Theme.error-text;
+                    overflow: elide;
+                }
+            }
+
+            DialogFooter {
+                Rectangle { horizontal-stretch: 1; }
+
+                CrabButton {
+                    text: @tr("Cancel");
+                    icon: Theme.icon-x;
+                    has-icon: true;
+                    variant: "secondary";
+                    clicked => { root.cancelled(); }
+                }
+
+                CrabButton {
+                    text: @tr("Add Server");
+                    icon: Theme.icon-check;
+                    has-icon: true;
+                    variant: "primary";
+                    enabled: root.server-name != "" && root.server-address != "";
+                    clicked => { root.confirmed(root.server-name, root.server-address); }
+                }
+            }
+        }
+    }
+}

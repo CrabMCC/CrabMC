@@ -25,9 +25,9 @@
   </provides>
   <content_rating type="oars-1.1" />
   <releases>
-    <release version="0.1.10" date="2026-12-05" type="development">
+    <release version="0.1.10" date="2026-12-07" type="stable">
       <description>
-        <p>CurseForge release API key wiring, redesigned warnings/errors/empty states, Run Setup Again fix with cancel rollback, and elimination of recurring window cold starts after inactivity.</p>
+        <p>Official rebrand to CrabMC, FTB and Technic modpack support, native instance shortcuts, native OS Minecraft window customization, Global Settings Proxy/Tools/Services, Instance Notes, live Server List Ping, News Toolbar, granular visual effects, and resizable panels.</p>
       </description>
     </release>
     <release version="0.1.9" date="2026-12-05" type="development">

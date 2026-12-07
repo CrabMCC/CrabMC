@@ -1,0 +1,343 @@
+import { Strings } from "../../strings.slint";
+import { ListView } from "std-widgets.slint";
+import { Theme } from "../../theme.slint";
+import { DialogLayout, DialogContent, DialogFooter } from "../../components/layout/dialog-layout.slint";
+import { CrabPanelState } from "../../components/feedback/panel-state.slint";
+import { CrabButton } from "../../components/controls/button.slint";
+import { CrabTextInput } from "../../components/controls/input.slint";
+import { CrabCheckbox } from "../../components/controls/checkbox.slint";
+import { NavigationItem } from "../../components/navigation/navigation-item.slint";
+
+export struct LoaderVersionItem {
+    index: int,
+    version: string,
+    release-type: string,
+    status: string,
+    recommended: bool,
+}
+
+/// Janela independente "Install Loader — {instance_name}" para Fabric, Forge e NeoForge.
+export component InstallLoaderWindow inherits Window {
+    title: @tr("Install Loader — ") + root.instance-name;
+    icon: @image-url("../../../../assets/branding/app-icons/logo-icon.svg");
+    default-font-family: Theme.font-family;
+    default-font-weight: Theme.font-weight;
+    preferred-width: 760px;
+    preferred-height: 500px;
+    min-width: 680px;
+    min-height: 440px;
+    background: Theme.bg-primary;
+
+    in property <string> instance-id: "";
+    in property <string> instance-name: "";
+    in property <string> minecraft-version: "";
+
+    // 0=Fabric, 1=Forge, 2=NeoForge
+    in-out property <int> selected-loader: 0;
+    in property <[LoaderVersionItem]> versions: [];
+    in-out property <int> selected-version-index: -1;
+    in-out property <string> search-query: "";
+    in-out property <bool> show-experimental: false;
+    in-out property <bool> recommended-only: false;
+
+    in property <bool> is-loading: false;
+    in property <bool> is-installing: false;
+    in property <string> status-message: "";
+    in property <string> error-message: "";
+
+    callback loader-changed(int);
+    callback filters-changed();
+    callback refresh-clicked();
+    callback install-clicked(int);
+    callback cancel-clicked();
+
+    DialogLayout {
+        DialogContent {
+            content-padding: 0px;
+            content-spacing: 0px;
+
+            HorizontalLayout {
+                vertical-stretch: 1;
+                min-height: 0px;
+
+            // Painel esquerdo: Loaders disponíveis
+            Rectangle {
+                width: 164px;
+                background: Theme.bg-secondary;
+
+                Rectangle {
+                    x: parent.width - 1px;
+                    width: 1px;
+                    height: parent.height;
+                    background: Theme.border;
+                }
+
+                VerticalLayout {
+                    padding: Theme.space-sm;
+                    spacing: Theme.space-xs;
+
+                    Text {
+                        text: "Modloaders";
+                        font-size: Theme.font-xs;
+                        font-weight: 600;
+                        color: Theme.text-secondary;
+                    }
+
+                    NavigationItem {
+                        label: "Fabric";
+                        icon: @image-url("../../../../assets/icons/modloaders/fabric.png");
+                        preserve-icon-colors: true;
+                        selected: root.selected-loader == 0;
+                        clicked => {
+                            root.selected-loader = 0;
+                            root.loader-changed(0);
+                        }
+                    }
+
+                    NavigationItem {
+                        label: "Forge";
+                        icon: @image-url("../../../../assets/icons/modloaders/forge.jpg");
+                        preserve-icon-colors: true;
+                        selected: root.selected-loader == 1;
+                        clicked => {
+                            root.selected-loader = 1;
+                            root.loader-changed(1);
+                        }
+                    }
+
+                    NavigationItem {
+                        label: "NeoForge";
+                        icon: @image-url("../../../../assets/icons/modloaders/neoforge.png");
+                        preserve-icon-colors: true;
+                        selected: root.selected-loader == 2;
+                        clicked => {
+                            root.selected-loader = 2;
+                            root.loader-changed(2);
+                        }
+                    }
+
+                    NavigationItem {
+                        label: "Quilt";
+                        icon: @image-url("../../../../assets/icons/modloaders/quilt.png");
+                        preserve-icon-colors: true;
+                        selected: root.selected-loader == 3;
+                        clicked => {
+                            root.selected-loader = 3;
+                            root.loader-changed(3);
+                        }
+                    }
+
+                    NavigationItem {
+                        label: "LiteLoader";
+                        icon: @image-url("../../../../assets/icons/modloaders/liteloader.png");
+                        preserve-icon-colors: true;
+                        selected: root.selected-loader == 4;
+                        clicked => {
+                            root.selected-loader = 4;
+                            root.loader-changed(4);
+                        }
+                    }
+
+                    Rectangle { vertical-stretch: 1; }
+                }
+            }
+
+            // Painel central: versões compatíveis
+            Rectangle {
+                horizontal-stretch: 1;
+                background: Theme.bg-primary;
+
+                VerticalLayout {
+                    padding: Theme.space-md;
+                    spacing: Theme.space-sm;
+
+                    HorizontalLayout {
+                        spacing: Theme.space-sm;
+
+                        CrabTextInput {
+                            horizontal-stretch: 1;
+                            text <=> root.search-query;
+                            placeholder: @tr("Search loader versions for Minecraft ") + root.minecraft-version + "...";
+                            leading-icon: Theme.icon-search;
+                            has-leading-icon: true;
+                            edited => { root.filters-changed(); }
+                        }
+
+                        VerticalLayout {
+                            alignment: center;
+                            CrabCheckbox {
+                                label: @tr("Recommended");
+                                checked <=> root.recommended-only;
+                                toggled => { root.filters-changed(); }
+                            }
+                        }
+
+                        VerticalLayout {
+                            alignment: center;
+                            CrabCheckbox {
+                                label: @tr("Show Experimental");
+                                checked <=> root.show-experimental;
+                                toggled => { root.filters-changed(); }
+                            }
+                        }
+                    }
+
+                    Rectangle {
+                        vertical-stretch: 1;
+                        border-radius: Theme.radius-sm;
+                        background: Theme.bg-secondary;
+                        border-width: 1px;
+                        border-color: Theme.border;
+                        clip: true;
+
+                        VerticalLayout {
+                            Rectangle {
+                                height: 26px;
+                                background: Theme.bg-interactive;
+
+                                HorizontalLayout {
+                                    padding-left: Theme.space-md;
+                                    padding-right: Theme.space-md;
+                                    spacing: Theme.space-sm;
+
+                                    Text { text: @tr("Version"); font-size: Theme.font-xs; font-weight: 600; color: Theme.text-secondary; horizontal-stretch: 2; vertical-alignment: center; }
+                                    Text { text: @tr("Release Type"); font-size: Theme.font-xs; font-weight: 600; color: Theme.text-secondary; width: 100px; vertical-alignment: center; }
+                                    Text { text: "Status"; font-size: Theme.font-xs; font-weight: 600; color: Theme.text-secondary; width: 110px; horizontal-alignment: right; vertical-alignment: center; }
+                                }
+                            }
+
+                            if root.is-loading: CrabPanelState {
+                                vertical-stretch: 1;
+                                title: @tr("Fetching compatible versions...");
+                                loading: true;
+                            }
+
+                            if !root.is-loading && root.versions.length == 0: Rectangle {
+                                vertical-stretch: 1;
+                                Text {
+                                    text: root.error-message != ""
+                                        ? root.error-message
+                                        : @tr("No compatible versions found for Minecraft ") + root.minecraft-version + ".";
+                                    font-size: Theme.font-sm;
+                                    color: root.error-message != "" ? Theme.error-text : Theme.text-secondary;
+                                    horizontal-alignment: center;
+                                    vertical-alignment: center;
+                                    wrap: word-wrap;
+                                }
+                            }
+
+                            if !root.is-loading && root.versions.length > 0: ListView {
+                                vertical-stretch: 1;
+
+                                for ver in root.versions: Rectangle {
+                                    height: 30px;
+                                    background: ver.index == root.selected-version-index
+                                        ? Theme.accent-muted
+                                        : v-touch.has-hover ? Theme.bg-interactive : transparent;
+
+                                    v-touch := TouchArea {
+                                        mouse-cursor: pointer;
+                                        clicked => { root.selected-version-index = ver.index; }
+                                    }
+
+                                    HorizontalLayout {
+                                        padding-left: Theme.space-md;
+                                        padding-right: Theme.space-md;
+                                        spacing: Theme.space-sm;
+
+                                        Text {
+                                            text: ver.version;
+                                            font-size: Theme.font-md;
+                                            font-weight: ver.index == root.selected-version-index ? 600 : 400;
+                                            color: ver.index == root.selected-version-index ? Theme.accent : Theme.text-primary;
+                                            horizontal-stretch: 2;
+                                            vertical-alignment: center;
+                                            overflow: elide;
+                                        }
+                                        Text {
+                                            text: Strings.status(ver.release-type);
+                                            font-size: Theme.font-xs;
+                                            color: Theme.text-secondary;
+                                            width: 100px;
+                                            vertical-alignment: center;
+                                        }
+                                        HorizontalLayout {
+                                            width: 120px;
+                                            spacing: 4px;
+                                            alignment: end;
+
+                                            if ver.recommended: VerticalLayout {
+                                                alignment: center;
+                                                Image {
+                                                    source: Theme.icon-star;
+                                                    width: 13px;
+                                                    height: 13px;
+                                                    colorize: Theme.accent;
+                                                }
+                                            }
+
+                                            Text {
+                                                text: Strings.status(ver.status);
+                                                font-size: Theme.font-xs;
+                                                font-weight: ver.recommended ? 600 : 400;
+                                                color: ver.recommended ? Theme.accent : Theme.text-secondary;
+                                                horizontal-alignment: right;
+                                                vertical-alignment: center;
+                                            }
+                                        }
+                                    }
+
+                                    Rectangle {
+                                        y: parent.height - 1px;
+                                        height: 1px;
+                                        width: parent.width;
+                                        background: Theme.border-subtle;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            }
+        }
+
+        // Rodapé padronizado
+        DialogFooter {
+            CrabButton {
+                text: @tr("Refresh");
+                icon: Theme.icon-refresh;
+                has-icon: true;
+                variant: "secondary";
+                enabled: !root.is-loading && !root.is-installing;
+                clicked => { root.refresh-clicked(); }
+            }
+
+            Text {
+                text: root.status-message;
+                font-size: Theme.font-xs;
+                color: Theme.text-secondary;
+                horizontal-stretch: 1;
+                vertical-alignment: center;
+                overflow: elide;
+            }
+
+            CrabButton {
+                text: @tr("Cancel");
+                icon: Theme.icon-x;
+                has-icon: true;
+                variant: "secondary";
+                clicked => { root.cancel-clicked(); }
+            }
+
+            CrabButton {
+                text: root.is-installing ? @tr("Installing...") : @tr("Install");
+                icon: Theme.icon-download;
+                has-icon: true;
+                variant: "primary";
+                enabled: root.selected-version-index >= 0 && !root.is-loading && !root.is-installing;
+                clicked => { root.install-clicked(root.selected-version-index); }
+            }
+        }
+    }
+}

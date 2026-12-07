@@ -45,7 +45,7 @@ if [[ -f "${LOCAL_SKINS_JAR}" ]]; then
 fi
 install -m 0644 "${SCRIPT_DIR}/org.crablauncher.Crab.desktop" "${PKG_DIR}/share/applications/org.crablauncher.Crab.desktop"
 install -m 0644 "${SCRIPT_DIR}/org.crablauncher.Crab.png" "${PKG_DIR}/share/icons/hicolor/256x256/apps/org.crablauncher.Crab.png"
-install -m 0644 "${REPO_ROOT}/assets/branding/logo-icon.svg" "${PKG_DIR}/share/icons/hicolor/scalable/apps/org.crablauncher.Crab.svg"
+install -m 0644 "${REPO_ROOT}/assets/branding/app-icons/logo-icon.svg" "${PKG_DIR}/share/icons/hicolor/scalable/apps/org.crablauncher.Crab.svg"
 install -m 0644 "${SCRIPT_DIR}/org.crablauncher.Crab.metainfo.xml" "${PKG_DIR}/share/metainfo/org.crablauncher.Crab.metainfo.xml"
 install -m 0644 "${SCRIPT_DIR}/README-LINUX.txt" "${PKG_DIR}/README-LINUX.txt"
 

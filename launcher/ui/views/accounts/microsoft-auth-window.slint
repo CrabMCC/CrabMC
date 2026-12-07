@@ -1,0 +1,198 @@
+import { Theme } from "../../theme.slint";
+import { CrabButton } from "../../components/controls/button.slint";
+import { CrabPanelState } from "../../components/feedback/panel-state.slint";
+import { DialogLayout, DialogContent, DialogFooter } from "../../components/layout/dialog-layout.slint";
+
+export component MicrosoftAuthWindow inherits Window {
+    title: @tr("Sign in with Microsoft");
+    icon: @image-url("../../../../assets/branding/app-icons/logo-icon.svg");
+    default-font-family: Theme.font-family;
+    default-font-weight: Theme.font-weight;
+    forward-focus: key-scope;
+    preferred-width: 440px;
+    preferred-height: 455px;
+    min-width: 380px;
+    min-height: 420px;
+    background: Theme.bg-primary;
+
+    in property <string> user-code;
+    in property <string> verification-url;
+    in property <image> qr-image;
+    in property <bool> has-qr;
+    in property <string> status-message;
+    in property <string> error-message;
+    in property <bool> copied-feedback;
+
+    callback copy-code-clicked(string);
+    callback open-browser-clicked(string);
+    callback cancel-clicked();
+
+    key-scope := FocusScope {
+        width: parent.width;
+        height: parent.height;
+        key-pressed(ev) => {
+            if (ev.text == Key.Escape) {
+                root.cancel-clicked();
+                return accept;
+            }
+            reject
+        }
+
+    DialogLayout {
+        DialogContent {
+            content-padding: Theme.space-lg;
+            content-spacing: Theme.space-md;
+
+        HorizontalLayout {
+            alignment: center;
+            spacing: Theme.space-sm;
+            VerticalLayout {
+                alignment: center;
+                Image {
+                    source: @image-url("../../../../assets/icons/providers/microsoft.svg");
+                    width: 22px;
+                    height: 22px;
+                }
+            }
+            Text {
+                text: @tr("Sign in with Microsoft");
+                font-size: Theme.font-lg;
+                font-weight: 600;
+                color: Theme.text-primary;
+                vertical-alignment: center;
+            }
+        }
+
+        viewport := Flickable {
+            vertical-stretch: 1;
+            content-width: self.width;
+            content-height: max(self.height, body.preferred-height);
+            interactive: self.content-height > self.height;
+
+            Rectangle {
+                width: viewport.width;
+                height: viewport.content-height;
+
+            body := VerticalLayout {
+                width: parent.width;
+                height: parent.height;
+                alignment: center;
+                spacing: Theme.space-md;
+
+                if root.error-message != "": CrabPanelState {
+                    title: @tr("Authentication interrupted.");
+                    detail: root.error-message;
+                    icon: Theme.icon-x;
+                    tone: Theme.error-text;
+                }
+
+                if root.error-message == "" && root.user-code != "": Rectangle {
+                    min-height: sign-in-content.preferred-height;
+
+                  sign-in-content := VerticalLayout {
+                    width: parent.width;
+                    height: parent.height;
+                    spacing: Theme.space-md;
+
+                    Text {
+                        text: @tr("Scan the QR code or open your browser and enter the code below.");
+                        font-size: Theme.font-sm;
+                        color: Theme.text-secondary;
+                        horizontal-alignment: center;
+                        wrap: word-wrap;
+                    }
+
+                    if root.has-qr: HorizontalLayout {
+                        alignment: center;
+                        Image {
+                            source: root.qr-image;
+                            width: 156px;
+                            height: 156px;
+                            image-rendering: pixelated;
+                        }
+                    }
+
+                    HorizontalLayout {
+                        alignment: center;
+                        Rectangle {
+                            width: 190px;
+                            height: 44px;
+                            background: Theme.bg-secondary;
+                            border-color: root.copied-feedback ? Theme.accent : Theme.border;
+                            border-width: 1px;
+                            border-radius: Theme.radius-sm;
+                            Text {
+                                text: root.user-code;
+                                font-size: Theme.font-lg;
+                                font-weight: 700;
+                                letter-spacing: 3px;
+                                color: Theme.accent;
+                                horizontal-alignment: center;
+                                vertical-alignment: center;
+                            }
+                            TouchArea {
+                                mouse-cursor: pointer;
+                                clicked => { root.copy-code-clicked(root.user-code); }
+                            }
+                        }
+                    }
+
+                    HorizontalLayout {
+                        alignment: center;
+                        spacing: Theme.space-sm;
+                        CrabButton {
+                            horizontal-padding: Theme.space-sm;
+                            min-width: 120px;
+                            text: root.copied-feedback ? @tr("Copied!") : @tr("Copy Code");
+                            icon: root.copied-feedback ? Theme.icon-check : Theme.icon-copy;
+                            has-icon: true;
+                            clicked => { root.copy-code-clicked(root.user-code); }
+                        }
+                        CrabButton {
+                            horizontal-padding: Theme.space-sm;
+                            min-width: 144px;
+                            text: @tr("Open Browser");
+                            icon: Theme.icon-external-link;
+                            has-icon: true;
+                            enabled: root.verification-url != "";
+                            variant: "primary";
+                            clicked => { root.open-browser-clicked(root.verification-url); }
+                        }
+                    }
+                  }
+                }
+
+                if root.error-message == "" && root.user-code == "" && root.status-message != "": Text {
+                    text: root.status-message;
+                    font-size: Theme.font-sm;
+                    color: Theme.text-secondary;
+                    horizontal-alignment: center;
+                    wrap: word-wrap;
+                }
+
+                if root.error-message == "" && root.user-code != "" && root.status-message != "": Text {
+                    text: root.status-message;
+                    font-size: Theme.font-xs;
+                    color: Theme.warning-text;
+                    horizontal-alignment: center;
+                    wrap: word-wrap;
+                }
+            }
+            }
+        }
+
+        }
+
+        DialogFooter {
+            Rectangle { horizontal-stretch: 1; }
+            CrabButton {
+                text: @tr("Cancel");
+                icon: Theme.icon-x;
+                has-icon: true;
+                variant: "secondary";
+                clicked => { root.cancel-clicked(); }
+            }
+        }
+    }
+    }
+}

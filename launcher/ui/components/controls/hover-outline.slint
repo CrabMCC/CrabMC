@@ -1,0 +1,29 @@
+import { Theme } from "../../theme.slint";
+
+/// Outline sutil de hover reutilizável para todos os controles interativos do CrabMC.
+/// Aparece instantaneamente no hover (0ms) e desaparece com fade-out rápido (95ms),
+/// nunca altera as dimensões do componente pai e respeita `Theme.disable-special-effects`.
+export component CrabHoverOutline inherits Rectangle {
+    in property <bool> active: false;
+    in property <bool> keyboard-focused: false;
+    in property <bool> danger: false;
+    in property <length> radius: Theme.radius-sm;
+
+    private property <bool> shown: root.keyboard-focused || (Theme.enable-hover-outlines && root.active);
+
+    x: 0px;
+    y: 0px;
+    width: 100%;
+    height: 100%;
+    border-radius: root.radius;
+    background: transparent;
+    border-width: 1px;
+    border-color: root.danger ? Theme.danger : Theme.accent;
+    opacity: root.shown ? 0.65 : 0.0;
+
+    animate opacity {
+        // Sem fade-in (0ms ao entrar), apenas fade-out rápido ao sair (95ms)
+        duration: (!Theme.enable-ui-animations || root.shown) ? 0ms : 95ms;
+        easing: ease-out;
+    }
+}

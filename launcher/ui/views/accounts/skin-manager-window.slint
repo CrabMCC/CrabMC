@@ -1,0 +1,1119 @@
+import { ListView } from "std-widgets.slint";
+import { Theme } from "../../theme.slint";
+import { DialogLayout, DialogContent, DialogFooter } from "../../components/layout/dialog-layout.slint";
+import { CrabButton } from "../../components/controls/button.slint";
+import { CrabRadioButton } from "../../components/controls/radio.slint";
+import { CrabTextInput } from "../../components/controls/input.slint";
+import { CrabDropdown, DropdownOption } from "../../components/controls/dropdown.slint";
+import { CrabStatusBanner } from "../../components/feedback/status-banner.slint";
+import { CrabMenuOverlay, ContextMenuItem, ContextMenuDivider } from "../../components/navigation/context-menu.slint";
+
+export struct SkinLibraryItem {
+    id: string,
+    name: string,
+    variant: string, // "Classic" | "Slim"
+    is-equipped: bool,
+    thumbnail: image,
+}
+
+export component SkinManagerWindow inherits Window {
+    title: @tr("Skin Manager — CrabMC");
+    icon: @image-url("../../../../assets/branding/app-icons/logo-icon.svg");
+    default-font-family: Theme.font-family;
+    default-font-weight: Theme.font-weight;
+    preferred-width: 900px;
+    preferred-height: 620px;
+    min-width: 820px;
+    min-height: 540px;
+    background: Theme.bg-primary;
+
+    // Account mode
+    in property <bool> is-offline-account: false;
+
+    // 3D Preview state
+    in property <image> preview-image;
+    in property <bool> has-preview: false;
+    in-out property <string> selected-variant: "Classic"; // "Classic" | "Slim"
+
+    // Capes state
+    in property <[DropdownOption]> cape-options: [];
+    in-out property <string> selected-cape-id: "";
+    in property <string> selected-cape-label: @tr("No Cape");
+    in property <image> selected-cape-icon;
+    in-out property <int> selected-cape-index: 0;
+    in property <string> equipped-cape-id: "";
+    in property <image> cape-preview-image;
+    in property <bool> has-cape-preview: false;
+    in property <bool> has-capes: false;
+    in property <bool> can-equip-cape: false;
+
+    // Skin library state
+    in property <[SkinLibraryItem]> skins: [];
+    in-out property <string> selected-skin-id: "";
+    in-out property <string> library-view-mode: "list"; // "list" | "grid"
+    in property <bool> can-apply-skin: false;
+    in property <bool> busy: false;
+
+    // Notification banner state ("success" | "info" | "error")
+    in-out property <string> notice-text: "";
+    in-out property <string> notice-kind: "info";
+
+    // Inline import bar
+    in-out property <bool> show-import-bar: false;
+    in-out property <string> import-input: "";
+
+    // Inline slot rename state
+    in-out property <string> editing-skin-id: "";
+    in-out property <string> editing-skin-name: "";
+
+    // Grid View context menu state
+    private property <bool> ctx-menu-open: false;
+    private property <length> ctx-menu-x: 0px;
+    private property <length> ctx-menu-y: 0px;
+    private property <string> ctx-skin-id: "";
+    private property <string> ctx-skin-name: "";
+
+    // Callbacks
+    callback preview-drag(float, float);
+    callback preview-zoom(float);
+    callback preview-reset-clicked();
+    callback variant-changed(string);
+    callback cape-selected(string);
+    callback equip-cape-clicked();
+
+    callback select-skin-clicked(string);
+    callback view-mode-changed(string);
+    callback import-png-clicked();
+    callback import-cape-clicked();
+    callback import-remote-submitted(string);
+    callback rename-skin-submitted(string, string);
+    callback remove-skin-clicked(string);
+    callback reset-default-skin-clicked();
+    callback open-skins-folder-clicked();
+    callback apply-skin-clicked();
+    callback notice-dismissed();
+    callback close-clicked();
+
+    // Pointer drag tracking for 3D orbit
+    private property <bool> dragging: false;
+    private property <length> drag-last-x: 0px;
+    private property <length> drag-last-y: 0px;
+
+    FocusScope {
+        width: parent.width;
+        height: parent.height;
+        key-pressed(ev) => {
+            if (ev.text == Key.Escape) {
+                if (root.ctx-menu-open) {
+                    root.ctx-menu-open = false;
+                    return accept;
+                }
+                if (root.editing-skin-id != "") {
+                    root.editing-skin-id = "";
+                    root.editing-skin-name = "";
+                    return accept;
+                }
+                if (root.show-import-bar) {
+                    root.show-import-bar = false;
+                    return accept;
+                }
+                root.close-clicked();
+                return accept;
+            }
+            if (ev.text == Key.Return
+                && !root.busy
+                && root.can-apply-skin
+                && root.editing-skin-id == ""
+                && !root.show-import-bar
+                && !root.ctx-menu-open) {
+                root.apply-skin-clicked();
+                return accept;
+            }
+            reject
+        }
+    }
+
+    DialogLayout {
+        DialogContent {
+            content-padding: Theme.space-lg;
+            content-spacing: Theme.space-md;
+
+        // Main two-column area (full window height, no redundant internal header)
+        HorizontalLayout {
+            vertical-stretch: 1;
+            min-height: 0px;
+            spacing: Theme.space-lg;
+
+            // LEFT PANEL: 3D preview, model selection, capes & elytra
+            VerticalLayout {
+                width: 308px;
+                spacing: Theme.space-md;
+
+                // 3D Preview Stage
+                Rectangle {
+                    vertical-stretch: 1;
+                    min-height: 290px;
+                    border-radius: Theme.radius-md;
+                    background: Theme.is-light-theme
+                        ? #343434.mix(Theme.bg-secondary, 0.18)
+                        : #252525.mix(Theme.bg-secondary, 0.16);
+                    border-width: 1px;
+                    border-color: Theme.border;
+                    clip: true;
+
+                    if root.has-preview: Image {
+                        width: parent.width;
+                        height: parent.height;
+                        source: root.preview-image;
+                        image-fit: contain;
+                        image-rendering: pixelated;
+                    }
+
+                    if !root.has-preview: Text {
+                        text: @tr("Loading 3D preview...");
+                        font-size: Theme.font-sm;
+                        color: Theme.is-light-theme ? #e0e0e0 : Theme.text-secondary;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+
+                    preview-touch := TouchArea {
+                        width: parent.width;
+                        height: parent.height;
+                        mouse-cursor: root.dragging ? grabbing : grab;
+
+                        pointer-event(ev) => {
+                            if (ev.button == PointerEventButton.left) {
+                                if (ev.kind == PointerEventKind.down) {
+                                    root.dragging = true;
+                                    root.drag-last-x = self.mouse-x;
+                                    root.drag-last-y = self.mouse-y;
+                                } else if (ev.kind == PointerEventKind.up || ev.kind == PointerEventKind.cancel) {
+                                    root.dragging = false;
+                                }
+                            }
+                        }
+
+                        moved => {
+                            if (root.dragging) {
+                                let dx = (self.mouse-x - root.drag-last-x) / 1px;
+                                let dy = (self.mouse-y - root.drag-last-y) / 1px;
+                                root.drag-last-x = self.mouse-x;
+                                root.drag-last-y = self.mouse-y;
+                                if (dx != 0 || dy != 0) {
+                                    root.preview-drag(dx, dy);
+                                }
+                            }
+                        }
+
+                        scroll-event(ev) => {
+                            if (ev.delta-y > 0px) {
+                                root.preview-zoom(1.0);
+                                return accept;
+                            } else if (ev.delta-y < 0px) {
+                                root.preview-zoom(-1.0);
+                                return accept;
+                            }
+                            reject
+                        }
+                    }
+
+                    // Reset camera icon button with tooltip (top-right overlay)
+                    CrabButton {
+                        x: parent.width - self.width - 8px;
+                        y: 8px;
+                        width: 28px;
+                        height: 28px;
+                        horizontal-padding: 0px;
+                        icon: Theme.icon-refresh;
+                        icon-size: 14px;
+                        has-icon: true;
+                        variant: "secondary";
+                        tooltip: @tr("Reset view");
+                        tooltip-align: "end";
+                        clicked => { root.preview-reset-clicked(); }
+                    }
+                }
+
+                // Model selection (Classic / Slim)
+                Rectangle {
+                    border-radius: Theme.radius-sm;
+                    background: Theme.bg-secondary;
+                    border-width: 1px;
+                    border-color: Theme.border;
+
+                    VerticalLayout {
+                        padding: Theme.space-md;
+                        spacing: Theme.space-xs;
+
+                        Text {
+                            text: @tr("Player Model");
+                            font-size: Theme.font-xs;
+                            font-weight: 600;
+                            color: Theme.text-secondary;
+                        }
+
+                        HorizontalLayout {
+                            spacing: Theme.space-md;
+
+                            CrabRadioButton {
+                                horizontal-stretch: 1;
+                                label: @tr("Classic");
+                                selected: root.selected-variant != "Slim";
+                                enabled: !root.busy;
+                                clicked => {
+                                    root.selected-variant = "Classic";
+                                    root.variant-changed("Classic");
+                                }
+                            }
+
+                            CrabRadioButton {
+                                horizontal-stretch: 1;
+                                label: @tr("Slim");
+                                selected: root.selected-variant == "Slim";
+                                enabled: !root.busy;
+                                clicked => {
+                                    root.selected-variant = "Slim";
+                                    root.variant-changed("Slim");
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Capes section
+                Rectangle {
+                    border-radius: Theme.radius-sm;
+                    background: Theme.bg-secondary;
+                    border-width: 1px;
+                    border-color: Theme.border;
+
+                    VerticalLayout {
+                        padding: Theme.space-md;
+                        spacing: Theme.space-sm;
+
+                        HorizontalLayout {
+                            height: 24px;
+                            spacing: Theme.space-xs;
+                            Text {
+                                text: @tr("Capes");
+                                font-size: Theme.font-xs;
+                                font-weight: 600;
+                                color: Theme.text-secondary;
+                                horizontal-stretch: 1;
+                                vertical-alignment: center;
+                            }
+                            if root.equipped-cape-id != "" && root.selected-cape-id == root.equipped-cape-id: VerticalLayout {
+                                horizontal-stretch: 0;
+                                alignment: center;
+                                Rectangle {
+                                    width: cape-eq-layout.preferred-width;
+                                    height: 20px;
+                                    border-radius: Theme.radius-sm;
+                                    background: Theme.accent-muted;
+                                    border-width: 1px;
+                                    border-color: Theme.accent;
+                                    cape-eq-layout := HorizontalLayout {
+                                        padding-left: 7px;
+                                        padding-right: 7px;
+                                        Text {
+                                            text: @tr("Equipped");
+                                            font-size: 10px;
+                                            font-weight: 600;
+                                            color: Theme.accent;
+                                            vertical-alignment: center;
+                                        }
+                                    }
+                                }
+                            }
+                            if root.is-offline-account: VerticalLayout {
+                                horizontal-stretch: 0;
+                                alignment: center;
+                                CrabButton {
+                                    width: 24px;
+                                    height: 24px;
+                                    horizontal-padding: 0px;
+                                    icon: Theme.icon-plus;
+                                    icon-size: 13px;
+                                    has-icon: true;
+                                    variant: "secondary";
+                                    tooltip: @tr("Import Cape PNG");
+                                    tooltip-align: "end";
+                                    enabled: !root.busy;
+                                    clicked => { root.import-cape-clicked(); }
+                                }
+                            }
+                        }
+
+                        HorizontalLayout {
+                            spacing: Theme.space-sm;
+
+                            // Crisp cape texture thumbnail (10:16 aspect ratio)
+                            Rectangle {
+                                width: 44px;
+                                height: 68px;
+                                border-radius: Theme.radius-sm;
+                                background: Theme.bg-primary;
+                                border-width: 1px;
+                                border-color: Theme.border-subtle;
+                                clip: true;
+
+                                if root.has-cape-preview: Image {
+                                    width: parent.width - 4px;
+                                    height: parent.height - 4px;
+                                    x: 2px;
+                                    y: 2px;
+                                    source: root.cape-preview-image;
+                                    image-fit: contain;
+                                    image-rendering: pixelated;
+                                }
+
+                                if !root.has-cape-preview: Text {
+                                    text: "—";
+                                    font-size: Theme.font-sm;
+                                    color: Theme.text-secondary;
+                                    horizontal-alignment: center;
+                                    vertical-alignment: center;
+                                }
+                            }
+
+                            VerticalLayout {
+                                horizontal-stretch: 1;
+                                spacing: Theme.space-xs;
+                                alignment: center;
+
+                                CrabDropdown {
+                                    options: root.cape-options;
+                                    selected-id <=> root.selected-cape-id;
+                                    selected-label: root.selected-cape-label;
+                                    selected-icon: root.selected-cape-icon;
+                                    has-selected-icon: true;
+                                    pixelated-icons: true;
+                                    current-index <=> root.selected-cape-index;
+                                    enabled: !root.busy && (root.has-capes || root.is-offline-account);
+                                    open-upward: true;
+                                    window-width: root.width;
+                                    window-height: root.height;
+                                    selected(id) => {
+                                        root.cape-selected(id);
+                                    }
+                                }
+
+                                CrabButton {
+                                    text: @tr("Equip Cape");
+                                    variant: "secondary";
+                                    height: 28px;
+                                    enabled: !root.busy && root.can-equip-cape;
+                                    clicked => { root.equip-cape-clicked(); }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // RIGHT PANEL: Local skin library
+            VerticalLayout {
+                horizontal-stretch: 1;
+                spacing: Theme.space-sm;
+
+                // Library header + view mode toggle + primary actions
+                HorizontalLayout {
+                    spacing: Theme.space-xs;
+
+                    Text {
+                        text: @tr("Skin Library");
+                        font-size: Theme.font-md;
+                        font-weight: 600;
+                        color: Theme.text-primary;
+                        vertical-alignment: center;
+                    }
+
+                    // View mode toggle (List / Grid) — evenly sized buttons filling their slots
+                    VerticalLayout {
+                        alignment: center;
+                        Rectangle {
+                            width: 60px;
+                            height: 30px;
+                            border-radius: Theme.radius-sm;
+                            background: Theme.bg-secondary;
+                            border-width: 1px;
+                            border-color: Theme.border;
+                            clip: true;
+
+                            HorizontalLayout {
+                                padding: 2px;
+                                spacing: 2px;
+
+                                CrabButton {
+                                    horizontal-stretch: 1;
+                                    height: 26px;
+                                    horizontal-padding: 0px;
+                                    icon: Theme.icon-layers;
+                                    icon-size: 13px;
+                                    has-icon: true;
+                                    variant: root.library-view-mode != "grid" ? "primary" : "ghost";
+                                    tooltip: @tr("List View");
+                                    clicked => {
+                                        if (root.library-view-mode != "list") {
+                                            root.library-view-mode = "list";
+                                            root.view-mode-changed("list");
+                                        }
+                                    }
+                                }
+
+                                CrabButton {
+                                    horizontal-stretch: 1;
+                                    height: 26px;
+                                    horizontal-padding: 0px;
+                                    icon: Theme.icon-layout-grid;
+                                    icon-size: 13px;
+                                    has-icon: true;
+                                    variant: root.library-view-mode == "grid" ? "primary" : "ghost";
+                                    tooltip: @tr("Grid View");
+                                    clicked => {
+                                        if (root.library-view-mode != "grid") {
+                                            root.library-view-mode = "grid";
+                                            root.view-mode-changed("grid");
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    Rectangle { horizontal-stretch: 1; }
+
+                    CrabButton {
+                        text: @tr("Import PNG");
+                        icon: Theme.icon-plus;
+                        has-icon: true;
+                        variant: "secondary";
+                        enabled: !root.busy;
+                        clicked => {
+                            root.show-import-bar = false;
+                            root.editing-skin-id = "";
+                            root.import-png-clicked();
+                        }
+                    }
+
+                    CrabButton {
+                        text: @tr("Import URL / Player");
+                        icon: Theme.icon-download;
+                        has-icon: true;
+                        variant: "secondary";
+                        enabled: !root.busy;
+                        clicked => {
+                            root.editing-skin-id = "";
+                            root.show-import-bar = !root.show-import-bar;
+                        }
+                    }
+                }
+
+                // Secondary utility actions row
+                HorizontalLayout {
+                    spacing: Theme.space-xs;
+
+                    CrabButton {
+                        text: @tr("Open Skins Folder");
+                        icon: Theme.icon-folder;
+                        has-icon: true;
+                        variant: "ghost";
+                        clicked => { root.open-skins-folder-clicked(); }
+                    }
+
+                    Rectangle { horizontal-stretch: 1; }
+
+                    CrabButton {
+                        text: @tr("Restore Default Skin");
+                        icon: Theme.icon-refresh;
+                        has-icon: true;
+                        variant: "ghost";
+                        enabled: !root.busy;
+                        clicked => { root.reset-default-skin-clicked(); }
+                    }
+                }
+
+                // Inline Import by URL / Username bar
+                if root.show-import-bar: Rectangle {
+                    border-radius: Theme.radius-sm;
+                    background: Theme.bg-secondary;
+                    border-width: 1px;
+                    border-color: Theme.accent;
+
+                    HorizontalLayout {
+                        padding: Theme.space-sm;
+                        spacing: Theme.space-xs;
+
+                        CrabTextInput {
+                            horizontal-stretch: 1;
+                            text <=> root.import-input;
+                            placeholder: @tr("Skin PNG URL or Minecraft username...");
+                            accepted(val) => {
+                                root.import-remote-submitted(val);
+                            }
+                        }
+
+                        CrabButton {
+                            text: @tr("Import");
+                            variant: "primary";
+                            enabled: !root.busy && root.import-input != "";
+                            clicked => {
+                                root.import-remote-submitted(root.import-input);
+                            }
+                        }
+
+                        CrabButton {
+                            icon: Theme.icon-x;
+                            has-icon: true;
+                            horizontal-padding: 6px;
+                            variant: "ghost";
+                            tooltip: @tr("Cancel");
+                            tooltip-align: "end";
+                            clicked => {
+                                root.show-import-bar = false;
+                            }
+                        }
+                    }
+                }
+
+                // Skin Library container + floating non-shifting notification banner
+                Rectangle {
+                    vertical-stretch: 1;
+                    border-radius: Theme.radius-sm;
+                    background: Theme.bg-secondary;
+                    border-width: 1px;
+                    border-color: Theme.border;
+                    clip: true;
+
+                    if root.skins.length == 0: VerticalLayout {
+                        alignment: center;
+                        spacing: Theme.space-xs;
+                        padding: Theme.space-lg;
+                        Text {
+                            text: @tr("No skins in your library yet.");
+                            font-size: Theme.font-sm;
+                            font-weight: 500;
+                            color: Theme.text-secondary;
+                            horizontal-alignment: center;
+                        }
+                        Text {
+                            text: @tr("Import a PNG file or fetch a skin by URL or Minecraft username.");
+                            font-size: Theme.font-xs;
+                            color: Theme.text-secondary;
+                            horizontal-alignment: center;
+                            wrap: word-wrap;
+                        }
+                    }
+
+                    // LIST VIEW
+                    if root.skins.length > 0 && root.library-view-mode != "grid": ListView {
+                        width: parent.width;
+                        height: parent.height;
+
+                        for skin in root.skins: skin-row := Rectangle {
+                            private property <bool> is-editing: skin.id == root.editing-skin-id;
+                            height: 64px;
+                            background: skin.id == root.selected-skin-id
+                                ? Theme.accent-muted
+                                : skin-touch.has-hover ? Theme.bg-interactive : transparent;
+
+                            skin-touch := TouchArea {
+                                enabled: !skin-row.is-editing;
+                                mouse-cursor: pointer;
+                                clicked => {
+                                    root.editing-skin-id = "";
+                                    root.selected-skin-id = skin.id;
+                                    root.select-skin-clicked(skin.id);
+                                }
+                                double-clicked => {
+                                    if (!root.busy) {
+                                        root.editing-skin-id = "";
+                                        root.selected-skin-id = skin.id;
+                                        root.select-skin-clicked(skin.id);
+                                        root.apply-skin-clicked();
+                                    }
+                                }
+                            }
+
+                            HorizontalLayout {
+                                padding-left: Theme.space-md;
+                                padding-right: Theme.space-sm;
+                                spacing: Theme.space-md;
+
+                                // 2D pixel-art skin thumbnail
+                                Rectangle {
+                                    width: 32px;
+                                    height: 50px;
+                                    y: (parent.height - self.height) / 2;
+                                    border-radius: Theme.radius-sm;
+                                    background: Theme.bg-primary;
+                                    border-width: 1px;
+                                    border-color: skin.is-equipped ? Theme.accent : Theme.border-subtle;
+                                    clip: true;
+
+                                    Image {
+                                        width: 24px;
+                                        height: 46px;
+                                        x: (parent.width - self.width) / 2;
+                                        y: (parent.height - self.height) / 2;
+                                        source: skin.thumbnail;
+                                        image-fit: contain;
+                                        image-rendering: pixelated;
+                                    }
+                                }
+
+                                // Title / Inline rename input + variant subtitle
+                                VerticalLayout {
+                                    horizontal-stretch: 1;
+                                    alignment: center;
+                                    spacing: 3px;
+
+                                    if !skin-row.is-editing: HorizontalLayout {
+                                        spacing: Theme.space-xs;
+
+                                        Text {
+                                            text: skin.name;
+                                            font-size: Theme.font-sm;
+                                            font-weight: skin.id == root.selected-skin-id || skin.is-equipped ? 600 : 400;
+                                            color: skin.id == root.selected-skin-id ? Theme.accent : Theme.text-primary;
+                                            horizontal-stretch: 0;
+                                            vertical-alignment: center;
+                                            overflow: elide;
+                                        }
+
+                                        if skin.is-equipped: Rectangle {
+                                            horizontal-stretch: 0;
+                                            width: eq-badge-layout.preferred-width;
+                                            height: 18px;
+                                            y: (parent.height - self.height) / 2;
+                                            border-radius: Theme.radius-sm;
+                                            background: Theme.accent-muted;
+                                            border-width: 1px;
+                                            border-color: Theme.accent;
+
+                                            eq-badge-layout := HorizontalLayout {
+                                                padding-left: 6px;
+                                                padding-right: 6px;
+                                                Text {
+                                                    text: @tr("Equipped");
+                                                    font-size: 10px;
+                                                    font-weight: 600;
+                                                    color: Theme.accent;
+                                                    vertical-alignment: center;
+                                                }
+                                            }
+                                        }
+
+                                        Rectangle { horizontal-stretch: 1; }
+                                    }
+
+                                    if skin-row.is-editing: Rectangle {
+                                        height: 26px;
+                                        border-radius: Theme.radius-sm;
+                                        background: Theme.bg-primary;
+                                        border-width: 1px;
+                                        border-color: Theme.accent;
+                                        clip: true;
+
+                                        private property <bool> focus-done: false;
+
+                                        Timer {
+                                            interval: 1ms;
+                                            running: !parent.focus-done;
+                                            triggered => {
+                                                parent.focus-done = true;
+                                                inline-input.focus();
+                                                inline-input.select-all();
+                                            }
+                                        }
+
+                                        HorizontalLayout {
+                                            padding-left: Theme.space-sm;
+                                            padding-right: Theme.space-sm;
+
+                                            inline-input := TextInput {
+                                                horizontal-stretch: 1;
+                                                text <=> root.editing-skin-name;
+                                                color: Theme.text-primary;
+                                                font-size: Theme.font-sm;
+                                                vertical-alignment: center;
+                                                selection-background-color: Theme.accent;
+                                                selection-foreground-color: Theme.text-on-accent;
+                                                single-line: true;
+
+                                                accepted => {
+                                                    if (root.editing-skin-name != "") {
+                                                        root.rename-skin-submitted(skin.id, root.editing-skin-name);
+                                                    }
+                                                }
+
+                                                key-pressed(ev) => {
+                                                    if (ev.text == Key.Escape) {
+                                                        root.editing-skin-id = "";
+                                                        root.editing-skin-name = "";
+                                                        return accept;
+                                                    }
+                                                    reject
+                                                }
+                                            }
+                                        }
+                                    }
+
+                                    Text {
+                                        text: skin.variant == "Slim" ? @tr("Slim") : @tr("Classic");
+                                        font-size: Theme.font-xs;
+                                        color: Theme.text-secondary;
+                                    }
+                                }
+
+                                // Row actions: Rename & Remove (normal) OR Confirm & Cancel (inline editing)
+                                HorizontalLayout {
+                                    spacing: 4px;
+                                    alignment: end;
+
+                                    if !skin-row.is-editing: VerticalLayout {
+                                        alignment: center;
+                                        CrabButton {
+                                            width: 28px;
+                                            height: 28px;
+                                            horizontal-padding: 0px;
+                                            icon: Theme.icon-edit;
+                                            icon-size: 14px;
+                                            has-icon: true;
+                                            variant: "ghost";
+                                            tooltip: @tr("Rename skin");
+                                            tooltip-align: "end";
+                                            enabled: !root.busy;
+                                            clicked => {
+                                                root.show-import-bar = false;
+                                                root.editing-skin-id = skin.id;
+                                                root.editing-skin-name = skin.name;
+                                            }
+                                        }
+                                    }
+
+                                    if !skin-row.is-editing: VerticalLayout {
+                                        alignment: center;
+                                        CrabButton {
+                                            width: 28px;
+                                            height: 28px;
+                                            horizontal-padding: 0px;
+                                            icon: Theme.icon-trash;
+                                            icon-size: 14px;
+                                            has-icon: true;
+                                            variant: "flat-danger";
+                                            tooltip: @tr("Remove skin");
+                                            tooltip-align: "end";
+                                            enabled: !root.busy;
+                                            clicked => {
+                                                root.remove-skin-clicked(skin.id);
+                                            }
+                                        }
+                                    }
+
+                                    if skin-row.is-editing: VerticalLayout {
+                                        alignment: center;
+                                        CrabButton {
+                                            width: 26px;
+                                            height: 26px;
+                                            horizontal-padding: 0px;
+                                            icon: Theme.icon-check;
+                                            icon-size: 14px;
+                                            has-icon: true;
+                                            variant: "primary";
+                                            tooltip: @tr("Confirm");
+                                            tooltip-align: "end";
+                                            enabled: !root.busy && root.editing-skin-name != "";
+                                            clicked => {
+                                                root.rename-skin-submitted(skin.id, root.editing-skin-name);
+                                            }
+                                        }
+                                    }
+
+                                    if skin-row.is-editing: VerticalLayout {
+                                        alignment: center;
+                                        CrabButton {
+                                            width: 26px;
+                                            height: 26px;
+                                            horizontal-padding: 0px;
+                                            icon: Theme.icon-x;
+                                            icon-size: 14px;
+                                            has-icon: true;
+                                            variant: "ghost";
+                                            tooltip: @tr("Cancel");
+                                            tooltip-align: "end";
+                                            clicked => {
+                                                root.editing-skin-id = "";
+                                                root.editing-skin-name = "";
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
+                            Rectangle {
+                                y: parent.height - 1px;
+                                height: 1px;
+                                width: parent.width;
+                                background: Theme.border-subtle;
+                            }
+                        }
+                    }
+
+                    // GRID VIEW (compact Prism-inspired responsive grid with right-click context menu)
+                    if root.skins.length > 0 && root.library-view-mode == "grid": grid-flick := Flickable {
+                        width: parent.width;
+                        height: parent.height;
+
+                        private property <length> grid-pad: Theme.space-md;
+                        private property <length> grid-gap: Theme.space-sm;
+                        private property <length> min-card-w: 108px;
+                        private property <length> card-h: 138px;
+                        private property <int> cols: max(2, floor((self.width - 2 * self.grid-pad + self.grid-gap) / (self.min-card-w + self.grid-gap)));
+                        private property <length> card-w: (self.width - 2 * self.grid-pad - (self.cols - 1) * self.grid-gap) / self.cols;
+                        private property <int> rows: floor((root.skins.length + self.cols - 1) / self.cols);
+
+                        content-width: self.width;
+                        content-height: max(self.height, 2 * self.grid-pad + self.rows * self.card-h + max(0, self.rows - 1) * self.grid-gap + 36px);
+
+                        for skin[idx] in root.skins: grid-card := Rectangle {
+                            private property <bool> is-editing: skin.id == root.editing-skin-id;
+                            private property <int> grid-col: mod(idx, grid-flick.cols);
+                            private property <int> grid-row: floor(idx / grid-flick.cols);
+
+                            x: grid-flick.grid-pad + self.grid-col * (grid-flick.card-w + grid-flick.grid-gap);
+                            y: grid-flick.grid-pad + self.grid-row * (grid-flick.card-h + grid-flick.grid-gap);
+                            width: grid-flick.card-w;
+                            height: grid-flick.card-h;
+                            border-radius: Theme.radius-sm;
+                            background: skin.id == root.selected-skin-id
+                                ? Theme.accent-muted
+                                : grid-touch.has-hover ? Theme.bg-interactive : Theme.bg-primary;
+                            border-width: skin.id == root.selected-skin-id || skin.is-equipped ? 1.5px : 1px;
+                            border-color: skin.id == root.selected-skin-id || skin.is-equipped
+                                ? Theme.accent
+                                : Theme.border-subtle;
+                            clip: true;
+
+                            grid-touch := TouchArea {
+                                enabled: !grid-card.is-editing;
+                                mouse-cursor: pointer;
+                                clicked => {
+                                    root.ctx-menu-open = false;
+                                    root.editing-skin-id = "";
+                                    root.selected-skin-id = skin.id;
+                                    root.select-skin-clicked(skin.id);
+                                }
+                                double-clicked => {
+                                    if (!root.busy) {
+                                        root.ctx-menu-open = false;
+                                        root.editing-skin-id = "";
+                                        root.selected-skin-id = skin.id;
+                                        root.select-skin-clicked(skin.id);
+                                        root.apply-skin-clicked();
+                                    }
+                                }
+                                pointer-event(ev) => {
+                                    if (ev.kind == PointerEventKind.down && ev.button == PointerEventButton.right) {
+                                        root.editing-skin-id = "";
+                                        root.selected-skin-id = skin.id;
+                                        root.select-skin-clicked(skin.id);
+                                        root.ctx-skin-id = skin.id;
+                                        root.ctx-skin-name = skin.name;
+                                        root.ctx-menu-x = self.absolute-position.x + self.mouse-x;
+                                        root.ctx-menu-y = self.absolute-position.y + self.mouse-y;
+                                        root.ctx-menu-open = true;
+                                    }
+                                }
+                            }
+
+                            VerticalLayout {
+                                padding: Theme.space-sm;
+                                spacing: Theme.space-xs;
+
+                                // Full-body pixel-art thumbnail
+                                Rectangle {
+                                    vertical-stretch: 1;
+                                    Image {
+                                        width: 44px;
+                                        height: 88px;
+                                        x: (parent.width - self.width) / 2;
+                                        y: (parent.height - self.height) / 2;
+                                        source: skin.thumbnail;
+                                        image-fit: contain;
+                                        image-rendering: pixelated;
+                                    }
+                                }
+
+                                // Name label (normal) or inline rename input
+                                if !grid-card.is-editing: Text {
+                                    text: skin.name;
+                                    font-size: Theme.font-xs;
+                                    font-weight: skin.id == root.selected-skin-id || skin.is-equipped ? 600 : 400;
+                                    color: skin.id == root.selected-skin-id ? Theme.accent : Theme.text-primary;
+                                    horizontal-alignment: center;
+                                    overflow: elide;
+                                }
+
+                                if grid-card.is-editing: Rectangle {
+                                    height: 22px;
+                                    border-radius: Theme.radius-sm;
+                                    background: Theme.bg-secondary;
+                                    border-width: 1px;
+                                    border-color: Theme.accent;
+                                    clip: true;
+
+                                    private property <bool> grid-focus-done: false;
+
+                                    Timer {
+                                        interval: 1ms;
+                                        running: !parent.grid-focus-done;
+                                        triggered => {
+                                            parent.grid-focus-done = true;
+                                            grid-inline-input.focus();
+                                            grid-inline-input.select-all();
+                                        }
+                                    }
+
+                                    HorizontalLayout {
+                                        padding-left: 4px;
+                                        padding-right: 4px;
+
+                                        grid-inline-input := TextInput {
+                                            horizontal-stretch: 1;
+                                            text <=> root.editing-skin-name;
+                                            color: Theme.text-primary;
+                                            font-size: Theme.font-xs;
+                                            vertical-alignment: center;
+                                            selection-background-color: Theme.accent;
+                                            selection-foreground-color: Theme.text-on-accent;
+                                            single-line: true;
+
+                                            accepted => {
+                                                if (root.editing-skin-name != "") {
+                                                    root.rename-skin-submitted(skin.id, root.editing-skin-name);
+                                                }
+                                            }
+
+                                            key-pressed(ev) => {
+                                                if (ev.text == Key.Escape) {
+                                                    root.editing-skin-id = "";
+                                                    root.editing-skin-name = "";
+                                                    return accept;
+                                                }
+                                                reject
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
+                            // Compact Equipped badge in top-right corner of grid card
+                            if skin.is-equipped: Rectangle {
+                                x: parent.width - self.width - 5px;
+                                y: 5px;
+                                width: grid-eq-layout.preferred-width;
+                                height: 16px;
+                                border-radius: Theme.radius-sm;
+                                background: Theme.accent;
+
+                                grid-eq-layout := HorizontalLayout {
+                                    padding-left: 5px;
+                                    padding-right: 5px;
+                                    Text {
+                                        text: @tr("Equipped");
+                                        font-size: 9px;
+                                        font-weight: 700;
+                                        color: Theme.text-on-accent;
+                                        vertical-alignment: center;
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // Overlay notification banner (zero layout shift, smooth fade, auto-dismiss for success/info)
+                    CrabStatusBanner {
+                        x: Theme.space-sm;
+                        y: parent.height - self.height - Theme.space-sm;
+                        width: parent.width - Theme.space-sm * 2;
+                        text: root.notice-text;
+                        kind: root.notice-kind;
+                        is-error: root.notice-kind == "error";
+                        auto-hide-after: 4000ms;
+                        dismissed => {
+                            root.notice-text = "";
+                            root.notice-dismissed();
+                        }
+                    }
+                }
+            }
+        }
+
+        }
+
+        DialogFooter {
+            Rectangle {
+                horizontal-stretch: 1;
+            }
+
+            CrabButton {
+                text: @tr("Close");
+                icon: Theme.icon-x;
+                has-icon: true;
+                variant: "secondary";
+                clicked => {
+                    root.close-clicked();
+                }
+            }
+
+            CrabButton {
+                text: @tr("Apply Skin");
+                icon: Theme.icon-check;
+                has-icon: true;
+                variant: "primary";
+                enabled: !root.busy && root.can-apply-skin;
+                clicked => {
+                    root.apply-skin-clicked();
+                }
+            }
+        }
+    }
+
+    // Shared context menu overlay for Grid View skin cards
+    CrabMenuOverlay {
+        width: root.width;
+        height: root.height;
+        anchor-x: root.ctx-menu-x;
+        anchor-y: root.ctx-menu-y;
+        opened: root.ctx-menu-open;
+        focus-on-open: true;
+        dismissed => { root.ctx-menu-open = false; }
+
+        ContextMenuItem {
+            text: @tr("Rename");
+            icon: Theme.icon-edit;
+            enabled: !root.busy;
+            clicked => {
+                root.ctx-menu-open = false;
+                root.show-import-bar = false;
+                root.editing-skin-id = root.ctx-skin-id;
+                root.editing-skin-name = root.ctx-skin-name;
+            }
+        }
+
+        ContextMenuDivider {}
+
+        ContextMenuItem {
+            text: @tr("Remove");
+            icon: Theme.icon-trash;
+            danger: true;
+            enabled: !root.busy;
+            clicked => {
+                root.ctx-menu-open = false;
+                root.remove-skin-clicked(root.ctx-skin-id);
+            }
+        }
+    }
+}

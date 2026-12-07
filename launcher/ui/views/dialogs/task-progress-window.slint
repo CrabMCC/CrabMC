@@ -1,0 +1,485 @@
+import { Strings } from "../../strings.slint";
+import { ListView } from "std-widgets.slint";
+import { Theme } from "../../theme.slint";
+import { CrabPanelState } from "../../components/feedback/panel-state.slint";
+import { CrabButton } from "../../components/controls/button.slint";
+
+export struct DownloadTaskRow {
+    id: string,
+    name: string,
+    provider: string,
+    icon: image,
+    has-icon: bool,
+    progress: float, // 0.0..=1.0
+    status: string,
+    bytes-text: string,
+}
+
+/// Janela única e padronizada de progresso do CrabMC.
+/// Compartilhada por todas as operações: instalação/reparação/inicialização de instâncias,
+/// modloaders, runtimes Java, mods, resource packs, shaders e modpacks.
+export component TaskProgressWindow inherits Window {
+    title: @tr("Please wait... — CrabMC");
+    always-on-top: true;
+    icon: @image-url("../../../../assets/branding/app-icons/logo-icon.svg");
+    default-font-family: Theme.font-family;
+    default-font-weight: Theme.font-weight;
+    preferred-width: root.sign-in ? 420px : 580px;
+    preferred-height: root.sign-in ? 270px : 390px;
+    min-width: root.sign-in ? 380px : 480px;
+    min-height: root.sign-in ? 245px : 300px;
+    background: Theme.bg-primary;
+
+    in property <string> task-title: @tr("Running Task");
+    in property <string> task-stage: "Preparing...";
+    in property <string> step-text: @tr("Preparing...");
+    in property <string> task-state: "Running";
+    in property <string> task-kind: "minecraft"; // minecraft, modloader, java, launch, modpack, mods
+    private property <bool> sign-in: root.task-kind == "microsoft-auth" || root.task-kind == "account-skin";
+    in property <float> overall-progress: 0.0; // 0.0..=1.0
+    in property <string> overall-percent-text: "0%";
+    in property <float> progress: 0.0; // 0.0..=1.0 (mantido para compatibilidade)
+    in property <bool> indeterminate: false;
+    in property <string> percent-text: "0%";
+    in property <string> bytes-text: "";
+    in property <string> speed-text: "";
+    in property <string> eta-text: "";
+    in property <string> files-text: "";
+    in property <string> current-file: "";
+    in-out property <int> elapsed-seconds: 0;
+    in property <string> elapsed-text: root.elapsed-seconds >= 60
+        ? floor(root.elapsed-seconds / 60) + "m " + mod(root.elapsed-seconds, 60) + "s"
+        : root.elapsed-seconds + "s";
+    in property <string> details-text: "";
+    in property <string> error-message: "";
+    in property <[DownloadTaskRow]> download-items: [];
+    in property <int> completed-count: 0;
+    in property <int> total-count: 0;
+
+    in property <bool> can-pause: true;
+    in property <bool> is-paused: false;
+    in property <bool> is-pausing: false;
+    in property <bool> is-cancelling: false;
+    in property <bool> is-finished: false;
+
+    callback pause-clicked();
+    callback resume-clicked();
+    callback abort-confirmed();
+    callback hide-clicked();
+
+    // Fase animada contínua (0.0..1.0) apenas quando uma etapa realmente não possui progresso determinístico
+    private property <float> anim-phase: !root.is-paused && !root.is-finished
+        ? (mod(animation-tick() / 1ms, 1300) / 1300.0)
+        : 0.0;
+
+    // Cronômetro de tempo decorrido (pausa quando is-paused e para quando is-finished)
+    Timer {
+        interval: 1000ms;
+        running: !root.is-finished && !root.is-paused;
+        triggered => {
+            root.elapsed-seconds += 1;
+        }
+    }
+
+    FocusScope {
+        width: parent.width;
+        height: parent.height;
+        key-pressed(ev) => {
+            if (ev.text == Key.Escape && root.is-finished) {
+                root.hide-clicked();
+                return accept;
+            }
+            if (ev.text == Key.Escape && root.sign-in) {
+                root.abort-confirmed();
+                return accept;
+            }
+            reject
+        }
+
+        if root.sign-in: VerticalLayout {
+            width: parent.width;
+            height: parent.height;
+            padding: Theme.space-lg;
+            spacing: Theme.space-md;
+
+            if root.task-kind == "microsoft-auth": HorizontalLayout {
+                alignment: center;
+                spacing: Theme.space-sm;
+                VerticalLayout {
+                    alignment: center;
+                    Image {
+                        source: @image-url("../../../../assets/icons/providers/microsoft.svg");
+                        width: 20px;
+                        height: 20px;
+                    }
+                }
+                Text {
+                    text: root.task-title;
+                    font-size: Theme.font-lg;
+                    font-weight: 600;
+                    color: Theme.text-primary;
+                    vertical-alignment: center;
+                }
+            }
+
+            CrabPanelState {
+                vertical-stretch: 1;
+                loading: !root.is-finished;
+                title: root.step-text;
+                detail: root.error-message;
+                icon: Theme.icon-x;
+                tone: root.error-message == "" ? Theme.accent : Theme.error-text;
+            }
+
+            Rectangle {
+                height: 1px;
+                background: Theme.border-subtle;
+            }
+
+            HorizontalLayout {
+                alignment: end;
+                CrabButton {
+                    text: root.is-finished ? @tr("Close") : @tr("Cancel");
+                    icon: Theme.icon-x;
+                    has-icon: true;
+                    clicked => {
+                        if (root.is-finished) { root.hide-clicked(); }
+                        else { root.abort-confirmed(); }
+                    }
+                }
+            }
+        }
+
+        if !root.sign-in: VerticalLayout {
+            padding: Theme.space-lg;
+            spacing: Theme.space-md;
+
+            // Cabeçalho: operação atual (esquerda) + tarefas concluídas (direita)
+            HorizontalLayout {
+                spacing: Theme.space-sm;
+
+                Text {
+                    text: root.step-text != "" ? root.step-text : root.task-title;
+                    font-size: Theme.font-md;
+                    font-weight: 600;
+                    color: Theme.text-primary;
+                    horizontal-stretch: 1;
+                    vertical-alignment: center;
+                    overflow: elide;
+                }
+
+                Text {
+                    text: root.total-count > 0
+                        ? root.completed-count + " / " + root.total-count + @tr(" completed")
+                        : root.task-title;
+                    font-size: Theme.font-sm;
+                    font-weight: 500;
+                    color: Theme.text-secondary;
+                    vertical-alignment: center;
+                    overflow: elide;
+                }
+            }
+
+            // Barra de progresso global com porcentagem real centralizada
+            Rectangle {
+                height: 22px;
+                border-radius: Theme.radius-sm;
+                background: Theme.bg-secondary;
+                border-width: 1px;
+                border-color: Theme.border;
+                clip: true;
+
+                if !(root.indeterminate && root.overall-progress <= 0.0): Rectangle {
+                    x: 0px;
+                    y: 0px;
+                    width: parent.width * max(0.0, min(1.0, root.overall-progress));
+                    height: parent.height;
+                    background: root.error-message != ""
+                        ? Theme.danger
+                        : root.is-paused
+                            ? Theme.warning-text
+                            : root.overall-progress >= 1.0 && root.is-finished
+                                ? Theme.success
+                                : Theme.accent;
+                }
+
+                if root.indeterminate && root.overall-progress <= 0.0: Rectangle {
+                    x: -parent.width * 0.30 + (parent.width * 1.30) * root.anim-phase;
+                    y: 0px;
+                    width: parent.width * 0.30;
+                    height: parent.height;
+                    border-radius: 3px;
+                    background: root.is-paused ? Theme.warning-text : Theme.accent;
+                }
+
+                Text {
+                    width: parent.width;
+                    height: parent.height;
+                    text: root.is-paused
+                        ? @tr("Paused  (") + root.overall-percent-text + ")"
+                        : (root.indeterminate && root.overall-progress <= 0.0)
+                            ? Strings.status(root.task-state)
+                            : root.overall-percent-text;
+                    font-size: Theme.font-xs;
+                    font-weight: 600;
+                    color: Theme.text-primary;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+            }
+
+            // Banner de erro claro quando uma operação falha ou é cancelada
+            if root.error-message != "": Rectangle {
+                border-radius: Theme.radius-sm;
+                background: Theme.error-bg;
+                border-width: 1px;
+                border-color: Theme.error-border;
+
+                HorizontalLayout {
+                    padding: Theme.space-sm;
+                    spacing: 8px;
+
+                    VerticalLayout {
+                        alignment: center;
+                        Image {
+                            source: Theme.icon-x;
+                            width: 14px;
+                            height: 14px;
+                            colorize: Theme.error-text;
+                        }
+                    }
+
+                    Text {
+                        text: root.error-message;
+                        font-size: Theme.font-xs;
+                        color: Theme.error-text;
+                        horizontal-stretch: 1;
+                        wrap: word-wrap;
+                        vertical-alignment: center;
+                    }
+                }
+            }
+
+            // Contêiner central rolável único com slots individuais para cada tarefa/componente
+            Rectangle {
+                vertical-stretch: 1;
+                border-radius: Theme.radius-sm;
+                background: Theme.bg-secondary;
+                border-width: 1px;
+                border-color: Theme.border;
+                clip: true;
+
+                ListView {
+                    width: parent.width;
+                    height: parent.height;
+
+                    for item in root.download-items: Rectangle {
+                        height: item.bytes-text != "" ? 62px : 52px;
+
+                        private property <bool> is-item-indeterminate: item.progress <= 0.0
+                            && (item.status == "Running"
+                                || item.status == "Resolving..."
+                                || item.status == "Checking..."
+                                || item.status == "Extracting..."
+                                || item.status == "Verifying..."
+                                || item.status == "Starting...");
+
+                        HorizontalLayout {
+                            padding-left: Theme.space-md;
+                            padding-right: Theme.space-md;
+                            spacing: Theme.space-sm;
+
+                            VerticalLayout {
+                                width: 26px;
+                                alignment: center;
+                                if item.has-icon: Image {
+                                    source: item.icon;
+                                    width: 24px;
+                                    height: 24px;
+                                    image-fit: cover;
+                                }
+                                if !item.has-icon && (item.provider == "Modrinth" || item.provider == "CurseForge"
+                                    || item.provider == "java-mojang" || item.provider == "java-adoptium"
+                                    || item.provider == "java-azul" || item.provider == "java-ibm"): Image {
+                                    source: item.provider == "Modrinth"
+                                        ? @image-url("../../../../assets/icons/providers/modrinth.svg")
+                                        : item.provider == "CurseForge"
+                                            ? @image-url("../../../../assets/icons/providers/curseforge.svg")
+                                            : item.provider == "java-mojang"
+                                                ? @image-url("../../../../assets/icons/java/mojang.png")
+                                                : item.provider == "java-adoptium"
+                                                    ? @image-url("../../../../assets/icons/java/adoptium.png")
+                                                    : item.provider == "java-azul"
+                                                        ? @image-url("../../../../assets/icons/java/azul-zulu.png")
+                                                        : @image-url("../../../../assets/icons/java/ibm-semeru.jpg");
+                                    width: 20px;
+                                    height: 20px;
+                                    image-fit: contain;
+                                }
+                                if !item.has-icon && item.provider != "Modrinth" && item.provider != "CurseForge"
+                                    && item.provider != "java-mojang" && item.provider != "java-adoptium"
+                                    && item.provider != "java-azul" && item.provider != "java-ibm": Image {
+                                    source: item.provider == "metadata"
+                                        ? Theme.icon-file-text
+                                        : item.provider == "verify"
+                                            ? Theme.icon-scan-search
+                                            : item.provider == "client"
+                                                ? Theme.icon-cube
+                                                : item.provider == "libraries"
+                                                    ? Theme.icon-layers
+                                                    : item.provider == "assets"
+                                                        ? Theme.icon-palette
+                                                        : item.provider == "natives"
+                                                            ? Theme.icon-wrench
+                                                            : item.provider == "modloader"
+                                                                ? Theme.icon-puzzle
+                                                                : item.provider == "java"
+                                                                    ? Theme.icon-coffee
+                                                                    : item.provider == "launch"
+                                                                        ? Theme.icon-play
+                                                                        : item.provider == "auth"
+                                                                            ? Theme.icon-user
+                                                                            : Theme.icon-download;
+                                    width: 18px;
+                                    height: 18px;
+                                    image-fit: contain;
+                                    colorize: item.status == "Failed" || item.status == "Cancelled"
+                                        ? Theme.danger
+                                        : item.progress >= 1.0 || item.status == "Done" || item.status == "Cached"
+                                            ? Theme.success
+                                            : item.status == "Queued"
+                                                ? Theme.text-disabled
+                                                : Theme.accent;
+                                }
+                            }
+
+                            VerticalLayout {
+                                horizontal-stretch: 1;
+                                alignment: center;
+                                spacing: 5px;
+
+                                HorizontalLayout {
+                                    spacing: Theme.space-sm;
+                                    Text {
+                                        text: item.name;
+                                        font-size: Theme.font-sm;
+                                        font-weight: 500;
+                                        color: item.status == "Queued" ? Theme.text-secondary : Theme.text-primary;
+                                        horizontal-stretch: 1;
+                                        overflow: elide;
+                                    }
+                                    Text {
+                                        text: item.status != ""
+                                            ? Strings.status(item.status)
+                                            : Math.round(max(0.0, min(1.0, item.progress)) * 100) + "%";
+                                        font-size: Theme.font-xs;
+                                        font-weight: 600;
+                                        color: item.status == "Failed" || item.status == "Cancelled"
+                                            ? Theme.error-text
+                                            : item.status == "Done" || item.status == "Cached" || item.progress >= 1.0
+                                                ? Theme.success
+                                                : item.status == "Paused"
+                                                    ? Theme.warning-text
+                                                    : Theme.text-secondary;
+                                    }
+                                }
+
+                                Rectangle {
+                                    height: 8px;
+                                    border-radius: 4px;
+                                    background: Theme.bg-primary;
+                                    border-width: 1px;
+                                    border-color: Theme.border;
+                                    clip: true;
+
+                                    if !is-item-indeterminate: Rectangle {
+                                        x: 0px;
+                                        y: 0px;
+                                        width: parent.width * max(0.0, min(1.0, item.progress));
+                                        height: parent.height;
+                                        border-radius: 3px;
+                                        background: item.status == "Failed" || item.status == "Cancelled"
+                                            ? Theme.danger
+                                            : item.status == "Paused" || root.is-paused
+                                                ? Theme.warning-text
+                                                : item.progress >= 1.0 || item.status == "Done" || item.status == "Cached"
+                                                    ? Theme.success
+                                                    : Theme.accent;
+                                    }
+
+                                    if is-item-indeterminate: Rectangle {
+                                        x: -parent.width * 0.30 + (parent.width * 1.30) * root.anim-phase;
+                                        y: 0px;
+                                        width: parent.width * 0.30;
+                                        height: parent.height;
+                                        border-radius: 3px;
+                                        background: root.is-paused ? Theme.warning-text : Theme.accent;
+                                    }
+                                }
+
+                                if item.bytes-text != "": Text {
+                                    text: item.bytes-text;
+                                    font-size: 11px;
+                                    color: Theme.text-secondary;
+                                    overflow: elide;
+                                }
+                            }
+                        }
+
+                        Rectangle {
+                            y: parent.height - 1px;
+                            height: 1px;
+                            width: parent.width;
+                            background: Theme.border-subtle;
+                        }
+                    }
+                }
+            }
+
+            // Rodapé padronizado: tempo decorrido + Pause/Resume + Abort (ou Close quando finalizado)
+            HorizontalLayout {
+                spacing: Theme.space-sm;
+
+                Text {
+                    text: @tr("Elapsed: ") + root.elapsed-text;
+                    font-size: Theme.font-xs;
+                    color: Theme.text-secondary;
+                    horizontal-stretch: 1;
+                    vertical-alignment: center;
+                    overflow: elide;
+                }
+
+                if !root.is-finished && root.can-pause && !root.is-paused: CrabButton {
+                    text: @tr("Pause");
+                    variant: "secondary";
+                    enabled: !root.is-cancelling;
+                    clicked => { root.pause-clicked(); }
+                }
+
+                if !root.is-finished && root.can-pause && root.is-paused: CrabButton {
+                    text: @tr("Resume");
+                    variant: "primary";
+                    enabled: !root.is-cancelling;
+                    clicked => { root.resume-clicked(); }
+                }
+
+                if !root.is-finished: CrabButton {
+                    text: root.is-cancelling ? @tr("Aborting...") : @tr("Abort");
+                    icon: Theme.icon-x;
+                    has-icon: true;
+                    variant: "danger";
+                    enabled: !root.is-cancelling;
+                    clicked => { root.abort-confirmed(); }
+                }
+
+                if root.is-finished: CrabButton {
+                    text: @tr("Close");
+                    icon: Theme.icon-check;
+                    has-icon: true;
+                    variant: "primary";
+                    clicked => { root.hide-clicked(); }
+                }
+            }
+        }
+    }
+}

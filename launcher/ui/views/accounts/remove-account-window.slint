@@ -1,0 +1,135 @@
+import { Theme } from "../../theme.slint";
+import { CrabButton } from "../../components/controls/button.slint";
+import { AccountAvatar } from "../../components/accounts/account-avatar.slint";
+import { DialogLayout, DialogContent, DialogFooter } from "../../components/layout/dialog-layout.slint";
+
+/// Janela dedicada de confirmação para remoção de contas (Offline ou Microsoft).
+export component RemoveAccountWindow inherits Window {
+    title: @tr("Remove Account — CrabMC");
+    always-on-top: true;
+    icon: @image-url("../../../../assets/branding/app-icons/logo-icon.svg");
+    default-font-family: Theme.font-family;
+    default-font-weight: Theme.font-weight;
+    preferred-width: 420px;
+    preferred-height: 224px;
+    min-width: 380px;
+    min-height: 210px;
+    background: Theme.bg-primary;
+
+    in-out property <string> account-id: "";
+    in-out property <string> account-username: "";
+    in-out property <string> account-type: "Offline";
+    in property <image> account-avatar;
+
+    callback confirm-remove(string); // account_id
+    callback cancel-clicked();
+
+    FocusScope {
+        key-pressed(ev) => {
+            if (ev.text == Key.Escape) {
+                root.cancel-clicked();
+                return accept;
+            }
+            reject
+        }
+
+        DialogLayout {
+            heading: "";
+            show-header-divider: false;
+
+            DialogContent {
+                content-padding: Theme.space-lg;
+                content-spacing: Theme.space-md;
+
+            // Cartão resumo da conta (avatar + username + tipo)
+            Rectangle {
+                height: 54px;
+                border-radius: Theme.radius-sm;
+                background: Theme.bg-secondary;
+                border-width: 1px;
+                border-color: Theme.border;
+
+                HorizontalLayout {
+                    padding-left: Theme.space-md;
+                    padding-right: Theme.space-md;
+                    spacing: Theme.space-md;
+
+                    VerticalLayout {
+                        alignment: center;
+                        AccountAvatar {
+                            avatar: root.account-avatar;
+                            offline: root.account-type == "Offline";
+                            width: 30px;
+                            height: 30px;
+                            image-rendering: pixelated;
+                        }
+                    }
+
+                    VerticalLayout {
+                        horizontal-stretch: 1;
+                        alignment: center;
+                        spacing: 2px;
+
+                        Text {
+                            text: root.account-username;
+                            font-size: Theme.font-md;
+                            font-weight: 600;
+                            color: Theme.text-primary;
+                            overflow: elide;
+                        }
+                        Text {
+                            text: root.account-type + @tr(" Account");
+                            font-size: Theme.font-xs;
+                            color: Theme.text-secondary;
+                        }
+                    }
+                }
+            }
+
+            HorizontalLayout {
+                spacing: Theme.space-md;
+
+                VerticalLayout {
+                    alignment: center;
+                    Image {
+                        source: Theme.icon-trash;
+                        width: 34px;
+                        height: 34px;
+                        colorize: Theme.danger;
+                    }
+                }
+
+                Text {
+                    text: @tr("Are you sure you want to remove this account? Only the account and its local credentials will be removed from CrabMC. Your instances and Microsoft account will not be affected.");
+                    font-size: Theme.font-sm;
+                    color: Theme.text-secondary;
+                    wrap: word-wrap;
+                    horizontal-stretch: 1;
+                    vertical-alignment: center;
+                }
+            }
+
+            }
+
+            DialogFooter {
+                Rectangle { horizontal-stretch: 1; }
+
+                CrabButton {
+                    text: @tr("Cancel");
+                    icon: Theme.icon-x;
+                    has-icon: true;
+                    variant: "secondary";
+                    clicked => { root.cancel-clicked(); }
+                }
+
+                CrabButton {
+                    text: @tr("Remove Account");
+                    icon: Theme.icon-trash;
+                    has-icon: true;
+                    variant: "danger";
+                    clicked => { root.confirm-remove(root.account-id); }
+                }
+            }
+        }
+    }
+}

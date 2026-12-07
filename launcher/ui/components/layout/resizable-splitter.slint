@@ -1,0 +1,54 @@
+import { Theme } from "../../theme.slint";
+
+/// Divisor redimensionável compartilhado entre painéis laterais e painéis de detalhes.
+/// Suporta limites mínimo/máximo, destaque discreto em hover/arraste e duplo clique para restaurar o padrão.
+export component CrabResizableSplitter inherits Rectangle {
+    in-out property <length> panel-size: 260px;
+    in property <length> min-size: 168px;
+    in property <length> max-size: 540px;
+    in property <length> default-size: 260px;
+    in property <bool> invert: false;
+
+    callback resized(length);
+
+    private property <length> drag-start-x: 0px;
+    private property <length> size-start: 260px;
+
+    width: 8px;
+    background: transparent;
+
+    Rectangle {
+        x: 3px;
+        width: 2px;
+        height: parent.height;
+        border-radius: 1px;
+        background: touch.pressed
+            ? Theme.accent
+            : touch.has-hover
+                ? Theme.accent.mix(Theme.border, 0.35)
+                : transparent;
+    }
+
+    touch := TouchArea {
+        mouse-cursor: ew-resize;
+        double-clicked => {
+            root.panel-size = clamp(root.default-size, root.min-size, root.max-size);
+            root.resized(root.panel-size);
+        }
+        pointer-event(ev) => {
+            if (ev.kind == PointerEventKind.down && ev.button == PointerEventButton.left) {
+                root.drag-start-x = self.absolute-position.x + self.mouse-x;
+                root.size-start = root.panel-size;
+            } else if (ev.kind == PointerEventKind.up && ev.button == PointerEventButton.left) {
+                root.resized(root.panel-size);
+            }
+        }
+        moved => {
+            if (self.pressed) {
+                let raw-delta = (self.absolute-position.x + self.mouse-x) - root.drag-start-x;
+                let delta = root.invert ? -raw-delta : raw-delta;
+                root.panel-size = clamp(root.size-start + delta, root.min-size, root.max-size);
+            }
+        }
+    }
+}

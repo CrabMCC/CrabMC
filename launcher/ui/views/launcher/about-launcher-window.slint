@@ -1,0 +1,280 @@
+import { ScrollView } from "std-widgets.slint";
+import { Theme } from "../../theme.slint";
+import { DialogLayout, DialogContent, DialogFooter } from "../../components/layout/dialog-layout.slint";
+import { CrabButton } from "../../components/controls/button.slint";
+
+component AboutDetail inherits HorizontalLayout {
+    in property <string> label;
+    in property <string> value;
+    spacing: Theme.space-md;
+
+    Text {
+        text: root.label;
+        color: Theme.text-secondary;
+        font-size: Theme.font-sm;
+        wrap: word-wrap;
+    }
+    Text {
+        text: root.value;
+        color: Theme.text-primary;
+        font-size: Theme.font-sm;
+        font-weight: 600;
+        horizontal-alignment: right;
+        horizontal-stretch: 1;
+        wrap: word-wrap;
+    }
+}
+
+export component AboutLauncherWindow inherits Window {
+    title: @tr("About CrabMC");
+    icon: @image-url("../../../../assets/branding/app-icons/logo-icon.svg");
+    background: Theme.bg-primary;
+    default-font-family: Theme.font-family;
+    default-font-weight: Theme.font-weight;
+    preferred-width: 400px;
+    preferred-height: 438px;
+    min-width: 380px;
+    min-height: 360px;
+
+    in property <string> version;
+    in property <string> license;
+    in property <styled-text> notices;
+    in-out property <bool> show-credits: false;
+    in-out property <bool> show-limitations: false;
+    callback open-github();
+    callback open-notice-link(string);
+    callback close-clicked();
+
+    forward-focus: keys;
+    keys := FocusScope {
+        key-pressed(event) => {
+            if (event.text == Key.Escape) {
+                if (root.show-credits || root.show-limitations) {
+                    root.show-credits = false;
+                    root.show-limitations = false;
+                } else {
+                    root.close-clicked();
+                }
+                return accept;
+            }
+            reject
+        }
+
+        DialogLayout {
+            DialogContent {
+                content-padding: Theme.space-xl;
+                content-spacing: Theme.space-lg;
+
+            if !root.show-credits && !root.show-limitations: ScrollView {
+                vertical-stretch: 1;
+                horizontal-scrollbar-policy: always-off;
+                content-width: self.visible-width;
+                content-height: about.preferred-height;
+
+                about := VerticalLayout {
+                    width: parent.width;
+                    height: self.preferred-height;
+                    padding-bottom: Theme.space-xs;
+                    spacing: Theme.space-lg;
+                    alignment: start;
+
+                    VerticalLayout {
+                        padding-top: Theme.space-sm;
+                        spacing: Theme.space-md;
+                        Image {
+                            source: Theme.logo-full;
+                            height: 62px;
+                            image-fit: contain;
+                        }
+                        Text {
+                            text: root.version;
+                            color: Theme.accent;
+                            font-size: Theme.font-md;
+                            font-weight: 700;
+                            horizontal-alignment: center;
+                            wrap: word-wrap;
+                        }
+                        Text {
+                            text: @tr("A fast, minimalist, native Minecraft launcher built with Rust and Slint.");
+                            color: Theme.text-secondary;
+                            font-size: Theme.font-md;
+                            horizontal-alignment: center;
+                            wrap: word-wrap;
+                        }
+                    }
+
+                    Rectangle { height: 1px; background: Theme.border-subtle; }
+
+                    VerticalLayout {
+                        spacing: Theme.space-sm;
+                        AboutDetail { label: @tr("Developed by"); value: "vegecederi"; }
+                        AboutDetail { label: @tr("Built with"); value: "Rust + Slint"; }
+                        AboutDetail { label: @tr("License"); value: root.license; }
+                    }
+
+                    VerticalLayout {
+                        spacing: Theme.space-sm;
+                        CrabButton {
+                            text: @tr("GitHub");
+                            icon: Theme.icon-external-link;
+                            has-icon: true;
+                            align-left: true;
+                            clicked => { root.open-github(); }
+                        }
+                        CrabButton {
+                            text: @tr("Credits");
+                            icon: Theme.icon-file-text;
+                            has-icon: true;
+                            align-left: true;
+                            clicked => {
+                                root.show-limitations = false;
+                                root.show-credits = true;
+                            }
+                        }
+                        CrabButton {
+                            text: @tr("Limitations");
+                            icon: Theme.icon-info;
+                            has-icon: true;
+                            align-left: true;
+                            clicked => {
+                                root.show-credits = false;
+                                root.show-limitations = true;
+                            }
+                        }
+                    }
+                }
+            }
+
+            if root.show-credits: Text {
+                text: @tr("Credits and Third-Party Notices");
+                font-size: Theme.font-xl;
+                color: Theme.text-primary;
+                font-weight: 600;
+                wrap: word-wrap;
+            }
+
+            if root.show-credits: ScrollView {
+                vertical-stretch: 1;
+                horizontal-scrollbar-policy: always-off;
+                content-width: self.visible-width;
+                content-height: notices-text.preferred-height;
+                notices-text := StyledText {
+                    width: parent.width - Theme.space-sm;
+                    text: root.notices;
+                    default-color: Theme.text-secondary;
+                    default-font-size: Theme.font-sm;
+                    link-color: Theme.accent;
+                    link-clicked(url) => { root.open-notice-link(url); }
+                }
+            }
+
+            if root.show-limitations: Text {
+                text: @tr("Known Limitations");
+                font-size: Theme.font-xl;
+                color: Theme.text-primary;
+                font-weight: 600;
+                wrap: word-wrap;
+            }
+
+            if root.show-limitations: ScrollView {
+                vertical-stretch: 1;
+                horizontal-scrollbar-policy: always-off;
+                content-width: self.visible-width;
+                content-height: limits-col.preferred-height;
+
+                limits-col := VerticalLayout {
+                    width: parent.width - Theme.space-sm;
+                    spacing: Theme.space-md;
+                    alignment: start;
+
+                    Text {
+                        text: @tr("CrabMC is built with Rust, Slint, and Winit. Some desktop behaviors are currently constrained by the underlying UI framework, windowing backend, or display protocol:");
+                        font-size: Theme.font-sm;
+                        color: Theme.text-secondary;
+                        wrap: word-wrap;
+                    }
+
+                    VerticalLayout {
+                        spacing: 4px;
+                        Text {
+                            text: @tr("UI Framework (Slint)");
+                            font-size: Theme.font-md;
+                            font-weight: 600;
+                            color: Theme.text-primary;
+                        }
+                        Text {
+                            text: @tr("• Native window ownership (parent/child transient dialogs) and OS-level modal window flags are not yet exposed through Slint's public Window API.\n• Text inputs do not currently expose fine-grained cursor/selection indices to custom context menus.");
+                            font-size: Theme.font-xs;
+                            color: Theme.text-secondary;
+                            wrap: word-wrap;
+                        }
+                    }
+
+                    VerticalLayout {
+                        spacing: 4px;
+                        Text {
+                            text: @tr("Windowing Backend (Winit)");
+                            font-size: Theme.font-md;
+                            font-weight: 600;
+                            color: Theme.text-primary;
+                        }
+                        Text {
+                            text: @tr("• Context menus and dropdown popups are rendered inside the parent window bounds because the Winit backend does not yet support external child popup windows.\n• Maximize button restrictions depend on platform window manager support.");
+                            font-size: Theme.font-xs;
+                            color: Theme.text-secondary;
+                            wrap: word-wrap;
+                        }
+                    }
+
+                    VerticalLayout {
+                        spacing: 4px;
+                        Text {
+                            text: @tr("Display Protocol (Wayland)");
+                            font-size: Theme.font-md;
+                            font-weight: 600;
+                            color: Theme.text-primary;
+                        }
+                        Text {
+                            text: @tr("• Wayland compositors control global window placement, so applications cannot programmatically center or restore exact screen coordinates.\n• Always-on-top hints for progress and confirmation windows are ignored by Wayland compositors by protocol design.");
+                            font-size: Theme.font-xs;
+                            color: Theme.text-secondary;
+                            wrap: word-wrap;
+                        }
+                    }
+
+                    Rectangle { height: 1px; background: Theme.border-subtle; }
+
+                    Text {
+                        text: @tr("Some of these limitations may improve in future Slint and Winit releases as upstream windowing and popup capabilities evolve.");
+                        font-size: Theme.font-xs;
+                        color: Theme.text-secondary;
+                        wrap: word-wrap;
+                    }
+                }
+            }
+
+            }
+
+            DialogFooter {
+                if root.show-credits || root.show-limitations: CrabButton {
+                    text: @tr("Back");
+                    icon: Theme.icon-chevron-left;
+                    has-icon: true;
+                    min-width: 90px;
+                    clicked => {
+                        root.show-credits = false;
+                        root.show-limitations = false;
+                    }
+                }
+                Rectangle { horizontal-stretch: 1; }
+                CrabButton {
+                    text: @tr("Close");
+                    icon: Theme.icon-x;
+                    has-icon: true;
+                    min-width: 96px;
+                    clicked => { root.close-clicked(); }
+                }
+            }
+        }
+    }
+}

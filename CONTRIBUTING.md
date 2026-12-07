@@ -25,6 +25,40 @@ For release builds:
 cargo build --release
 ```
 
+### Experimental Rendering Backends
+
+By default, CrabMC uses **`winit-software`** on both Linux and Windows (lowest RAM usage, zero GPU/VRAM overhead, fast startup, and full compatibility with `vendor/slint-winit`).
+
+Alternative backends are available for experimental testing via `--backend <name>` or `SLINT_BACKEND=<name>`:
+
+- **Winit + Software (official default):**
+  ```bash
+  ./target/release/crabmc
+  # or explicitly:
+  ./target/release/crabmc --backend winit-software
+  ```
+- **Winit + FemtoVG (experimental OpenGL renderer):**
+  ```bash
+  ./target/release/crabmc --backend winit-femtovg
+  # or:
+  SLINT_BACKEND=winit-femtovg ./target/release/crabmc
+  ```
+- **Qt 6 (`backend-qt`, optional & experimental):**
+  Disabled by default so standard and release builds have no Qt dependency. Requires Qt 6 development headers (`qt6-qtbase-devel` / `qmake6` on Fedora) and a C++ compiler at build time:
+  ```bash
+  cargo build --release --features backend-qt
+  ./target/release/crabmc --backend qt
+  # Force Wayland or X11 (XCB) on Linux:
+  QT_QPA_PLATFORM=wayland ./target/release/crabmc --backend qt
+  QT_QPA_PLATFORM=xcb ./target/release/crabmc --backend qt
+  ```
+
+**Current `backend-qt` experimental limitations:**
+- Higher memory and startup cost than `winit-software` (+46–55 MiB RSS and ~2× startup time due to `QApplication`/`Qt6Widgets`, still CPU-rendered via `QPainter` with 0 VRAM).
+- Native Window Ownership for secondary `Window`s and native OS modal dialogs are not exposed by Slint's current public API (`i-slint-backend-qt` only parents `PopupWindow` / `ToolTip` / `Menu` via `Qt::Popup`).
+- Winit-specific window hooks (resize persistence, Winit min-size/Escape handlers, and Windows DWM undecorated shadow/corners) are inactive under Qt.
+- `CrabContextMenu` is currently an in-window overlay (`Rectangle`) rather than a `PopupWindow`, while `CrabDropdown` and tooltips use `PopupWindow` (`Qt::Popup`).
+
 ## Development Guidelines
 
 - Follow the architectural and UI guidelines described in `AGENTS.md`.

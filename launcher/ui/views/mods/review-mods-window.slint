@@ -1,0 +1,167 @@
+import { ListView } from "std-widgets.slint";
+import { Theme } from "../../theme.slint";
+import { CrabButton } from "../../components/controls/button.slint";
+import { DialogLayout, DialogContent, DialogFooter } from "../../components/layout/dialog-layout.slint";
+
+export struct ReviewItemEntry {
+    title: string,
+    version: string,
+    provider: string,
+    is-dependency: bool,
+    icon: image,
+    has-icon: bool,
+}
+
+/// Janela nativa de revisão e confirmação de conteúdos selecionados para download.
+export component ReviewModsWindow inherits Window {
+    title: @tr("Review & Confirm — CrabMC");
+    icon: @image-url("../../../../assets/branding/app-icons/logo-icon.svg");
+    default-font-family: Theme.font-family;
+    default-font-weight: Theme.font-weight;
+    preferred-width: 520px;
+    preferred-height: 400px;
+    min-width: 480px;
+    min-height: 360px;
+    background: Theme.bg-secondary;
+
+    in property <[ReviewItemEntry]> review-items: [];
+    in property <bool> is-installing: false;
+
+    callback confirm-install();
+    callback cancelled();
+
+    FocusScope {
+        width: parent.width;
+        height: parent.height;
+        key-pressed(ev) => {
+            if (ev.text == Key.Escape) {
+                root.cancelled();
+                return accept;
+            }
+            reject
+        }
+
+        DialogLayout {
+            heading: @tr("Review & Confirm ({0})", root.review-items.length);
+            subtitle: @tr("Review selected items and required dependencies before downloading.");
+
+            DialogContent {
+                content-padding: Theme.space-lg;
+
+        Rectangle {
+            vertical-stretch: 1;
+            border-radius: Theme.radius-sm;
+            background: Theme.bg-primary;
+            border-width: 1px;
+            border-color: Theme.border;
+            clip: true;
+
+            ListView {
+                for item in root.review-items: Rectangle {
+                    height: 48px;
+
+                    HorizontalLayout {
+                        padding-left: Theme.space-md;
+                        padding-right: Theme.space-md;
+                        spacing: Theme.space-sm;
+
+                        VerticalLayout {
+                            width: 32px;
+                            alignment: center;
+                            if item.has-icon: Image {
+                                source: item.icon;
+                                width: 28px;
+                                height: 28px;
+                                image-fit: cover;
+                            }
+                            if !item.has-icon: Image {
+                                source: item.provider == "Modrinth"
+                                    ? @image-url("../../../../assets/icons/providers/modrinth.svg")
+                                    : item.provider == "CurseForge"
+                                        ? @image-url("../../../../assets/icons/providers/curseforge.svg")
+                                        : Theme.icon-puzzle;
+                                width: 24px;
+                                height: 24px;
+                                image-fit: contain;
+                            }
+                        }
+
+                        VerticalLayout {
+                            horizontal-stretch: 1;
+                            alignment: center;
+                            spacing: 2px;
+
+                            HorizontalLayout {
+                                spacing: 6px;
+                                alignment: start;
+
+                                Text {
+                                    text: item.title;
+                                    font-size: Theme.font-sm;
+                                    font-weight: 600;
+                                    color: Theme.text-primary;
+                                    vertical-alignment: center;
+                                    overflow: elide;
+                                }
+
+                                if item.is-dependency: Rectangle {
+                                    height: 18px;
+                                    width: dep-txt.preferred-width + 10px;
+                                    border-radius: Theme.radius-sm;
+                                    background: Theme.accent-muted;
+
+                                    dep-txt := Text {
+                                        text: @tr("Dependency");
+                                        font-size: 10px;
+                                        font-weight: 600;
+                                        color: Theme.accent;
+                                        horizontal-alignment: center;
+                                        vertical-alignment: center;
+                                    }
+                                }
+                            }
+
+                            Text {
+                                text: item.version;
+                                font-size: Theme.font-xs;
+                                color: Theme.text-secondary;
+                                overflow: elide;
+                            }
+                        }
+                    }
+
+                    Rectangle {
+                        y: parent.height - 1px;
+                        height: 1px;
+                        width: parent.width;
+                        background: Theme.border-subtle;
+                    }
+                }
+            }
+        }
+
+            }
+
+            DialogFooter {
+                Rectangle { horizontal-stretch: 1; }
+
+                CrabButton {
+                    text: @tr("Cancel");
+                    icon: Theme.icon-x;
+                    has-icon: true;
+                    variant: "secondary";
+                    clicked => { root.cancelled(); }
+                }
+
+                CrabButton {
+                    text: @tr("Confirm & Download");
+                    icon: Theme.icon-download;
+                    has-icon: true;
+                    variant: "primary";
+                    enabled: !root.is-installing && root.review-items.length > 0;
+                    clicked => { root.confirm-install(); }
+                }
+            }
+        }
+    }
+}

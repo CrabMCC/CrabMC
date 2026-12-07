@@ -1,0 +1,334 @@
+import { Theme } from "../../theme.slint";
+import { TextInputContextMenu } from "../navigation/text-input-context-menu.slint";
+
+/// Campo numérico temático do Crab com setas de incremento/decremento e suporte a scroll do mouse.
+export component CrabNumberInput inherits Rectangle {
+    in-out property <string> text: "0";
+    in property <string> placeholder: "";
+    in property <int> min-value: 0;
+    in property <int> max-value: 9999999;
+    in property <int> step: 1;
+    in property <bool> enabled: true;
+
+    private property <string> undo-snapshot: "";
+    private property <bool> has-undo: false;
+    private property <string> redo-snapshot: "";
+    private property <bool> has-redo: false;
+    private property <string> last-known-text: "";
+    private property <length> ctx-x: 0px;
+    private property <length> ctx-y: 0px;
+    out property <bool> input-focused: input.has-focus;
+
+    changed input-focused => {
+        if (root.input-focused && !root.has-undo && !root.has-redo) {
+            root.last-known-text = root.text;
+        }
+    }
+
+    callback edited(string);
+    callback accepted(string);
+
+    function step-by(delta: int) {
+        if (!root.enabled) {
+            return;
+        }
+        let current = root.text.is-float() ? Math.round(root.text.to-float()) : root.min-value;
+        let next = max(root.min-value, min(root.max-value, current + delta));
+        root.text = next;
+        input.focus();
+        input.select-all();
+        root.edited(root.text);
+    }
+
+    height: Theme.control-height;
+    border-radius: Theme.radius-sm;
+    border-width: 1px;
+    background: root.enabled ? Theme.bg-primary : Theme.bg-secondary;
+    border-color: !root.enabled
+        ? Theme.border-subtle
+        : input.has-focus
+            ? Theme.accent
+            : (wheel-area.has-hover || up-touch.has-hover || down-touch.has-hover)
+                ? Theme.border
+                : Theme.border;
+    clip: true;
+
+    wheel-area := TouchArea {
+        enabled: root.enabled;
+        scroll-event(ev) => {
+            if (!root.enabled) {
+                return reject;
+            }
+            if (ev.delta-y > 0px) {
+                root.step-by(root.step);
+                return accept;
+            } else if (ev.delta-y < 0px) {
+                root.step-by(-root.step);
+                return accept;
+            }
+            reject
+        }
+        clicked => {
+            input.focus();
+        }
+    }
+
+    HorizontalLayout {
+        padding-left: Theme.space-sm;
+        padding-right: 0px;
+        spacing: 4px;
+
+        Rectangle {
+            horizontal-stretch: 1;
+            clip: true;
+
+            if root.text == "" && root.placeholder != "": Text {
+                text: root.placeholder;
+                color: root.enabled ? Theme.text-secondary : Theme.text-disabled;
+                font-size: Theme.font-md;
+                vertical-alignment: center;
+                x: 0px;
+                height: parent.height;
+            }
+
+            TouchArea {
+                width: parent.width;
+                height: parent.height;
+                mouse-cursor: MouseCursor.text;
+                pointer-event(ev) => {
+                    if (ev.kind == PointerEventKind.down && ev.button == PointerEventButton.right) {
+                        if (!input.has-focus && root.enabled) {
+                            input.focus();
+                        }
+                        root.ctx-x = self.absolute-position.x - root.absolute-position.x + self.mouse-x + 2px;
+                        root.ctx-y = self.absolute-position.y - root.absolute-position.y + self.mouse-y + 2px;
+                        ctx-menu.show();
+                    }
+                }
+            }
+
+            FocusScope {
+                width: parent.width;
+                height: parent.height;
+                focus-on-click: false;
+                focus-on-tab-navigation: false;
+                key-pressed(ev) => {
+                    if (ev.text == Key.Escape && ctx-menu.is-open) {
+                        ctx-menu.close();
+                        return accept;
+                    }
+                    reject
+                }
+
+                input := TextInput {
+                    width: parent.width;
+                    height: parent.height;
+                    text <=> root.text;
+                    enabled: root.enabled;
+                    input-type: number;
+                    color: root.enabled ? Theme.text-primary : Theme.text-disabled;
+                    font-size: Theme.font-md;
+                    vertical-alignment: center;
+                    selection-background-color: Theme.accent;
+                    selection-foreground-color: Theme.text-on-accent;
+                    single-line: true;
+
+                    edited => {
+                        if (self.text != root.last-known-text) {
+                            root.undo-snapshot = root.last-known-text;
+                            root.has-undo = true;
+                            root.has-redo = false;
+                            root.last-known-text = self.text;
+                        }
+                        root.edited(self.text);
+                    }
+
+                    accepted => {
+                        root.accepted(self.text);
+                    }
+                }
+            }
+        }
+
+        // Coluna de setas (para cima / para baixo) indicando ajuste por clique ou scroll
+        Rectangle {
+            width: 22px;
+            background: Theme.bg-secondary;
+
+            Rectangle {
+                x: 0px;
+                width: 1px;
+                height: parent.height;
+                background: Theme.border-subtle;
+            }
+
+            VerticalLayout {
+                width: parent.width;
+                height: parent.height;
+                spacing: 0px;
+
+                Rectangle {
+                    vertical-stretch: 1;
+                    background: !root.enabled
+                        ? transparent
+                        : up-touch.pressed
+                            ? Theme.bg-interactive-pressed
+                            : up-touch.has-hover
+                                ? Theme.bg-interactive-hover
+                                : transparent;
+
+                    up-touch := TouchArea {
+                        enabled: root.enabled;
+                        mouse-cursor: root.enabled ? pointer : default;
+                        clicked => { root.step-by(root.step); }
+                        scroll-event(ev) => {
+                            if (ev.delta-y > 0px) {
+                                root.step-by(root.step);
+                                return accept;
+                            } else if (ev.delta-y < 0px) {
+                                root.step-by(-root.step);
+                                return accept;
+                            }
+                            reject
+                        }
+                    }
+
+                    Image {
+                        x: (parent.width - self.width) / 2;
+                        y: (parent.height - self.height) / 2;
+                        width: 10px;
+                        height: 10px;
+                        source: Theme.icon-chevron-up;
+                        colorize: !root.enabled
+                            ? Theme.text-disabled
+                            : up-touch.has-hover
+                                ? Theme.accent
+                                : Theme.text-secondary;
+                    }
+                }
+
+                Rectangle {
+                    height: 1px;
+                    background: Theme.border-subtle;
+                }
+
+                Rectangle {
+                    vertical-stretch: 1;
+                    background: !root.enabled
+                        ? transparent
+                        : down-touch.pressed
+                            ? Theme.bg-interactive-pressed
+                            : down-touch.has-hover
+                                ? Theme.bg-interactive-hover
+                                : transparent;
+
+                    down-touch := TouchArea {
+                        enabled: root.enabled;
+                        mouse-cursor: root.enabled ? pointer : default;
+                        clicked => { root.step-by(-root.step); }
+                        scroll-event(ev) => {
+                            if (ev.delta-y > 0px) {
+                                root.step-by(root.step);
+                                return accept;
+                            } else if (ev.delta-y < 0px) {
+                                root.step-by(-root.step);
+                                return accept;
+                            }
+                            reject
+                        }
+                    }
+
+                    Image {
+                        x: (parent.width - self.width) / 2;
+                        y: (parent.height - self.height) / 2;
+                        width: 10px;
+                        height: 10px;
+                        source: Theme.icon-chevron-down;
+                        colorize: !root.enabled
+                            ? Theme.text-disabled
+                            : down-touch.has-hover
+                                ? Theme.accent
+                                : Theme.text-secondary;
+                    }
+                }
+            }
+        }
+    }
+
+    ctx-menu := TextInputContextMenu {
+        x: root.ctx-x;
+        y: root.ctx-y;
+        can-undo: root.enabled && root.has-undo;
+        can-redo: root.enabled && root.has-redo;
+        can-cut: root.enabled && root.text != "";
+        can-copy: root.text != "";
+        can-paste: root.enabled;
+        can-delete: root.enabled && root.text != "";
+        can-select-all: root.text != "";
+
+        undo-clicked => {
+            if (root.has-undo && root.enabled) {
+                let current = root.text;
+                root.redo-snapshot = current;
+                root.has-redo = true;
+                root.text = root.undo-snapshot;
+                root.last-known-text = root.text;
+                root.has-undo = false;
+                root.edited(root.text);
+            }
+        }
+        redo-clicked => {
+            if (root.has-redo && root.enabled) {
+                let current = root.text;
+                root.undo-snapshot = current;
+                root.has-undo = true;
+                root.text = root.redo-snapshot;
+                root.last-known-text = root.text;
+                root.has-redo = false;
+                root.edited(root.text);
+            }
+        }
+        cut-clicked => {
+            if (root.enabled) {
+                let before = root.text;
+                input.cut();
+                if (root.text != before) {
+                    root.undo-snapshot = before;
+                    root.has-undo = true;
+                    root.has-redo = false;
+                    root.last-known-text = root.text;
+                    root.edited(root.text);
+                }
+            }
+        }
+        copy-clicked => { input.copy(); }
+        paste-clicked => {
+            if (root.enabled) {
+                let before = root.text;
+                input.paste();
+                if (root.text != before) {
+                    root.undo-snapshot = before;
+                    root.has-undo = true;
+                    root.has-redo = false;
+                    root.last-known-text = root.text;
+                    root.edited(root.text);
+                }
+            }
+        }
+        delete-clicked => {
+            if (root.enabled && root.text != "") {
+                let before = root.text;
+                root.undo-snapshot = before;
+                root.has-undo = true;
+                root.has-redo = false;
+                root.text = "";
+                root.last-known-text = "";
+                root.edited("");
+            }
+        }
+        select-all-clicked => {
+            input.focus();
+            input.select-all();
+        }
+    }
+}

@@ -1,0 +1,127 @@
+import { Theme } from "../../theme.slint";
+import { CrabContextMenu, ContextMenuItem, ContextMenuDivider } from "context-menu.slint";
+
+/// Menu de contexto reutilizável para campos de entrada de texto e numéricos editáveis.
+/// Usa `PopupWindow` sem roubar foco (`focus-on-click: false` nos itens) para preservar
+/// a posição do cursor e a seleção ativa no campo de origem, com a mesma aparência,
+/// animações e `CrabHoverOutline` dos demais Context Menus do CrabMC.
+export component TextInputContextMenu inherits PopupWindow {
+    in property <bool> can-undo: false;
+    in property <bool> can-redo: false;
+    in property <bool> can-cut: false;
+    in property <bool> can-copy: false;
+    in property <bool> can-paste: false;
+    in property <bool> can-delete: false;
+    in property <bool> can-select-all: false;
+
+    callback undo-clicked();
+    callback redo-clicked();
+    callback cut-clicked();
+    callback copy-clicked();
+    callback paste-clicked();
+    callback delete-clicked();
+    callback select-all-clicked();
+
+    private property <bool> revealed: Theme.disable-special-effects;
+
+    Timer {
+        interval: 1ms;
+        running: !root.revealed;
+        triggered => {
+            root.revealed = true;
+        }
+    }
+
+    close-policy: close-on-click-outside;
+    width: menu.width;
+    height: menu.height;
+
+    menu := CrabContextMenu {
+        menu-width: 192px;
+        opacity: root.revealed || Theme.disable-special-effects ? 1 : 0;
+        y: root.revealed || Theme.disable-special-effects ? 0px : -Theme.menu-motion-offset;
+        animate opacity, y { duration: Theme.menu-transition; easing: ease-out; }
+
+        ContextMenuItem {
+            text: @tr("Undo");
+            shortcut: "Ctrl+Z";
+            icon: Theme.icon-undo;
+            enabled: root.can-undo;
+            clicked => {
+                root.undo-clicked();
+                root.close();
+            }
+        }
+
+        ContextMenuItem {
+            text: @tr("Redo");
+            shortcut: "Ctrl+Y";
+            icon: Theme.icon-redo;
+            enabled: root.can-redo;
+            clicked => {
+                root.redo-clicked();
+                root.close();
+            }
+        }
+
+        ContextMenuDivider {}
+
+        ContextMenuItem {
+            text: @tr("Cut");
+            shortcut: "Ctrl+X";
+            icon: Theme.icon-scissors;
+            enabled: root.can-cut;
+            clicked => {
+                root.cut-clicked();
+                root.close();
+            }
+        }
+
+        ContextMenuItem {
+            text: @tr("Copy");
+            shortcut: "Ctrl+C";
+            icon: Theme.icon-copy;
+            enabled: root.can-copy;
+            clicked => {
+                root.copy-clicked();
+                root.close();
+            }
+        }
+
+        ContextMenuItem {
+            text: @tr("Paste");
+            shortcut: "Ctrl+V";
+            icon: Theme.icon-clipboard;
+            enabled: root.can-paste;
+            clicked => {
+                root.paste-clicked();
+                root.close();
+            }
+        }
+
+        ContextMenuItem {
+            text: @tr("Delete");
+            shortcut: "Del";
+            icon: Theme.icon-trash;
+            danger: true;
+            enabled: root.can-delete;
+            clicked => {
+                root.delete-clicked();
+                root.close();
+            }
+        }
+
+        ContextMenuDivider {}
+
+        ContextMenuItem {
+            text: @tr("Select All");
+            shortcut: "Ctrl+A";
+            icon: Theme.icon-square;
+            enabled: root.can-select-all;
+            clicked => {
+                root.select-all-clicked();
+                root.close();
+            }
+        }
+    }
+}

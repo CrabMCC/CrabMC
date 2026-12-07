@@ -1,0 +1,882 @@
+import { ListView, ScrollView } from "std-widgets.slint";
+import { Theme } from "../../theme.slint";
+import { DialogLayout, DialogContent, DialogFooter } from "../../components/layout/dialog-layout.slint";
+import { CrabPanelState } from "../../components/feedback/panel-state.slint";
+import { CrabErrorBanner } from "../../components/feedback/error-banner.slint";
+import { CrabButton } from "../../components/controls/button.slint";
+import { CrabCheckbox } from "../../components/controls/checkbox.slint";
+import { CrabTextInput } from "../../components/controls/input.slint";
+import { CrabDropdown, DropdownOption } from "../../components/controls/dropdown.slint";
+import { NavigationItem } from "../../components/navigation/navigation-item.slint";
+import { CrabResizableSplitter } from "../../components/layout/resizable-splitter.slint";
+
+export struct FilterOptionItem {
+    id: string,
+    label: string,
+    checked: bool,
+}
+
+export struct RemoteModListItem {
+    project-id: string,
+    title: string,
+    description: string,
+    author: string,
+    downloads-display: string,
+    homepage-url: string,
+    icon: image,
+    has-icon: bool,
+    installed: bool,
+    selected-for-download: bool,
+}
+
+export struct ReviewModItem {
+    title: string,
+    version-number: string,
+    file-name: string,
+    is-dependency: bool,
+}
+
+export struct DescriptionBlockItem {
+    kind: string, // "heading" | "subheading" | "paragraph" | "bullet" | "link" | "image" | "separator"
+    text: string,
+    url: string,
+    image: image,
+    has-image: bool,
+}
+
+/// Janela independente "Download Mods" redesenhada fielmente à estrutura do Prism Launcher,
+/// preservando a paleta, tipografia e componentes do Crab.
+export component DownloadModsWindow inherits Window {
+    title: root.content-title + " — " + root.instance-name;
+    icon: @image-url("../../../../assets/branding/app-icons/logo-icon.svg");
+    default-font-family: Theme.font-family;
+    default-font-weight: Theme.font-weight;
+    preferred-width: 1020px;
+    preferred-height: 680px;
+    min-width: 900px;
+    min-height: 580px;
+    background: Theme.bg-primary;
+
+    in property <string> instance-id: "";
+    in property <string> instance-name: "";
+    in property <string> content-title: @tr("Download Mods");
+    in property <string> content-kind: "mods"; // "mods" | "resourcepacks" | "shaderpacks"
+    in property <string> filter-summary: ""; // Ex: "Minecraft 1.21.4 • Fabric"
+
+    // 0 = Modrinth, 1 = CurseForge
+    in-out property <int> active-provider: 0;
+    in-out property <string> search-query: "";
+    in-out property <string> sort-id: "relevance";
+    in-out property <string> sort-label: @tr("Sort by Relevance");
+
+    in property <[RemoteModListItem]> results: [];
+    in-out property <string> selected-project-id: "";
+    in property <string> detail-title: "";
+    in property <string> detail-author: "";
+    in property <string> detail-description: "";
+    in property <string> detail-body: "";
+    in property <[DescriptionBlockItem]> detail-blocks: [];
+    in property <string> detail-homepage: "";
+    in property <string> detail-issues-url: "";
+    in property <string> detail-source-url: "";
+    in property <string> detail-discord-url: "";
+    in property <string> detail-wiki-url: "";
+    in property <bool> detail-installed: false;
+    in property <bool> detail-queued: false;
+
+    in property <[DropdownOption]> version-options: [];
+    in-out property <string> selected-version-id: "";
+    in-out property <string> selected-version-label: @tr("Latest compatible");
+
+    in property <int> queued-count: 0;
+    in property <[ReviewModItem]> review-items: [];
+    in-out property <bool> show-review-modal: false;
+
+    in property <bool> is-searching: false;
+    in property <bool> is-loading-more: false;
+    in property <bool> can-load-more: false;
+    in property <bool> is-downloading: false;
+    in property <string> status-message: "";
+    in-out property <string> error-message: "";
+
+    // Painel lateral retrátil de filtros integrado
+    in-out property <bool> show-filters-panel: false;
+    in-out property <length> list-panel-width: 390px;
+    in property <bool> show-modloaders: true;
+    in property <[FilterOptionItem]> filter-categories: [];
+    in property <[FilterOptionItem]> filter-modloaders: [];
+    in-out property <string> mc-version-filter: "";
+    in-out property <bool> filter-client-side: false;
+    in-out property <bool> filter-server-side: false;
+    in-out property <bool> hide-installed: false;
+
+    callback provider-changed(int);
+    callback filters-clicked();
+    callback toggle-filter-category(string);
+    callback toggle-filter-modloader(string);
+    callback filters-changed();
+    callback reset-filters-clicked();
+    callback search-edited();
+    callback search-triggered();
+    callback load-more-triggered();
+    callback sort-changed(string);
+    callback mod-selected(string);
+    callback version-selected(string);
+    callback toggle-queue-clicked(string);
+    callback open-homepage-clicked(string);
+    callback review-clicked();
+    callback confirm-download-clicked();
+    callback close-clicked();
+
+    DialogLayout {
+        DialogContent {
+            content-padding: 0px;
+            content-spacing: 0px;
+
+            HorizontalLayout {
+                vertical-stretch: 1;
+                min-height: 0px;
+
+            // 1. Sidebar esquerda: Modrinth e CurseForge com logos oficiais
+            Rectangle {
+                width: 152px;
+                background: Theme.bg-secondary;
+
+                Rectangle {
+                    x: parent.width - 1px;
+                    width: 1px;
+                    height: parent.height;
+                    background: Theme.border;
+                }
+
+                VerticalLayout {
+                    padding: Theme.space-sm;
+                    spacing: Theme.space-xs;
+
+                    NavigationItem {
+                        label: "Modrinth";
+                        icon: @image-url("../../../../assets/icons/providers/modrinth.svg");
+                        preserve-icon-colors: true;
+                        selected: root.active-provider == 0;
+                        clicked => {
+                            root.active-provider = 0;
+                            root.provider-changed(0);
+                        }
+                    }
+
+                    NavigationItem {
+                        label: "CurseForge";
+                        icon: @image-url("../../../../assets/icons/providers/curseforge.svg");
+                        preserve-icon-colors: true;
+                        selected: root.active-provider == 1;
+                        clicked => {
+                            root.active-provider = 1;
+                            root.provider-changed(1);
+                        }
+                    }
+
+                    Rectangle { vertical-stretch: 1; }
+                }
+            }
+
+            // 2. Área principal (Cabeçalho + Pesquisa + 2 painéis iguais + Controles inferiores)
+            VerticalLayout {
+                horizontal-stretch: 1;
+                padding: Theme.space-md;
+                spacing: Theme.space-sm;
+
+                // Título do provedor ativo
+                Text {
+                    text: root.active-provider == 0 ? "Modrinth" : "CurseForge";
+                    font-size: Theme.font-xl;
+                    font-weight: 700;
+                    color: Theme.text-primary;
+                }
+
+                // Barra superior: Filter + Search Bar + Search (altura e alinhamento uniformes)
+                HorizontalLayout {
+                    spacing: Theme.space-sm;
+
+                    CrabButton {
+                        height: Theme.button-height;
+                        text: @tr("Filter");
+                        icon: Theme.icon-sliders-horizontal;
+                        has-icon: true;
+                        variant: root.show-filters-panel ? "primary" : "secondary";
+                        clicked => {
+                            root.show-filters-panel = !root.show-filters-panel;
+                            root.filters-clicked();
+                        }
+                    }
+
+                    search-input := CrabTextInput {
+                        horizontal-stretch: 1;
+                        text <=> root.search-query;
+                        placeholder: @tr("Search...");
+                        leading-icon: Theme.icon-search;
+                        has-leading-icon: true;
+                        edited => { root.search-edited(); }
+                        accepted => { root.search-triggered(); }
+                    }
+                }
+
+                if root.error-message != "": CrabErrorBanner {
+                    message: root.error-message;
+                    show-copy: false;
+                    dismissible: true;
+                    dismissed => { root.error-message = ""; }
+                }
+
+                // Divisão central: Painel retrátil de filtros (opcional) + Lista de resultados + Detalhes do projeto
+                HorizontalLayout {
+                    vertical-stretch: 1;
+                    spacing: Theme.space-sm;
+
+                    if root.show-filters-panel: Rectangle {
+                        width: 236px;
+                        border-radius: Theme.radius-sm;
+                        background: Theme.bg-secondary;
+                        border-width: 1px;
+                        border-color: Theme.border;
+                        clip: true;
+
+                        VerticalLayout {
+                            padding: Theme.space-sm;
+                            spacing: Theme.space-sm;
+
+                            HorizontalLayout {
+                                spacing: Theme.space-xs;
+                                Text {
+                                    text: @tr("Filters");
+                                    font-size: Theme.font-sm;
+                                    font-weight: 600;
+                                    color: Theme.text-primary;
+                                    horizontal-stretch: 1;
+                                    vertical-alignment: center;
+                                }
+                                CrabButton {
+                                    text: @tr("Reset");
+                                    variant: "ghost";
+                                    clicked => { root.reset-filters-clicked(); }
+                                }
+                            }
+
+                            Rectangle { height: 1px; background: Theme.border-subtle; }
+
+                            ScrollView {
+                                vertical-stretch: 1;
+
+                                VerticalLayout {
+                                    alignment: start;
+                                    spacing: 12px;
+                                    padding-top: 2px;
+                                    padding-bottom: 6px;
+                                    padding-right: 4px;
+
+                                    VerticalLayout {
+                                        alignment: start;
+                                        spacing: 4px;
+                                        Text {
+                                            text: @tr("Minecraft Version");
+                                            font-size: Theme.font-xs;
+                                            font-weight: 600;
+                                            color: Theme.text-secondary;
+                                        }
+                                        CrabTextInput {
+                                            text <=> root.mc-version-filter;
+                                            placeholder: @tr("All versions");
+                                            accepted => { root.filters-changed(); }
+                                            edited => { root.filters-changed(); }
+                                        }
+                                    }
+
+                                    if root.show-modloaders && root.filter-modloaders.length > 0: VerticalLayout {
+                                        alignment: start;
+                                        spacing: 4px;
+                                        Text {
+                                            text: "Modloaders";
+                                            font-size: Theme.font-xs;
+                                            font-weight: 600;
+                                            color: Theme.text-secondary;
+                                        }
+                                        for ml in root.filter-modloaders: CrabCheckbox {
+                                            label: ml.label;
+                                            checked: ml.checked;
+                                            toggled => { root.toggle-filter-modloader(ml.id); }
+                                        }
+                                    }
+
+                                    if root.content-kind == "mods": VerticalLayout {
+                                        alignment: start;
+                                        spacing: 4px;
+                                        Text {
+                                            text: @tr("Environments");
+                                            font-size: Theme.font-xs;
+                                            font-weight: 600;
+                                            color: Theme.text-secondary;
+                                        }
+                                        CrabCheckbox {
+                                            label: @tr("Client");
+                                            checked <=> root.filter-client-side;
+                                            toggled => { root.filters-changed(); }
+                                        }
+                                        CrabCheckbox {
+                                            label: @tr("Server");
+                                            checked <=> root.filter-server-side;
+                                            toggled => { root.filters-changed(); }
+                                        }
+                                    }
+
+                                    VerticalLayout {
+                                        alignment: start;
+                                        spacing: 4px;
+                                        Text {
+                                            text: @tr("Options");
+                                            font-size: Theme.font-xs;
+                                            font-weight: 600;
+                                            color: Theme.text-secondary;
+                                        }
+                                        CrabCheckbox {
+                                            label: @tr("Hide Installed");
+                                            checked <=> root.hide-installed;
+                                            toggled => { root.filters-changed(); }
+                                        }
+                                    }
+
+                                    if root.filter-categories.length > 0: VerticalLayout {
+                                        alignment: start;
+                                        spacing: 4px;
+                                        Text {
+                                            text: @tr("Categories");
+                                            font-size: Theme.font-xs;
+                                            font-weight: 600;
+                                            color: Theme.text-secondary;
+                                        }
+                                        for cat in root.filter-categories: CrabCheckbox {
+                                            label: cat.label;
+                                            checked: cat.checked;
+                                            toggled => { root.toggle-filter-category(cat.id); }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // Painel Esquerdo: Lista de mods com checkbox + ícone real + ordenação abaixo
+                    VerticalLayout {
+                        width: root.list-panel-width;
+                        spacing: Theme.space-sm;
+
+                        Rectangle {
+                            vertical-stretch: 1;
+                            border-radius: Theme.radius-sm;
+                            background: Theme.bg-secondary;
+                            border-width: 1px;
+                            border-color: Theme.border;
+                            clip: true;
+
+                            if root.is-searching: CrabPanelState {
+                                title: @tr("Searching…");
+                                loading: true;
+                            }
+
+                            if !root.is-searching && root.results.length == 0 && root.error-message != "": CrabPanelState {
+                                kind: "error";
+                                title: @tr("Could not load results");
+                                detail: root.error-message;
+                            }
+
+                            if !root.is-searching && root.results.length == 0 && root.error-message == "": CrabPanelState {
+                                kind: "empty";
+                                title: root.content-kind == "resourcepacks"
+                                    ? @tr("No compatible resource packs found.")
+                                    : root.content-kind == "shaderpacks"
+                                        ? @tr("No compatible shader packs found.")
+                                        : @tr("No compatible mods found.");
+                                icon: Theme.icon-search;
+                            }
+
+                            if !root.is-searching && root.results.length > 0: mod-list-scope := FocusScope {
+                                private property <int> selected-idx: 0;
+                                private property <length> row-height: 64px;
+
+                                function select-and-reveal(target-idx: int) {
+                                    if (root.results.length == 0) {
+                                        return;
+                                    }
+                                    let clamped = max(0, min(root.results.length - 1, target-idx));
+                                    self.selected-idx = clamped;
+                                    root.selected-project-id = root.results[clamped].project-id;
+                                    root.mod-selected(root.selected-project-id);
+
+                                    // Auto-scroll minimally so the selected row stays fully visible.
+                                    let row-top = clamped * self.row-height;
+                                    let row-bottom = row-top + self.row-height;
+                                    let view-top = -mod-list-view.content-y;
+                                    let view-h = mod-list-view.height;
+                                    let max-scroll = max(0px, mod-list-view.content-height - view-h);
+                                    if (view-h > 0px) {
+                                        if (row-top < view-top) {
+                                            mod-list-view.content-y = -clamp(row-top, 0px, max-scroll);
+                                        } else if (row-bottom > view-top + view-h) {
+                                            mod-list-view.content-y = -clamp(row-bottom - view-h, 0px, max-scroll);
+                                        }
+                                    }
+
+                                    // Trigger pagination when keyboard navigation approaches the end.
+                                    if (root.can-load-more && !root.is-loading-more
+                                        && -mod-list-view.content-y + mod-list-view.height >= mod-list-view.content-height - 140px)
+                                    {
+                                        root.load-more-triggered();
+                                    }
+                                }
+
+                                key-pressed(ev) => {
+                                    if (ev.modifiers.control && (ev.text == "f" || ev.text == "F")) {
+                                        search-input.focus-input();
+                                        return accept;
+                                    }
+                                    if (ev.text == Key.DownArrow && root.results.length > 0) {
+                                        let base = max(0, min(root.results.length - 1, self.selected-idx));
+                                        self.select-and-reveal(base + 1);
+                                        return accept;
+                                    }
+                                    if (ev.text == Key.UpArrow && root.results.length > 0) {
+                                        let base = max(0, min(root.results.length - 1, self.selected-idx));
+                                        self.select-and-reveal(base - 1);
+                                        return accept;
+                                    }
+                                    if (ev.text == Key.Home && root.results.length > 0) {
+                                        self.select-and-reveal(0);
+                                        return accept;
+                                    }
+                                    if (ev.text == Key.End && root.results.length > 0) {
+                                        self.select-and-reveal(root.results.length - 1);
+                                        return accept;
+                                    }
+                                    if (ev.text == Key.PageDown && root.results.length > 0) {
+                                        let base = max(0, min(root.results.length - 1, self.selected-idx));
+                                        self.select-and-reveal(base + 8);
+                                        return accept;
+                                    }
+                                    if (ev.text == Key.PageUp && root.results.length > 0) {
+                                        let base = max(0, min(root.results.length - 1, self.selected-idx));
+                                        self.select-and-reveal(base - 8);
+                                        return accept;
+                                    }
+                                    if ((ev.text == Key.Return || ev.text == " ") && root.selected-project-id != "") {
+                                        root.toggle-queue-clicked(root.selected-project-id);
+                                        return accept;
+                                    }
+                                    reject
+                                }
+
+                                mod-list-view := ListView {
+                                    width: parent.width;
+                                    height: parent.height;
+                                    scrolled => {
+                                        if (root.can-load-more && !root.is-loading-more
+                                            && -self.content-y + self.height >= self.content-height - 140px)
+                                        {
+                                            root.load-more-triggered();
+                                        }
+                                    }
+
+                                    for item[idx] in root.results: Rectangle {
+                                        height: 64px;
+                                        background: item.project-id == root.selected-project-id
+                                            ? Theme.accent-muted
+                                            : mod-touch.has-hover ? Theme.bg-interactive : transparent;
+
+                                        mod-touch := TouchArea {
+                                            mouse-cursor: pointer;
+                                            clicked => {
+                                                mod-list-scope.focus();
+                                                mod-list-scope.selected-idx = idx;
+                                                root.selected-project-id = item.project-id;
+                                                root.mod-selected(item.project-id);
+                                            }
+                                        }
+
+                                        HorizontalLayout {
+                                            padding-left: Theme.space-sm;
+                                            padding-right: Theme.space-sm;
+                                            spacing: Theme.space-sm;
+
+                                            // Coluna fixa de checkbox (alinhamento idêntico em todas as linhas)
+                                            VerticalLayout {
+                                                width: 22px;
+                                                horizontal-stretch: 0;
+                                                alignment: center;
+                                                CrabCheckbox {
+                                                    width: 20px;
+                                                    label: "";
+                                                    checked: item.selected-for-download;
+                                                    toggled => {
+                                                        mod-list-scope.focus();
+                                                        mod-list-scope.selected-idx = idx;
+                                                        root.selected-project-id = item.project-id;
+                                                        root.toggle-queue-clicked(item.project-id);
+                                                    }
+                                                }
+                                            }
+
+                                            // Coluna fixa de ícone real (44x44)
+                                            VerticalLayout {
+                                                width: 44px;
+                                                horizontal-stretch: 0;
+                                                alignment: center;
+                                                Rectangle {
+                                                    width: 44px;
+                                                    height: 44px;
+                                                    border-radius: Theme.radius-sm;
+                                                    background: Theme.bg-primary;
+                                                    clip: true;
+
+                                                    if item.has-icon: Image {
+                                                        width: 44px;
+                                                        height: 44px;
+                                                        source: item.icon;
+                                                        image-fit: cover;
+                                                    }
+                                                    if !item.has-icon: Image {
+                                                        x: 10px;
+                                                        y: 10px;
+                                                        width: 24px;
+                                                        height: 24px;
+                                                        source: Theme.icon-puzzle;
+                                                        colorize: Theme.text-secondary;
+                                                    }
+                                                }
+                                            }
+
+                                            // Coluna flexível de título + descrição
+                                            VerticalLayout {
+                                                horizontal-stretch: 1;
+                                                min-width: 0px;
+                                                alignment: center;
+                                                spacing: 2px;
+
+                                                Text {
+                                                    text: item.installed ? item.title + @tr(" [installed]") : item.title;
+                                                    font-size: Theme.font-sm;
+                                                    font-weight: 600;
+                                                    color: item.project-id == root.selected-project-id
+                                                        ? Theme.accent
+                                                        : item.installed ? Theme.text-secondary : Theme.text-primary;
+                                                    overflow: elide;
+                                                }
+
+                                                Text {
+                                                    text: item.description;
+                                                    font-size: Theme.font-xs;
+                                                    color: Theme.text-secondary;
+                                                    overflow: elide;
+                                                }
+                                            }
+                                        }
+
+                                        Rectangle {
+                                            y: parent.height - 1px;
+                                            height: 1px;
+                                            width: parent.width;
+                                            background: Theme.border-subtle;
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        // Ordenação posicionada abaixo da lista de mods (referência Prism)
+                        HorizontalLayout {
+                            alignment: start;
+                            CrabDropdown {
+                                window-width: root.width;
+                                window-height: root.height;
+                                width: 210px;
+                                open-upward: true;
+                                options: [
+                                    { id: "relevance", label: @tr("Sort by Relevance"), detail: "", enabled: true, has-icon: false },
+                                    { id: "downloads", label: @tr("Sort by Downloads"), detail: "", enabled: true, has-icon: false },
+                                    { id: "updated", label: @tr("Sort by Updated"), detail: "", enabled: true, has-icon: false },
+                                    { id: "newest", label: @tr("Sort by Newest"), detail: "", enabled: true, has-icon: false },
+                                ];
+                                selected-id <=> root.sort-id;
+                                selected-label: root.sort-label;
+                                selected(s) => { root.sort-changed(s); }
+                            }
+                        }
+                    }
+
+                    CrabResizableSplitter {
+                        panel-size <=> root.list-panel-width;
+                        min-size: 240px;
+                        max-size: 560px;
+                        default-size: 390px;
+                    }
+
+                    // Painel Direito: Descrição completa em Markdown + Links + Seletor de versão abaixo
+                    VerticalLayout {
+                        horizontal-stretch: 1;
+                        min-width: 260px;
+                        spacing: Theme.space-sm;
+
+                        Rectangle {
+                            vertical-stretch: 1;
+                            border-radius: Theme.radius-sm;
+                            background: Theme.bg-secondary;
+                            border-width: 1px;
+                            border-color: Theme.border;
+                            clip: true;
+
+                            if root.selected-project-id == "": CrabPanelState {
+                                kind: "empty";
+                                icon: root.content-kind == "resourcepacks"
+                                    ? Theme.icon-palette
+                                    : root.content-kind == "shaderpacks"
+                                        ? Theme.icon-layers
+                                        : Theme.icon-puzzle;
+                                title: root.content-kind == "resourcepacks"
+                                    ? @tr("No resource pack selected")
+                                    : root.content-kind == "shaderpacks"
+                                        ? @tr("No shader pack selected")
+                                        : @tr("No mod selected");
+                                detail: @tr("Select a mod to view its description, links and versions.");
+                            }
+
+                            if root.selected-project-id != "": Flickable {
+                                width: parent.width;
+                                height: parent.height;
+                                content-width: self.width;
+                                content-height: detail-col.preferred-height + 24px;
+
+                                detail-col := VerticalLayout {
+                                    width: parent.width;
+                                    padding: Theme.space-md;
+                                    spacing: Theme.space-sm;
+                                    alignment: start;
+
+                                    HorizontalLayout {
+                                        spacing: Theme.space-sm;
+                                        Text {
+                                            text: root.detail-title;
+                                            font-size: Theme.font-lg;
+                                            font-weight: 700;
+                                            color: Theme.accent;
+                                            horizontal-stretch: 1;
+                                            wrap: word-wrap;
+                                        }
+                                        if root.detail-homepage != "": CrabButton {
+                                            text: @tr("Homepage");
+                                            icon: Theme.icon-external-link;
+                                            has-icon: true;
+                                            variant: "ghost";
+                                            clicked => { root.open-homepage-clicked(root.detail-homepage); }
+                                        }
+                                    }
+
+                                    if root.detail-author != "": Text {
+                                        text: @tr("by ") + root.detail-author;
+                                        font-size: Theme.font-xs;
+                                        color: Theme.text-secondary;
+                                    }
+
+                                    // Links externos clicáveis (Issues, Source, Discord, Wiki)
+                                    if root.detail-issues-url != "" || root.detail-source-url != "" || root.detail-discord-url != "" || root.detail-wiki-url != "": HorizontalLayout {
+                                        spacing: Theme.space-xs;
+                                        alignment: start;
+
+                                        if root.detail-issues-url != "": CrabButton {
+                                            text: @tr("Issues");
+                                            icon: Theme.icon-external-link;
+                                            has-icon: true;
+                                            variant: "secondary";
+                                            clicked => { root.open-homepage-clicked(root.detail-issues-url); }
+                                        }
+                                        if root.detail-source-url != "": CrabButton {
+                                            text: @tr("Source");
+                                            icon: Theme.icon-external-link;
+                                            has-icon: true;
+                                            variant: "secondary";
+                                            clicked => { root.open-homepage-clicked(root.detail-source-url); }
+                                        }
+                                        if root.detail-discord-url != "": CrabButton {
+                                            text: "Discord";
+                                            icon: Theme.icon-external-link;
+                                            has-icon: true;
+                                            variant: "secondary";
+                                            clicked => { root.open-homepage-clicked(root.detail-discord-url); }
+                                        }
+                                        if root.detail-wiki-url != "": CrabButton {
+                                            text: "Wiki";
+                                            icon: Theme.icon-external-link;
+                                            has-icon: true;
+                                            variant: "secondary";
+                                            clicked => { root.open-homepage-clicked(root.detail-wiki-url); }
+                                        }
+                                    }
+
+                                    Rectangle { height: 1px; background: Theme.border; }
+
+                                    // Renderização rica estruturada (Markdown + HTML sanitizado + links clicáveis + imagens/banners)
+                                    if root.detail-blocks.length == 0: Text {
+                                        text: root.detail-body != "" ? root.detail-body : root.detail-description;
+                                        font-size: Theme.font-sm;
+                                        color: Theme.text-primary;
+                                        wrap: word-wrap;
+                                    }
+
+                                    for blk in root.detail-blocks: VerticalLayout {
+                                        spacing: 2px;
+
+                                        if blk.kind == "heading": Text {
+                                            text: blk.text;
+                                            font-size: Theme.font-lg;
+                                            font-weight: 700;
+                                            color: Theme.text-primary;
+                                            wrap: word-wrap;
+                                        }
+
+                                        if blk.kind == "subheading": Text {
+                                            text: blk.text;
+                                            font-size: Theme.font-md;
+                                            font-weight: 600;
+                                            color: Theme.text-primary;
+                                            wrap: word-wrap;
+                                        }
+
+                                        if blk.kind == "paragraph": Text {
+                                            text: blk.text;
+                                            font-size: Theme.font-sm;
+                                            color: Theme.text-primary;
+                                            wrap: word-wrap;
+                                        }
+
+                                        if blk.kind == "bullet": HorizontalLayout {
+                                            spacing: 6px;
+                                            Text { text: "•"; font-size: Theme.font-sm; color: Theme.accent; }
+                                            Text {
+                                                text: blk.text;
+                                                font-size: Theme.font-sm;
+                                                color: Theme.text-primary;
+                                                horizontal-stretch: 1;
+                                                wrap: word-wrap;
+                                            }
+                                        }
+
+                                        if blk.kind == "link": HorizontalLayout {
+                                            alignment: start;
+                                            CrabButton {
+                                                text: blk.text;
+                                                icon: Theme.icon-external-link;
+                                                has-icon: true;
+                                                variant: "ghost";
+                                                clicked => { root.open-homepage-clicked(blk.url); }
+                                            }
+                                        }
+
+                                        if blk.kind == "image" && blk.has-image: Rectangle {
+                                            height: 96px;
+                                            border-radius: Theme.radius-sm;
+                                            background: transparent;
+                                            clip: true;
+
+                                            Image {
+                                                width: parent.width;
+                                                height: parent.height;
+                                                source: blk.image;
+                                                image-fit: contain;
+                                            }
+
+                                            if blk.url != "": TouchArea {
+                                                mouse-cursor: pointer;
+                                                clicked => { root.open-homepage-clicked(blk.url); }
+                                            }
+                                        }
+
+                                        if blk.kind == "separator": Rectangle {
+                                            height: 1px;
+                                            background: Theme.border;
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        // Seletor de versão + botão Select mod for download abaixo do painel de detalhes (referência Prism)
+                        HorizontalLayout {
+                            spacing: Theme.space-sm;
+
+                            Text {
+                                text: @tr("Version selected:");
+                                font-size: Theme.font-xs;
+                                color: Theme.text-secondary;
+                                vertical-alignment: center;
+                            }
+
+                            CrabDropdown {
+                                window-width: root.width;
+                                window-height: root.height;
+                                horizontal-stretch: 1;
+                                open-upward: true;
+                                options: root.version-options;
+                                selected-id <=> root.selected-version-id;
+                                selected-label: root.selected-version-label;
+                                enabled: root.version-options.length > 0;
+                                selected(v) => { root.version-selected(v); }
+                            }
+                        }
+
+                        CrabButton {
+                            text: root.detail-queued ? @tr("Remove mod from download") : @tr("Select mod for download");
+                            icon: root.detail-queued
+                                ? Theme.icon-check
+                                : Theme.icon-plus;
+                            has-icon: true;
+                            variant: root.detail-queued ? "secondary" : "primary";
+                            enabled: root.selected-project-id != "" && root.version-options.length > 0 && !root.is-downloading;
+                            clicked => { root.toggle-queue-clicked(root.selected-project-id); }
+                        }
+                    }
+                }
+            }
+            }
+        }
+
+        // 3. Rodapé padronizado: Status + Cancel + Review and confirm
+        DialogFooter {
+            Text {
+                text: root.status-message != ""
+                    ? root.status-message
+                    : (root.queued-count > 0
+                        ? root.queued-count + @tr(" selected for download")
+                        : "");
+                font-size: Theme.font-xs;
+                color: Theme.text-secondary;
+                horizontal-stretch: 1;
+                vertical-alignment: center;
+                overflow: elide;
+            }
+
+            CrabButton {
+                text: @tr("Cancel");
+                icon: Theme.icon-x;
+                has-icon: true;
+                variant: "secondary";
+                enabled: !root.is-downloading;
+                clicked => { root.close-clicked(); }
+            }
+
+            CrabButton {
+                text: @tr("Review and confirm (") + root.queued-count + ")";
+                icon: Theme.icon-check;
+                has-icon: true;
+                variant: "primary";
+                enabled: root.queued-count > 0 && !root.is-downloading;
+                clicked => { root.review-clicked(); }
+            }
+        }
+    }
+
+}

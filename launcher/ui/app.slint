@@ -1,0 +1,2366 @@
+import { Theme } from "theme.slint";
+import { UnsavedSettingsWindow } from "views/settings/unsaved-settings-window.slint";
+import { Strings } from "strings.slint";
+import { CrabButton } from "components/controls/button.slint";
+import { CrabToolbar } from "components/navigation/toolbar.slint";
+import { CrabStatusBar } from "components/layout/status-bar.slint";
+import { CrabNewsToolbar } from "components/layout/news-toolbar.slint";
+import { CrabTextInput } from "components/controls/input.slint";
+import { ChevronIcon } from "components/icons/chevron.slint";
+import { CrabMenuOverlay, ContextMenuHeader, ContextMenuDivider, ContextMenuItem, ContextMenuCheckItem } from "components/navigation/context-menu.slint";
+import { DropdownState } from "components/controls/dropdown.slint";
+import { InstanceCard } from "components/instances/instance-card.slint";
+import { InstanceSidebar } from "components/navigation/sidebar.slint";
+import { LaunchOfflineWindow, OfflineAccountEntry } from "views/launch/launch-offline-window.slint";
+import { CopyInstanceWindow } from "views/instances/copy-instance-dialog.slint";
+import { CreateShortcutWindow } from "views/instances/create-shortcut-window.slint";
+import { NewsWindow } from "views/news/news-window.slint";
+import { ExportInstanceWindow, ExportEntry } from "views/instances/export-instance-window.slint";
+import { AddOfflineAccountWindow } from "views/accounts/add-offline-account-dialog.slint";
+import { ConfirmDialogWindow } from "views/dialogs/confirm-dialog-window.slint";
+import { LocalSkinsWarningWindow } from "views/dialogs/local-skins-warning-window.slint";
+import { TextInputDialogWindow } from "views/dialogs/text-input-dialog-window.slint";
+import { ServerDialogWindow } from "views/instances/server-dialog-window.slint";
+import { ReviewModsWindow, ReviewItemEntry } from "views/mods/review-mods-window.slint";
+import { CheckUpdatesWindow, UpdateCandidateItem } from "views/mods/check-updates-window.slint";
+import { VerifyDependenciesWindow, DependencyIssueItem } from "views/mods/verify-dependencies-window.slint";
+import { AddInstanceWindow, VersionItem, AddLoaderVersionItem, PackResultItem } from "views/instances/add-instance-window.slint";
+import { SettingsWindow, JavaRuntimeItem, ThemeItem, IconPackItem, InterfaceFontOption } from "views/settings/settings-window.slint";
+import { AccountItem } from "views/accounts/accounts-window.slint";
+import { EditInstanceWindow, GroupOption, ComponentItem, LocalModItem, PackItem, WorldItem, ServerItem, ScreenshotItem, SessionLogItem, SessionLogLine } from "views/instances/edit-instance-window.slint";
+import { ConsoleWindow, ConsoleLogLine } from "views/launch/console-window.slint";
+import { MicrosoftAuthWindow } from "views/accounts/microsoft-auth-window.slint";
+import { MicrosoftAuthProgressWindow } from "views/accounts/microsoft-auth-progress-window.slint";
+import { SkinManagerWindow, SkinLibraryItem } from "views/accounts/skin-manager-window.slint";
+import { InstallJavaWindow, JavaBuildItem, JavaMajorItem } from "views/java/install-java-window.slint";
+import { InstallLoaderWindow, LoaderVersionItem } from "views/mods/install-loader-window.slint";
+import { ChangeGroupWindow } from "views/instances/change-group-window.slint";
+import { SelectJavaWindow } from "views/java/select-java-window.slint";
+import { LaunchSummaryWindow, LaunchSummaryRowItem } from "views/launch/launch-summary-window.slint";
+import { SelectIconWindow, SelectableIconItem } from "views/instances/select-icon-window.slint";
+import { TaskProgressWindow, DownloadTaskRow } from "views/dialogs/task-progress-window.slint";
+import { DownloadModsWindow, RemoteModListItem, ReviewModItem, DescriptionBlockItem, FilterOptionItem } from "views/mods/download-mods-window.slint";
+import { RenameFolderConfirmWindow } from "views/dialogs/rename-folder-confirm-window.slint";
+import { CrabErrorBanner } from "components/feedback/error-banner.slint";
+import { JavaIncompatibleWindow } from "views/java/java-incompatible-window.slint";
+import { InsufficientMemoryWindow } from "views/launch/insufficient-memory-window.slint";
+import { ManageJvmPresetsWindow, JvmPresetItem } from "views/java/manage-jvm-presets-window.slint";
+import { RemoveAccountWindow } from "views/accounts/remove-account-window.slint";
+import { ChangeVersionWindow, ChangeVersionRow } from "views/instances/change-version-window.slint";
+import { FirstRunSetupWindow, SetupLanguageOption } from "views/launcher/first-run-setup-window.slint";
+import { DropdownOption } from "components/controls/dropdown.slint";
+import { LauncherUpdateCheckWindow, LauncherUpdateWindow } from "views/updates/launcher-update-window.slint";
+import { AboutLauncherWindow } from "views/launcher/about-launcher-window.slint";
+
+export {
+    AboutLauncherWindow,
+    LauncherUpdateCheckWindow,
+    LauncherUpdateWindow,
+    ExportInstanceWindow,
+    ExportEntry,
+    FirstRunSetupWindow,
+    SetupLanguageOption,
+    UnsavedSettingsWindow,
+    LaunchOfflineWindow,
+    OfflineAccountEntry,
+    AddInstanceWindow,
+    PackResultItem,
+    VersionItem,
+    AddLoaderVersionItem,
+    TaskProgressWindow,
+    DownloadTaskRow,
+    DownloadModsWindow,
+    RemoteModListItem,
+    ReviewModItem,
+    DescriptionBlockItem,
+    FilterOptionItem,
+    RenameFolderConfirmWindow,
+    JavaIncompatibleWindow,
+    InsufficientMemoryWindow,
+    ManageJvmPresetsWindow,
+    JvmPresetItem,
+    MicrosoftAuthProgressWindow,
+    RemoveAccountWindow,
+    ConfirmDialogWindow,
+    LocalSkinsWarningWindow,
+    TextInputDialogWindow,
+    ServerDialogWindow,
+    AddOfflineAccountWindow,
+    CopyInstanceWindow,
+    CreateShortcutWindow,
+    NewsWindow,
+    ReviewModsWindow,
+    ReviewItemEntry,
+    CheckUpdatesWindow,
+    UpdateCandidateItem,
+    VerifyDependenciesWindow,
+    DependencyIssueItem,
+    ChangeVersionWindow,
+    ChangeVersionRow,
+    SettingsWindow,
+    JavaRuntimeItem,
+    ThemeItem,
+    InterfaceFontOption,
+    IconPackItem,
+    AccountItem,
+    EditInstanceWindow,
+    GroupOption,
+    ComponentItem,
+    LocalModItem,
+    PackItem,
+    WorldItem,
+    ServerItem,
+    ScreenshotItem,
+    SessionLogItem,
+    SessionLogLine,
+    ConsoleWindow,
+    ConsoleLogLine,
+    MicrosoftAuthWindow,
+    SkinManagerWindow,
+    SkinLibraryItem,
+    DropdownState,
+    InstallJavaWindow,
+    JavaBuildItem,
+    JavaMajorItem,
+    InstallLoaderWindow,
+    LoaderVersionItem,
+    ChangeGroupWindow,
+    SelectJavaWindow,
+    LaunchSummaryWindow,
+    LaunchSummaryRowItem,
+    SelectIconWindow,
+    SelectableIconItem,
+    DropdownOption,
+    Theme,
+    Strings,
+}
+
+export struct InstanceItem {
+    id: string,
+    name: string,
+    minecraft-version: string,
+    version-type: string,
+    modloader: string,
+    modloader-kind: string,
+    custom-icon: image,
+    has-custom-icon: bool,
+    playtime-text: string,
+    last-played-text: string,
+    group-id: string,
+    group-name: string,
+    install-status-code: string,
+    install-status-label: string,
+    install-error: string,
+    is-running: bool,
+}
+
+export struct GroupSectionItem {
+    id: string,
+    name: string,
+    collapsed: bool,
+    is-ungrouped: bool,
+    custom-icon: image,
+    has-custom-icon: bool,
+    instances: [InstanceItem],
+}
+
+component DockedSlot inherits Rectangle {
+    in property <length> slide-x;
+    in property <length> slide-y;
+    clip: true;
+
+    Rectangle {
+        x: root.slide-x;
+        y: root.slide-y;
+        width: root.width;
+        height: root.height;
+        @children
+    }
+}
+
+export component MainWindow inherits Window {
+    title: Strings.app-name + " " + root.app-version;
+    icon: @image-url("../../assets/branding/app-icons/logo-icon.svg");
+    default-font-family: Theme.font-family;
+    default-font-weight: Theme.font-weight;
+    forward-focus: key-scope;
+    preferred-width: 1060px;
+    preferred-height: 660px;
+    min-width: 780px;
+    min-height: 480px;
+    background: Theme.bg-primary;
+
+    in property <[InstanceItem]> instances: [];
+    in property <[GroupSectionItem]> group-sections: [];
+    in property <bool> has-groups: false;
+
+    // Preferências da toolbar, barra de notícias e barra de status (persistidas em config.json)
+    in-out property <bool> show-status-bar: true;
+    in-out property <bool> show-news-toolbar: true;
+    in property <bool> has-news: false;
+    in property <string> news-headline: "";
+    in-out property <bool> show-toolbar-labels: true;
+    in-out property <bool> compact-toolbar: false;
+
+    // Layout Customization Mode (posições encaixáveis tipadas, separadas dos temas)
+    in-out property <string> toolbar-position: "top";      // "top" | "bottom"
+    in-out property <string> sidebar-position: "right";    // "right" | "left"
+    in-out property <string> status-bar-position: "bottom"; // "bottom" | "top"
+    in-out property <string> news-toolbar-position: "bottom"; // "bottom" | "top"
+    in-out property <bool> customize-layout-mode: false;
+    private property <string> prev-toolbar-position: "top";
+    private property <length> folders-btn-x: 122px;
+    private property <length> folders-btn-y: 0px;
+    private property <length> folders-btn-h: 44px;
+    private property <length> groups-btn-x: 220px;
+    private property <length> groups-btn-y: 0px;
+    private property <length> groups-btn-h: 44px;
+    private property <length> accounts-btn-x: 0px;
+    private property <length> accounts-btn-y: 0px;
+    private property <length> accounts-btn-w: 120px;
+    private property <length> accounts-btn-h: 44px;
+    private property <length> launch-menu-x: 0px;
+    private property <length> launch-menu-y: 0px;
+    private property <length> launch-menu-w: 164px;
+    private property <length> launch-menu-h: 30px;
+    private property <string> prev-sidebar-position: "right";
+    private property <string> prev-status-bar-position: "bottom";
+    in-out property <string> dragging-component: ""; // "" | "toolbar" | "sidebar" | "statusbar"
+    in-out property <string> drop-preview-zone: "";  // "" | "top" | "bottom" | "left" | "right"
+    private property <duration> dock-duration: root.customize-layout-mode && !Theme.disable-special-effects ? 180ms : 0ms;
+    private property <length> dock-travel: 24px;
+    private property <length> toolbar-slide: root.toolbar-position == "top" ? 0px : root.dock-travel;
+    private property <length> status-slide: root.status-bar-position == "top" ? 0px : root.dock-travel;
+    private property <length> news-slide: root.news-toolbar-position == "top" ? 0px : root.dock-travel;
+    private property <length> sidebar-slide: root.sidebar-position == "left" ? 0px : root.dock-travel;
+    animate toolbar-slide, status-slide, news-slide, sidebar-slide { duration: root.dock-duration; easing: ease-out; }
+
+    // Preferências da grade de instâncias (Settings -> Appearance -> Instance Grid)
+    in property <length> grid-icon-px: 44px;
+    in property <length> grid-gap: 10px;
+    in property <bool> grid-show-name: true;
+    in property <bool> grid-show-version: false;
+    in property <bool> grid-show-modloader: false;
+
+    private property <length> active-toolbar-height: root.compact-toolbar ? 36px : Theme.toolbar-height;
+    private property <length> active-toolbar-btn-height: root.compact-toolbar ? 26px : Theme.toolbar-button-height;
+
+    in-out property <string> selected-instance-id: "";
+    in property <string> selected-instance-name: "";
+    in property <string> selected-instance-version: "";
+    in property <string> selected-instance-modloader: "";
+    in property <string> selected-instance-playtime: "";
+    in property <string> selected-instance-last-played: "";
+    in property <image> selected-instance-icon;
+    in property <bool> selected-instance-has-icon: false;
+    in property <string> selected-instance-type: "";
+    in property <string> selected-instance-group-name: "Ungrouped";
+    in property <string> selected-instance-status-code: "not_installed";
+    in property <string> selected-instance-status-label: @tr("Not installed");
+    in property <string> selected-instance-error: "";
+    in property <bool> selected-instance-running: false;
+
+    // Seletor de contas na toolbar
+    in property <bool> has-active-account: false;
+    in property <string> active-account-name: "";
+    in property <image> active-account-avatar;
+    in property <bool> active-account-offline;
+    in property <[AccountItem]> accounts: [];
+
+    // Menus suspensos e menus de contexto (apenas um aberto por vez)
+    // Drag & Drop de instâncias entre grupos (independente do Customize Layout)
+    private property <bool> instance-dragging: false;
+    private property <string> dragging-instance-id: "";
+    private property <string> dragging-instance-name: "";
+    private property <image> dragging-instance-icon;
+    private property <bool> dragging-instance-has-icon: false;
+    private property <length> drag-cursor-x: 0px;
+    private property <length> drag-cursor-y: 0px;
+    private property <string> drag-target-group-id: "";
+    private property <bool> drag-has-valid-target: false;
+    private property <bool> instance-snapping: false;
+    private property <string> snap-instance-id: "";
+    private property <length> drag-snap-x: 0px;
+    private property <length> drag-snap-y: 0px;
+    private property <length> wheel-distance: 0px;
+    private property <bool> wheel-cooldown: false;
+
+    Timer {
+        interval: 35ms;
+        running: root.wheel-cooldown;
+        triggered => { root.wheel-cooldown = false; }
+    }
+
+    function select-with-wheel(delta: length) -> bool {
+        if (delta == 0px || root.customize-layout-mode || root.instance-dragging) {
+            return false;
+        }
+        if (root.wheel-cooldown) {
+            return true;
+        }
+        if (root.wheel-distance * (delta / 1px) < 0px) {
+            root.wheel-distance = 0px;
+        }
+        root.wheel-distance += delta;
+        if (abs(root.wheel-distance) >= 32px) {
+            root.select-adjacent-instance(root.wheel-distance < 0px ? 1 : -1);
+            root.wheel-distance = 0px;
+            root.wheel-cooldown = true;
+        }
+        return true;
+    }
+
+    pure function reveal-card(offset: length, top: length, card-height: length, viewport: length, content: length) -> length {
+        return clamp(offset + (top < 0px ? -top : min(0px, viewport - top - card-height)),
+            min(0px, viewport - content), 0px);
+    }
+
+    callback move-instance-to-group(string, string); // (instance_id, group_id)
+    callback select-adjacent-instance(int);
+    callback rename-instance-committed(string, string); // (instance_id, new_name)
+    callback copy-error-details(string);
+    callback request-delete-instance-dialog(string, string);
+
+    in-out property <string> renaming-instance-id: "";
+    in-out property <string> renaming-source: ""; // "grid" | "sidebar"
+    in-out property <string> renaming-draft: "";
+    in-out property <string> renaming-group-id: "";
+    in-out property <string> renaming-group-draft: "";
+    in property <bool> hide-sidebar-version-and-modloader: false;
+    in-out property <string> launch-error-message: "";
+    in-out property <string> launch-error-details: "";
+    callback request-copy-instance-dialog(string, string);
+    callback request-export-instance(string, bool);
+    callback request-group-dialog(string, string, string);
+    callback manage-groups-clicked();
+    callback request-delete-group-dialog(string, string);
+    callback request-add-offline-account-dialog();
+
+    in-out property <bool> show-folders-menu: false;
+    in-out property <bool> show-groups-menu: false;
+    in-out property <bool> show-accounts-menu: false;
+    in-out property <bool> show-launch-menu: false;
+    in-out property <bool> show-group-context-menu: false;
+    in-out property <string> group-context-id: "";
+    in-out property <string> group-context-name: "";
+    in-out property <bool> group-context-collapsed: false;
+    in-out property <bool> group-context-has-icon: false;
+    in-out property <length> group-context-x: 0px;
+    in-out property <length> group-context-y: 0px;
+    in-out property <bool> show-delete-group-dialog: false;
+
+    in-out property <bool> show-instance-context-menu: false;
+    in-out property <length> instance-context-x: 0px;
+    in-out property <length> instance-context-y: 0px;
+
+    in-out property <bool> show-empty-context-menu: false;
+    in-out property <string> empty-context-group-id: "";
+    in-out property <string> empty-context-group-name: "";
+    in-out property <length> empty-context-x: 0px;
+    in-out property <length> empty-context-y: 0px;
+
+    in-out property <bool> show-toolbar-context-menu: false;
+    private property <bool> show-export-menu;
+    private property <length> export-menu-x;
+    private property <length> export-menu-y;
+    private property <length> export-trigger-height;
+
+    function open-export-menu(x: length, y: length, trigger-height: length) {
+        if (!root.customize-layout-mode) {
+            root.export-menu-x = x;
+            root.export-menu-y = y;
+            root.export-trigger-height = trigger-height;
+            root.show-export-menu = true;
+            key-scope.focus();
+        }
+    }
+    in-out property <length> toolbar-context-x: 0px;
+    in-out property <length> toolbar-context-y: 0px;
+    // Diálogo de confirmação ao encerrar o Minecraft
+    in-out property <bool> show-stop-confirm-dialog: false;
+    in-out property <string> stop-confirm-instance-id: "";
+    in-out property <string> stop-confirm-instance-name: "";
+
+    // Diálogo Copy Instance
+    in-out property <bool> copy-saves: true;
+    in-out property <bool> copy-config: true;
+    in-out property <bool> copy-resourcepacks: true;
+    in-out property <bool> copy-screenshots: false;
+
+    // Estado da barra de progresso de instalação
+    in property <bool> install-active: false;
+    in property <string> install-operation-text: "";
+    in property <float> install-progress: 0.0;
+    in property <bool> install-indeterminate: true;
+    in property <string> install-files-text: "";
+    in property <string> install-transfer-text: "";
+
+    in property <string> status-text: @tr("Ready");
+    in property <string> status-kind: "success";
+    in property <string> app-version;
+
+    // Diálogos modais
+    in-out property <bool> show-delete-dialog: false;
+    in-out property <bool> show-offline-account-dialog: false;
+    in-out property <string> offline-username-input: "";
+    in property <string> offline-account-error: "";
+
+    callback add-instance-clicked(string);
+
+    function show-empty-area-menu(mx: length, my: length, group-id: string, group-name: string) {
+        root.show-folders-menu = false;
+        root.show-groups-menu = false;
+        root.show-accounts-menu = false;
+        root.show-group-context-menu = false;
+        root.show-instance-context-menu = false;
+        root.empty-context-group-id = group-id;
+        root.empty-context-group-name = group-name;
+        root.empty-context-x = mx;
+        root.empty-context-y = my;
+        root.show-empty-context-menu = true;
+        key-scope.focus();
+    }
+
+    function dismiss-context-menu() {
+        root.show-group-context-menu = false;
+        root.show-instance-context-menu = false;
+        root.show-empty-context-menu = false;
+        root.show-toolbar-context-menu = false;
+    }
+    callback toolbar-prefs-changed(bool, bool, bool, bool); // show_status_bar, show_news_toolbar, show_labels, compact
+    callback layout-saved(string, string, string, string);  // toolbar_pos, sidebar_pos, status_bar_pos, news_toolbar_pos
+    callback open-news-clicked();
+    callback settings-clicked();
+    callback search-launcher-updates();
+    callback open-launcher-github();
+    callback open-launcher-about();
+    private property <bool> show-help-menu;
+    private property <length> help-x;
+    private property <length> help-y;
+    private property <length> help-height;
+    function toggle-help(x: length, y: length, height: length) {
+        root.show-folders-menu = false;
+        root.show-groups-menu = false;
+        root.show-accounts-menu = false;
+        root.show-launch-menu = false;
+        root.show-group-context-menu = false;
+        root.show-toolbar-context-menu = false;
+        root.dismiss-context-menu();
+        root.help-x = x;
+        root.help-y = y;
+        root.help-height = height;
+        root.show-help-menu = !root.show-help-menu;
+    }
+    callback accounts-clicked();
+    callback manage-skins-clicked();
+    callback open-system-folder(string); // "launcher" | "instances" | "libraries" | "assets" | "runtimes" | "logs"
+    callback select-account(string);
+    callback select-account-by-index(int);
+    callback cycle-account(int);
+    callback create-offline-account(string);
+    callback select-instance(string);
+    in-out property <bool> jprofiler-available: false;
+    in-out property <bool> visualvm-available: false;
+    in property <bool> resize-grip-supported: true;
+
+    callback start-resize-se();
+    callback create-shortcut-clicked(string);
+
+    callback launch-instance-clicked(string);
+    callback launch-offline-requested(string);
+    callback launch-demo-clicked(string);
+    callback launch-with-jprofiler-clicked(string);
+    callback launch-with-visualvm-clicked(string);
+    callback stop-instance-clicked(string);
+    callback confirm-stop-instance(string);
+    callback open-console-clicked(string);
+    callback view-launch-config-clicked(string);
+    callback install-instance-clicked(string);
+    callback repair-instance-clicked(string);
+    callback edit-instance-clicked(string);
+    callback change-icon-clicked(string);
+    callback change-group-clicked(string);
+    callback cancel-install-clicked();
+    callback open-folder-clicked(string);
+    callback copy-instance-confirmed(string, string, bool, bool, bool, bool);
+    callback delete-confirmed(string);
+
+    // Ações de grupos
+    callback group-dialog-confirmed(string, string);
+    callback toggle-group-collapsed(string);
+    callback move-group-up(string);
+    callback move-group-down(string);
+    callback change-group-icon-clicked(string);
+    callback remove-group-icon-clicked(string);
+    callback delete-group-clicked(string);
+
+    // Atalhos globais da janela principal (ancestral de todo o conteúdo para nunca perder atalhos ao clicar em botões)
+    key-scope := FocusScope {
+        width: parent.width;
+        height: parent.height;
+        enabled: !root.show-delete-dialog && !root.show-offline-account-dialog && !root.show-stop-confirm-dialog;
+        key-pressed(ev) => {
+            if (ev.text == Key.Escape) {
+                if (root.show-export-menu) {
+                    root.show-export-menu = false;
+                    return accept;
+                }
+                if (root.show-group-context-menu || root.show-instance-context-menu
+                    || root.show-empty-context-menu || root.show-toolbar-context-menu) {
+                    root.dismiss-context-menu();
+                    return accept;
+                }
+                if (root.show-help-menu || root.show-folders-menu || root.show-groups-menu
+                    || root.show-accounts-menu || root.show-launch-menu) {
+                    root.show-help-menu = false;
+                    root.show-folders-menu = false;
+                    root.show-groups-menu = false;
+                    root.show-accounts-menu = false;
+                    root.show-launch-menu = false;
+                    return accept;
+                }
+                if (root.dragging-component != "") {
+                    root.dragging-component = "";
+                    root.drop-preview-zone = "";
+                    return accept;
+                }
+                if (root.customize-layout-mode) {
+                    root.customize-layout-mode = false;
+                    return accept;
+                }
+                return accept;
+            }
+            if (ev.modifiers.control) {
+                if (ev.text == "1") { root.select-account-by-index(0); return accept; }
+                if (ev.text == "2") { root.select-account-by-index(1); return accept; }
+                if (ev.text == "3") { root.select-account-by-index(2); return accept; }
+                if (ev.text == "4") { root.select-account-by-index(3); return accept; }
+                if (ev.text == "5") { root.select-account-by-index(4); return accept; }
+                if (ev.text == "6") { root.select-account-by-index(5); return accept; }
+                if (ev.text == "7") { root.select-account-by-index(6); return accept; }
+                if (ev.text == "8") { root.select-account-by-index(7); return accept; }
+                if (ev.text == "9") { root.select-account-by-index(8); return accept; }
+                if (ev.text == "0") { root.select-account-by-index(9); return accept; }
+            }
+            if (root.selected-instance-id != "") {
+                if (ev.text == Key.Return && !root.selected-instance-running && root.selected-instance-status-code != "installing") {
+                    root.dismiss-context-menu();
+                    root.launch-instance-clicked(root.selected-instance-id);
+                    return accept;
+                }
+                if (ev.text == Key.Delete && !root.selected-instance-running) {
+                    root.dismiss-context-menu();
+                    root.request-delete-instance-dialog(root.selected-instance-id, root.selected-instance-name);
+                    return accept;
+                }
+                if (ev.text == Key.F2) {
+                    root.dismiss-context-menu();
+                    if (root.selected-instance-id != "") {
+                        root.renaming-instance-id = root.selected-instance-id;
+                        root.renaming-source = "grid";
+                        root.renaming-draft = root.selected-instance-name;
+                    }
+                    return accept;
+                }
+                if (ev.modifiers.control) {
+                    if ((ev.text == "o" || ev.text == "O" || ev.text == "\u{000f}" || ev.text == "ø" || ev.text == "Ø" || ev.text == "ó" || ev.text == "Ó")
+                        && !root.selected-instance-running
+                        && root.selected-instance-status-code != "installing")
+                    {
+                        root.dismiss-context-menu();
+                        root.show-launch-menu = false;
+                        if (ev.modifiers.shift) {
+                            root.launch-offline-requested(root.selected-instance-id);
+                        } else if (ev.modifiers.alt) {
+                            root.launch-demo-clicked(root.selected-instance-id);
+                        } else {
+                            root.launch-instance-clicked(root.selected-instance-id);
+                        }
+                        return accept;
+                    }
+                    if (ev.text == "k" || ev.text == "K" || ev.text == "\u{000b}") {
+                        if (root.selected-instance-running) {
+                            root.dismiss-context-menu();
+                            root.stop-instance-clicked(root.selected-instance-id);
+                        }
+                        return accept;
+                    }
+                    if (ev.text == "i" || ev.text == "I" || ev.text == "\u{0009}") {
+                        root.dismiss-context-menu();
+                        root.edit-instance-clicked(root.selected-instance-id);
+                        return accept;
+                    }
+                    if (ev.text == "g" || ev.text == "G" || ev.text == "\u{0007}") {
+                        root.dismiss-context-menu();
+                        root.change-group-clicked(root.selected-instance-id);
+                        return accept;
+                    }
+                    if (ev.text == "d" || ev.text == "D" || ev.text == "\u{0004}") {
+                        root.dismiss-context-menu();
+                        root.request-copy-instance-dialog(root.selected-instance-id, root.selected-instance-name);
+                        return accept;
+                    }
+                }
+            }
+            reject
+        }
+
+    // Wallpaper do tema especial Vice (respeita Enable Theme Wallpapers, Enable Glass Overlays e Opacity)
+    if Theme.is-vice-theme && Theme.enable-theme-wallpapers && Theme.wallpaper-opacity > 0.0: Rectangle {
+        width: parent.width;
+        height: parent.height;
+        clip: true;
+
+        Image {
+            width: parent.width;
+            height: parent.height;
+            source: @image-url("../../assets/themes/vice/wallpaper.png");
+            image-fit: cover;
+            opacity: Theme.wallpaper-opacity;
+        }
+
+        if Theme.enable-glass-overlays: Rectangle {
+            width: parent.width;
+            height: parent.height;
+            background: #19152266;
+            opacity: Theme.wallpaper-opacity;
+        }
+    }
+
+    VerticalLayout {
+        // Barra de status encaixada no topo (quando status-bar-position == "top")
+        if root.show-status-bar && root.status-bar-position == "top": DockedSlot {
+          height: Theme.statusbar-height;
+          slide-y: root.status-slide;
+          CrabStatusBar {
+            position: "top";
+            instance-count: root.instances.length;
+            status-text: root.status-text;
+            status-kind: root.status-kind;
+            is-busy: root.install-active;
+            is-running: root.selected-instance-running;
+            selected-instance-id: root.selected-instance-id;
+            selected-instance-playtime: root.selected-instance-playtime;
+            selected-instance-last-played: root.selected-instance-last-played;
+            app-version: root.app-version;
+            customize-layout-mode: root.customize-layout-mode;
+            blur-offset-y: 0px;
+            window-width: root.width;
+            window-height: root.height;
+            drag-started => {
+                root.dragging-component = "statusbar";
+                root.drop-preview-zone = "top";
+            }
+            drag-moved(gy) => {
+                if (root.dragging-component == "statusbar") {
+                    root.drop-preview-zone = gy < (root.height / 2) ? "top" : "bottom";
+                }
+            }
+            drag-ended => {
+                if (root.drop-preview-zone == "top" || root.drop-preview-zone == "bottom") {
+                    root.status-bar-position = root.drop-preview-zone;
+                    root.layout-saved(root.toolbar-position, root.sidebar-position, root.status-bar-position, root.news-toolbar-position);
+                }
+                root.dragging-component = "";
+                root.drop-preview-zone = "";
+            }
+          }
+        }
+
+        // Barra de notícias encaixada no topo (quando news-toolbar-position == "top")
+        if root.show-news-toolbar && root.has-news && root.news-toolbar-position == "top": DockedSlot {
+          height: Theme.statusbar-height;
+          slide-y: root.news-slide;
+          CrabNewsToolbar {
+            position: "top";
+            headline: root.news-headline;
+            customize-layout-mode: root.customize-layout-mode;
+            blur-offset-y: (root.show-status-bar && root.status-bar-position == "top" ? Theme.statusbar-height : 0px);
+            window-width: root.width;
+            window-height: root.height;
+            open-news-clicked => { root.open-news-clicked(); }
+            drag-started => {
+                root.dragging-component = "newstoolbar";
+                root.drop-preview-zone = "top";
+            }
+            drag-moved(gy) => {
+                if (root.dragging-component == "newstoolbar") {
+                    root.drop-preview-zone = gy < (root.height / 2) ? "top" : "bottom";
+                }
+            }
+            drag-ended => {
+                if (root.drop-preview-zone == "top" || root.drop-preview-zone == "bottom") {
+                    root.news-toolbar-position = root.drop-preview-zone;
+                    root.layout-saved(root.toolbar-position, root.sidebar-position, root.status-bar-position, root.news-toolbar-position);
+                }
+                root.dragging-component = "";
+                root.drop-preview-zone = "";
+            }
+          }
+        }
+
+        // Toolbar unificada na parte superior (mesmo componente CrabToolbar usado na parte inferior)
+        if root.toolbar-position == "top": DockedSlot {
+          height: root.compact-toolbar ? 34px : Theme.toolbar-height;
+          slide-y: root.toolbar-slide;
+          CrabToolbar {
+            toolbar-position: "top";
+            show-toolbar-labels: root.show-toolbar-labels;
+            compact-toolbar: root.compact-toolbar;
+            has-active-account: root.has-active-account;
+            active-account-name: root.active-account-name;
+            active-account-avatar: root.active-account-avatar;
+            active-account-offline: root.active-account-offline;
+            customize-layout-mode: root.customize-layout-mode;
+            blur-offset-y: (root.show-status-bar && root.status-bar-position == "top" ? Theme.statusbar-height : 0px);
+            window-width: root.width;
+            window-height: root.height;
+
+            add-instance-clicked => {
+                root.show-folders-menu = false;
+                root.show-groups-menu = false;
+                root.show-accounts-menu = false;
+                root.show-launch-menu = false;
+                root.show-group-context-menu = false;
+                root.show-toolbar-context-menu = false;
+                root.dismiss-context-menu();
+                root.add-instance-clicked("");
+            }
+            help-toggled(x, y, h) => { root.toggle-help(x, y, h); }
+            folders-toggled(bx, by, bw, bh) => {
+                root.show-groups-menu = false;
+                root.show-accounts-menu = false;
+                root.show-group-context-menu = false;
+                root.show-toolbar-context-menu = false;
+                root.dismiss-context-menu();
+                root.folders-btn-x = bx;
+                root.folders-btn-y = by;
+                root.folders-btn-h = bh;
+                root.show-folders-menu = !root.show-folders-menu;
+            }
+            groups-toggled(bx, by, bw, bh) => {
+                root.show-folders-menu = false;
+                root.show-accounts-menu = false;
+                root.show-group-context-menu = false;
+                root.show-toolbar-context-menu = false;
+                root.dismiss-context-menu();
+                root.groups-btn-x = bx;
+                root.groups-btn-y = by;
+                root.groups-btn-h = bh;
+                root.show-groups-menu = !root.show-groups-menu;
+            }
+            settings-clicked => {
+                root.show-folders-menu = false;
+                root.show-groups-menu = false;
+                root.show-accounts-menu = false;
+                root.show-launch-menu = false;
+                root.show-group-context-menu = false;
+                root.show-toolbar-context-menu = false;
+                root.dismiss-context-menu();
+                root.settings-clicked();
+            }
+            account-scroll-step(delta) => {
+                root.show-accounts-menu = false;
+                root.cycle-account(delta);
+            }
+            accounts-toggled(bx, by, bw, bh) => {
+                root.show-folders-menu = false;
+                root.show-groups-menu = false;
+                root.show-group-context-menu = false;
+                root.show-toolbar-context-menu = false;
+                root.dismiss-context-menu();
+                root.accounts-btn-x = bx;
+                root.accounts-btn-y = by;
+                root.accounts-btn-w = bw;
+                root.accounts-btn-h = bh;
+                root.show-accounts-menu = !root.show-accounts-menu;
+            }
+            toolbar-right-clicked(mx, my) => {
+                root.show-folders-menu = false;
+                root.show-groups-menu = false;
+                root.show-accounts-menu = false;
+                root.toolbar-context-x = mx;
+                root.toolbar-context-y = my;
+                root.show-toolbar-context-menu = true;
+                key-scope.focus();
+            }
+            drag-started => {
+                root.dragging-component = "toolbar";
+                root.drop-preview-zone = root.toolbar-position;
+            }
+            drag-moved(gy) => {
+                root.drop-preview-zone = gy > root.height / 2 ? "bottom" : "top";
+            }
+            drag-ended => {
+                if (root.drop-preview-zone == "top" || root.drop-preview-zone == "bottom") {
+                    root.toolbar-position = root.drop-preview-zone;
+                    root.layout-saved(root.toolbar-position, root.sidebar-position, root.status-bar-position, root.news-toolbar-position);
+                }
+                root.dragging-component = "";
+                root.drop-preview-zone = "";
+            }
+          }
+        }
+
+        // Conteúdo principal: painel lateral (esquerda ou direita) + grade central automática
+        HorizontalLayout {
+            vertical-stretch: 1;
+
+            // Painel lateral encaixado à esquerda (quando sidebar-position == "left")
+            if root.sidebar-position == "left": DockedSlot {
+                width: Theme.sidebar-width;
+                slide-x: root.sidebar-slide;
+                VerticalLayout {
+
+                if root.customize-layout-mode: Rectangle {
+                    height: 20px;
+                    background: side-drag-touch.has-hover ? Theme.bg-interactive-hover : Theme.bg-secondary;
+
+                    side-drag-touch := TouchArea {
+                        mouse-cursor: grab;
+                        pointer-event(ev) => {
+                            if (ev.kind == PointerEventKind.down && ev.button == PointerEventButton.left) {
+                                root.dragging-component = "sidebar";
+                                root.drop-preview-zone = root.sidebar-position;
+                            } else if (ev.kind == PointerEventKind.up && root.dragging-component == "sidebar") {
+                                if (root.drop-preview-zone == "left" || root.drop-preview-zone == "right") {
+                                    root.sidebar-position = root.drop-preview-zone;
+                                    root.layout-saved(root.toolbar-position, root.sidebar-position, root.status-bar-position, root.news-toolbar-position);
+                                }
+                                root.dragging-component = "";
+                                root.drop-preview-zone = "";
+                            }
+                        }
+                        moved => {
+                            if (root.dragging-component == "sidebar") {
+                                root.drop-preview-zone = (self.absolute-position.x + self.mouse-x) < (root.width / 2) ? "left" : "right";
+                            }
+                        }
+                    }
+
+                    Image {
+                        source: Theme.icon-grip-vertical;
+                        width: 14px;
+                        height: 14px;
+                        x: (parent.width - self.width) / 2;
+                        y: (parent.height - self.height) / 2;
+                        colorize: side-drag-touch.has-hover ? Theme.text-primary : Theme.text-secondary;
+                    }
+                }
+
+                InstanceSidebar {
+                    vertical-stretch: 1;
+                    has-selection: root.selected-instance-id != "";
+                    instance-name: root.selected-instance-name;
+                    minecraft-version: root.selected-instance-version;
+                    modloader-display: root.selected-instance-modloader;
+                    playtime-display: root.selected-instance-playtime;
+                    last-played-display: root.selected-instance-last-played;
+                    custom-icon: root.selected-instance-icon;
+                    has-custom-icon: root.selected-instance-has-icon;
+                    group-name: root.selected-instance-group-name;
+                    install-status-code: root.selected-instance-status-code;
+                    install-status-label: root.selected-instance-status-label;
+                    install-error: root.selected-instance-error;
+                    is-running: root.selected-instance-running;
+                    hide-version-and-modloader: root.hide-sidebar-version-and-modloader;
+                    is-renaming: root.renaming-instance-id != "" && root.renaming-instance-id == root.selected-instance-id && root.renaming-source == "sidebar";
+                    rename-draft <=> root.renaming-draft;
+                    window-width: root.width;
+                    window-height: root.height;
+                    blur-offset-x: root.sidebar-position == "right" ? (root.width - Theme.sidebar-width) : 0px;
+                    blur-offset-y: (root.toolbar-position == "top" ? root.active-toolbar-height : 0px)
+                        + (root.show-status-bar && root.status-bar-position == "top" ? Theme.statusbar-height : 0px);
+
+                    launch-clicked => { if (!root.customize-layout-mode) { root.show-launch-menu = false; root.launch-instance-clicked(root.selected-instance-id); } }
+                    launch-menu-toggled(bx, by, bw, bh) => {
+                        if (!root.customize-layout-mode) {
+                            root.show-folders-menu = false;
+                            root.show-groups-menu = false;
+                            root.show-accounts-menu = false;
+                            root.show-group-context-menu = false;
+                            root.show-toolbar-context-menu = false;
+                            root.dismiss-context-menu();
+                            root.launch-menu-x = bx;
+                            root.launch-menu-y = by;
+                            root.launch-menu-w = bw;
+                            root.launch-menu-h = bh;
+                            root.show-launch-menu = !root.show-launch-menu;
+                        }
+                    }
+                    copy-clicked => { if (!root.customize-layout-mode) { root.request-copy-instance-dialog(root.selected-instance-id, root.selected-instance-name); } }
+                    export-clicked(modrinth) => { if (!root.customize-layout-mode) { root.request-export-instance(root.selected-instance-id, modrinth); } }
+                    create-shortcut-clicked => { if (!root.customize-layout-mode) { root.create-shortcut-clicked(root.selected-instance-id); } }
+                    export-menu-requested(x, y, h) => { root.open-export-menu(x, y, h); }
+                    stop-clicked => { if (!root.customize-layout-mode) { root.stop-instance-clicked(root.selected-instance-id); } }
+                    console-clicked => { if (!root.customize-layout-mode) { root.open-console-clicked(root.selected-instance-id); } }
+                    install-clicked => { if (!root.customize-layout-mode) { root.install-instance-clicked(root.selected-instance-id); } }
+                    repair-clicked => { if (!root.customize-layout-mode) { root.repair-instance-clicked(root.selected-instance-id); } }
+                    edit-clicked => { if (!root.customize-layout-mode) { root.edit-instance-clicked(root.selected-instance-id); } }
+                    change-icon-clicked => { if (!root.customize-layout-mode) { root.change-icon-clicked(root.selected-instance-id); } }
+                    change-group-clicked => { if (!root.customize-layout-mode) { root.change-group-clicked(root.selected-instance-id); } }
+                    open-folder-clicked => { if (!root.customize-layout-mode) { root.open-folder-clicked(root.selected-instance-id); } }
+                    delete-clicked => { if (!root.customize-layout-mode) { root.request-delete-instance-dialog(root.selected-instance-id, root.selected-instance-name); } }
+                    start-rename-clicked => {
+                        if (!root.customize-layout-mode && root.selected-instance-id != "") {
+                            root.dismiss-context-menu();
+                            root.renaming-instance-id = root.selected-instance-id;
+                            root.renaming-source = "sidebar";
+                            root.renaming-draft = root.selected-instance-name;
+                        }
+                    }
+                    rename-committed(new-name) => {
+                        if (root.renaming-instance-id != "") {
+                            root.rename-instance-committed(root.renaming-instance-id, new-name);
+                        }
+                        root.renaming-instance-id = "";
+                        root.renaming-source = "";
+                        key-scope.focus();
+                    }
+                    rename-cancelled => {
+                        root.renaming-instance-id = "";
+                        root.renaming-source = "";
+                        key-scope.focus();
+                    }
+                    copy-error-details(text) => { root.copy-error-details(text); }
+                }
+                }
+            }
+
+            Rectangle {
+                horizontal-stretch: 1;
+                background: Theme.is-vice-theme ? transparent : Theme.bg-primary;
+                clip: true;
+
+                // Clique direito em área vazia da grade abre exclusivamente "Create Instance"
+                empty-area-touch := TouchArea {
+                    clicked => {
+                        root.renaming-instance-id = "";
+                        root.renaming-source = "";
+                        root.renaming-group-id = "";
+                        root.dismiss-context-menu();
+                    }
+                    pointer-event(ev) => {
+                        if (ev.kind == PointerEventKind.down && ev.button == PointerEventButton.right) {
+                            root.show-empty-area-menu(self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y, "", "");
+                        }
+                    }
+                }
+
+                // Estado vazio minimalista
+                if root.instances.length == 0 && !root.has-groups: VerticalLayout {
+                    alignment: center;
+                    spacing: Theme.space-md;
+
+                    HorizontalLayout {
+                        alignment: center;
+                        Image {
+                            source: Theme.icon-cube;
+                            width: 44px;
+                            height: 44px;
+                        }
+                    }
+
+                    VerticalLayout {
+                        spacing: 4px;
+
+                        Text {
+                            text: Strings.empty-title;
+                            font-size: Theme.font-md;
+                            font-weight: 600;
+                            color: Theme.text-primary;
+                            horizontal-alignment: center;
+                        }
+
+                        Text {
+                            text: Strings.empty-subtitle;
+                            font-size: Theme.font-sm;
+                            color: Theme.text-secondary;
+                            horizontal-alignment: center;
+                        }
+                    }
+
+                    HorizontalLayout {
+                        alignment: center;
+                        CrabButton {
+                            text: Strings.add-instance;
+                            icon: Theme.icon-plus;
+                            has-icon: true;
+                            variant: "primary";
+                            clicked => {
+                                root.add-instance-clicked("");
+                            }
+                        }
+                    }
+                }
+
+                // Grade compacta quando não há grupos
+                if root.instances.length > 0 && !root.has-groups: grid-flick := Flickable {
+                    width: parent.width;
+                    height: parent.height;
+
+                    property <length> card-w: Theme.instance-card-width;
+                    property <length> card-h: Theme.instance-card-height(root.grid-icon-px, root.grid-show-name, root.grid-show-version);
+                    property <length> gap: root.grid-gap;
+                    property <length> pad: 10px;
+                    property <int> columns: max(1, floor((self.width - 2 * self.pad + self.gap) / (self.card-w + self.gap)));
+                    property <int> rows: ceil(root.instances.length / self.columns);
+
+                    content-width: self.width;
+                    content-height: max(self.height, self.pad * 2 + self.rows * (self.card-h + self.gap) - self.gap);
+
+                    TouchArea {
+                        width: grid-flick.width;
+                        height: grid-flick.content-height;
+                        clicked => { root.dismiss-context-menu(); }
+                        pointer-event(ev) => {
+                            if (ev.kind == PointerEventKind.down && ev.button == PointerEventButton.right) {
+                                root.show-empty-area-menu(self.absolute-position.x + self.mouse-x,
+                                    self.absolute-position.y + self.mouse-y, "", "");
+                            }
+                        }
+                        scroll-event(ev) => {
+                            if (root.select-with-wheel(ev.delta-y)) { return accept; }
+                            reject
+                        }
+                    }
+
+                    for inst[idx] in root.instances: InstanceCard {
+                        x: grid-flick.pad + mod(idx, grid-flick.columns) * (grid-flick.card-w + grid-flick.gap);
+                        y: grid-flick.pad + floor(idx / grid-flick.columns) * (grid-flick.card-h + grid-flick.gap);
+                        name: inst.name;
+                        version: inst.minecraft-version;
+                        modloader: inst.modloader;
+                        modloader-kind: inst.modloader-kind;
+                        custom-icon: inst.custom-icon;
+                        has-custom-icon: inst.has-custom-icon;
+                        install-status: inst.install-status-code;
+                        is-running: inst.is-running;
+                        selected: inst.id == root.selected-instance-id;
+                        wheel-select(delta) => { return root.select-with-wheel(delta); }
+                        reveal-selection => {
+                            grid-flick.content-y = root.reveal-card(grid-flick.content-y,
+                                self.absolute-position.y - grid-flick.absolute-position.y,
+                                self.height, grid-flick.height, grid-flick.content-height);
+                        }
+                        icon-px: root.grid-icon-px;
+                        show-name: root.grid-show-name;
+                        show-version: root.grid-show-version;
+                        show-modloader: root.grid-show-modloader;
+                        clicked => {
+                            key-scope.focus();
+                            root.dismiss-context-menu();
+                            root.select-instance(inst.id);
+                        }
+                        double-clicked => {
+                            if (!inst.is-running && inst.install-status-code != "installing") {
+                                root.launch-instance-clicked(inst.id);
+                            }
+                        }
+                        middle-clicked => {
+                            key-scope.focus();
+                            root.select-instance(inst.id);
+                            root.edit-instance-clicked(inst.id);
+                        }
+                        right-clicked(mx, my) => {
+                            key-scope.focus();
+                            root.select-instance(inst.id);
+                            root.show-folders-menu = false;
+                            root.show-groups-menu = false;
+                            root.show-accounts-menu = false;
+                            root.show-group-context-menu = false;
+                            root.show-empty-context-menu = false;
+                            root.instance-context-x = mx;
+                            root.instance-context-y = my;
+                            root.show-instance-context-menu = true;
+                        }
+                    }
+                }
+
+                // Seções compactas por grupo
+                if root.has-groups: groups-flick := Flickable {
+                    width: parent.width;
+                    height: parent.height;
+
+                    property <length> card-w: Theme.instance-card-width;
+                    property <length> card-h: Theme.instance-card-height(root.grid-icon-px, root.grid-show-name, root.grid-show-version);
+                    property <length> gap: root.grid-gap;
+                    property <int> columns: max(1, floor((self.width - 20px + self.gap) / (self.card-w + self.gap)));
+
+                    content-width: self.width;
+                    content-height: max(self.height, groups-col.preferred-height + 16px);
+
+                    TouchArea {
+                        width: groups-flick.width;
+                        height: groups-flick.content-height;
+                        clicked => { root.dismiss-context-menu(); }
+                        pointer-event(ev) => {
+                            if (ev.kind == PointerEventKind.down && ev.button == PointerEventButton.right) {
+                                root.show-empty-area-menu(self.absolute-position.x + self.mouse-x,
+                                    self.absolute-position.y + self.mouse-y, "", "");
+                            }
+                        }
+                        scroll-event(ev) => {
+                            if (root.select-with-wheel(ev.delta-y)) { return accept; }
+                            reject
+                        }
+                    }
+
+                    groups-col := VerticalLayout {
+                        width: parent.width;
+                        padding: Theme.space-md;
+                        spacing: Theme.space-sm;
+                        alignment: start;
+
+                        for section in root.group-sections: Rectangle {
+                            private property <int> drop-slot-idx: section.instances.length;
+                            private property <length> drop-slot-x: section.collapsed
+                                ? self.absolute-position.x + 8px
+                                : self.absolute-position.x
+                                    + mod(self.drop-slot-idx, groups-flick.columns) * (groups-flick.card-w + groups-flick.gap);
+                            private property <length> drop-slot-y: section.collapsed
+                                ? self.absolute-position.y + 4px
+                                : self.absolute-position.y
+                                    + (section.is-ungrouped ? 0px : 36px)
+                                    + floor(self.drop-slot-idx / groups-flick.columns) * (groups-flick.card-h + groups-flick.gap);
+                            private property <bool> is-drop-target: root.instance-dragging
+                                && root.drag-cursor-y >= groups-flick.absolute-position.y
+                                && root.drag-cursor-y < groups-flick.absolute-position.y + groups-flick.height
+                                && root.drag-cursor-x >= self.absolute-position.x
+                                && root.drag-cursor-x <= self.absolute-position.x + self.width
+                                && root.drag-cursor-y >= self.absolute-position.y
+                                && root.drag-cursor-y <= self.absolute-position.y + self.height;
+                            changed is-drop-target => {
+                                if (self.is-drop-target) {
+                                    root.drag-target-group-id = section.id;
+                                    root.drag-has-valid-target = true;
+                                    root.drag-snap-x = clamp(self.drop-slot-x, 0px, max(0px, root.width - Theme.instance-card-width));
+                                    root.drag-snap-y = clamp(self.drop-slot-y, 0px, max(0px, root.height - groups-flick.card-h));
+                                } else if (root.drag-target-group-id == section.id) {
+                                    root.drag-has-valid-target = false;
+                                }
+                            }
+                            border-radius: Theme.radius-sm;
+                            border-width: self.is-drop-target ? 1px : 0px;
+                            border-color: Theme.accent;
+                            background: self.is-drop-target ? Theme.accent-muted : transparent;
+                            animate background { duration: Theme.disable-special-effects ? 0ms : 120ms; easing: ease-out; }
+
+                            TouchArea {
+                                clicked => { root.dismiss-context-menu(); }
+                                pointer-event(ev) => {
+                                    if (ev.kind == PointerEventKind.down && ev.button == PointerEventButton.right) {
+                                        root.show-empty-area-menu(self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y,
+                                            section.is-ungrouped ? "" : section.id, section.is-ungrouped ? "" : section.name);
+                                    }
+                                }
+                            }
+
+                            VerticalLayout {
+                                spacing: 4px;
+
+                            // Cabeçalho limpo do grupo (nunca exibido para instâncias sem grupo)
+                            if !section.is-ungrouped: Rectangle {
+                                height: 32px;
+                                border-radius: Theme.radius-sm;
+                                background: grp-hdr-touch.has-hover ? Theme.bg-secondary : transparent;
+
+                                grp-hdr-touch := TouchArea {
+                                    mouse-cursor: pointer;
+                                    clicked => {
+                                        if (!section.is-ungrouped) {
+                                            root.toggle-group-collapsed(section.id);
+                                        }
+                                    }
+                                    pointer-event(ev) => {
+                                        if (!section.is-ungrouped
+                                            && ev.kind == PointerEventKind.down
+                                            && ev.button == PointerEventButton.right) {
+                                            root.show-folders-menu = false;
+                                            root.show-groups-menu = false;
+                                            root.show-accounts-menu = false;
+                                            root.group-context-id = section.id;
+                                            root.group-context-name = section.name;
+                                            root.group-context-collapsed = section.collapsed;
+                                            root.group-context-has-icon = section.has-custom-icon;
+                                            root.group-context-x = self.absolute-position.x + self.mouse-x;
+                                            root.group-context-y = self.absolute-position.y + self.mouse-y;
+                                            root.show-group-context-menu = true;
+                                            key-scope.focus();
+                                        }
+                                    }
+                                }
+
+                                HorizontalLayout {
+                                    padding-left: 6px;
+                                    padding-right: 6px;
+                                    spacing: 8px;
+
+                                    VerticalLayout {
+                                        alignment: center;
+                                        ChevronIcon {
+                                            direction: section.collapsed ? "right" : "down";
+                                            icon-size: 15px;
+                                            icon-color: Theme.text-secondary;
+                                        }
+                                    }
+
+                                    if section.has-custom-icon: VerticalLayout {
+                                        alignment: center;
+                                        Image {
+                                            source: section.custom-icon;
+                                            width: 22px;
+                                            height: 22px;
+                                            image-fit: contain;
+                                        }
+                                    }
+
+                                    if root.renaming-group-id != section.id || section.id == "": Text {
+                                        text: section.name;
+                                        font-family: Theme.display-font-family;
+                                        font-size: Theme.is-vice-theme ? 18px : Theme.font-lg;
+                                        font-weight: 700;
+                                        color: Theme.text-primary;
+                                        vertical-alignment: center;
+                                    }
+
+                                    if root.renaming-group-id != "" && root.renaming-group-id == section.id: VerticalLayout {
+                                        alignment: center;
+                                        Rectangle {
+                                            width: clamp(group-rename-input.preferred-width + 16px, 140px, 320px);
+                                            height: 26px;
+                                            border-radius: Theme.radius-sm;
+                                            background: Theme.bg-primary;
+                                            border-width: 1px;
+                                            border-color: Theme.accent;
+
+                                            group-rename-input := TextInput {
+                                                init => {
+                                                    self.focus();
+                                                    self.select-all();
+                                                }
+                                                changed has-focus => {
+                                                    if (root.renaming-group-id == section.id && !self.has-focus) {
+                                                        root.renaming-group-id = "";
+                                                    }
+                                                }
+                                                x: 6px;
+                                                y: 0px;
+                                                width: parent.width - 12px;
+                                                height: parent.height;
+                                                text <=> root.renaming-group-draft;
+                                                font-family: Theme.display-font-family;
+                                                font-size: Theme.is-vice-theme ? 18px : Theme.font-lg;
+                                                font-weight: 700;
+                                                color: Theme.text-primary;
+                                                selection-background-color: Theme.accent;
+                                                selection-foreground-color: Theme.text-on-accent;
+                                                vertical-alignment: center;
+                                                single-line: true;
+                                                key-pressed(ev) => {
+                                                    if (ev.text == Key.Return) {
+                                                        root.group-dialog-confirmed(section.id, self.text);
+                                                        root.renaming-group-id = "";
+                                                        key-scope.focus();
+                                                        return accept;
+                                                    }
+                                                    if (ev.text == Key.Escape) {
+                                                        root.renaming-group-id = "";
+                                                        key-scope.focus();
+                                                        return accept;
+                                                    }
+                                                    reject
+                                                }
+                                            }
+                                        }
+                                    }
+
+                                    Rectangle {
+                                        horizontal-stretch: 1;
+                                        height: 1px;
+                                        y: parent.height / 2;
+                                        background: Theme.border;
+                                    }
+                                }
+                            }
+
+                            if !section.collapsed && section.instances.length > 0: Rectangle {
+                                height: ceil(section.instances.length / groups-flick.columns) * (groups-flick.card-h + groups-flick.gap);
+
+                                for inst[idx] in section.instances: InstanceCard {
+                                    x: mod(idx, groups-flick.columns) * (groups-flick.card-w + groups-flick.gap);
+                                    y: floor(idx / groups-flick.columns) * (groups-flick.card-h + groups-flick.gap);
+                                    animate x, y {
+                                        duration: Theme.disable-special-effects ? 0ms : 160ms;
+                                        easing: ease-out;
+                                    }
+                                    name: inst.name;
+                                    version: inst.minecraft-version;
+                                    modloader: inst.modloader;
+                                    modloader-kind: inst.modloader-kind;
+                                    custom-icon: inst.custom-icon;
+                                    has-custom-icon: inst.has-custom-icon;
+                                    install-status: inst.install-status-code;
+                                    is-running: inst.is-running;
+                                    selected: inst.id == root.selected-instance-id;
+                                    draggable: !root.customize-layout-mode;
+                                    opacity: (root.instance-dragging && root.dragging-instance-id == inst.id) ? 0.38
+                                        : (root.instance-snapping && root.snap-instance-id == inst.id) ? 0.0
+                                        : 1.0;
+                                    animate opacity { duration: Theme.disable-special-effects ? 0ms : 110ms; easing: ease-out; }
+                                    wheel-select(delta) => { return root.select-with-wheel(delta); }
+                                    reveal-selection => {
+                                        groups-flick.content-y = root.reveal-card(groups-flick.content-y,
+                                            self.absolute-position.y - groups-flick.absolute-position.y,
+                                            self.height, groups-flick.height, groups-flick.content-height);
+                                    }
+                                    icon-px: root.grid-icon-px;
+                                    show-name: root.grid-show-name;
+                                    show-version: root.grid-show-version;
+                                    show-modloader: root.grid-show-modloader;
+                                    is-renaming: root.renaming-instance-id == inst.id && root.renaming-source == "grid";
+                                    rename-draft <=> root.renaming-draft;
+                                    rename-committed(new-name) => {
+                                        root.rename-instance-committed(inst.id, new-name);
+                                        root.renaming-instance-id = "";
+                                        root.renaming-source = "";
+                                        key-scope.focus();
+                                    }
+                                    rename-cancelled => {
+                                        root.renaming-instance-id = "";
+                                        root.renaming-source = "";
+                                        key-scope.focus();
+                                    }
+                                    clicked => {
+                                        root.renaming-instance-id = "";
+                                        root.renaming-source = "";
+                                        key-scope.focus();
+                                        root.dismiss-context-menu();
+                                        root.select-instance(inst.id);
+                                    }
+                                    double-clicked => {
+                                        if (!inst.is-running && inst.install-status-code != "installing") {
+                                            root.launch-instance-clicked(inst.id);
+                                        }
+                                    }
+                                    middle-clicked => {
+                                        key-scope.focus();
+                                        root.select-instance(inst.id);
+                                        root.edit-instance-clicked(inst.id);
+                                    }
+                                    right-clicked(mx, my) => {
+                                        key-scope.focus();
+                                        root.select-instance(inst.id);
+                                        root.show-folders-menu = false;
+                                        root.show-groups-menu = false;
+                                        root.show-accounts-menu = false;
+                                        root.show-group-context-menu = false;
+                                        root.show-empty-context-menu = false;
+                                        root.instance-context-x = mx;
+                                        root.instance-context-y = my;
+                                        root.show-instance-context-menu = true;
+                                    }
+                                    drag-started(dname, ax, ay) => {
+                                        root.instance-snapping = false;
+                                        root.snap-instance-id = "";
+                                        root.drag-has-valid-target = false;
+                                        root.instance-dragging = true;
+                                        root.dragging-instance-id = inst.id;
+                                        root.dragging-instance-name = dname;
+                                        root.dragging-instance-icon = inst.custom-icon;
+                                        root.dragging-instance-has-icon = inst.has-custom-icon;
+                                        root.drag-cursor-x = ax;
+                                        root.drag-cursor-y = ay;
+                                    }
+                                    drag-moved(ax, ay) => {
+                                        root.drag-cursor-x = ax;
+                                        root.drag-cursor-y = ay;
+                                    }
+                                    drag-ended(ax, ay) => {
+                                        root.drag-cursor-x = ax;
+                                        root.drag-cursor-y = ay;
+                                        if (root.instance-dragging && root.drag-has-valid-target && root.dragging-instance-id != ""
+                                            && root.drag-target-group-id != section.id) {
+                                            let moved-id = root.dragging-instance-id;
+                                            let target-group = root.drag-target-group-id;
+                                            if (!Theme.disable-special-effects) {
+                                                root.snap-instance-id = moved-id;
+                                                root.instance-snapping = true;
+                                            }
+                                            root.instance-dragging = false;
+                                            root.drag-has-valid-target = false;
+                                            root.move-instance-to-group(moved-id, target-group);
+                                        } else {
+                                            root.instance-dragging = false;
+                                            root.drag-has-valid-target = false;
+                                        }
+                                    }
+                                    drag-cancelled => {
+                                        root.instance-dragging = false;
+                                        root.instance-snapping = false;
+                                        root.snap-instance-id = "";
+                                        root.drag-has-valid-target = false;
+                                    }
+                                }
+                            }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Painel lateral encaixado à direita (padrão)
+            if root.sidebar-position == "right": DockedSlot {
+                width: Theme.sidebar-width;
+                slide-x: root.sidebar-slide - root.dock-travel;
+                VerticalLayout {
+
+                if root.customize-layout-mode: Rectangle {
+                    height: 20px;
+                    background: side-r-drag-touch.has-hover ? Theme.bg-interactive-hover : Theme.bg-secondary;
+
+                    side-r-drag-touch := TouchArea {
+                        mouse-cursor: grab;
+                        pointer-event(ev) => {
+                            if (ev.kind == PointerEventKind.down && ev.button == PointerEventButton.left) {
+                                root.dragging-component = "sidebar";
+                                root.drop-preview-zone = root.sidebar-position;
+                            } else if (ev.kind == PointerEventKind.up && root.dragging-component == "sidebar") {
+                                if (root.drop-preview-zone == "left" || root.drop-preview-zone == "right") {
+                                    root.sidebar-position = root.drop-preview-zone;
+                                    root.layout-saved(root.toolbar-position, root.sidebar-position, root.status-bar-position, root.news-toolbar-position);
+                                }
+                                root.dragging-component = "";
+                                root.drop-preview-zone = "";
+                            }
+                        }
+                        moved => {
+                            if (root.dragging-component == "sidebar") {
+                                root.drop-preview-zone = (self.absolute-position.x + self.mouse-x) < (root.width / 2) ? "left" : "right";
+                            }
+                        }
+                    }
+
+                    Image {
+                        source: Theme.icon-grip-vertical;
+                        width: 14px;
+                        height: 14px;
+                        x: (parent.width - self.width) / 2;
+                        y: (parent.height - self.height) / 2;
+                        colorize: side-r-drag-touch.has-hover ? Theme.text-primary : Theme.text-secondary;
+                    }
+                }
+
+                InstanceSidebar {
+                    vertical-stretch: 1;
+                    has-selection: root.selected-instance-id != "";
+                    instance-name: root.selected-instance-name;
+                    minecraft-version: root.selected-instance-version;
+                    modloader-display: root.selected-instance-modloader;
+                    playtime-display: root.selected-instance-playtime;
+                    last-played-display: root.selected-instance-last-played;
+                    custom-icon: root.selected-instance-icon;
+                    has-custom-icon: root.selected-instance-has-icon;
+                    group-name: root.selected-instance-group-name;
+                    install-status-code: root.selected-instance-status-code;
+                    install-status-label: root.selected-instance-status-label;
+                    install-error: root.selected-instance-error;
+                    is-running: root.selected-instance-running;
+                    hide-version-and-modloader: root.hide-sidebar-version-and-modloader;
+                    is-renaming: root.renaming-instance-id != "" && root.renaming-instance-id == root.selected-instance-id && root.renaming-source == "sidebar";
+                    rename-draft <=> root.renaming-draft;
+                    window-width: root.width;
+                    window-height: root.height;
+                    blur-offset-x: root.sidebar-position == "right" ? (root.width - Theme.sidebar-width) : 0px;
+                    blur-offset-y: (root.toolbar-position == "top" ? root.active-toolbar-height : 0px)
+                        + (root.show-status-bar && root.status-bar-position == "top" ? Theme.statusbar-height : 0px);
+
+                    launch-clicked => { if (!root.customize-layout-mode) { root.show-launch-menu = false; root.launch-instance-clicked(root.selected-instance-id); } }
+                    launch-menu-toggled(bx, by, bw, bh) => {
+                        if (!root.customize-layout-mode) {
+                            root.show-folders-menu = false;
+                            root.show-groups-menu = false;
+                            root.show-accounts-menu = false;
+                            root.show-group-context-menu = false;
+                            root.show-toolbar-context-menu = false;
+                            root.dismiss-context-menu();
+                            root.launch-menu-x = bx;
+                            root.launch-menu-y = by;
+                            root.launch-menu-w = bw;
+                            root.launch-menu-h = bh;
+                            root.show-launch-menu = !root.show-launch-menu;
+                        }
+                    }
+                    copy-clicked => { if (!root.customize-layout-mode) { root.request-copy-instance-dialog(root.selected-instance-id, root.selected-instance-name); } }
+                    export-clicked(modrinth) => { if (!root.customize-layout-mode) { root.request-export-instance(root.selected-instance-id, modrinth); } }
+                    create-shortcut-clicked => { if (!root.customize-layout-mode) { root.create-shortcut-clicked(root.selected-instance-id); } }
+                    export-menu-requested(x, y, h) => { root.open-export-menu(x, y, h); }
+                    stop-clicked => { if (!root.customize-layout-mode) { root.stop-instance-clicked(root.selected-instance-id); } }
+                    console-clicked => { if (!root.customize-layout-mode) { root.open-console-clicked(root.selected-instance-id); } }
+                    install-clicked => { if (!root.customize-layout-mode) { root.install-instance-clicked(root.selected-instance-id); } }
+                    repair-clicked => { if (!root.customize-layout-mode) { root.repair-instance-clicked(root.selected-instance-id); } }
+                    edit-clicked => { if (!root.customize-layout-mode) { root.edit-instance-clicked(root.selected-instance-id); } }
+                    change-icon-clicked => { if (!root.customize-layout-mode) { root.change-icon-clicked(root.selected-instance-id); } }
+                    change-group-clicked => { if (!root.customize-layout-mode) { root.change-group-clicked(root.selected-instance-id); } }
+                    open-folder-clicked => { if (!root.customize-layout-mode) { root.open-folder-clicked(root.selected-instance-id); } }
+                    delete-clicked => { if (!root.customize-layout-mode) { root.request-delete-instance-dialog(root.selected-instance-id, root.selected-instance-name); } }
+                    start-rename-clicked => {
+                        if (!root.customize-layout-mode && root.selected-instance-id != "") {
+                            root.dismiss-context-menu();
+                            root.renaming-instance-id = root.selected-instance-id;
+                            root.renaming-source = "sidebar";
+                            root.renaming-draft = root.selected-instance-name;
+                        }
+                    }
+                    rename-committed(new-name) => {
+                        if (root.renaming-instance-id != "") {
+                            root.rename-instance-committed(root.renaming-instance-id, new-name);
+                        }
+                        root.renaming-instance-id = "";
+                        root.renaming-source = "";
+                        key-scope.focus();
+                    }
+                    rename-cancelled => {
+                        root.renaming-instance-id = "";
+                        root.renaming-source = "";
+                        key-scope.focus();
+                    }
+                    copy-error-details(text) => { root.copy-error-details(text); }
+                }
+                }
+            }
+        }
+
+        // Toolbar unificada na parte inferior (mesmo componente CrabToolbar usado na parte superior)
+        if root.toolbar-position == "bottom": DockedSlot {
+          height: root.compact-toolbar ? 34px : Theme.toolbar-height;
+          slide-y: root.toolbar-slide - root.dock-travel;
+          CrabToolbar {
+            toolbar-position: "bottom";
+            show-toolbar-labels: root.show-toolbar-labels;
+            compact-toolbar: root.compact-toolbar;
+            has-active-account: root.has-active-account;
+            active-account-name: root.active-account-name;
+            active-account-avatar: root.active-account-avatar;
+            active-account-offline: root.active-account-offline;
+            customize-layout-mode: root.customize-layout-mode;
+            blur-offset-y: root.height - root.active-toolbar-height
+                - (root.show-status-bar && root.status-bar-position == "bottom" ? Theme.statusbar-height : 0px);
+            window-width: root.width;
+            window-height: root.height;
+
+            add-instance-clicked => {
+                root.show-folders-menu = false;
+                root.show-groups-menu = false;
+                root.show-accounts-menu = false;
+                root.show-launch-menu = false;
+                root.show-group-context-menu = false;
+                root.show-toolbar-context-menu = false;
+                root.dismiss-context-menu();
+                root.add-instance-clicked("");
+            }
+            help-toggled(x, y, h) => { root.toggle-help(x, y, h); }
+            folders-toggled(bx, by, bw, bh) => {
+                root.show-groups-menu = false;
+                root.show-accounts-menu = false;
+                root.show-group-context-menu = false;
+                root.show-toolbar-context-menu = false;
+                root.dismiss-context-menu();
+                root.folders-btn-x = bx;
+                root.folders-btn-y = by;
+                root.folders-btn-h = bh;
+                root.show-folders-menu = !root.show-folders-menu;
+            }
+            groups-toggled(bx, by, bw, bh) => {
+                root.show-folders-menu = false;
+                root.show-accounts-menu = false;
+                root.show-group-context-menu = false;
+                root.show-toolbar-context-menu = false;
+                root.dismiss-context-menu();
+                root.groups-btn-x = bx;
+                root.groups-btn-y = by;
+                root.groups-btn-h = bh;
+                root.show-groups-menu = !root.show-groups-menu;
+            }
+            settings-clicked => {
+                root.show-folders-menu = false;
+                root.show-groups-menu = false;
+                root.show-accounts-menu = false;
+                root.show-launch-menu = false;
+                root.show-group-context-menu = false;
+                root.show-toolbar-context-menu = false;
+                root.dismiss-context-menu();
+                root.settings-clicked();
+            }
+            account-scroll-step(delta) => {
+                root.show-accounts-menu = false;
+                root.cycle-account(delta);
+            }
+            accounts-toggled(bx, by, bw, bh) => {
+                root.show-folders-menu = false;
+                root.show-groups-menu = false;
+                root.show-group-context-menu = false;
+                root.show-toolbar-context-menu = false;
+                root.dismiss-context-menu();
+                root.accounts-btn-x = bx;
+                root.accounts-btn-y = by;
+                root.accounts-btn-w = bw;
+                root.accounts-btn-h = bh;
+                root.show-accounts-menu = !root.show-accounts-menu;
+            }
+            toolbar-right-clicked(mx, my) => {
+                root.show-folders-menu = false;
+                root.show-groups-menu = false;
+                root.show-accounts-menu = false;
+                root.toolbar-context-x = mx;
+                root.toolbar-context-y = my;
+                root.show-toolbar-context-menu = true;
+                key-scope.focus();
+            }
+            drag-started => {
+                root.dragging-component = "toolbar";
+                root.drop-preview-zone = root.toolbar-position;
+            }
+            drag-moved(gy) => {
+                root.drop-preview-zone = gy > root.height / 2 ? "bottom" : "top";
+            }
+            drag-ended => {
+                if (root.drop-preview-zone == "top" || root.drop-preview-zone == "bottom") {
+                    root.toolbar-position = root.drop-preview-zone;
+                    root.layout-saved(root.toolbar-position, root.sidebar-position, root.status-bar-position, root.news-toolbar-position);
+                }
+                root.dragging-component = "";
+                root.drop-preview-zone = "";
+            }
+          }
+        }
+
+        // Banner de erro de lançamento (legível, copiável e dispensável, sem duplicação)
+        if root.launch-error-message != "": Rectangle {
+            background: Theme.bg-primary;
+            height: launch-err-box.preferred-height;
+            launch-err-box := VerticalLayout {
+                padding-left: Theme.space-md;
+                padding-right: Theme.space-md;
+                padding-top: Theme.space-xs;
+                padding-bottom: Theme.space-xs;
+                CrabErrorBanner {
+                    message: root.launch-error-message;
+                    details: root.launch-error-details;
+                    copy-details(text) => { root.copy-error-details(text); }
+                    dismissed => {
+                        root.launch-error-message = "";
+                        root.launch-error-details = "";
+                    }
+                }
+            }
+        }
+
+        // Barra de notícias encaixada imediatamente acima da Status Bar (padrão)
+        if root.show-news-toolbar && root.has-news && root.news-toolbar-position == "bottom": DockedSlot {
+          height: Theme.statusbar-height;
+          slide-y: root.news-slide - root.dock-travel;
+          CrabNewsToolbar {
+            position: "bottom";
+            headline: root.news-headline;
+            customize-layout-mode: root.customize-layout-mode;
+            blur-offset-y: root.height - Theme.statusbar-height - (root.show-status-bar && root.status-bar-position == "bottom" ? Theme.statusbar-height : 0px);
+            window-width: root.width;
+            window-height: root.height;
+            open-news-clicked => { root.open-news-clicked(); }
+            drag-started => {
+                root.dragging-component = "newstoolbar";
+                root.drop-preview-zone = "bottom";
+            }
+            drag-moved(gy) => {
+                if (root.dragging-component == "newstoolbar") {
+                    root.drop-preview-zone = gy < (root.height / 2) ? "top" : "bottom";
+                }
+            }
+            drag-ended => {
+                if (root.drop-preview-zone == "top" || root.drop-preview-zone == "bottom") {
+                    root.news-toolbar-position = root.drop-preview-zone;
+                    root.layout-saved(root.toolbar-position, root.sidebar-position, root.status-bar-position, root.news-toolbar-position);
+                }
+                root.dragging-component = "";
+                root.drop-preview-zone = "";
+            }
+          }
+        }
+
+        // Barra de status encaixada na parte inferior (padrão)
+        if root.show-status-bar && root.status-bar-position == "bottom": DockedSlot {
+          height: Theme.statusbar-height;
+          slide-y: root.status-slide - root.dock-travel;
+          CrabStatusBar {
+            position: "bottom";
+            instance-count: root.instances.length;
+            status-text: root.status-text;
+            status-kind: root.status-kind;
+            is-busy: root.install-active;
+            is-running: root.selected-instance-running;
+            selected-instance-id: root.selected-instance-id;
+            selected-instance-playtime: root.selected-instance-playtime;
+            selected-instance-last-played: root.selected-instance-last-played;
+            app-version: root.app-version;
+            customize-layout-mode: root.customize-layout-mode;
+            show-resize-grip: root.resize-grip-supported && !root.maximized && !root.full-screen;
+            blur-offset-y: root.height - Theme.statusbar-height;
+            window-width: root.width;
+            window-height: root.height;
+            start-resize-se => { root.start-resize-se(); }
+            drag-started => {
+                root.dragging-component = "statusbar";
+                root.drop-preview-zone = "bottom";
+            }
+            drag-moved(gy) => {
+                if (root.dragging-component == "statusbar") {
+                    root.drop-preview-zone = gy < (root.height / 2) ? "top" : "bottom";
+                }
+            }
+            drag-ended => {
+                if (root.drop-preview-zone == "top" || root.drop-preview-zone == "bottom") {
+                    root.status-bar-position = root.drop-preview-zone;
+                    root.layout-saved(root.toolbar-position, root.sidebar-position, root.status-bar-position, root.news-toolbar-position);
+                }
+                root.dragging-component = "";
+                root.drop-preview-zone = "";
+            }
+          }
+        }
+    }
+
+    CrabMenuOverlay {
+        opened: root.show-export-menu;
+        width: root.width;
+        height: root.height;
+        align-end: true;
+        anchor-x: root.export-menu-x;
+        open-above: root.export-menu-y + root.export-trigger-height
+            + 2 * Theme.menu-row-height + Theme.menu-row-gap + 4 * Theme.menu-padding > root.height;
+        anchor-y: self.open-above ? root.export-menu-y - Theme.menu-padding
+            : root.export-menu-y + root.export-trigger-height + Theme.menu-padding;
+        dismissed => { root.show-export-menu = false; }
+
+        ContextMenuItem {
+            text: @tr("CrabMC (.zip)");
+            icon: @image-url("../../assets/branding/app-icons/logo-icon.svg");
+            preserve-icon-colors: true;
+            clicked => {
+                root.show-export-menu = false;
+                root.request-export-instance(root.selected-instance-id, false);
+            }
+        }
+        ContextMenuItem {
+            text: @tr("Modrinth (.mrpack)");
+            icon: @image-url("../../assets/icons/providers/modrinth.svg");
+            preserve-icon-colors: true;
+            clicked => {
+                root.show-export-menu = false;
+                root.request-export-instance(root.selected-instance-id, true);
+            }
+        }
+    }
+
+    // Menu suspenso de opções de Launch (Launch / Launch Offline / Launch Demo)
+    CrabMenuOverlay {
+            opened: root.show-launch-menu;
+            width: root.width;
+            height: root.height;
+            dismissed => { root.show-launch-menu = false; }
+            align-end: true;
+            anchor-x: root.launch-menu-x + root.launch-menu-w;
+            anchor-y: root.launch-menu-y + root.launch-menu-h + 6px;
+
+            ContextMenuItem {
+                text: @tr("Launch");
+                shortcut: "Ctrl+O";
+                icon: Theme.icon-rocket;
+                enabled: !root.selected-instance-running && root.selected-instance-status-code != "installing";
+                clicked => {
+                    root.show-launch-menu = false;
+                    root.launch-instance-clicked(root.selected-instance-id);
+                }
+            }
+            ContextMenuItem {
+                text: @tr("Launch Offline");
+                shortcut: "Ctrl+Shift+O";
+                icon: Theme.icon-user;
+                enabled: !root.selected-instance-running && root.selected-instance-status-code != "installing";
+                clicked => {
+                    root.show-launch-menu = false;
+                    root.launch-offline-requested(root.selected-instance-id);
+                }
+            }
+            ContextMenuItem {
+                text: @tr("Launch Demo");
+                shortcut: "Ctrl+Alt+O";
+                icon: Theme.icon-flask-conical;
+                enabled: !root.selected-instance-running && root.selected-instance-status-code != "installing";
+                clicked => {
+                    root.show-launch-menu = false;
+                    root.launch-demo-clicked(root.selected-instance-id);
+                }
+            }
+            if root.jprofiler-available || root.visualvm-available: ContextMenuDivider {}
+            if root.jprofiler-available: ContextMenuItem {
+                text: @tr("Launch with JProfiler");
+                icon: Theme.icon-flask-conical;
+                enabled: !root.selected-instance-running && root.selected-instance-status-code != "installing";
+                clicked => {
+                    root.show-launch-menu = false;
+                    root.launch-with-jprofiler-clicked(root.selected-instance-id);
+                }
+            }
+            if root.visualvm-available: ContextMenuItem {
+                text: @tr("Launch with VisualVM");
+                icon: Theme.icon-terminal;
+                enabled: !root.selected-instance-running && root.selected-instance-status-code != "installing";
+                clicked => {
+                    root.show-launch-menu = false;
+                    root.launch-with-visualvm-clicked(root.selected-instance-id);
+                }
+            }
+    }
+
+    CrabMenuOverlay {
+            opened: root.show-help-menu;
+            width: root.width;
+            height: root.height;
+            dismissed => { root.show-help-menu = false; }
+            anchor-x: root.help-x;
+            open-above: root.toolbar-position == "bottom";
+            anchor-y: self.open-above ? root.help-y - 6px : root.help-y + root.help-height + 6px;
+            ContextMenuItem {
+                text: @tr("Search for Updates");
+                icon: Theme.icon-refresh;
+                clicked => {
+                    root.show-help-menu = false;
+                    root.search-launcher-updates();
+                }
+            }
+            ContextMenuItem {
+                text: @tr("GitHub");
+                icon: Theme.icon-external-link;
+                clicked => {
+                    root.show-help-menu = false;
+                    root.open-launcher-github();
+                }
+            }
+            ContextMenuDivider {}
+            ContextMenuItem {
+                text: @tr("About CrabMC");
+                icon: Theme.icon-info;
+                clicked => {
+                    root.show-help-menu = false;
+                    root.open-launcher-about();
+                }
+            }
+    }
+
+    CrabMenuOverlay {
+            opened: root.show-folders-menu;
+            width: root.width;
+            height: root.height;
+            dismissed => { root.show-folders-menu = false; }
+            anchor-x: root.folders-btn-x;
+            open-above: root.toolbar-position == "bottom";
+            anchor-y: self.open-above ? root.folders-btn-y - 6px : root.folders-btn-y + root.folders-btn-h + 6px;
+
+            for item in [
+                { key: "launcher", label: @tr("Launcher Folder"), icon: Theme.icon-folder },
+                { key: "instances", label: @tr("Instances Folder"), icon: Theme.icon-cube },
+                { key: "downloads", label: @tr("Downloads Folder"), icon: Theme.icon-download },
+                { key: "", label: "", icon: Theme.icon-folder },
+                { key: "instance-icons", label: @tr("Instance Icons"), icon: Theme.icon-cube },
+                { key: "icon-packs", label: @tr("Icon Packs"), icon: Theme.icon-layers },
+                { key: "themes", label: @tr("Themes Folder"), icon: Theme.icon-palette },
+                { key: "", label: "", icon: Theme.icon-folder },
+                { key: "libraries", label: @tr("Libraries Folder"), icon: Theme.icon-folder },
+                { key: "assets", label: @tr("Assets Folder"), icon: Theme.icon-folder },
+                { key: "runtimes", label: @tr("Java Runtimes Folder"), icon: Theme.icon-coffee },
+                { key: "mods-cache", label: @tr("Mods Cache"), icon: Theme.icon-puzzle },
+                { key: "", label: "", icon: Theme.icon-folder },
+                { key: "logs", label: @tr("Logs Folder"), icon: Theme.icon-file-text },
+            ]: VerticalLayout {
+                if item.key == "": ContextMenuDivider { }
+                if item.key != "": ContextMenuItem {
+                    text: item.label;
+                    icon: item.icon;
+                    clicked => {
+                        root.show-folders-menu = false;
+                        root.open-system-folder(item.key);
+                    }
+                }
+            }
+    }
+
+    // Menu suspenso Groups (mesmo estilo e ancoragem limpa de 6px fora da toolbar)
+    CrabMenuOverlay {
+            opened: root.show-groups-menu;
+            width: root.width;
+            height: root.height;
+            dismissed => { root.show-groups-menu = false; }
+            anchor-x: root.groups-btn-x;
+            open-above: root.toolbar-position == "bottom";
+            anchor-y: self.open-above ? root.groups-btn-y - 6px : root.groups-btn-y + root.groups-btn-h + 6px;
+
+            ContextMenuItem {
+                text: @tr("Create Group");
+                icon: Theme.icon-folder-plus;
+                clicked => {
+                    root.show-groups-menu = false;
+                    root.request-group-dialog("Create Group", "", "");
+                }
+            }
+            ContextMenuItem {
+                text: @tr("Manage Groups");
+                icon: Theme.icon-folder;
+                clicked => {
+                    root.show-groups-menu = false;
+                    root.manage-groups-clicked();
+                }
+            }
+    }
+
+    // Menu suspenso Account Selector (alinhado à direita do botão, 6px fora da toolbar)
+    CrabMenuOverlay {
+            opened: root.show-accounts-menu;
+            width: root.width;
+            height: root.height;
+            dismissed => { root.show-accounts-menu = false; }
+            align-end: true;
+            anchor-x: root.accounts-btn-x + root.accounts-btn-w;
+            open-above: root.toolbar-position == "bottom";
+            anchor-y: self.open-above ? root.accounts-btn-y - 6px : root.accounts-btn-y + root.accounts-btn-h + 6px;
+            for acc[idx] in root.accounts: ContextMenuItem {
+                text: acc.username;
+                shortcut: idx < 9 ? "Ctrl+" + (idx + 1) : idx == 9 ? "Ctrl+0" : "";
+                icon: acc.avatar.width > 0 ? acc.avatar
+                    : acc.kind == "Offline" ? Theme.offline-account-avatar : Theme.icon-user;
+                preserve-icon-colors: acc.avatar.width > 0 || acc.kind == "Offline";
+                pixelated-icon: self.preserve-icon-colors;
+                selected: acc.is-default;
+                clicked => {
+                    root.show-accounts-menu = false;
+                    root.select-account(acc.id);
+                }
+            }
+
+            if root.accounts.length > 0: ContextMenuDivider { }
+
+            if root.accounts.length > 0: ContextMenuItem {
+                text: @tr("Manage Skins");
+                icon: Theme.icon-palette;
+                clicked => {
+                    root.show-accounts-menu = false;
+                    root.manage-skins-clicked();
+                }
+            }
+
+            ContextMenuItem {
+                text: @tr("Manage Accounts");
+                icon: Theme.icon-settings;
+                clicked => {
+                    root.show-accounts-menu = false;
+                    root.accounts-clicked();
+                }
+            }
+    }
+
+    // Menu de contexto de grupo (clique direito no cabeçalho do grupo)
+    CrabMenuOverlay {
+            opened: root.show-group-context-menu;
+            width: root.width;
+            height: root.height;
+            dismissed => { root.show-group-context-menu = false; }
+            anchor-x: root.group-context-x;
+            anchor-y: root.group-context-y;
+
+            ContextMenuHeader { text: root.group-context-name; }
+            ContextMenuDivider {}
+            ContextMenuItem {
+                text: @tr("Rename Group");
+                icon: Theme.icon-edit;
+                clicked => {
+                    root.show-group-context-menu = false;
+                    if (root.group-context-id != "") {
+                        root.renaming-group-id = root.group-context-id;
+                        root.renaming-group-draft = root.group-context-name;
+                    }
+                }
+            }
+
+            ContextMenuItem {
+                text: @tr("Change Icon");
+                icon: Theme.icon-palette;
+                clicked => {
+                    root.show-group-context-menu = false;
+                    root.change-group-icon-clicked(root.group-context-id);
+                }
+            }
+
+            if root.group-context-has-icon: ContextMenuItem {
+                text: @tr("Remove Icon");
+                icon: Theme.icon-x;
+                clicked => {
+                    root.show-group-context-menu = false;
+                    root.remove-group-icon-clicked(root.group-context-id);
+                }
+            }
+
+            ContextMenuItem {
+                text: root.group-context-collapsed ? @tr("Expand Group") : @tr("Collapse Group");
+                icon: root.group-context-collapsed
+                    ? Theme.icon-chevron-down
+                    : Theme.icon-chevron-up;
+                clicked => {
+                    root.show-group-context-menu = false;
+                    root.toggle-group-collapsed(root.group-context-id);
+                }
+            }
+
+            ContextMenuDivider { }
+
+            ContextMenuItem {
+                text: @tr("Move Group Up");
+                icon: Theme.icon-arrow-up;
+                clicked => {
+                    root.show-group-context-menu = false;
+                    root.move-group-up(root.group-context-id);
+                }
+            }
+
+            ContextMenuItem {
+                text: @tr("Move Group Down");
+                icon: Theme.icon-arrow-down;
+                clicked => {
+                    root.show-group-context-menu = false;
+                    root.move-group-down(root.group-context-id);
+                }
+            }
+
+            ContextMenuDivider { }
+
+            ContextMenuItem {
+                text: @tr("Delete Group");
+                icon: Theme.icon-trash;
+                danger: true;
+                clicked => {
+                    root.show-group-context-menu = false;
+                    root.request-delete-group-dialog(root.group-context-id, root.group-context-name);
+                }
+            }
+    }
+
+    // Menu de contexto da instância (clique direito sobre qualquer InstanceCard)
+    CrabMenuOverlay {
+            opened: root.show-instance-context-menu;
+            width: root.width;
+            height: root.height;
+            dismissed => { root.show-instance-context-menu = false; }
+            anchor-x: root.instance-context-x;
+            anchor-y: root.instance-context-y;
+
+            ContextMenuHeader { text: root.selected-instance-name; }
+                ContextMenuDivider { }
+
+                ContextMenuItem {
+                    text: @tr("Rename");
+                    shortcut: "F2";
+                    icon: Theme.icon-edit;
+                    clicked => {
+                        root.show-instance-context-menu = false;
+                        if (root.selected-instance-id != "") {
+                            root.renaming-instance-id = root.selected-instance-id;
+                            root.renaming-source = "grid";
+                            root.renaming-draft = root.selected-instance-name;
+                        }
+                    }
+                }
+                ContextMenuItem {
+                    text: @tr("Change Icon");
+                    icon: root.selected-instance-has-icon ? root.selected-instance-icon : Theme.icon-cube;
+                    preserve-icon-colors: root.selected-instance-has-icon;
+                    clicked => {
+                        root.show-instance-context-menu = false;
+                        root.change-icon-clicked(root.selected-instance-id);
+                    }
+                }
+                ContextMenuDivider { }
+
+                ContextMenuItem {
+                    text: @tr("Launch");
+                    shortcut: "Enter";
+                    icon: Theme.icon-rocket;
+                    enabled: !root.selected-instance-running && root.selected-instance-status-code != "installing";
+                    clicked => {
+                        root.show-instance-context-menu = false;
+                        root.launch-instance-clicked(root.selected-instance-id);
+                    }
+                }
+                ContextMenuItem {
+                    text: @tr("Stop Game");
+                    shortcut: "Ctrl+K";
+                    icon: Theme.icon-square;
+                    enabled: root.selected-instance-running;
+                    clicked => {
+                        root.show-instance-context-menu = false;
+                        root.stop-instance-clicked(root.selected-instance-id);
+                    }
+                }
+                ContextMenuDivider { }
+
+                ContextMenuItem {
+                    text: @tr("Edit Instance");
+                    shortcut: "Ctrl+I";
+                    icon: Theme.icon-settings;
+                    clicked => {
+                        root.show-instance-context-menu = false;
+                        root.edit-instance-clicked(root.selected-instance-id);
+                    }
+                }
+                ContextMenuItem {
+                    text: @tr("View Launch Configuration");
+                    icon: Theme.icon-info;
+                    clicked => {
+                        root.show-instance-context-menu = false;
+                        root.view-launch-config-clicked(root.selected-instance-id);
+                    }
+                }
+                ContextMenuItem {
+                    text: @tr("Change Group");
+                    shortcut: "Ctrl+G";
+                    icon: Theme.icon-folder-plus;
+                    clicked => {
+                        root.show-instance-context-menu = false;
+                        root.change-group-clicked(root.selected-instance-id);
+                    }
+                }
+                ContextMenuItem {
+                    text: @tr("Open Folder");
+                    icon: Theme.icon-folder;
+                    clicked => {
+                        root.show-instance-context-menu = false;
+                        root.open-folder-clicked(root.selected-instance-id);
+                    }
+                }
+                ContextMenuDivider { }
+
+                ContextMenuItem {
+                    text: @tr("Copy Instance");
+                    shortcut: "Ctrl+D";
+                    icon: Theme.icon-copy;
+                    clicked => {
+                        root.show-instance-context-menu = false;
+                        root.request-copy-instance-dialog(root.selected-instance-id, root.selected-instance-name);
+                    }
+                }
+                ContextMenuItem {
+                    text: @tr("Repair Instance");
+                    icon: Theme.icon-wrench;
+                    enabled: !root.selected-instance-running && root.selected-instance-status-code != "installing";
+                    clicked => {
+                        root.show-instance-context-menu = false;
+                        root.repair-instance-clicked(root.selected-instance-id);
+                    }
+                }
+                ContextMenuItem {
+                    text: @tr("Delete Instance");
+                    shortcut: "Del";
+                    icon: Theme.icon-trash;
+                    danger: true;
+                    enabled: !root.selected-instance-running;
+                    clicked => {
+                        root.show-instance-context-menu = false;
+                        root.request-delete-instance-dialog(root.selected-instance-id, root.selected-instance-name);
+                    }
+                }
+    }
+
+    // Menu de contexto de área vazia (exclusivamente "Create Instance")
+    CrabMenuOverlay {
+            opened: root.show-empty-context-menu;
+            width: root.width;
+            height: root.height;
+            dismissed => { root.show-empty-context-menu = false; }
+            anchor-x: root.empty-context-x;
+            anchor-y: root.empty-context-y;
+
+            ContextMenuHeader {
+                text: root.empty-context-group-name == "" ? "CrabMC" : root.empty-context-group-name;
+            }
+
+            ContextMenuDivider { }
+
+            ContextMenuItem {
+                text: @tr("Create Instance");
+                icon: Theme.icon-plus;
+                clicked => {
+                    root.show-empty-context-menu = false;
+                    root.add-instance-clicked(root.empty-context-group-id);
+                }
+            }
+
+            ContextMenuItem {
+                text: @tr("Create Group");
+                icon: Theme.icon-folder-plus;
+                clicked => {
+                    root.show-empty-context-menu = false;
+                    root.request-group-dialog("Create Group", "", "");
+                }
+            }
+    }
+
+    // Menu de contexto da toolbar (clique direito sobre a toolbar principal)
+    CrabMenuOverlay {
+            opened: root.show-toolbar-context-menu;
+            width: root.width;
+            height: root.height;
+            dismissed => { root.show-toolbar-context-menu = false; }
+            anchor-x: root.toolbar-context-x;
+            anchor-y: root.toolbar-context-y;
+
+            ContextMenuCheckItem {
+                text: @tr("Customize Layout");
+                checked: root.customize-layout-mode;
+                toggled => {
+                    root.show-toolbar-context-menu = false;
+                    root.customize-layout-mode = !root.customize-layout-mode;
+                    if (!root.customize-layout-mode) {
+                        root.dragging-component = "";
+                        root.drop-preview-zone = "";
+                    }
+                }
+            }
+
+            ContextMenuCheckItem {
+                text: @tr("Status Bar");
+                checked: root.show-status-bar;
+                toggled => {
+                    root.show-status-bar = !root.show-status-bar;
+                    root.show-toolbar-context-menu = false;
+                    root.toolbar-prefs-changed(
+                        root.show-status-bar,
+                        root.show-news-toolbar,
+                        root.show-toolbar-labels,
+                        root.compact-toolbar
+                    );
+                }
+            }
+
+            ContextMenuCheckItem {
+                text: @tr("News Toolbar");
+                checked: root.show-news-toolbar;
+                toggled => {
+                    root.show-news-toolbar = !root.show-news-toolbar;
+                    root.show-toolbar-context-menu = false;
+                    root.toolbar-prefs-changed(
+                        root.show-status-bar,
+                        root.show-news-toolbar,
+                        root.show-toolbar-labels,
+                        root.compact-toolbar
+                    );
+                }
+            }
+
+            ContextMenuCheckItem {
+                text: @tr("Compact Toolbar");
+                checked: root.compact-toolbar;
+                toggled => {
+                    root.compact-toolbar = !root.compact-toolbar;
+                    root.show-toolbar-context-menu = false;
+                    root.toolbar-prefs-changed(
+                        root.show-status-bar,
+                        root.show-news-toolbar,
+                        root.show-toolbar-labels,
+                        root.compact-toolbar
+                    );
+                }
+            }
+
+            ContextMenuDivider { }
+
+            ContextMenuItem {
+                text: @tr("Reset Layout");
+                icon: Theme.icon-refresh;
+                clicked => {
+                    root.show-status-bar = true;
+                    root.show-news-toolbar = true;
+                    root.show-toolbar-labels = true;
+                    root.compact-toolbar = false;
+                    root.toolbar-position = "top";
+                    root.sidebar-position = "right";
+                    root.status-bar-position = "bottom";
+                    root.news-toolbar-position = "bottom";
+                    root.show-toolbar-context-menu = false;
+                    root.toolbar-prefs-changed(true, true, true, false);
+                    root.layout-saved("top", "right", "bottom", "bottom");
+                }
+            }
+    }
+
+    Timer {
+        interval: 175ms;
+        running: root.instance-snapping;
+        triggered => {
+            root.instance-snapping = false;
+            root.snap-instance-id = "";
+        }
+    }
+
+    Rectangle {
+        width: Theme.instance-card-width;
+        height: drag-preview.height;
+        x: root.instance-snapping
+            ? root.drag-snap-x
+            : clamp(root.drag-cursor-x + 12px, 0px, max(0px, root.width - self.width));
+        y: root.instance-snapping
+            ? root.drag-snap-y
+            : clamp(root.drag-cursor-y + 12px, 0px, max(0px, root.height - self.height));
+        animate x, y {
+            duration: (root.instance-snapping && !Theme.disable-special-effects) ? 170ms : 0ms;
+            easing: ease-out;
+        }
+        opacity: (root.instance-dragging || root.instance-snapping) ? 0.94 : 0.0;
+        animate opacity { duration: Theme.disable-special-effects ? 0ms : 120ms; easing: ease-out; }
+        drag-preview := InstanceCard {
+            interactive: false;
+            drag-preview: true;
+            name: root.dragging-instance-name;
+            custom-icon: root.dragging-instance-icon;
+            has-custom-icon: root.dragging-instance-has-icon;
+            icon-px: root.grid-icon-px;
+        }
+    }
+
+    // Prévia visual das zonas de encaixe (docking) durante arraste no modo Customize Layout
+    Rectangle {
+        opacity: root.customize-layout-mode && root.dragging-component != "" && root.drop-preview-zone != "" ? 0.85 : 0.0;
+        private property <bool> vertical-dock: root.dragging-component == "sidebar";
+        private property <bool> toolbar-dock: root.dragging-component == "toolbar";
+        private property <length> bar-height: root.dragging-component == "statusbar" ? Theme.statusbar-height : root.active-toolbar-height;
+        private property <length> top-status: root.show-status-bar && root.status-bar-position == "top" ? Theme.statusbar-height : 0px;
+        private property <length> bottom-status: root.show-status-bar && root.status-bar-position == "bottom" ? Theme.statusbar-height : 0px;
+        private property <length> top-of-content: top-status
+            + (root.toolbar-position == "top" ? root.active-toolbar-height : 0px);
+        private property <length> bottom-of-content: root.height - bottom-status
+            - (root.toolbar-position == "bottom" ? root.active-toolbar-height : 0px);
+        x: root.drop-preview-zone == "right" ? root.width - Theme.sidebar-width + 4px : 4px;
+        y: vertical-dock ? top-of-content + 4px
+            : root.drop-preview-zone == "bottom" ? root.height - self.height - 4px - (toolbar-dock ? bottom-status : 0px)
+            : 4px + (toolbar-dock ? top-status : 0px);
+        width: (root.drop-preview-zone == "left" || root.drop-preview-zone == "right")
+            ? Theme.sidebar-width - 8px
+            : root.width - 8px;
+        height: vertical-dock ? max(0px, bottom-of-content - top-of-content - 8px)
+            : max(0px, bar-height - 8px);
+        border-radius: Theme.radius-sm;
+        background: Theme.accent-muted;
+        border-width: 1px;
+        border-color: Theme.accent;
+        animate x, y, opacity { duration: root.dock-duration; easing: ease-out; }
+    }
+    }
+
+}
