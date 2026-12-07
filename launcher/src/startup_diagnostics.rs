@@ -14,7 +14,7 @@ pub fn enabled() -> bool {
 pub fn init_logging() {
     let subscriber = tracing_subscriber::fmt().with_env_filter(
         EnvFilter::try_from_default_env()
-            .unwrap_or_else(|_| EnvFilter::new("crab_launcher=info,warn")),
+            .unwrap_or_else(|_| EnvFilter::new("crabmc=info,crab_launcher=info,warn")),
     );
     if let Some(path) = std::env::var_os("CRAB_STARTUP_LOG") {
         match open_writer(path.as_ref()) {
