@@ -1,0 +1,8 @@
+import { ScrollView } from "std-widgets.slint";
+
+/// ScrollView compartilhado do CrabMC sem drag-to-scroll (mouse-drag-pan-enabled: false).
+/// Preserva rolagem pela roda do mouse, barra de rolagem, navegação por teclado,
+/// seleção de texto e interações legítimas de drag-and-drop.
+export component CrabScrollView inherits ScrollView {
+    mouse-drag-pan-enabled: false;
+}

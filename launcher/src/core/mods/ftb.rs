@@ -22,6 +22,8 @@ use crate::{
 const FTB_API_BASE: &str = "https://api.feed-the-beast.com/v1/modpacks";
 const FTB_USER_AGENT: &str = concat!("CrabMC/", env!("CARGO_PKG_VERSION"));
 const FTB_CACHE_TTL: Duration = Duration::from_secs(300);
+const FTB_MAX_PACK_CACHE: usize = 64;
+const FTB_MAX_ID_CACHE: usize = 16;
 
 type FtbIdCacheMap = HashMap<String, (Instant, Vec<u64>)>;
 type FtbPackCacheMap = HashMap<u64, (Instant, FtbPackSummary)>;
@@ -258,6 +260,12 @@ pub async fn fetch_pack(client: &Client, pack_id: u64) -> Result<FtbPackSummary>
         versions,
     };
     if let Ok(mut guard) = ftb_pack_cache().lock() {
+        guard.retain(|_, (ts, _)| ts.elapsed() < FTB_CACHE_TTL);
+        if guard.len() >= FTB_MAX_PACK_CACHE {
+            if let Some(oldest_key) = guard.iter().min_by_key(|(_, (ts, _))| *ts).map(|(k, _)| *k) {
+                guard.remove(&oldest_key);
+            }
+        }
         guard.insert(pack_id, (Instant::now(), summary.clone()));
     }
     Ok(summary)
@@ -292,6 +300,16 @@ async fn fetch_catalog_ids(client: &Client, query: &str) -> Result<Vec<u64>> {
     }
 
     if let Ok(mut guard) = ftb_id_cache().lock() {
+        guard.retain(|_, (ts, _)| ts.elapsed() < FTB_CACHE_TTL);
+        if guard.len() >= FTB_MAX_ID_CACHE {
+            if let Some(oldest_key) = guard
+                .iter()
+                .min_by_key(|(_, (ts, _))| *ts)
+                .map(|(k, _)| k.clone())
+            {
+                guard.remove(&oldest_key);
+            }
+        }
         guard.insert(key, (Instant::now(), deduped.clone()));
     }
     Ok(deduped)

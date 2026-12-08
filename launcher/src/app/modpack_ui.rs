@@ -65,6 +65,16 @@ fn begin(win: &AddInstanceWindow) -> i32 {
     request
 }
 
+pub(super) fn release_browser_resources(win: &AddInstanceWindow) {
+    let _ = begin(win);
+    clear_selection(win);
+    win.set_pack_icon(Image::default());
+    win.set_pack_results(ModelRc::default());
+    win.set_pack_searching(false);
+    win.set_pack_loading_more(false);
+    win.set_pack_can_load_more(false);
+}
+
 fn clear_selection(win: &AddInstanceWindow) {
     win.set_pack_ready(false);
     win.set_has_pack_icon(false);
@@ -822,6 +832,22 @@ pub(super) fn wire(main: &MainWindow, add: &AddInstanceWindow, svc: &Services) {
         });
     }
     let browser = Arc::new(Mutex::new(PackBrowserState::default()));
+    {
+        let aw = add.as_weak();
+        let browser_close = Arc::clone(&browser);
+        add.window().on_close_requested(move || {
+            if let Some(win) = aw.upgrade() {
+                release_browser_resources(&win);
+            }
+            if let Ok(mut st) = browser_close.lock() {
+                st.results.clear();
+                st.results.shrink_to_fit();
+                st.offset = 0;
+                st.total_hits = 0;
+            }
+            slint::CloseRequestResponse::HideWindow
+        });
+    }
     if let Ok(st) = browser.lock() {
         sync_filter_models(add, &st);
     }

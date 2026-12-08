@@ -1,4 +1,5 @@
 import { Theme } from "../../theme.slint";
+import { CrabTooltip } from "../feedback/tooltip.slint";
 
 export component CrabCheckbox inherits Rectangle {
     in-out property <bool> checked: false;
@@ -7,10 +8,6 @@ export component CrabCheckbox inherits Rectangle {
     in property <bool> model-controlled: false;
     in property <bool> mixed: false;
     in property <string> tooltip: "";
-
-    private property <bool> tip-shown: false;
-    private property <length> tip-x: 0px;
-    private property <length> tip-y: 0px;
 
     callback toggled(bool);
 
@@ -38,42 +35,22 @@ export component CrabCheckbox inherits Rectangle {
         }
     }
 
-    tip-timer := Timer {
-        interval: 800ms;
-        running: touch.has-hover && !touch.pressed && root.tooltip != "" && !root.tip-shown;
-        triggered => {
-            root.tip-x = touch.mouse-x;
-            root.tip-y = touch.mouse-y;
-            root.tip-shown = true;
-            tip-popup.show();
-        }
+    tip := CrabTooltip {
+        text: root.tooltip;
+        hovered: touch.has-hover;
+        pressed: touch.pressed;
+        enabled: root.enabled;
+        align: "start";
+        target-width: root.width;
+        target-height: root.height;
     }
 
     touch := TouchArea {
         enabled: root.enabled;
         mouse-cursor: root.enabled ? pointer : default;
-        moved => {
-            root.tip-x = self.mouse-x;
-            root.tip-y = self.mouse-y;
-        }
         clicked => {
-            if (root.tip-shown) {
-                root.tip-shown = false;
-                tip-popup.close();
-            }
+            tip.dismiss();
             root.toggle();
-        }
-        changed has-hover => {
-            if (!self.has-hover && root.tip-shown) {
-                root.tip-shown = false;
-                tip-popup.close();
-            }
-        }
-        changed pressed => {
-            if (self.pressed && root.tip-shown) {
-                root.tip-shown = false;
-                tip-popup.close();
-            }
         }
     }
 
@@ -111,35 +88,6 @@ export component CrabCheckbox inherits Rectangle {
             font-size: Theme.font-md;
             color: root.enabled ? Theme.text-primary : Theme.text-disabled;
             vertical-alignment: center;
-        }
-    }
-
-    tip-popup := PopupWindow {
-        close-policy: no-auto-close;
-        x: root.tip-x + 12px;
-        y: root.tip-y + 18px;
-        width: tip-box.preferred-width;
-        height: tip-box.preferred-height;
-
-        tip-box := Rectangle {
-            border-radius: Theme.radius-sm;
-            background: Theme.bg-secondary;
-            border-width: 1px;
-            border-color: Theme.border;
-
-            HorizontalLayout {
-                padding-left: 8px;
-                padding-right: 8px;
-                padding-top: 4px;
-                padding-bottom: 4px;
-
-                Text {
-                    text: root.tooltip;
-                    font-size: 11px;
-                    color: Theme.text-primary;
-                    vertical-alignment: center;
-                }
-            }
         }
     }
 }

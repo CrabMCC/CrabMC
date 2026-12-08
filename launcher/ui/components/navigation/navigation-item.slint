@@ -1,5 +1,6 @@
 import { Theme } from "../../theme.slint";
 import { CrabHoverOutline } from "../controls/hover-outline.slint";
+import { CrabHoverGradient } from "../controls/hover-gradient.slint";
 
 /// Item de navegação lateral com ícone 18x18 e texto alinhados verticalmente.
 export component NavigationItem inherits Rectangle {
@@ -23,6 +24,11 @@ export component NavigationItem inherits Rectangle {
         clicked => {
             root.clicked();
         }
+    }
+
+    CrabHoverGradient {
+        active: nav-touch.has-hover && !nav-touch.pressed && !root.selected;
+        radius: parent.border-radius;
     }
 
     CrabHoverOutline {

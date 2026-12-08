@@ -1,4 +1,9 @@
-use std::path::Path;
+use std::{
+    collections::{HashMap, HashSet},
+    path::Path,
+    sync::{Mutex, OnceLock},
+    time::{Duration, Instant},
+};
 
 use futures_util::stream::{self, StreamExt};
 use reqwest::Client;
@@ -13,6 +18,22 @@ use crate::{
 const TECHNIC_API_BASE: &str = "https://api.technicpack.net";
 const TECHNIC_BUILD_PARAM: &str = "crabmc";
 const TECHNIC_USER_AGENT: &str = concat!("CrabMC/", env!("CARGO_PKG_VERSION"));
+const TECHNIC_CACHE_TTL: Duration = Duration::from_secs(300);
+const TECHNIC_MAX_PACK_CACHE: usize = 64;
+const TECHNIC_MAX_SEARCH_CACHE: usize = 16;
+
+type TechnicSearchCacheMap = HashMap<String, (Instant, Vec<TechnicSearchEntry>)>;
+type TechnicPackCacheMap = HashMap<String, (Instant, TechnicPackSummary)>;
+
+fn technic_search_cache() -> &'static Mutex<TechnicSearchCacheMap> {
+    static CACHE: OnceLock<Mutex<TechnicSearchCacheMap>> = OnceLock::new();
+    CACHE.get_or_init(|| Mutex::new(HashMap::new()))
+}
+
+fn technic_pack_cache() -> &'static Mutex<TechnicPackCacheMap> {
+    static CACHE: OnceLock<Mutex<TechnicPackCacheMap>> = OnceLock::new();
+    CACHE.get_or_init(|| Mutex::new(HashMap::new()))
+}
 
 fn deserialize_null_default<'de, D, T>(deserializer: D) -> std::result::Result<T, D::Error>
 where
@@ -75,7 +96,7 @@ struct TechnicSearchResponse {
     modpacks: Vec<TechnicSearchEntry>,
 }
 
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize)]
 struct TechnicSearchEntry {
     #[serde(default, deserialize_with = "deserialize_null_default")]
     slug: String,
@@ -218,6 +239,14 @@ pub async fn fetch_pack(client: &Client, slug: &str) -> Result<TechnicPackSummar
     {
         return Err(technic_err("Invalid Technic modpack slug."));
     }
+    let cache_key = clean_slug.to_ascii_lowercase();
+    if let Ok(guard) = technic_pack_cache().lock() {
+        if let Some((ts, cached)) = guard.get(&cache_key) {
+            if ts.elapsed() < TECHNIC_CACHE_TTL {
+                return Ok(cached.clone());
+            }
+        }
+    }
     let url = format!("{TECHNIC_API_BASE}/modpack/{clean_slug}?build={TECHNIC_BUILD_PARAM}");
     let raw: TechnicPackDetailResponse = get_json(client, &url).await?;
     let slug_out = if raw.name.is_empty() {
@@ -244,7 +273,7 @@ pub async fn fetch_pack(client: &Client, slug: &str) -> Result<TechnicPackSummar
         .filter(|u| !u.trim().is_empty())
         .map(|u| u.trim_end_matches('/').to_string());
 
-    Ok(TechnicPackSummary {
+    let summary = TechnicPackSummary {
         slug: slug_out,
         display_name,
         author: raw.user,
@@ -256,16 +285,34 @@ pub async fn fetch_pack(client: &Client, slug: &str) -> Result<TechnicPackSummar
         homepage_url,
         direct_zip_url,
         solder_url,
-    })
+    };
+    if let Ok(mut guard) = technic_pack_cache().lock() {
+        guard.retain(|_, (ts, _)| ts.elapsed() < TECHNIC_CACHE_TTL);
+        if guard.len() >= TECHNIC_MAX_PACK_CACHE {
+            if let Some(oldest_key) = guard
+                .iter()
+                .min_by_key(|(_, (ts, _))| *ts)
+                .map(|(k, _)| k.clone())
+            {
+                guard.remove(&oldest_key);
+            }
+        }
+        guard.insert(cache_key, (Instant::now(), summary.clone()));
+    }
+    Ok(summary)
 }
 
-pub async fn search_modpacks(
-    client: &Client,
-    query: &str,
-    offset: usize,
-    limit: usize,
-) -> Result<(Vec<TechnicPackSummary>, usize)> {
+async fn fetch_search_entries(client: &Client, query: &str) -> Result<Vec<TechnicSearchEntry>> {
     let trimmed = query.trim();
+    let cache_key = trimmed.to_ascii_lowercase();
+    if let Ok(guard) = technic_search_cache().lock() {
+        if let Some((ts, cached)) = guard.get(&cache_key) {
+            if ts.elapsed() < TECHNIC_CACHE_TTL {
+                return Ok(cached.clone());
+            }
+        }
+    }
+
     let url = if trimmed.is_empty() {
         format!("{TECHNIC_API_BASE}/trending?build={TECHNIC_BUILD_PARAM}")
     } else {
@@ -274,16 +321,45 @@ pub async fn search_modpacks(
         parsed
             .query_pairs_mut()
             .append_pair("q", trimmed)
-            .append_pair("build", TECHNIC_BUILD_PARAM);
+            .append_pair("build", TECHNIC_BUILD_PARAM)
+            .append_pair("limit", "50");
         parsed.to_string()
     };
 
     let resp: TechnicSearchResponse = get_json(client, &url).await?;
+    let mut seen = HashSet::with_capacity(resp.modpacks.len());
     let valid_entries: Vec<TechnicSearchEntry> = resp
         .modpacks
         .into_iter()
-        .filter(|e| !e.slug.trim().is_empty())
+        .filter(|e| {
+            let s = e.slug.trim();
+            !s.is_empty() && seen.insert(s.to_ascii_lowercase())
+        })
         .collect();
+
+    if let Ok(mut guard) = technic_search_cache().lock() {
+        guard.retain(|_, (ts, _)| ts.elapsed() < TECHNIC_CACHE_TTL);
+        if guard.len() >= TECHNIC_MAX_SEARCH_CACHE {
+            if let Some(oldest_key) = guard
+                .iter()
+                .min_by_key(|(_, (ts, _))| *ts)
+                .map(|(k, _)| k.clone())
+            {
+                guard.remove(&oldest_key);
+            }
+        }
+        guard.insert(cache_key, (Instant::now(), valid_entries.clone()));
+    }
+    Ok(valid_entries)
+}
+
+pub async fn search_modpacks(
+    client: &Client,
+    query: &str,
+    offset: usize,
+    limit: usize,
+) -> Result<(Vec<TechnicPackSummary>, usize)> {
+    let valid_entries = fetch_search_entries(client, query).await?;
     let total = valid_entries.len();
     let entries: Vec<TechnicSearchEntry> =
         valid_entries.into_iter().skip(offset).take(limit).collect();

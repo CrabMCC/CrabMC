@@ -1,0 +1,36 @@
+import { Theme } from "../../theme.slint";
+
+/// Efeito discreto de gradiente vertical suave no hover de botões do CrabMC.
+/// Intensidade ligeiramente maior no topo, transição suave ao longo da altura e transparência
+/// total na base, utilizando exclusivamente tokens da paleta do tema ativo.
+export component CrabHoverGradient inherits Rectangle {
+    in property <bool> active: false;
+    in property <bool> primary: false;
+    in property <bool> danger: false;
+    in property <length> radius: Theme.radius-sm;
+
+    private property <bool> shown: Theme.enable-hover-gradients && root.active;
+    private property <color> top-color: root.danger
+        ? Theme.danger.transparentize(0.74)
+        : root.primary
+            ? Theme.text-primary.transparentize(0.78)
+            : Theme.accent.transparentize(0.78);
+    private property <color> mid-color: root.danger
+        ? Theme.danger.transparentize(0.90)
+        : root.primary
+            ? Theme.text-primary.transparentize(0.92)
+            : Theme.accent.transparentize(0.92);
+
+    x: 0px;
+    y: 0px;
+    width: 100%;
+    height: 100%;
+    border-radius: root.radius;
+    background: @linear-gradient(180deg, root.top-color 0%, root.mid-color 52%, transparent 100%);
+    opacity: root.shown ? 1.0 : 0.0;
+
+    animate opacity {
+        duration: (!Theme.enable-ui-animations || root.shown) ? 0ms : 95ms;
+        easing: ease-out;
+    }
+}

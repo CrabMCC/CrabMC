@@ -184,6 +184,10 @@ pub struct InstanceOverrides {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub local_skins: Option<bool>,
 
+    // Native Libraries Override (independent of other Tweaks overrides)
+    #[serde(default)]
+    pub override_native_libraries: bool,
+
     // Per-instance Account Override
     #[serde(default)]
     pub override_account: bool,
@@ -203,6 +207,7 @@ impl InstanceOverrides {
             self.override_console,
             self.override_tweaks,
             self.override_legacy_tweaks,
+            self.override_native_libraries,
             self.override_account,
         ]
         .into_iter()
@@ -460,6 +465,24 @@ impl EffectiveInstanceSettings {
             global.minecraft.tweaks.local_skins
         };
         tweaks.local_skins = local_skins;
+
+        if overrides.override_native_libraries {
+            if let Some(ov) = overrides.tweaks.as_ref() {
+                tweaks.use_system_glfw = ov.use_system_glfw;
+                tweaks.system_glfw_path = ov.system_glfw_path.clone();
+                tweaks.use_system_openal = ov.use_system_openal;
+                tweaks.system_openal_path = ov.system_openal_path.clone();
+                tweaks.use_system_sdl = ov.use_system_sdl;
+                tweaks.system_sdl_path = ov.system_sdl_path.clone();
+            }
+        } else {
+            tweaks.use_system_glfw = global.minecraft.tweaks.use_system_glfw;
+            tweaks.system_glfw_path = global.minecraft.tweaks.system_glfw_path.clone();
+            tweaks.use_system_openal = global.minecraft.tweaks.use_system_openal;
+            tweaks.system_openal_path = global.minecraft.tweaks.system_openal_path.clone();
+            tweaks.use_system_sdl = global.minecraft.tweaks.use_system_sdl;
+            tweaks.system_sdl_path = global.minecraft.tweaks.system_sdl_path.clone();
+        }
 
         let (account_id, account_source) = if overrides.override_account {
             (

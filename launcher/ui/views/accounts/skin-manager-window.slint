@@ -1,7 +1,8 @@
-import { ListView } from "std-widgets.slint";
+import { ListView, ScrollView } from "std-widgets.slint";
 import { Theme } from "../../theme.slint";
 import { DialogLayout, DialogContent, DialogFooter } from "../../components/layout/dialog-layout.slint";
 import { CrabButton } from "../../components/controls/button.slint";
+import { CrabCheckbox } from "../../components/controls/checkbox.slint";
 import { CrabRadioButton } from "../../components/controls/radio.slint";
 import { CrabTextInput } from "../../components/controls/input.slint";
 import { CrabDropdown, DropdownOption } from "../../components/controls/dropdown.slint";
@@ -21,10 +22,12 @@ export component SkinManagerWindow inherits Window {
     icon: @image-url("../../../../assets/branding/app-icons/logo-icon.svg");
     default-font-family: Theme.font-family;
     default-font-weight: Theme.font-weight;
-    preferred-width: 900px;
-    preferred-height: 620px;
-    min-width: 820px;
-    min-height: 540px;
+    preferred-width: 880px;
+    preferred-height: 600px;
+    min-width: 680px;
+    min-height: 440px;
+    max-width: 1440px;
+    max-height: 1000px;
     background: Theme.bg-primary;
 
     // Account mode
@@ -33,6 +36,7 @@ export component SkinManagerWindow inherits Window {
     // 3D Preview state
     in property <image> preview-image;
     in property <bool> has-preview: false;
+    in-out property <bool> preview-elytra: false;
     in-out property <string> selected-variant: "Classic"; // "Classic" | "Slim"
 
     // Capes state
@@ -77,6 +81,7 @@ export component SkinManagerWindow inherits Window {
     callback preview-drag(float, float);
     callback preview-zoom(float);
     callback preview-reset-clicked();
+    callback preview-elytra-toggled(bool);
     callback variant-changed(string);
     callback cape-selected(string);
     callback equip-cape-clicked();
@@ -135,24 +140,33 @@ export component SkinManagerWindow inherits Window {
 
     DialogLayout {
         DialogContent {
-            content-padding: Theme.space-lg;
-            content-spacing: Theme.space-md;
+            content-padding: Theme.space-md;
+            content-spacing: Theme.space-sm;
 
-        // Main two-column area (full window height, no redundant internal header)
+        // Main two-column area (full window height, independent scrolling per panel)
         HorizontalLayout {
             vertical-stretch: 1;
             min-height: 0px;
-            spacing: Theme.space-lg;
+            spacing: Theme.space-md;
 
-            // LEFT PANEL: 3D preview, model selection, capes & elytra
-            VerticalLayout {
-                width: 308px;
-                spacing: Theme.space-md;
+            // LEFT PANEL: Independent ScrollView so 3D preview, Preview Elytra, Player Model & Capes
+            // are always accessible on compact / high-DPI screens without clipping or pushing the footer.
+            ScrollView {
+                width: 296px;
+                horizontal-stretch: 0;
+                vertical-stretch: 1;
+                min-height: 0px;
+                content-width: self.visible-width;
+                content-height: left-panel-col.preferred-height;
 
-                // 3D Preview Stage
+                left-panel-col := VerticalLayout {
+                    width: parent.visible-width;
+                    spacing: Theme.space-sm;
+                    alignment: start;
+
+                // 3D Preview Stage (adapts height to window while staying comfortably usable)
                 Rectangle {
-                    vertical-stretch: 1;
-                    min-height: 290px;
+                    height: max(220px, min(320px, root.height - 320px));
                     border-radius: Theme.radius-md;
                     background: Theme.is-light-theme
                         ? #343434.mix(Theme.bg-secondary, 0.18)
@@ -408,13 +422,22 @@ export component SkinManagerWindow inherits Window {
                                 }
                             }
                         }
+
+                        CrabCheckbox {
+                            label: @tr("Preview Elytra");
+                            checked <=> root.preview-elytra;
+                            toggled(v) => { root.preview-elytra-toggled(v); }
+                        }
                     }
+                }
                 }
             }
 
             // RIGHT PANEL: Local skin library
             VerticalLayout {
                 horizontal-stretch: 1;
+                min-width: 0px;
+                min-height: 0px;
                 spacing: Theme.space-sm;
 
                 // Library header + view mode toggle + primary actions
@@ -861,8 +884,8 @@ export component SkinManagerWindow inherits Window {
                         }
                     }
 
-                    // GRID VIEW (compact Prism-inspired responsive grid with right-click context menu)
-                    if root.skins.length > 0 && root.library-view-mode == "grid": grid-flick := Flickable {
+                    // GRID VIEW (compact Prism-inspired responsive grid with independent scrollbar & right-click menu)
+                    if root.skins.length > 0 && root.library-view-mode == "grid": grid-flick := ScrollView {
                         width: parent.width;
                         height: parent.height;
 
@@ -870,12 +893,12 @@ export component SkinManagerWindow inherits Window {
                         private property <length> grid-gap: Theme.space-sm;
                         private property <length> min-card-w: 108px;
                         private property <length> card-h: 138px;
-                        private property <int> cols: max(2, floor((self.width - 2 * self.grid-pad + self.grid-gap) / (self.min-card-w + self.grid-gap)));
-                        private property <length> card-w: (self.width - 2 * self.grid-pad - (self.cols - 1) * self.grid-gap) / self.cols;
+                        private property <int> cols: max(2, floor((self.visible-width - 2 * self.grid-pad + self.grid-gap) / (self.min-card-w + self.grid-gap)));
+                        private property <length> card-w: (self.visible-width - 2 * self.grid-pad - (self.cols - 1) * self.grid-gap) / self.cols;
                         private property <int> rows: floor((root.skins.length + self.cols - 1) / self.cols);
 
-                        content-width: self.width;
-                        content-height: max(self.height, 2 * self.grid-pad + self.rows * self.card-h + max(0, self.rows - 1) * self.grid-gap + 36px);
+                        content-width: self.visible-width;
+                        content-height: max(self.visible-height, 2 * self.grid-pad + self.rows * self.card-h + max(0, self.rows - 1) * self.grid-gap + 36px);
 
                         for skin[idx] in root.skins: grid-card := Rectangle {
                             private property <bool> is-editing: skin.id == root.editing-skin-id;

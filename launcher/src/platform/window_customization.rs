@@ -219,41 +219,120 @@ fn find_x11_window_for_pids<C: x11rb::connection::Connection>(
 }
 
 #[cfg(target_os = "windows")]
+fn collect_windows_process_tree_pids(root_pid: u32) -> Vec<u32> {
+    use std::collections::HashMap;
+    use windows::Win32::Foundation::CloseHandle;
+    use windows::Win32::System::Diagnostics::ToolHelp::{
+        CreateToolhelp32Snapshot, Process32FirstW, Process32NextW, PROCESSENTRY32W,
+        TH32CS_SNAPPROCESS,
+    };
+
+    let mut pids = vec![root_pid];
+    unsafe {
+        let Ok(snapshot) = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) else {
+            return pids;
+        };
+        let mut children: HashMap<u32, Vec<u32>> = HashMap::new();
+        let mut entry = PROCESSENTRY32W {
+            dwSize: std::mem::size_of::<PROCESSENTRY32W>() as u32,
+            ..Default::default()
+        };
+        if Process32FirstW(snapshot, &mut entry).is_ok() {
+            loop {
+                children
+                    .entry(entry.th32ParentProcessID)
+                    .or_default()
+                    .push(entry.th32ProcessID);
+                if Process32NextW(snapshot, &mut entry).is_err() {
+                    break;
+                }
+            }
+        }
+        let _ = CloseHandle(snapshot);
+
+        let mut idx = 0;
+        while idx < pids.len() {
+            let cur = pids[idx];
+            idx += 1;
+            if let Some(kids) = children.get(&cur) {
+                for &kid in kids {
+                    if !pids.contains(&kid) {
+                        pids.push(kid);
+                    }
+                }
+            }
+        }
+    }
+    pids
+}
+
+#[cfg(target_os = "windows")]
+fn encode_png_icon(img: &image::DynamicImage, size: u32) -> Option<Vec<u8>> {
+    let resized = img.resize_exact(size, size, image::imageops::FilterType::Lanczos3);
+    let mut cursor = std::io::Cursor::new(Vec::new());
+    resized
+        .write_to(&mut cursor, image::ImageFormat::Png)
+        .ok()?;
+    Some(cursor.into_inner())
+}
+
+#[cfg(target_os = "windows")]
 fn apply_window_customization_blocking(spec: &WindowCustomizationSpec) {
     use std::ffi::OsStr;
     use std::os::windows::ffi::OsStrExt;
-    use windows::Win32::Foundation::{BOOL, HWND, LPARAM, WPARAM};
+    use windows::Win32::Foundation::{BOOL, HWND, LPARAM, RECT, WPARAM};
     use windows::Win32::UI::WindowsAndMessaging::{
-        CreateIconFromResourceEx, EnumWindows, GetWindowThreadProcessId, IsWindowVisible,
-        SendMessageW, SetWindowTextW, ICON_BIG, ICON_SMALL, LR_DEFAULTCOLOR, WM_SETICON,
+        CreateIconFromResourceEx, DestroyIcon, EnumWindows, GetWindow, GetWindowLongW,
+        GetWindowRect, GetWindowThreadProcessId, IsWindow, IsWindowVisible, SendMessageTimeoutW,
+        SetWindowTextW, GWL_EXSTYLE, GW_OWNER, HICON, ICON_BIG, ICON_SMALL, LR_DEFAULTCOLOR,
+        SMTO_ABORTIFHUNG, WM_SETICON, WM_SETTEXT, WS_EX_TOOLWINDOW,
     };
 
-    struct FindCtx {
-        target_pid: u32,
+    struct FindCtx<'a> {
+        target_pids: &'a [u32],
         found: Option<HWND>,
     }
 
     unsafe extern "system" fn enum_proc(hwnd: HWND, lparam: LPARAM) -> BOOL {
-        let ctx = &mut *(lparam.0 as *mut FindCtx);
-        if IsWindowVisible(hwnd).as_bool() {
-            let mut pid = 0u32;
-            GetWindowThreadProcessId(hwnd, Some(&mut pid));
-            if pid == ctx.target_pid {
-                ctx.found = Some(hwnd);
-                return BOOL(0);
+        let ctx = &mut *(lparam.0 as *mut FindCtx<'_>);
+        if !IsWindowVisible(hwnd).as_bool() {
+            return BOOL(1);
+        }
+        let mut pid = 0u32;
+        GetWindowThreadProcessId(hwnd, Some(&mut pid));
+        if !ctx.target_pids.contains(&pid) {
+            return BOOL(1);
+        }
+        // Skip owned popups / tool windows / zero-sized hidden helper windows.
+        let owner = GetWindow(hwnd, GW_OWNER).unwrap_or(HWND(std::ptr::null_mut()));
+        if !owner.0.is_null() {
+            return BOOL(1);
+        }
+        let ex_style = GetWindowLongW(hwnd, GWL_EXSTYLE) as u32;
+        if (ex_style & WS_EX_TOOLWINDOW.0) != 0 {
+            return BOOL(1);
+        }
+        let mut rect = RECT::default();
+        if GetWindowRect(hwnd, &mut rect).is_ok() {
+            let w = rect.right - rect.left;
+            let h = rect.bottom - rect.top;
+            if w < 100 || h < 100 {
+                return BOOL(1);
             }
         }
-        BOOL(1)
+        ctx.found = Some(hwnd);
+        BOOL(0)
     }
 
-    let png_bytes: Option<Vec<u8>> = spec.icon_path.as_deref().and_then(|p| {
-        let img = image::open(p).ok()?;
-        let resized = img.resize_exact(64, 64, image::imageops::FilterType::Lanczos3);
-        let mut cursor = std::io::Cursor::new(Vec::new());
-        resized
-            .write_to(&mut cursor, image::ImageFormat::Png)
-            .ok()?;
-        Some(cursor.into_inner())
+    let decoded_img = spec.icon_path.as_deref().and_then(|p| image::open(p).ok());
+    let icon_big_png = decoded_img.as_ref().and_then(|i| encode_png_icon(i, 32));
+    let icon_small_png = decoded_img.as_ref().and_then(|i| encode_png_icon(i, 16));
+
+    let hicon_big: Option<HICON> = icon_big_png.as_deref().and_then(|png| unsafe {
+        CreateIconFromResourceEx(png, true, 0x00030000, 32, 32, LR_DEFAULTCOLOR).ok()
+    });
+    let hicon_small: Option<HICON> = icon_small_png.as_deref().and_then(|png| unsafe {
+        CreateIconFromResourceEx(png, true, 0x00030000, 16, 16, LR_DEFAULTCOLOR).ok()
     });
 
     let title_wide: Option<Vec<u16>> = spec.custom_title.as_deref().map(|t| {
@@ -263,53 +342,107 @@ fn apply_window_customization_blocking(spec: &WindowCustomizationSpec) {
             .collect()
     });
 
-    let mut found_hwnd: Option<HWND> = None;
-    for _ in 0..120 {
-        let mut ctx = FindCtx {
-            target_pid: spec.pid,
-            found: None,
-        };
-        unsafe {
-            let _ = EnumWindows(Some(enum_proc), LPARAM(&mut ctx as *mut FindCtx as isize));
-        }
-        if let Some(hwnd) = ctx.found {
-            found_hwnd = Some(hwnd);
-            if let Some(ref w) = title_wide {
-                unsafe {
+    let apply_once = |hwnd: HWND| {
+        if let Some(ref w) = title_wide {
+            unsafe {
+                let mut res = 0usize;
+                let sent = SendMessageTimeoutW(
+                    hwnd,
+                    WM_SETTEXT,
+                    WPARAM(0),
+                    LPARAM(w.as_ptr() as isize),
+                    SMTO_ABORTIFHUNG,
+                    1000,
+                    Some(&mut res),
+                );
+                if sent.0 == 0 {
                     let _ = SetWindowTextW(hwnd, windows::core::PCWSTR(w.as_ptr()));
                 }
             }
-            if let Some(ref png) = png_bytes {
-                unsafe {
-                    if let Ok(hicon) =
-                        CreateIconFromResourceEx(png, true, 0x00030000, 64, 64, LR_DEFAULTCOLOR)
-                    {
-                        let _ = SendMessageW(
-                            hwnd,
-                            WM_SETICON,
-                            WPARAM(ICON_BIG as usize),
-                            LPARAM(hicon.0 as isize),
-                        );
-                        let _ = SendMessageW(
-                            hwnd,
-                            WM_SETICON,
-                            WPARAM(ICON_SMALL as usize),
-                            LPARAM(hicon.0 as isize),
-                        );
-                    }
-                }
+        }
+        if let Some(hbig) = hicon_big {
+            unsafe {
+                let mut res = 0usize;
+                let _ = SendMessageTimeoutW(
+                    hwnd,
+                    WM_SETICON,
+                    WPARAM(ICON_BIG as usize),
+                    LPARAM(hbig.0 as isize),
+                    SMTO_ABORTIFHUNG,
+                    1000,
+                    Some(&mut res),
+                );
             }
+        }
+        if let Some(hsmall) = hicon_small {
+            unsafe {
+                let mut res = 0usize;
+                let _ = SendMessageTimeoutW(
+                    hwnd,
+                    WM_SETICON,
+                    WPARAM(ICON_SMALL as usize),
+                    LPARAM(hsmall.0 as isize),
+                    SMTO_ABORTIFHUNG,
+                    1000,
+                    Some(&mut res),
+                );
+            }
+        }
+    };
+
+    let mut found_hwnd: Option<HWND> = None;
+    for _ in 0..150 {
+        let pids = collect_windows_process_tree_pids(spec.pid);
+        let mut ctx = FindCtx {
+            target_pids: &pids,
+            found: None,
+        };
+        unsafe {
+            let _ = EnumWindows(
+                Some(enum_proc),
+                LPARAM(&mut ctx as *mut FindCtx<'_> as isize),
+            );
+        }
+        if let Some(hwnd) = ctx.found {
+            found_hwnd = Some(hwnd);
+            apply_once(hwnd);
             break;
         }
         std::thread::sleep(std::time::Duration::from_millis(350));
     }
 
-    if let (Some(hwnd), Some(ref w)) = (found_hwnd, &title_wide) {
-        for _ in 0..8 {
+    // Re-apply periodically while the window is initializing so Minecraft/GLFW
+    // title and icon resets during startup are overridden reliably.
+    if let Some(hwnd) = found_hwnd {
+        for _ in 0..16 {
             std::thread::sleep(std::time::Duration::from_millis(1500));
-            unsafe {
-                let _ = SetWindowTextW(hwnd, windows::core::PCWSTR(w.as_ptr()));
+            let alive = unsafe { IsWindow(hwnd).as_bool() };
+            if !alive {
+                break;
             }
+            apply_once(hwnd);
+        }
+        // Keep HICON handles alive until the Minecraft window actually closes so Windows
+        // never loses the icon handle; check lazily and clean up once the window is gone.
+        if hicon_big.is_some() || hicon_small.is_some() {
+            loop {
+                std::thread::sleep(std::time::Duration::from_secs(5));
+                let alive = unsafe { IsWindow(hwnd).as_bool() };
+                if !alive {
+                    break;
+                }
+            }
+        }
+    }
+
+    if let Some(h) = hicon_big {
+        unsafe {
+            let _ = DestroyIcon(h);
+        }
+    }
+    if let Some(h) = hicon_small {
+        unsafe {
+            let _ = DestroyIcon(h);
         }
     }
 }

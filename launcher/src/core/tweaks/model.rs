@@ -18,6 +18,18 @@ pub struct PerformanceTweaks {
     pub legacy_online_fixes: bool,
     #[serde(default)]
     pub local_skins: bool,
+    #[serde(default)]
+    pub use_system_glfw: bool,
+    #[serde(default)]
+    pub system_glfw_path: Option<String>,
+    #[serde(default)]
+    pub use_system_openal: bool,
+    #[serde(default)]
+    pub system_openal_path: Option<String>,
+    #[serde(default)]
+    pub use_system_sdl: bool,
+    #[serde(default)]
+    pub system_sdl_path: Option<String>,
 }
 
 impl PerformanceTweaks {
@@ -28,6 +40,9 @@ impl PerformanceTweaks {
             || self.use_zink
             || self.legacy_online_fixes
             || self.local_skins
+            || self.use_system_glfw
+            || self.use_system_openal
+            || self.use_system_sdl
     }
 }
 

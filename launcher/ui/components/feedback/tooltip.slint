@@ -1,0 +1,109 @@
+import { Theme } from "../../theme.slint";
+
+/// Componente compartilhado de tooltip do CrabMC.
+/// - Exibe após o atraso de hover configurado sem reiniciar durante movimentos dentro do controle.
+/// - Fixa sua posição no instante em que aparece (não acompanha o cursor nem invade a área do botão).
+/// - Oculta imediatamente quando o cursor sai, o botão é pressionado/desabilitado ou o texto é limpo.
+export component CrabTooltip {
+    in property <string> text: "";
+    in property <bool> hovered: false;
+    in property <bool> pressed: false;
+    in property <bool> enabled: true;
+    in property <string> align: "center"; // "start" | "center" | "end"
+    in property <bool> above: false;
+    in property <length> anchor-x-offset: 0px;
+    in property <length> target-width: 0px;
+    in property <length> target-height: 0px;
+    in property <duration> delay: 800ms;
+
+    private property <bool> shown: false;
+    private property <bool> tooltips-enabled: Theme.enable-tooltips;
+
+    public function dismiss() {
+        if (root.shown) {
+            root.shown = false;
+            tip-popup.close();
+        }
+    }
+
+    changed tooltips-enabled => {
+        if (!root.tooltips-enabled) {
+            root.dismiss();
+        }
+    }
+
+    changed hovered => {
+        if (!root.hovered) {
+            root.dismiss();
+        }
+    }
+
+    changed pressed => {
+        if (root.pressed) {
+            root.dismiss();
+        }
+    }
+
+    changed enabled => {
+        if (!root.enabled) {
+            root.dismiss();
+        }
+    }
+
+    changed text => {
+        if (root.text == "") {
+            root.dismiss();
+        }
+    }
+
+    tip-timer := Timer {
+        interval: root.delay;
+        running: Theme.enable-tooltips && root.enabled && root.hovered && !root.pressed && root.text != "" && !root.shown;
+        triggered => {
+            if (Theme.enable-tooltips && root.enabled && root.hovered && !root.pressed && root.text != "") {
+                root.shown = true;
+                tip-popup.show();
+            }
+        }
+    }
+
+    tip-popup := PopupWindow {
+        // `no-auto-close` mantém o popup não-modal para não interceptar PointerMove do botão pai;
+        // o encerramento é controlado por `hovered`, `pressed`, `enabled`, `text` e `enable-tooltips`.
+        close-policy: no-auto-close;
+        // Posição fixa ancorada fora da área do botão (não depende da posição do cursor)
+        x: root.align == "end"
+            ? root.anchor-x-offset + root.target-width - tip-box.preferred-width
+            : root.align == "start"
+                ? root.anchor-x-offset
+                : root.anchor-x-offset + (root.target-width - tip-box.preferred-width) / 2;
+        y: root.above
+            ? -tip-box.preferred-height - 6px
+            : root.target-height + 6px;
+        width: tip-box.preferred-width;
+        height: tip-box.preferred-height;
+
+        tip-box := Rectangle {
+            border-radius: Theme.radius-sm;
+            background: Theme.bg-secondary;
+            border-width: 1px;
+            border-color: Theme.border;
+
+            HorizontalLayout {
+                padding-left: 10px;
+                padding-right: 10px;
+                padding-top: 6px;
+                padding-bottom: 6px;
+
+                Text {
+                    text: root.text;
+                    font-family: Theme.font-family;
+                    font-size: Theme.font-xs;
+                    font-weight: Theme.font-weight;
+                    color: Theme.text-primary;
+                    vertical-alignment: center;
+                }
+            }
+        }
+    }
+}

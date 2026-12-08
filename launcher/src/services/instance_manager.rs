@@ -21,6 +21,19 @@ const MINECRAFT_SUBDIRS: &[&str] = &[
     "logs",
 ];
 
+/// Opções granulares de cópia de uma instância.
+#[derive(Debug, Clone)]
+pub struct CopyInstanceOptions {
+    pub keep_playtime: bool,
+    pub copy_saves: bool,
+    pub copy_game_options: bool,
+    pub copy_texture_packs: bool,
+    pub copy_screenshots: bool,
+    pub copy_shader_packs: bool,
+    pub copy_servers: bool,
+    pub copy_mods: bool,
+}
+
 /// Gerencia o ciclo de vida e a persistência das instâncias em disco.
 #[derive(Clone)]
 pub struct InstanceManager {
@@ -691,6 +704,27 @@ impl InstanceManager {
         copy_resourcepacks: bool,
         copy_screenshots: bool,
     ) -> Result<InstanceMetadata> {
+        let opts = CopyInstanceOptions {
+            keep_playtime: false,
+            copy_saves,
+            copy_game_options: copy_config,
+            copy_texture_packs: copy_resourcepacks,
+            copy_screenshots,
+            copy_shader_packs: true,
+            copy_servers: true,
+            copy_mods: true,
+        };
+        self.copy_instance_with_options(source_id, new_name, group_id, &opts)
+            .await
+    }
+
+    pub async fn copy_instance_with_options(
+        &self,
+        source_id: &str,
+        new_name: &str,
+        group_id: Option<String>,
+        opts: &CopyInstanceOptions,
+    ) -> Result<InstanceMetadata> {
         let source = self.find_by_id(source_id).await?;
         let mut created = self
             .create_instance(new_name, &source.minecraft_version, source.version_type)
@@ -703,25 +737,60 @@ impl InstanceManager {
         created.modpack = source.modpack.clone();
         created.overrides = source.overrides.clone();
         created.installation = source.installation.clone();
+        if opts.keep_playtime {
+            created.playtime = source.playtime.clone();
+            created.last_played = source.last_played;
+        }
         created.updated_at = chrono::Utc::now();
 
+        let src_inst = self.paths.instance_dir(&source.dir_name);
+        let dst_inst = self.paths.instance_dir(&created.dir_name);
         let src_game = self.paths.instance_game_dir(&source.dir_name);
         let dst_game = self.paths.instance_game_dir(&created.dir_name);
 
-        let pairs = [
-            (copy_saves, "saves"),
-            (copy_config, "config"),
-            (copy_resourcepacks, "resourcepacks"),
-            (copy_screenshots, "screenshots"),
+        let dir_pairs = [
+            (opts.copy_saves, "saves"),
+            (opts.copy_game_options, "config"),
+            (opts.copy_texture_packs, "resourcepacks"),
+            (opts.copy_texture_packs, "texturepacks"),
+            (opts.copy_screenshots, "screenshots"),
+            (opts.copy_shader_packs, "shaderpacks"),
+            (opts.copy_mods, "mods"),
+            (opts.copy_mods, "coremods"),
         ];
 
-        for (enabled, subdir) in pairs {
+        for (enabled, subdir) in dir_pairs {
             if enabled {
                 let s = src_game.join(subdir);
                 let d = dst_game.join(subdir);
                 if s.is_dir() {
                     copy_dir_recursive(&s, &d)?;
                 }
+            }
+        }
+
+        if opts.copy_game_options {
+            for fname in ["options.txt", "optionsof.txt", "optionsshaders.txt"] {
+                let s = src_game.join(fname);
+                if s.is_file() {
+                    let _ = std::fs::create_dir_all(&dst_game);
+                    let _ = std::fs::copy(&s, dst_game.join(fname));
+                }
+            }
+        }
+
+        if opts.copy_servers {
+            let s = src_game.join("servers.dat");
+            if s.is_file() {
+                let _ = std::fs::create_dir_all(&dst_game);
+                let _ = std::fs::copy(&s, dst_game.join("servers.dat"));
+            }
+        }
+
+        if opts.copy_mods {
+            let lp = src_inst.join("loader-profile.json");
+            if lp.is_file() {
+                let _ = std::fs::copy(&lp, dst_inst.join("loader-profile.json"));
             }
         }
 

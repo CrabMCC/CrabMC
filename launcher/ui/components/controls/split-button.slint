@@ -1,6 +1,8 @@
 import { Theme } from "../../theme.slint";
 import { ChevronIcon } from "../icons/chevron.slint";
 import { CrabHoverOutline } from "hover-outline.slint";
+import { CrabHoverGradient } from "hover-gradient.slint";
+import { CrabTooltip } from "../feedback/tooltip.slint";
 
 /// Shared Split Button component (primary action + dropdown chevron).
 /// Hovering either segment highlights the entire control and renders a single
@@ -22,12 +24,7 @@ export component CrabSplitButton inherits Rectangle {
     callback dropdown-clicked(length, length, length, length); // x, y, w, h
 
     private property <bool> any-hover: root.enabled && (main-touch.has-hover || drop-touch.has-hover);
-    private property <bool> main-tip-shown: false;
-    private property <bool> drop-tip-shown: false;
-    private property <length> main-tip-x: 0px;
-    private property <length> main-tip-y: 0px;
-    private property <length> drop-tip-x: 0px;
-    private property <length> drop-tip-y: 0px;
+    private property <bool> any-pressed: main-touch.pressed || drop-touch.pressed;
 
     height: Theme.button-height;
     preferred-width: main-layout.preferred-width + 1px + root.chevron-width;
@@ -66,26 +63,32 @@ export component CrabSplitButton inherits Rectangle {
         }
     }
 
-    Timer {
-        interval: 1000ms;
-        running: root.main-tooltip != "" && main-touch.has-hover && !main-touch.pressed && !root.main-tip-shown;
-        triggered => {
-            root.main-tip-x = main-touch.mouse-x;
-            root.main-tip-y = main-touch.mouse-y;
-            root.main-tip-shown = true;
-            main-tip.show();
-        }
+    // Gradiente vertical sutil unificado no hover do Split Button
+    CrabHoverGradient {
+        active: root.any-hover && !root.any-pressed;
+        primary: root.variant == "primary";
+        radius: root.border-radius;
     }
 
-    Timer {
-        interval: 1000ms;
-        running: root.dropdown-tooltip != "" && drop-touch.has-hover && !drop-touch.pressed && !root.drop-tip-shown;
-        triggered => {
-            root.drop-tip-x = drop-touch.mouse-x;
-            root.drop-tip-y = drop-touch.mouse-y;
-            root.drop-tip-shown = true;
-            drop-tip.show();
-        }
+    main-tip := CrabTooltip {
+        text: root.main-tooltip;
+        hovered: main-touch.has-hover;
+        pressed: main-touch.pressed;
+        enabled: root.enabled;
+        align: "end";
+        target-width: root.width - root.chevron-width;
+        target-height: root.height;
+    }
+
+    drop-tip := CrabTooltip {
+        text: root.dropdown-tooltip;
+        hovered: drop-touch.has-hover;
+        pressed: drop-touch.pressed;
+        enabled: root.enabled;
+        align: "end";
+        anchor-x-offset: root.width - root.chevron-width;
+        target-width: root.chevron-width;
+        target-height: root.height;
     }
 
     HorizontalLayout {
@@ -105,28 +108,9 @@ export component CrabSplitButton inherits Rectangle {
             main-touch := TouchArea {
                 enabled: root.enabled;
                 mouse-cursor: root.enabled ? pointer : default;
-                moved => {
-                    root.main-tip-x = self.mouse-x;
-                    root.main-tip-y = self.mouse-y;
-                }
                 clicked => {
-                    if (root.main-tip-shown) {
-                        root.main-tip-shown = false;
-                        main-tip.close();
-                    }
+                    main-tip.dismiss();
                     root.clicked();
-                }
-                changed has-hover => {
-                    if (!self.has-hover && root.main-tip-shown) {
-                        root.main-tip-shown = false;
-                        main-tip.close();
-                    }
-                }
-                changed pressed => {
-                    if (self.pressed && root.main-tip-shown) {
-                        root.main-tip-shown = false;
-                        main-tip.close();
-                    }
                 }
             }
 
@@ -187,33 +171,14 @@ export component CrabSplitButton inherits Rectangle {
             drop-touch := TouchArea {
                 enabled: root.enabled;
                 mouse-cursor: root.enabled ? pointer : default;
-                moved => {
-                    root.drop-tip-x = self.mouse-x;
-                    root.drop-tip-y = self.mouse-y;
-                }
                 clicked => {
-                    if (root.drop-tip-shown) {
-                        root.drop-tip-shown = false;
-                        drop-tip.close();
-                    }
+                    drop-tip.dismiss();
                     root.dropdown-clicked(
                         root.absolute-position.x,
                         root.absolute-position.y,
                         root.width,
                         root.height,
                     );
-                }
-                changed has-hover => {
-                    if (!self.has-hover && root.drop-tip-shown) {
-                        root.drop-tip-shown = false;
-                        drop-tip.close();
-                    }
-                }
-                changed pressed => {
-                    if (self.pressed && root.drop-tip-shown) {
-                        root.drop-tip-shown = false;
-                        drop-tip.close();
-                    }
                 }
             }
 
@@ -241,53 +206,5 @@ export component CrabSplitButton inherits Rectangle {
     CrabHoverOutline {
         active: root.any-hover;
         radius: root.border-radius;
-    }
-
-    main-tip := PopupWindow {
-        x: min(root.main-tip-x + 12px, root.width - mtip-box.preferred-width);
-        y: root.main-tip-y + 18px;
-        close-policy: no-auto-close;
-
-        mtip-box := Rectangle {
-            border-radius: Theme.radius-sm;
-            background: Theme.bg-secondary;
-            border-width: 1px;
-            border-color: Theme.border;
-            HorizontalLayout {
-                padding-left: 8px;
-                padding-right: 8px;
-                padding-top: 4px;
-                padding-bottom: 4px;
-                Text {
-                    text: root.main-tooltip;
-                    font-size: Theme.font-xs;
-                    color: Theme.text-primary;
-                }
-            }
-        }
-    }
-
-    drop-tip := PopupWindow {
-        x: min((root.width - root.chevron-width) + root.drop-tip-x + 12px, root.width - dtip-box.preferred-width);
-        y: root.drop-tip-y + 18px;
-        close-policy: no-auto-close;
-
-        dtip-box := Rectangle {
-            border-radius: Theme.radius-sm;
-            background: Theme.bg-secondary;
-            border-width: 1px;
-            border-color: Theme.border;
-            HorizontalLayout {
-                padding-left: 8px;
-                padding-right: 8px;
-                padding-top: 4px;
-                padding-bottom: 4px;
-                Text {
-                    text: root.dropdown-tooltip;
-                    font-size: Theme.font-xs;
-                    color: Theme.text-primary;
-                }
-            }
-        }
     }
 }

@@ -3,6 +3,7 @@ import { AccountAvatar } from "../accounts/account-avatar.slint";
 import { Strings } from "../../strings.slint";
 import { CrabButton } from "../controls/button.slint";
 import { CrabHoverOutline } from "../controls/hover-outline.slint";
+import { CrabHoverGradient } from "../controls/hover-gradient.slint";
 import { ChevronIcon } from "../icons/chevron.slint";
 
 /// Toolbar unificada do CrabMC (utilizada identicamente na posição superior e inferior).
@@ -269,6 +270,11 @@ export component CrabToolbar inherits Rectangle {
                     }
                     reject
                 }
+            }
+
+            CrabHoverGradient {
+                active: acc-touch.has-hover && !acc-touch.pressed;
+                radius: parent.border-radius;
             }
 
             CrabHoverOutline {

@@ -39,8 +39,7 @@ export component InstanceSidebar inherits Rectangle {
     callback change-group-clicked();
     callback open-folder-clicked();
     callback copy-clicked();
-    callback create-shortcut-clicked();
-    callback export-clicked(bool);
+    callback export-clicked(string);
     callback export-menu-requested(length, length, length);
     callback delete-clicked();
     callback start-rename-clicked();
@@ -472,21 +471,10 @@ export component InstanceSidebar inherits Rectangle {
                 enabled: !root.is-running && !root.is-installing;
                 main-tooltip: @tr("Choose which files to export");
                 dropdown-tooltip: @tr("Export formats");
-                clicked => { root.export-clicked(false); }
+                clicked => { root.export-clicked("crab"); }
                 dropdown-clicked(x, y, w, h) => {
                     root.export-menu-requested(x + w, y, h);
                 }
-            }
-
-            CrabButton {
-                text: @tr("Create Shortcut");
-                icon: Theme.icon-external-link;
-                has-icon: true;
-                variant: "ghost";
-                align-left: true;
-                tooltip: @tr("Create a desktop or custom shortcut for this instance");
-                tooltip-align: "end";
-                clicked => { root.create-shortcut-clicked(); }
             }
 
             if root.install-status-code == "installed"

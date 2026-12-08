@@ -1,5 +1,6 @@
 import { Strings } from "../../strings.slint";
-import { ListView, ScrollView } from "std-widgets.slint";
+import { ListView } from "std-widgets.slint";
+import { CrabScrollView } from "../../components/layout/scroll-view.slint";
 import { CrabTextArea } from "../../components/controls/text-area.slint";
 import { Theme } from "../../theme.slint";
 import { DialogLayout, DialogContent, DialogFooter } from "../../components/layout/dialog-layout.slint";
@@ -276,6 +277,16 @@ export component SettingsWindow inherits Window {
     in-out property <bool> use-zink: false;
     in-out property <bool> legacy-online-fixes: false;
     in-out property <bool> local-skins: false;
+    in-out property <bool> use-system-glfw: false;
+    in-out property <string> system-glfw-path: "";
+    in property <string> detected-glfw-path: "";
+    in-out property <bool> use-system-openal: false;
+    in-out property <string> system-openal-path: "";
+    in property <string> detected-openal-path: "";
+    in-out property <bool> use-system-sdl: false;
+    in-out property <string> system-sdl-path: "";
+    in property <string> detected-sdl-path: "";
+    callback browse-native-lib(string); // "glfw" | "openal" | "sdl"
     in property <bool> zink-available: false;
     in property <string> zink-status: "";
 
@@ -377,13 +388,16 @@ export component SettingsWindow inherits Window {
     in-out property <bool> enable-blur-effects: true;
     in-out property <bool> enable-glass-overlays: true;
     in-out property <bool> enable-hover-outlines: true;
+    in-out property <bool> enable-hover-gradients: true;
+    in-out property <bool> enable-tooltips: true;
     in-out property <bool> enable-theme-wallpapers: true;
     in-out property <bool> use-custom-mc-window-title: false;
     in-out property <bool> use-instance-icon-as-window-icon: false;
     in-out property <string> wallpaper-opacity-text: "100";
     private property <string> hovered-icon-pack-id: "";
     private property <string> preview-pack-id: root.hovered-icon-pack-id != "" ? root.hovered-icon-pack-id : root.active-icon-pack-id;
-    callback visual-effects-changed(bool, bool, bool, bool, bool, string);
+    callback visual-effects-changed(bool, bool, bool, bool, bool, bool, string);
+    callback tooltips-enabled-changed(bool);
     callback window-customization-changed(bool, bool);
     callback icon-pack-selected(string);
     callback icon-pack-preview-requested(string);
@@ -599,7 +613,7 @@ export component SettingsWindow inherits Window {
                 background: Theme.bg-primary;
 
                 // 0: General
-                if root.active-tab == 0: general-scroll := ScrollView {
+                if root.active-tab == 0: general-scroll := CrabScrollView {
                     width: parent.width;
                     height: parent.height;
                     horizontal-scrollbar-policy: always-off;
@@ -776,7 +790,7 @@ export component SettingsWindow inherits Window {
                 }
 
                 // 7: Language
-                if root.active-tab == 7: lang-scroll := ScrollView {
+                if root.active-tab == 7: lang-scroll := CrabScrollView {
                     width: parent.width;
                     height: parent.height;
                     horizontal-scrollbar-policy: always-off;
@@ -877,14 +891,14 @@ export component SettingsWindow inherits Window {
                         }
                     }
 
-                    Flickable {
+                    CrabScrollView {
                         vertical-stretch: 1;
                         horizontal-stretch: 1;
-                        content-width: self.width;
+                        content-width: self.visible-width;
                         content-height: java-inner.preferred-height + 20px;
 
                         java-inner := VerticalLayout {
-                            width: parent.width;
+                            width: parent.visible-width;
                             spacing: Theme.space-md;
                             alignment: start;
 
@@ -1511,14 +1525,14 @@ export component SettingsWindow inherits Window {
                         }
                     }
 
-                    Flickable {
+                    CrabScrollView {
                         vertical-stretch: 1;
                         horizontal-stretch: 1;
-                        content-width: self.width;
+                        content-width: self.visible-width;
                         content-height: mc-inner.preferred-height + 20px;
 
                         mc-inner := VerticalLayout {
-                            width: parent.width;
+                            width: parent.visible-width;
                             spacing: 12px;
                             alignment: start;
 
@@ -1970,6 +1984,111 @@ export component SettingsWindow inherits Window {
                                 }
 
                                 SettingsSection {
+                                    title: @tr("Native Libraries");
+
+                                    VerticalLayout {
+                                        spacing: 10px;
+
+                                        // GLFW
+                                        VerticalLayout {
+                                            spacing: 4px;
+                                            CrabCheckbox {
+                                                label: @tr("Use system installation of GLFW");
+                                                checked <=> root.use-system-glfw;
+                                                toggled => { root.has-unsaved-changes = true; }
+                                            }
+                                            HorizontalLayout {
+                                                spacing: Theme.space-xs;
+                                                CrabTextInput {
+                                                    horizontal-stretch: 1;
+                                                    enabled: root.use-system-glfw;
+                                                    text <=> root.system-glfw-path;
+                                                    placeholder: root.detected-glfw-path != ""
+                                                        ? root.detected-glfw-path
+                                                        : @tr("Auto-detect system GLFW library...");
+                                                    edited(_) => { root.has-unsaved-changes = true; }
+                                                }
+                                                CrabButton {
+                                                    text: @tr("Browse...");
+                                                    icon: Theme.icon-folder;
+                                                    has-icon: true;
+                                                    variant: "secondary";
+                                                    enabled: root.use-system-glfw;
+                                                    clicked => { root.browse-native-lib("glfw"); }
+                                                }
+                                            }
+                                        }
+
+                                        // OpenAL
+                                        VerticalLayout {
+                                            spacing: 4px;
+                                            CrabCheckbox {
+                                                label: @tr("Use system installation of OpenAL");
+                                                checked <=> root.use-system-openal;
+                                                toggled => { root.has-unsaved-changes = true; }
+                                            }
+                                            HorizontalLayout {
+                                                spacing: Theme.space-xs;
+                                                CrabTextInput {
+                                                    horizontal-stretch: 1;
+                                                    enabled: root.use-system-openal;
+                                                    text <=> root.system-openal-path;
+                                                    placeholder: root.detected-openal-path != ""
+                                                        ? root.detected-openal-path
+                                                        : @tr("Auto-detect system OpenAL library...");
+                                                    edited(_) => { root.has-unsaved-changes = true; }
+                                                }
+                                                CrabButton {
+                                                    text: @tr("Browse...");
+                                                    icon: Theme.icon-folder;
+                                                    has-icon: true;
+                                                    variant: "secondary";
+                                                    enabled: root.use-system-openal;
+                                                    clicked => { root.browse-native-lib("openal"); }
+                                                }
+                                            }
+                                        }
+
+                                        // SDL
+                                        VerticalLayout {
+                                            spacing: 4px;
+                                            CrabCheckbox {
+                                                label: @tr("Use system installation of SDL");
+                                                checked <=> root.use-system-sdl;
+                                                toggled => { root.has-unsaved-changes = true; }
+                                            }
+                                            HorizontalLayout {
+                                                spacing: Theme.space-xs;
+                                                CrabTextInput {
+                                                    horizontal-stretch: 1;
+                                                    enabled: root.use-system-sdl;
+                                                    text <=> root.system-sdl-path;
+                                                    placeholder: root.detected-sdl-path != ""
+                                                        ? root.detected-sdl-path
+                                                        : @tr("Auto-detect system SDL library...");
+                                                    edited(_) => { root.has-unsaved-changes = true; }
+                                                }
+                                                CrabButton {
+                                                    text: @tr("Browse...");
+                                                    icon: Theme.icon-folder;
+                                                    has-icon: true;
+                                                    variant: "secondary";
+                                                    enabled: root.use-system-sdl;
+                                                    clicked => { root.browse-native-lib("sdl"); }
+                                                }
+                                            }
+                                        }
+
+                                        Text {
+                                            text: @tr("Overrides bundled LWJGL 3 native libraries with system installations (Minecraft 1.13+ for GLFW/OpenAL; LWJGL SDL-enabled versions for SDL). Leave paths empty for automatic detection; invalid libraries fall back safely to bundled originals.");
+                                            font-size: Theme.font-xs;
+                                            color: Theme.text-secondary;
+                                            wrap: word-wrap;
+                                        }
+                                    }
+                                }
+
+                                SettingsSection {
                                     title: @tr("System Information");
 
                                     VerticalLayout {
@@ -2010,7 +2129,7 @@ export component SettingsWindow inherits Window {
                 }
 
                 // 3: Downloads
-                if root.active-tab == 3: dl-scroll := ScrollView {
+                if root.active-tab == 3: dl-scroll := CrabScrollView {
                     width: parent.width;
                     height: parent.height;
                     horizontal-scrollbar-policy: always-off;
@@ -2142,14 +2261,14 @@ export component SettingsWindow inherits Window {
                 }
 
                 // 5: Appearance (página unificada: Theme, Icons, Fonts e demais preferências)
-                if root.active-tab == 5: Flickable {
+                if root.active-tab == 5: CrabScrollView {
                     width: parent.width;
                     height: parent.height;
-                    content-width: self.width;
+                    content-width: self.visible-width;
                     content-height: appearance-unified.preferred-height + 24px;
 
                     appearance-unified := VerticalLayout {
-                        width: parent.width;
+                        width: parent.visible-width;
                         padding: Theme.space-lg;
                         spacing: Theme.space-md;
                         alignment: start;
@@ -2677,6 +2796,7 @@ export component SettingsWindow inherits Window {
                                             root.enable-blur-effects,
                                             root.enable-glass-overlays,
                                             root.enable-hover-outlines,
+                                            root.enable-hover-gradients,
                                             root.enable-theme-wallpapers,
                                             root.wallpaper-opacity-text,
                                         );
@@ -2693,6 +2813,7 @@ export component SettingsWindow inherits Window {
                                             root.enable-blur-effects,
                                             root.enable-glass-overlays,
                                             root.enable-hover-outlines,
+                                            root.enable-hover-gradients,
                                             root.enable-theme-wallpapers,
                                             root.wallpaper-opacity-text,
                                         );
@@ -2709,6 +2830,7 @@ export component SettingsWindow inherits Window {
                                             root.enable-blur-effects,
                                             root.enable-glass-overlays,
                                             root.enable-hover-outlines,
+                                            root.enable-hover-gradients,
                                             root.enable-theme-wallpapers,
                                             root.wallpaper-opacity-text,
                                         );
@@ -2724,9 +2846,34 @@ export component SettingsWindow inherits Window {
                                             root.enable-blur-effects,
                                             root.enable-glass-overlays,
                                             root.enable-hover-outlines,
+                                            root.enable-hover-gradients,
                                             root.enable-theme-wallpapers,
                                             root.wallpaper-opacity-text,
                                         );
+                                    }
+                                }
+
+                                CrabCheckbox {
+                                    label: @tr("Enable Hover Gradients");
+                                    checked <=> root.enable-hover-gradients;
+                                    toggled => {
+                                        root.visual-effects-changed(
+                                            root.enable-ui-animations,
+                                            root.enable-blur-effects,
+                                            root.enable-glass-overlays,
+                                            root.enable-hover-outlines,
+                                            root.enable-hover-gradients,
+                                            root.enable-theme-wallpapers,
+                                            root.wallpaper-opacity-text,
+                                        );
+                                    }
+                                }
+
+                                CrabCheckbox {
+                                    label: @tr("Enable Tooltips");
+                                    checked <=> root.enable-tooltips;
+                                    toggled(v) => {
+                                        root.tooltips-enabled-changed(v);
                                     }
                                 }
                             }
@@ -2743,6 +2890,7 @@ export component SettingsWindow inherits Window {
                                             root.enable-blur-effects,
                                             root.enable-glass-overlays,
                                             root.enable-hover-outlines,
+                                            root.enable-hover-gradients,
                                             root.enable-theme-wallpapers,
                                             root.wallpaper-opacity-text,
                                         );
@@ -2775,6 +2923,7 @@ export component SettingsWindow inherits Window {
                                                     root.enable-blur-effects,
                                                     root.enable-glass-overlays,
                                                     root.enable-hover-outlines,
+                                                    root.enable-hover-gradients,
                                                     root.enable-theme-wallpapers,
                                                     val,
                                                 );
@@ -2785,6 +2934,7 @@ export component SettingsWindow inherits Window {
                                                     root.enable-blur-effects,
                                                     root.enable-glass-overlays,
                                                     root.enable-hover-outlines,
+                                                    root.enable-hover-gradients,
                                                     root.enable-theme-wallpapers,
                                                     val,
                                                 );
@@ -3087,7 +3237,7 @@ export component SettingsWindow inherits Window {
                 }
 
                 // 8: Services
-                if root.active-tab == 8: srv-scroll := ScrollView {
+                if root.active-tab == 8: srv-scroll := CrabScrollView {
                     width: parent.width;
                     height: parent.height;
                     horizontal-scrollbar-policy: always-off;
@@ -3695,7 +3845,7 @@ export component SettingsWindow inherits Window {
                 }
 
                 // 9: Tools (External Profilers, World Editors & Text Editor)
-                if root.active-tab == 9: tools-scroll := ScrollView {
+                if root.active-tab == 9: tools-scroll := CrabScrollView {
                     width: parent.width;
                     height: parent.height;
                     horizontal-scrollbar-policy: always-off;
@@ -4044,7 +4194,7 @@ export component SettingsWindow inherits Window {
                 }
 
                 // 10: Proxy (applies exclusively to CrabMC connections)
-                if root.active-tab == 10: proxy-scroll := ScrollView {
+                if root.active-tab == 10: proxy-scroll := CrabScrollView {
                     width: parent.width;
                     height: parent.height;
                     horizontal-scrollbar-policy: always-off;

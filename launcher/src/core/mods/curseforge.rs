@@ -770,6 +770,158 @@ fn decode_html_entities(s: &str) -> String {
         .replace("&nbsp;", " ")
 }
 
+/// Official CurseForge MurmurHash2 (seed = 1) file fingerprint used by
+/// `POST /v1/fingerprints/432` to identify CurseForge project/file IDs without inventing them.
+/// Strips ASCII whitespace bytes (`0x09`, `0x0A`, `0x0D`, `0x20`) before hashing per CurseForge spec.
+pub fn compute_curseforge_fingerprint(bytes: &[u8]) -> u32 {
+    const M: u32 = 0x5bd1_e995;
+    const R: u32 = 24;
+    const SEED: u32 = 1;
+
+    let filtered: Vec<u8> = bytes
+        .iter()
+        .copied()
+        .filter(|&b| !matches!(b, 0x09 | 0x0A | 0x0D | 0x20))
+        .collect();
+
+    let mut h: u32 = SEED ^ (filtered.len() as u32);
+    let (chunks, rem) = filtered.as_chunks::<4>();
+    for chunk in chunks {
+        let mut k = u32::from_le_bytes(*chunk);
+        k = k.wrapping_mul(M);
+        k ^= k >> R;
+        k = k.wrapping_mul(M);
+        h = h.wrapping_mul(M);
+        h ^= k;
+    }
+    match rem.len() {
+        3 => {
+            h ^= u32::from(rem[2]) << 16;
+            h ^= u32::from(rem[1]) << 8;
+            h ^= u32::from(rem[0]);
+            h = h.wrapping_mul(M);
+        }
+        2 => {
+            h ^= u32::from(rem[1]) << 8;
+            h ^= u32::from(rem[0]);
+            h = h.wrapping_mul(M);
+        }
+        1 => {
+            h ^= u32::from(rem[0]);
+            h = h.wrapping_mul(M);
+        }
+        _ => {}
+    }
+    h ^= h >> 13;
+    h = h.wrapping_mul(M);
+    h ^= h >> 15;
+    h
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CurseForgeFingerprintMatch {
+    pub project_id: u64,
+    pub file_id: u64,
+    pub is_available: bool,
+    pub has_download_url: bool,
+}
+
+#[derive(Debug, Deserialize)]
+struct CfFingerprintsEnvelope {
+    data: CfFingerprintsData,
+}
+
+#[derive(Debug, Deserialize)]
+struct CfFingerprintsData {
+    #[serde(default, rename = "exactMatches")]
+    exact_matches: Vec<CfFingerprintMatchItem>,
+}
+
+#[derive(Debug, Deserialize)]
+struct CfFingerprintMatchItem {
+    #[serde(default)]
+    id: u64,
+    file: CfFingerprintFile,
+}
+
+#[derive(Debug, Deserialize)]
+struct CfFingerprintFile {
+    id: u64,
+    #[serde(rename = "modId")]
+    mod_id: u64,
+    #[serde(default, rename = "fileFingerprint")]
+    file_fingerprint: u32,
+    #[serde(default = "default_true_cf", rename = "isAvailable")]
+    is_available: bool,
+    #[serde(default, rename = "downloadUrl")]
+    download_url: Option<String>,
+}
+
+fn default_true_cf() -> bool {
+    true
+}
+
+/// Queries the official CurseForge Core API (`POST /v1/fingerprints/432`) to resolve exact
+/// `(projectID, fileID)` matches for a batch of MurmurHash2 fingerprints.
+/// Returns an empty map if no API key is configured or `fingerprints` is empty.
+pub async fn lookup_fingerprints(
+    client: &Client,
+    fingerprints: &[u32],
+) -> Result<HashMap<u32, CurseForgeFingerprintMatch>> {
+    if fingerprints.is_empty() {
+        return Ok(HashMap::new());
+    }
+    let Some(key) = api_key() else {
+        return Ok(HashMap::new());
+    };
+    let url = format!("{CURSEFORGE_API_BASE}/fingerprints/{CURSEFORGE_GAME_ID_MINECRAFT}");
+    let resp = client
+        .post(&url)
+        .header("User-Agent", CRAB_USER_AGENT)
+        .header("Accept", "application/json")
+        .header("x-api-key", key)
+        .json(&serde_json::json!({ "fingerprints": fingerprints }))
+        .send()
+        .await
+        .map_err(|err| {
+            LauncherError::InvalidMetadata(format!("CurseForge fingerprint lookup failed: {err}"))
+        })?;
+    if !resp.status().is_success() {
+        return Err(LauncherError::InvalidMetadata(format!(
+            "CurseForge fingerprint lookup returned HTTP {}.",
+            resp.status()
+        )));
+    }
+    let parsed: CfFingerprintsEnvelope = resp.json().await.map_err(|err| {
+        LauncherError::InvalidMetadata(format!("CurseForge fingerprint decode failed: {err}"))
+    })?;
+    let mut matches = HashMap::new();
+    for item in parsed.data.exact_matches {
+        let project_id = if item.file.mod_id > 0 {
+            item.file.mod_id
+        } else {
+            item.id
+        };
+        if project_id == 0 || item.file.id == 0 {
+            continue;
+        }
+        matches.insert(
+            item.file.file_fingerprint,
+            CurseForgeFingerprintMatch {
+                project_id,
+                file_id: item.file.id,
+                is_available: item.file.is_available,
+                has_download_url: item
+                    .file
+                    .download_url
+                    .as_deref()
+                    .is_some_and(|u| !u.trim().is_empty()),
+            },
+        );
+    }
+    Ok(matches)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -823,5 +975,13 @@ mod tests {
             f.manual_download_url(None, "mc-mods"),
             "https://www.curseforge.com/projects/123456/files/5544332"
         );
+    }
+
+    #[test]
+    fn curseforge_fingerprint_strips_whitespace_deterministically() {
+        let a = compute_curseforge_fingerprint(b"hello world\r\n\t!");
+        let b = compute_curseforge_fingerprint(b"helloworld!");
+        assert_eq!(a, b);
+        assert_ne!(a, 0);
     }
 }

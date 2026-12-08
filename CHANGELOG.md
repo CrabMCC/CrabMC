@@ -1,6 +1,29 @@
 # Changelog
 
-All notable changes to Crab Launcher are documented in this file.
+All notable changes to CrabMC are documented in this file.
+
+## [0.1.11] - 2026-12-08
+
+### Bug Fixes
+- **Window Customization (Windows 10/11)**: Fixed Windows window discovery to traverse the full process tree (`CreateToolhelp32Snapshot`), filter out owned/tool/hidden helper windows, apply titles reliably cross-process via `SendMessageTimeoutW(WM_SETTEXT)` with periodic re-assertion, and send distinct 32×32 (`ICON_BIG`) and 16×16 (`ICON_SMALL`) `HICON` handles kept alive until the Minecraft window closes.
+- **Mods, Texture Packs & Shader Packs Disabled State Sync**: Enabled `model-controlled: true` on all three enable/disable checkboxes in Edit Instance so visual dimming stays strictly synchronized with the real enabled state without breaking Slint bindings or losing selection/scroll position.
+- **Modpack Memory Management & Technic Catalog**: Downscaled cached mod/modpack icons (`96×96` max) and description banners (`640px` max) before saving to avoid multi-megabyte RGBA buffers per icon, bounded FTB/Technic in-memory caches (`64` packs / `16` queries), released heavy `AddInstanceWindow` Slint image models on close without destroying the window, and upgraded Technic search to request `limit=50` with progressive pagination and deduplication.
+
+### New Features & Refinements
+- **Export — CurseForge (.zip)**: Added **CurseForge (.zip)** to the Export Instance dropdown, generating official CurseForge modpack archives (`manifest.json` with Minecraft version, modloader, and authentic `projectID`/`fileID` mod entries resolved via local `ModIndex` and the CurseForge MurmurHash2 Fingerprint API + `overrides/`), with progress, cancellation, redistribution awareness, and reporting of unidentified/restricted mods.
+- **Hover Gradient Effect (`Enable Hover Gradients`)**: Added a subtle theme-derived vertical hover gradient (`CrabHoverGradient`) across all interactive buttons, navigation items, dropdowns, context menus, toolbar actions, and News Toolbar buttons, independently toggleable via **Enable Hover Gradients** in Appearance → Interface Effects while preserving Hover Outlines, animations, and button states.
+- **Shared Tooltips (`Enable Tooltips`) & Settings Scroll Refinements**: Centralized button/checkbox tooltips into non-modal `CrabTooltip` (`close-policy: no-auto-close`) with fixed positioning on show (persists cleanly while moving the cursor inside a button and dismisses only on mouse leave/click/disable), added **Enable Tooltips** toggle in Appearance → Interface Effects, and replaced drag-to-scroll in Global Settings and Instance Settings with `CrabScrollView` (`mouse-drag-pan-enabled: false`).
+- **Tweaks — Native Libraries (GLFW, OpenAL, SDL)**: Added independent **Use system installation of GLFW**, **OpenAL**, and **SDL** overrides (disabled by default) in Global Settings and Edit Instance (with independent **Override Global Native Libraries**) with path inputs, Browse pickers, automatic system library detection, ELF/PE host architecture validation, LWJGL 3 / SDL version compatibility checks, and safe fallback to bundled libraries.
+- **Skin Manager — Authentic Elytra & Responsive Sizing**:
+  - Corrected 3D Elytra geometry, `CubeDeformation(1.0F)` inflation, shoulder pivots, resting `±15°` angles, mirroring (`right_wing` mirrored, `left_wing` unmirrored), and Minecraft `(22, 0)` UV face unwrapping (outer back face at `(36, 2)`, inner face at `(24, 2)`); removed cape-front duplication so capes use their dedicated Elytra texture region `(22..46, 0..22)` and fall back to the default Elytra texture only when absent, updating immediately on cape switches.
+  - Moved the **Preview Elytra** checkbox cleanly inside the **Capes** container below the cape controls and preserved full-FPS nearest-neighbor 3D preview performance.
+  - Improved `SkinManagerWindow` sizing (`680×440` min, `880×600` initial, `1440×1000` max), work-area-aware initial sizing for compact/scaled displays, independent `ScrollView` on both the left preview/options panel and Grid View, and permanently visible footer buttons.
+- **Copy Instance Redesign**: Redesigned `CopyInstanceWindow` with a compact horizontal identity block (square icon container matching the exact combined height of the equal-width Name input and Group dropdown with custom/fallback folder icons), section header with right-aligned **Select All**, symmetrical 4×2 **Copy Options** grid (**Keep Play Time**, **Copy Saves**, **Copy Game Options**, **Copy Texture Packs**, **Copy Screenshots**, **Copy Shader Packs**, **Copy Servers**, **Copy Mods**), bounded `400×320`–`600×520` dimensions, and shared `DialogFooter`.
+- **Group Icons**: Displayed custom group icons (with generic folder fallback) next to group names in **Change Group**, **Add Instance**, and **Copy Instance**.
+- **News Toolbar Hover, Visual-Only Resize Grip & Windows Installer Branding**: Refined News Toolbar hover states (subtle text/icon transition on headline, compact ghost button with `CrabHoverOutline` on **More News**), adjusted the purely visual bottom-right SVG Resize Grip (`15×15`) with dedicated right spacing in the Status Bar, and updated the Windows Inno Setup wizard sidebar and header images to the current CrabMC logo.
+
+### Removals
+- **Removed Create Shortcut**: Permanently removed the Create Shortcut feature, `CreateShortcutWindow`, sidebar button, backend `.desktop`/`.lnk` generators, exclusive CLI launch flags (`--launch`, `--account`, `--server`), exclusive translations, and unused Windows COM/Shell crate features (`Win32_UI_Shell`, `Win32_System_Com`). Existing user shortcuts are left untouched.
 
 ## [0.1.10] - 2026-12-07
 

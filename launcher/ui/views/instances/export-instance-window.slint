@@ -27,7 +27,7 @@ export component ExportInstanceWindow inherits Window {
 
     in property <string> instance-name;
     in property <string> instance-id;
-    in property <bool> modrinth;
+    in property <string> export-format: "crab"; // "crab" | "modrinth" | "curseforge"
     in property <bool> busy;
     in property <bool> ready;
     in property <string> status;
@@ -52,16 +52,24 @@ export component ExportInstanceWindow inherits Window {
 
         DialogLayout {
             heading: @tr("Export Instance");
-            subtitle: root.instance-name + " · " + (root.modrinth ? @tr("Modrinth (.mrpack)") : @tr("CrabMC (.zip)"));
+            subtitle: root.instance-name + " · " + (
+                root.export-format == "modrinth"
+                    ? @tr("Modrinth (.mrpack)")
+                    : root.export-format == "curseforge"
+                        ? @tr("CurseForge (.zip)")
+                        : @tr("CrabMC (.zip)")
+            );
 
             DialogContent {
                 content-padding: Theme.space-lg;
                 content-spacing: Theme.space-sm;
 
         Text {
-            text: root.modrinth
+            text: root.export-format == "modrinth"
                 ? @tr("Selected files are bundled as overrides. Only share files you have permission to distribute.")
-                : @tr("Choose the files to include. Minecraft version and loader information are added automatically.");
+                : root.export-format == "curseforge"
+                    ? @tr("Recognized CurseForge mods are referenced in manifest.json. Unidentified selected files are bundled in overrides/; only share files you have permission to distribute.")
+                    : @tr("Choose the files to include. Minecraft version and loader information are added automatically.");
             color: Theme.text-secondary;
             font-size: Theme.font-xs;
             wrap: word-wrap;

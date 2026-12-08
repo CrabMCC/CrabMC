@@ -4,7 +4,10 @@ use super::{
     SharedString, TaskProgressWindow, Theme, ThemeBroadcaster, VecModel,
 };
 use crab_launcher::error::LauncherError;
-use crab_launcher::services::modpack::{export_files, export_instance, ExportFile, ExportFormat};
+use crab_launcher::services::modpack::{
+    export_files, export_instance_with_curseforge, resolve_curseforge_export_mods,
+    CurseForgeExportResolution, ExportFile, ExportFormat,
+};
 use slint::{CloseRequestResponse, ComponentHandle};
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
@@ -115,7 +118,7 @@ pub(super) fn wire(main: &MainWindow, themes: &ThemeBroadcaster, svc: &Services)
     let main_weak = main.as_weak();
     let mut dialog = None;
     let selection = Arc::new(Mutex::new(Selection::default()));
-    main.on_request_export_instance(move |id, modrinth| {
+    main.on_request_export_instance(move |id, format_id| {
         let Some(main) = main_weak.upgrade() else {
             return;
         };
@@ -154,7 +157,9 @@ pub(super) fn wire(main: &MainWindow, themes: &ThemeBroadcaster, svc: &Services)
         let Some(window) = &dialog else { return };
         window.set_instance_id(id);
         window.set_instance_name(instance.name.into());
-        window.set_modrinth(modrinth);
+        window.set_export_format(SharedString::from(
+            ExportFormat::from_id(format_id.as_str()).id(),
+        ));
         window.set_ready(false);
         window.set_busy(true);
         window.set_entries(ModelRc::default());
@@ -188,11 +193,7 @@ pub(super) fn wire(main: &MainWindow, themes: &ThemeBroadcaster, svc: &Services)
 }
 
 fn format(window: &ExportInstanceWindow) -> ExportFormat {
-    if window.get_modrinth() {
-        ExportFormat::Modrinth
-    } else {
-        ExportFormat::CrabZip
-    }
+    ExportFormat::from_id(window.get_export_format().as_str())
 }
 
 fn connect(
@@ -268,10 +269,10 @@ fn connect(
         let extension = format.extension();
         let default_name = format!("{}.{}", instance.dir_name, extension);
         let title = localization::message("Export Instance");
-        let filter = if window.get_modrinth() {
-            localization::message("Modrinth (.mrpack)")
-        } else {
-            localization::message("CrabMC (.zip)")
+        let filter = match format {
+            ExportFormat::Modrinth => localization::message("Modrinth (.mrpack)"),
+            ExportFormat::CurseForge => localization::message("CurseForge (.zip)"),
+            ExportFormat::CrabZip => localization::message("CrabMC (.zip)"),
         };
         let title = title.to_string();
         let filter = filter.to_string();
@@ -289,9 +290,11 @@ fn connect(
         let weak = weak.clone();
         let main_weak = main_weak.clone();
         let state = svc.state.clone();
+        let http_client = svc.http_client.clone();
+        let rt_handle = svc.rt.clone();
         let progress = progress.as_weak();
         svc.rt.spawn_blocking(move || {
-            let result: Result<Option<PathBuf>, String> = (|| {
+            let result: Result<Option<(PathBuf, Option<String>)>, String> = (|| {
                 let Some(destination) =
                     choose_destination(&title, &filter, extension, &default_name)?
                 else {
@@ -317,12 +320,44 @@ fn connect(
                     start_progress(&progress, &parent, &name, total, cancel);
                 });
 
+                let cf_resolution = if matches!(format, ExportFormat::CurseForge) {
+                    let _ = progress.upgrade_in_event_loop(move |progress| {
+                        progress
+                            .set_step_text(localization::message("Identifying CurseForge mods…"));
+                    });
+                    match rt_handle.block_on(resolve_curseforge_export_mods(
+                        &http_client,
+                        &game,
+                        &selected,
+                        &cancellation,
+                    )) {
+                        Ok(res) => res,
+                        Err(LauncherError::Cancelled) => {
+                            let _ = progress.upgrade_in_event_loop(|progress| {
+                                progress.set_is_finished(true);
+                                super::window_sizes::hide(progress.window());
+                            });
+                            return Ok(None);
+                        }
+                        Err(err) => {
+                            let _ = progress.upgrade_in_event_loop(|progress| {
+                                progress.set_is_finished(true);
+                                super::window_sizes::hide(progress.window());
+                            });
+                            return Err(err.to_string());
+                        }
+                    }
+                } else {
+                    CurseForgeExportResolution::default()
+                };
+
                 let mut last_update = None;
-                let result = export_instance(
+                let result = export_instance_with_curseforge(
                     &instance,
                     &game,
                     format,
                     &selected,
+                    &cf_resolution,
                     &destination,
                     |completed, path| {
                         if path.is_some()
@@ -345,7 +380,29 @@ fn connect(
                     super::window_sizes::hide(progress.window());
                 });
                 match result {
-                    Ok(()) => Ok(Some(destination)),
+                    Ok(()) => {
+                        let summary_note = if matches!(format, ExportFormat::CurseForge) {
+                            let matched = cf_resolution.matched_mods.len();
+                            let unid = cf_resolution.unidentified_mods.len();
+                            let restricted = cf_resolution.restricted_mods.len();
+                            let mut parts = Vec::new();
+                            parts.push(format!("{matched} CurseForge manifest mod(s)"));
+                            if unid > 0 {
+                                parts.push(format!(
+                                    "{unid} unidentified mod(s) bundled in overrides"
+                                ));
+                            }
+                            if restricted > 0 {
+                                parts.push(format!(
+                                    "{restricted} mod(s) with restricted third-party download"
+                                ));
+                            }
+                            Some(parts.join(", "))
+                        } else {
+                            None
+                        };
+                        Ok(Some((destination, summary_note)))
+                    }
                     Err(LauncherError::Cancelled) => Ok(None),
                     Err(err) => Err(err.to_string()),
                 }
@@ -353,17 +410,19 @@ fn connect(
             let _ = weak.upgrade_in_event_loop(move |window| {
                 window.set_busy(false);
                 match result {
-                    Ok(Some(destination)) => {
+                    Ok(Some((destination, note))) => {
                         super::window_sizes::hide(window.window());
                         if let Some(main) = main_weak.upgrade() {
-                            apply_main_status(
-                                &main,
-                                localization::template(
-                                    "Exported instance to {0}.",
-                                    &[&destination.display().to_string()],
-                                )
-                                .to_string(),
-                            );
+                            let base = localization::template(
+                                "Exported instance to {0}.",
+                                &[&destination.display().to_string()],
+                            )
+                            .to_string();
+                            let msg = match note {
+                                Some(detail) => format!("{base} ({detail})"),
+                                None => base,
+                            };
+                            apply_main_status(&main, msg);
                         }
                     }
                     Ok(None) => {}

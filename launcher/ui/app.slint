@@ -13,7 +13,6 @@ import { InstanceCard } from "components/instances/instance-card.slint";
 import { InstanceSidebar } from "components/navigation/sidebar.slint";
 import { LaunchOfflineWindow, OfflineAccountEntry } from "views/launch/launch-offline-window.slint";
 import { CopyInstanceWindow } from "views/instances/copy-instance-dialog.slint";
-import { CreateShortcutWindow } from "views/instances/create-shortcut-window.slint";
 import { NewsWindow } from "views/news/news-window.slint";
 import { ExportInstanceWindow, ExportEntry } from "views/instances/export-instance-window.slint";
 import { AddOfflineAccountWindow } from "views/accounts/add-offline-account-dialog.slint";
@@ -87,7 +86,6 @@ export {
     ServerDialogWindow,
     AddOfflineAccountWindow,
     CopyInstanceWindow,
-    CreateShortcutWindow,
     NewsWindow,
     ReviewModsWindow,
     ReviewItemEntry,
@@ -330,7 +328,7 @@ export component MainWindow inherits Window {
     in-out property <string> launch-error-message: "";
     in-out property <string> launch-error-details: "";
     callback request-copy-instance-dialog(string, string);
-    callback request-export-instance(string, bool);
+    callback request-export-instance(string, string);
     callback request-group-dialog(string, string, string);
     callback manage-groups-clicked();
     callback request-delete-group-dialog(string, string);
@@ -462,9 +460,6 @@ export component MainWindow inherits Window {
     in-out property <bool> jprofiler-available: false;
     in-out property <bool> visualvm-available: false;
     in property <bool> resize-grip-supported: true;
-
-    callback start-resize-se();
-    callback create-shortcut-clicked(string);
 
     callback launch-instance-clicked(string);
     callback launch-offline-requested(string);
@@ -889,8 +884,7 @@ export component MainWindow inherits Window {
                         }
                     }
                     copy-clicked => { if (!root.customize-layout-mode) { root.request-copy-instance-dialog(root.selected-instance-id, root.selected-instance-name); } }
-                    export-clicked(modrinth) => { if (!root.customize-layout-mode) { root.request-export-instance(root.selected-instance-id, modrinth); } }
-                    create-shortcut-clicked => { if (!root.customize-layout-mode) { root.create-shortcut-clicked(root.selected-instance-id); } }
+                    export-clicked(fmt) => { if (!root.customize-layout-mode) { root.request-export-instance(root.selected-instance-id, fmt); } }
                     export-menu-requested(x, y, h) => { root.open-export-menu(x, y, h); }
                     stop-clicked => { if (!root.customize-layout-mode) { root.stop-instance-clicked(root.selected-instance-id); } }
                     console-clicked => { if (!root.customize-layout-mode) { root.open-console-clicked(root.selected-instance-id); } }
@@ -1492,8 +1486,7 @@ export component MainWindow inherits Window {
                         }
                     }
                     copy-clicked => { if (!root.customize-layout-mode) { root.request-copy-instance-dialog(root.selected-instance-id, root.selected-instance-name); } }
-                    export-clicked(modrinth) => { if (!root.customize-layout-mode) { root.request-export-instance(root.selected-instance-id, modrinth); } }
-                    create-shortcut-clicked => { if (!root.customize-layout-mode) { root.create-shortcut-clicked(root.selected-instance-id); } }
+                    export-clicked(fmt) => { if (!root.customize-layout-mode) { root.request-export-instance(root.selected-instance-id, fmt); } }
                     export-menu-requested(x, y, h) => { root.open-export-menu(x, y, h); }
                     stop-clicked => { if (!root.customize-layout-mode) { root.stop-instance-clicked(root.selected-instance-id); } }
                     console-clicked => { if (!root.customize-layout-mode) { root.open-console-clicked(root.selected-instance-id); } }
@@ -1708,7 +1701,6 @@ export component MainWindow inherits Window {
             blur-offset-y: root.height - Theme.statusbar-height;
             window-width: root.width;
             window-height: root.height;
-            start-resize-se => { root.start-resize-se(); }
             drag-started => {
                 root.dragging-component = "statusbar";
                 root.drop-preview-zone = "bottom";
@@ -1737,7 +1729,7 @@ export component MainWindow inherits Window {
         align-end: true;
         anchor-x: root.export-menu-x;
         open-above: root.export-menu-y + root.export-trigger-height
-            + 2 * Theme.menu-row-height + Theme.menu-row-gap + 4 * Theme.menu-padding > root.height;
+            + 3 * Theme.menu-row-height + 2 * Theme.menu-row-gap + 4 * Theme.menu-padding > root.height;
         anchor-y: self.open-above ? root.export-menu-y - Theme.menu-padding
             : root.export-menu-y + root.export-trigger-height + Theme.menu-padding;
         dismissed => { root.show-export-menu = false; }
@@ -1748,7 +1740,7 @@ export component MainWindow inherits Window {
             preserve-icon-colors: true;
             clicked => {
                 root.show-export-menu = false;
-                root.request-export-instance(root.selected-instance-id, false);
+                root.request-export-instance(root.selected-instance-id, "crab");
             }
         }
         ContextMenuItem {
@@ -1757,7 +1749,16 @@ export component MainWindow inherits Window {
             preserve-icon-colors: true;
             clicked => {
                 root.show-export-menu = false;
-                root.request-export-instance(root.selected-instance-id, true);
+                root.request-export-instance(root.selected-instance-id, "modrinth");
+            }
+        }
+        ContextMenuItem {
+            text: @tr("CurseForge (.zip)");
+            icon: @image-url("../../assets/icons/providers/curseforge.svg");
+            preserve-icon-colors: true;
+            clicked => {
+                root.show-export-menu = false;
+                root.request-export-instance(root.selected-instance-id, "curseforge");
             }
         }
     }

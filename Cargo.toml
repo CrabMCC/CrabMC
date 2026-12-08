@@ -4,7 +4,7 @@ members = ["launcher"]
 default-members = ["launcher"]
 
 [workspace.package]
-version = "0.1.10"
+version = "0.1.11"
 edition = "2021"
 license = "GPL-3.0-only"
 repository = "https://github.com/CrabMCC/CrabMC"

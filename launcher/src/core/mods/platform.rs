@@ -963,16 +963,27 @@ pub async fn fetch_and_cache_mod_icon(
         .map(|c| if c.is_ascii_alphanumeric() { c } else { '_' })
         .collect();
     let key = format!("{}-{}", provider.label().to_lowercase(), safe_id);
-    fetch_and_cache_remote_image(client, &cache_dir.join("mod-icons"), &key, icon_url).await
+    fetch_and_cache_remote_image_sized(client, &cache_dir.join("mod-icons"), &key, icon_url, 96)
+        .await
 }
 
 /// Baixa qualquer imagem remota (ícone ou banner de descrição), decodifica via `image` crate
-/// (suportando WebP/JPEG/PNG/GIF) e salva como `.png` em cache local.
+/// (suportando WebP/JPEG/PNG/GIF), redimensiona proporcionalmente dentro do limite seguro e salva como `.png` em cache local.
 pub async fn fetch_and_cache_remote_image(
     client: &Client,
     dir: &Path,
     cache_key: &str,
     url: &str,
+) -> Option<PathBuf> {
+    fetch_and_cache_remote_image_sized(client, dir, cache_key, url, 640).await
+}
+
+async fn fetch_and_cache_remote_image_sized(
+    client: &Client,
+    dir: &Path,
+    cache_key: &str,
+    url: &str,
+    max_dim: u32,
 ) -> Option<PathBuf> {
     if url.trim().is_empty() {
         return None;
@@ -998,8 +1009,15 @@ pub async fn fetch_and_cache_remote_image(
     let dest_clone = dest.clone();
     tokio::task::spawn_blocking(move || {
         let img = image::load_from_memory(&bytes).ok()?;
+        let out_img = if img.width() > max_dim || img.height() > max_dim {
+            img.thumbnail(max_dim, max_dim)
+        } else {
+            img
+        };
         let tmp = dest_clone.with_extension("png.tmp");
-        img.save_with_format(&tmp, image::ImageFormat::Png).ok()?;
+        out_img
+            .save_with_format(&tmp, image::ImageFormat::Png)
+            .ok()?;
         std::fs::rename(&tmp, &dest_clone).ok()?;
         Some(dest_clone)
     })

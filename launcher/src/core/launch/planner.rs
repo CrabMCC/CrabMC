@@ -439,6 +439,14 @@ pub fn build_launch_plan_detailed(
         jvm_args.extend(clean_custom);
     }
 
+    let (native_lib_args, native_lib_warnings) =
+        crate::core::tweaks::native_libs::resolve_native_library_jvm_args(
+            &settings.tweaks,
+            version,
+        );
+    jvm_args.extend(native_lib_args);
+    warnings.extend(native_lib_warnings);
+
     jvm_args.extend(meta_jvm_args);
 
     let is_legacy_lwjgl = version

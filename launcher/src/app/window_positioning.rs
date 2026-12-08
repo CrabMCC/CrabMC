@@ -122,6 +122,24 @@ pub(super) fn position_on_screen_before_show(
     }
 }
 
+/// Adapta um tamanho lógico desejado `(desired_w, desired_h)` à área útil física do monitor
+/// (considerando DPI e altura aproximada da barra de título nativa), garantindo que a janela
+/// nunca abra maior do que o espaço visível da tela.
+pub(super) fn fit_logical_size_to_work_area(
+    desired_w: f32,
+    desired_h: f32,
+    work_area: Option<WorkArea>,
+) -> (f32, f32) {
+    let Some(area) = work_area else {
+        return (desired_w, desired_h);
+    };
+    let scale = area.scale_factor.max(1.0);
+    let avail_w = (area.width as f32 / scale - 24.0).max(320.0);
+    // Reserva margem para barra de título nativa (~36px) + respiro vertical (~24px)
+    let avail_h = (area.height as f32 / scale - 60.0).max(260.0);
+    (desired_w.min(avail_w), desired_h.min(avail_h))
+}
+
 /// Centraliza uma janela secundária ou diálogo sobre a janela pai ANTES de exibi-la,
 /// considerando DPI, múltiplos monitores e área útil do monitor da janela pai.
 pub(super) fn position_over_parent_before_show(
@@ -139,15 +157,34 @@ pub(super) fn position_over_parent_before_show(
     }
 
     let (parent_x, parent_y, parent_w, parent_h, scale) = read_window_outer_rect(parent);
-    let (child_w, child_h) = read_child_outer_size(
-        child,
-        fallback_logical_width,
-        fallback_logical_height,
-        scale,
-    );
-
     let parent_center = (parent_x + parent_w / 2, parent_y + parent_h / 2);
     let work_area = query_work_area(Some(parent_center));
+
+    // Garante que o tamanho inicial/restaurado caiba na área útil lógica do monitor ativo
+    // (essencial em telas 720p/768p ou escalas 125%–200%).
+    let current_size = child.size();
+    let child_scale = if child.scale_factor() > 0.0 {
+        child.scale_factor()
+    } else {
+        scale
+    }
+    .max(1.0);
+    let desired_w = if current_size.width > 0 {
+        current_size.width as f32 / child_scale
+    } else {
+        fallback_logical_width
+    };
+    let desired_h = if current_size.height > 0 {
+        current_size.height as f32 / child_scale
+    } else {
+        fallback_logical_height
+    };
+    let (fitted_w, fitted_h) = fit_logical_size_to_work_area(desired_w, desired_h, work_area);
+    if (fitted_w - desired_w).abs() > 0.5 || (fitted_h - desired_h).abs() > 0.5 {
+        child.set_size(slint::LogicalSize::new(fitted_w, fitted_h));
+    }
+
+    let (child_w, child_h) = read_child_outer_size(child, fitted_w, fitted_h, scale);
     let (x, y) = compute_centered_over_parent(
         parent_x, parent_y, parent_w, parent_h, child_w, child_h, work_area,
     );
@@ -711,5 +748,23 @@ mod tests {
         };
         let (x, y) = compute_centered_in_work_area(area, 1060, 720);
         assert_eq!((x, y), (100, 50));
+    }
+
+    #[test]
+    fn fits_logical_window_size_to_compact_scaled_display() {
+        // 1366x768 @ 125% DPI -> logical work area ~ 1092x582
+        let area = WorkArea {
+            x: 0,
+            y: 0,
+            width: 1366,
+            height: 728,
+            scale_factor: 1.25,
+        };
+        let (w, h) = fit_logical_size_to_work_area(880.0, 600.0, Some(area));
+        assert_eq!(w, 880.0);
+        assert!(
+            (520.0..=523.0).contains(&h),
+            "expected fitted height ~522.4, got {h}"
+        );
     }
 }

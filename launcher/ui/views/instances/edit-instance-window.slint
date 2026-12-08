@@ -1,5 +1,6 @@
 import { Strings } from "../../strings.slint";
 import { ListView } from "std-widgets.slint";
+import { CrabScrollView } from "../../components/layout/scroll-view.slint";
 import { CrabTextArea } from "../../components/controls/text-area.slint";
 import { Theme } from "../../theme.slint";
 import { DialogLayout, DialogContent, DialogFooter } from "../../components/layout/dialog-layout.slint";
@@ -22,6 +23,8 @@ import { DescriptionBlockItem } from "../mods/download-mods-window.slint";
 export struct GroupOption {
     id: string,
     name: string,
+    icon: image,
+    has-icon: bool,
 }
 
 export struct ComponentItem {
@@ -442,6 +445,20 @@ export component EditInstanceWindow inherits Window {
     in-out property <bool> use-zink: false;
     in-out property <bool> legacy-online-fixes: false;
     in-out property <bool> local-skins: false;
+    in-out property <bool> override-native-libraries: false;
+    in-out property <bool> use-system-glfw: false;
+    in-out property <string> system-glfw-path: "";
+    in property <string> detected-glfw-path: "";
+    in-out property <bool> use-system-openal: false;
+    in-out property <string> system-openal-path: "";
+    in property <string> detected-openal-path: "";
+    in-out property <bool> use-system-sdl: false;
+    in-out property <string> system-sdl-path: "";
+    in property <string> detected-sdl-path: "";
+    in property <bool> native-lwjgl3-supported: true;
+    in property <bool> native-sdl-supported: false;
+    callback override-native-libraries-toggled(bool);
+    callback browse-native-lib(string); // "glfw" | "openal" | "sdl"
     in property <bool> zink-available: false;
     in property <string> zink-status: "";
 
@@ -1049,6 +1066,7 @@ export component EditInstanceWindow inherits Window {
                                             CrabCheckbox {
                                                 label: "";
                                                 checked: m.enabled;
+                                                model-controlled: true;
                                                 toggled => { root.toggle-mod-clicked(m.file-name); }
                                             }
                                         }
@@ -1387,6 +1405,7 @@ export component EditInstanceWindow inherits Window {
                                             CrabCheckbox {
                                                 label: "";
                                                 checked: pk.enabled;
+                                                model-controlled: true;
                                                 enabled: !root.is-running;
                                                 toggled => { root.toggle-pack-clicked("resourcepacks", pk.file-name); }
                                             }
@@ -1796,6 +1815,7 @@ export component EditInstanceWindow inherits Window {
                                             CrabCheckbox {
                                                 label: "";
                                                 checked: sp.enabled;
+                                                model-controlled: true;
                                                 enabled: !root.is-running;
                                                 toggled => { root.toggle-pack-clicked("shaderpacks", sp.file-name); }
                                             }
@@ -3211,15 +3231,15 @@ export component EditInstanceWindow inherits Window {
                         }
                     }
 
-                    // Conteúdo rolável
-                    Flickable {
+                    // Conteúdo rolável (sem drag-to-scroll)
+                    CrabScrollView {
                         vertical-stretch: 1;
                         horizontal-stretch: 1;
-                        content-width: self.width;
+                        content-width: self.visible-width;
                         content-height: settings-inner.preferred-height + 20px;
 
                         settings-inner := VerticalLayout {
-                            width: parent.width;
+                            width: parent.visible-width;
                             spacing: 12px;
                             alignment: start;
 
@@ -3924,6 +3944,125 @@ export component EditInstanceWindow inherits Window {
                                         }
                                         Text {
                                             text: @tr("Enables custom skins and capes for offline accounts. This experimental feature may cause crashes or compatibility issues with certain Minecraft versions and mods.");
+                                            font-size: Theme.font-xs;
+                                            color: Theme.text-secondary;
+                                            wrap: word-wrap;
+                                        }
+                                    }
+                                }
+
+                                SettingsSection {
+                                    title: @tr("Native Libraries");
+
+                                    VerticalLayout {
+                                        spacing: 10px;
+
+                                        CrabCheckbox {
+                                            label: @tr("Override Global Native Libraries");
+                                            checked <=> root.override-native-libraries;
+                                            toggled(v) => {
+                                                root.has-unsaved-changes = true;
+                                                root.override-native-libraries-toggled(v);
+                                            }
+                                        }
+
+                                        // GLFW
+                                        VerticalLayout {
+                                            spacing: 4px;
+                                            CrabCheckbox {
+                                                label: @tr("Use system installation of GLFW");
+                                                checked <=> root.use-system-glfw;
+                                                enabled: root.override-native-libraries && root.native-lwjgl3-supported;
+                                                toggled => { root.has-unsaved-changes = true; }
+                                            }
+                                            HorizontalLayout {
+                                                spacing: Theme.space-xs;
+                                                CrabTextInput {
+                                                    horizontal-stretch: 1;
+                                                    enabled: root.override-native-libraries && root.native-lwjgl3-supported && root.use-system-glfw;
+                                                    text <=> root.system-glfw-path;
+                                                    placeholder: root.detected-glfw-path != ""
+                                                        ? root.detected-glfw-path
+                                                        : @tr("Auto-detect system GLFW library...");
+                                                    edited(_) => { root.has-unsaved-changes = true; }
+                                                }
+                                                CrabButton {
+                                                    text: @tr("Browse...");
+                                                    icon: Theme.icon-folder;
+                                                    has-icon: true;
+                                                    variant: "secondary";
+                                                    enabled: root.override-native-libraries && root.native-lwjgl3-supported && root.use-system-glfw;
+                                                    clicked => { root.browse-native-lib("glfw"); }
+                                                }
+                                            }
+                                        }
+
+                                        // OpenAL
+                                        VerticalLayout {
+                                            spacing: 4px;
+                                            CrabCheckbox {
+                                                label: @tr("Use system installation of OpenAL");
+                                                checked <=> root.use-system-openal;
+                                                enabled: root.override-native-libraries && root.native-lwjgl3-supported;
+                                                toggled => { root.has-unsaved-changes = true; }
+                                            }
+                                            HorizontalLayout {
+                                                spacing: Theme.space-xs;
+                                                CrabTextInput {
+                                                    horizontal-stretch: 1;
+                                                    enabled: root.override-native-libraries && root.native-lwjgl3-supported && root.use-system-openal;
+                                                    text <=> root.system-openal-path;
+                                                    placeholder: root.detected-openal-path != ""
+                                                        ? root.detected-openal-path
+                                                        : @tr("Auto-detect system OpenAL library...");
+                                                    edited(_) => { root.has-unsaved-changes = true; }
+                                                }
+                                                CrabButton {
+                                                    text: @tr("Browse...");
+                                                    icon: Theme.icon-folder;
+                                                    has-icon: true;
+                                                    variant: "secondary";
+                                                    enabled: root.override-native-libraries && root.native-lwjgl3-supported && root.use-system-openal;
+                                                    clicked => { root.browse-native-lib("openal"); }
+                                                }
+                                            }
+                                        }
+
+                                        // SDL
+                                        VerticalLayout {
+                                            spacing: 4px;
+                                            CrabCheckbox {
+                                                label: @tr("Use system installation of SDL");
+                                                checked <=> root.use-system-sdl;
+                                                enabled: root.override-native-libraries && root.native-sdl-supported;
+                                                toggled => { root.has-unsaved-changes = true; }
+                                            }
+                                            HorizontalLayout {
+                                                spacing: Theme.space-xs;
+                                                CrabTextInput {
+                                                    horizontal-stretch: 1;
+                                                    enabled: root.override-native-libraries && root.native-sdl-supported && root.use-system-sdl;
+                                                    text <=> root.system-sdl-path;
+                                                    placeholder: root.detected-sdl-path != ""
+                                                        ? root.detected-sdl-path
+                                                        : @tr("Auto-detect system SDL library...");
+                                                    edited(_) => { root.has-unsaved-changes = true; }
+                                                }
+                                                CrabButton {
+                                                    text: @tr("Browse...");
+                                                    icon: Theme.icon-folder;
+                                                    has-icon: true;
+                                                    variant: "secondary";
+                                                    enabled: root.override-native-libraries && root.native-sdl-supported && root.use-system-sdl;
+                                                    clicked => { root.browse-native-lib("sdl"); }
+                                                }
+                                            }
+                                        }
+
+                                        Text {
+                                            text: !root.native-lwjgl3-supported
+                                                ? @tr("System GLFW, OpenAL, and SDL overrides require LWJGL 3 (Minecraft 1.13+) and are not supported by this version.")
+                                                : @tr("Overrides bundled LWJGL 3 native libraries with system installations. Incompatible or invalid libraries fall back safely to bundled originals.");
                                             font-size: Theme.font-xs;
                                             color: Theme.text-secondary;
                                             wrap: word-wrap;

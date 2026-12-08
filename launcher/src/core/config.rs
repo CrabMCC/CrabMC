@@ -423,6 +423,10 @@ pub struct AppearanceSettings {
     #[serde(default = "default_true")]
     pub enable_hover_outlines: bool,
     #[serde(default = "default_true")]
+    pub enable_hover_gradients: bool,
+    #[serde(default = "default_true")]
+    pub enable_tooltips: bool,
+    #[serde(default = "default_true")]
     pub enable_theme_wallpapers: bool,
     #[serde(default)]
     pub use_custom_mc_window_title: bool,
@@ -476,6 +480,8 @@ impl Default for AppearanceSettings {
             enable_blur_effects: true,
             enable_glass_overlays: true,
             enable_hover_outlines: true,
+            enable_hover_gradients: true,
+            enable_tooltips: true,
             enable_theme_wallpapers: true,
             use_custom_mc_window_title: false,
             use_instance_icon_as_window_icon: false,
@@ -1002,6 +1008,7 @@ impl LauncherConfig {
             self.appearance.enable_blur_effects = false;
             self.appearance.enable_glass_overlays = false;
             self.appearance.enable_hover_outlines = false;
+            self.appearance.enable_hover_gradients = false;
             self.appearance.enable_theme_wallpapers = false;
             self.appearance.disable_special_effects = false;
             changed = true;

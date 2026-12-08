@@ -66,50 +66,10 @@ fn main() {
         worker_threads
     );
 
-    let cli_launch = parse_cli_launch_request(&args);
-    if let Err(err) = app::run(runtime.handle().clone(), started_at, cli_launch) {
+    if let Err(err) = app::run(runtime.handle().clone(), started_at) {
         error!("Application error: {err}");
         std::process::exit(1);
     }
-}
-
-fn parse_cli_launch_request(args: &[String]) -> Option<app::DirectLaunchRequest> {
-    let mut instance_id: Option<String> = None;
-    let mut account_id: Option<String> = None;
-    let mut server_address: Option<String> = None;
-    let mut iter = args.iter().skip(1);
-    while let Some(arg) = iter.next() {
-        if let Some(val) = arg.strip_prefix("--launch=") {
-            if !val.trim().is_empty() {
-                instance_id = Some(val.trim().to_string());
-            }
-        } else if arg == "--launch" {
-            if let Some(val) = iter.next().filter(|v| !v.trim().is_empty()) {
-                instance_id = Some(val.trim().to_string());
-            }
-        } else if let Some(val) = arg.strip_prefix("--account=") {
-            if !val.trim().is_empty() {
-                account_id = Some(val.trim().to_string());
-            }
-        } else if arg == "--account" {
-            if let Some(val) = iter.next().filter(|v| !v.trim().is_empty()) {
-                account_id = Some(val.trim().to_string());
-            }
-        } else if let Some(val) = arg.strip_prefix("--server=") {
-            if !val.trim().is_empty() {
-                server_address = Some(val.trim().to_string());
-            }
-        } else if arg == "--server" {
-            if let Some(val) = iter.next().filter(|v| !v.trim().is_empty()) {
-                server_address = Some(val.trim().to_string());
-            }
-        }
-    }
-    instance_id.map(|id| app::DirectLaunchRequest {
-        instance_id: id,
-        account_id,
-        server_address,
-    })
 }
 
 fn parse_cli_backend(args: &[String]) -> Option<String> {

@@ -1,4 +1,6 @@
 import { Theme } from "../../theme.slint";
+import { CrabHoverOutline } from "../controls/hover-outline.slint";
+import { CrabHoverGradient } from "../controls/hover-gradient.slint";
 
 /// Barra horizontal discreta de notícias do CrabMC, posicionada acima da Status Bar por padrão.
 export component CrabNewsToolbar inherits Rectangle {
@@ -46,7 +48,7 @@ export component CrabNewsToolbar inherits Rectangle {
     HorizontalLayout {
         padding-left: Theme.space-md;
         padding-right: Theme.space-md;
-        spacing: 8px;
+        spacing: 10px;
 
         // Handle de arraste discreto (somente no modo Customize Layout)
         if root.customize-layout-mode: Rectangle {
@@ -80,14 +82,14 @@ export component CrabNewsToolbar inherits Rectangle {
             }
         }
 
-        // Manchete clicável à esquerda
+        // Manchete clicável à esquerda (destaque discreto de texto/ícone, sem fundo sólido exagerado)
         Rectangle {
             horizontal-stretch: 1;
-            height: parent.height;
-            border-radius: 3px;
-            background: headline-touch.has-hover && !root.customize-layout-mode
-                ? Theme.bg-interactive
-                : transparent;
+            min-width: 0px;
+            height: 22px;
+            y: (parent.height - self.height) / 2;
+            border-radius: Theme.radius-sm;
+            background: transparent;
 
             headline-touch := TouchArea {
                 enabled: !root.customize-layout-mode;
@@ -96,8 +98,8 @@ export component CrabNewsToolbar inherits Rectangle {
             }
 
             HorizontalLayout {
-                padding-left: 4px;
-                padding-right: 6px;
+                padding-left: 2px;
+                padding-right: 4px;
                 spacing: 6px;
                 alignment: start;
 
@@ -107,30 +109,50 @@ export component CrabNewsToolbar inherits Rectangle {
                         source: Theme.icon-newspaper;
                         width: 13px;
                         height: 13px;
-                        colorize: headline-touch.has-hover ? Theme.accent : Theme.icon-secondary;
+                        colorize: headline-touch.has-hover && !root.customize-layout-mode
+                            ? Theme.accent
+                            : Theme.icon-secondary;
+                        animate colorize { duration: Theme.enable-ui-animations ? 120ms : 0ms; }
                     }
                 }
 
                 Text {
                     horizontal-stretch: 1;
+                    min-width: 0px;
                     text: root.headline;
                     font-size: Theme.font-xs;
                     font-weight: 500;
-                    color: headline-touch.has-hover ? Theme.text-primary : Theme.text-secondary;
+                    color: headline-touch.has-hover && !root.customize-layout-mode
+                        ? Theme.text-primary
+                        : Theme.text-secondary;
+                    animate color { duration: Theme.enable-ui-animations ? 120ms : 0ms; }
                     vertical-alignment: center;
                     overflow: elide;
                 }
             }
         }
 
-        // Botão More News à direita
+        // Botão compacto "More News" à direita (seguindo o padrão de hover/outline dos botões ghost do CrabMC)
         Rectangle {
             height: 22px;
             y: (parent.height - self.height) / 2;
             border-radius: Theme.radius-sm;
-            background: more-touch.has-hover && !root.customize-layout-mode
+            background: more-touch.pressed && !root.customize-layout-mode
                 ? Theme.bg-interactive-hover
-                : transparent;
+                : more-touch.has-hover && !root.customize-layout-mode
+                    ? Theme.bg-interactive
+                    : transparent;
+            animate background { duration: Theme.enable-ui-animations ? 120ms : 0ms; }
+
+            CrabHoverGradient {
+                active: more-touch.has-hover && !more-touch.pressed && !root.customize-layout-mode;
+                radius: parent.border-radius;
+            }
+
+            CrabHoverOutline {
+                active: more-touch.has-hover && !root.customize-layout-mode;
+                radius: parent.border-radius;
+            }
 
             more-touch := TouchArea {
                 enabled: !root.customize-layout-mode;
@@ -150,7 +172,9 @@ export component CrabNewsToolbar inherits Rectangle {
                         source: Theme.icon-newspaper;
                         width: 13px;
                         height: 13px;
-                        colorize: more-touch.has-hover ? Theme.accent : Theme.icon-secondary;
+                        colorize: more-touch.has-hover && !root.customize-layout-mode
+                            ? Theme.accent
+                            : Theme.icon-secondary;
                     }
                 }
 
@@ -158,7 +182,9 @@ export component CrabNewsToolbar inherits Rectangle {
                     text: @tr("More News");
                     font-size: Theme.font-xs;
                     font-weight: 500;
-                    color: more-touch.has-hover ? Theme.text-primary : Theme.text-secondary;
+                    color: more-touch.has-hover && !root.customize-layout-mode
+                        ? Theme.text-primary
+                        : Theme.text-secondary;
                     vertical-alignment: center;
                 }
             }

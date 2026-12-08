@@ -25,6 +25,11 @@
   </provides>
   <content_rating type="oars-1.1" />
   <releases>
+    <release version="0.1.11" date="2026-12-08" type="stable">
+      <description>
+        <p>CurseForge (.zip) modpack export, system Native Libraries overrides (GLFW, OpenAL, SDL), authentic 3D Elytra preview and responsive Skin Manager sizing, Copy Instance redesign with group icons, Hover Gradients and fixed tooltips with global toggles, Windows 10/11 Window Customization fixes, modpack memory optimizations, and updated Windows installer branding.</p>
+      </description>
+    </release>
     <release version="0.1.10" date="2026-12-07" type="stable">
       <description>
         <p>Official rebrand to CrabMC, FTB and Technic modpack support, native instance shortcuts, native OS Minecraft window customization, Global Settings Proxy/Tools/Services, Instance Notes, live Server List Ping, News Toolbar, granular visual effects, and resizable panels.</p>

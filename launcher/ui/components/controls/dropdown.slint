@@ -1,6 +1,7 @@
 import { Theme } from "../../theme.slint";
 import { ChevronIcon } from "../icons/chevron.slint";
 import { CrabHoverOutline } from "hover-outline.slint";
+import { CrabHoverGradient } from "hover-gradient.slint";
 
 export struct DropdownOption {
     id: string,
@@ -29,6 +30,7 @@ export component CrabDropdown inherits Rectangle {
     in property <bool> show-scroll-arrows: false;
     in property <bool> preview-option-font: false;
     in property <bool> pixelated-icons: false;
+    in property <bool> fallback-folder-icon: false;
     in property <length> window-width;
     in property <length> window-height;
     in-out property <int> current-index: -1;
@@ -156,6 +158,11 @@ export component CrabDropdown inherits Rectangle {
             : trigger-focus.has-focus
                 ? Theme.accent
                 : Theme.border;
+
+        CrabHoverGradient {
+            active: root.enabled && h-touch.has-hover && !h-touch.pressed;
+            radius: parent.border-radius;
+        }
 
         CrabHoverOutline {
             active: root.enabled && h-touch.has-hover;
@@ -388,6 +395,15 @@ export component CrabDropdown inherits Rectangle {
                                     image-fit: contain;
                                     image-rendering: root.pixelated-icons && opt.id != "" ? pixelated : smooth;
                                     colorize: root.pixelated-icons && opt.id == "" ? Theme.icon-secondary : transparent;
+                                }
+                            }
+                            if root.fallback-folder-icon && !opt.has-icon: VerticalLayout {
+                                alignment: center;
+                                Image {
+                                    source: Theme.icon-folder;
+                                    width: Theme.menu-icon-size;
+                                    height: Theme.menu-icon-size;
+                                    colorize: Theme.icon-secondary;
                                 }
                             }
 

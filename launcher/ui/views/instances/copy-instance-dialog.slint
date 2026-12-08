@@ -1,32 +1,62 @@
+import { ScrollView } from "std-widgets.slint";
 import { Theme } from "../../theme.slint";
 import { CrabButton } from "../../components/controls/button.slint";
 import { CrabTextInput } from "../../components/controls/input.slint";
 import { CrabCheckbox } from "../../components/controls/checkbox.slint";
+import { CrabDropdown, DropdownOption } from "../../components/controls/dropdown.slint";
+import { CrabErrorBanner } from "../../components/feedback/error-banner.slint";
 import { DialogLayout, DialogContent, DialogFooter } from "../../components/layout/dialog-layout.slint";
 
-/// Janela nativa dedicada para duplicar instâncias com seleção opcional de subpastas.
+/// Janela nativa dedicada para duplicar instâncias com layout compacto, proporcional e uniforme.
 export component CopyInstanceWindow inherits Window {
     title: @tr("Copy Instance — CrabMC");
     icon: @image-url("../../../../assets/branding/app-icons/logo-icon.svg");
     default-font-family: Theme.font-family;
     default-font-weight: Theme.font-weight;
-    preferred-width: 400px;
-    preferred-height: 304px;
-    min-width: 360px;
-    min-height: 288px;
+    preferred-width: 460px;
+    preferred-height: 360px;
+    min-width: 400px;
+    min-height: 320px;
+    max-width: 600px;
+    max-height: 520px;
     background: Theme.bg-primary;
 
     in-out property <string> source-instance-id: "";
+    in property <image> source-icon;
+    in property <bool> has-source-icon: false;
     in-out property <string> new-name: "";
+
+    in property <[DropdownOption]> group-options: [];
+    in-out property <string> selected-group-id: "";
+    in property <string> selected-group-label: @tr("Ungrouped");
+    in property <image> selected-group-icon;
+    in property <bool> has-selected-group-icon: false;
+
+    in-out property <bool> keep-playtime: false;
     in-out property <bool> copy-saves: true;
-    in-out property <bool> copy-config: true;
-    in-out property <bool> copy-resourcepacks: true;
+    in-out property <bool> copy-game-options: true;
+    in-out property <bool> copy-texture-packs: true;
     in-out property <bool> copy-screenshots: false;
+    in-out property <bool> copy-shader-packs: true;
+    in-out property <bool> copy-servers: true;
+    in-out property <bool> copy-mods: true;
+
     in-out property <string> error-message: "";
     in property <bool> busy: false;
 
-    callback confirm-clicked(string, string, bool, bool, bool, bool);
+    callback group-selected(string);
+    callback confirm-copy();
     callback cancel-clicked();
+
+    private property <bool> all-selected:
+        root.keep-playtime
+        && root.copy-saves
+        && root.copy-game-options
+        && root.copy-texture-packs
+        && root.copy-screenshots
+        && root.copy-shader-packs
+        && root.copy-servers
+        && root.copy-mods;
 
     public function focus-name() {
         name-field.focus-and-select-all();
@@ -44,43 +74,168 @@ export component CopyInstanceWindow inherits Window {
         }
 
         DialogLayout {
-            heading: @tr("Copy Instance");
-            subtitle: @tr("Duplicate this instance with selected folders.");
-
             DialogContent {
-                content-padding: Theme.space-lg;
-                content-spacing: Theme.space-sm;
+                content-padding: 0px;
+                content-spacing: 0px;
 
-                name-field := CrabTextInput {
-                    text <=> root.new-name;
-                    placeholder: @tr("New instance name...");
-                    accepted => {
-                        if (root.new-name != "" && !root.busy) {
-                            root.confirm-clicked(
-                                root.source-instance-id,
-                                root.new-name,
-                                root.copy-saves,
-                                root.copy-config,
-                                root.copy-resourcepacks,
-                                root.copy-screenshots
-                            );
+                ScrollView {
+                    vertical-stretch: 1;
+                    min-height: 0px;
+                    mouse-drag-pan-enabled: false;
+                    content-width: self.visible-width;
+                    content-height: copy-col.preferred-height;
+
+                    copy-col := VerticalLayout {
+                        width: parent.visible-width;
+                        padding: Theme.space-lg;
+                        spacing: Theme.space-md;
+                        alignment: start;
+
+                        // Bloco de identidade: ícone quadrado com altura exata igual à soma dos 2 campos + espaçamento
+                        HorizontalLayout {
+                            spacing: Theme.space-md;
+                            alignment: stretch;
+
+                            Rectangle {
+                                private property <length> icon-box-size: Theme.control-height * 2 + Theme.space-sm;
+                                width: self.icon-box-size;
+                                height: self.icon-box-size;
+                                horizontal-stretch: 0;
+                                border-radius: Theme.radius-md;
+                                background: Theme.bg-secondary;
+                                border-width: 1px;
+                                border-color: Theme.border;
+                                clip: true;
+
+                                if root.has-source-icon: Image {
+                                    width: parent.width - 16px;
+                                    height: parent.height - 16px;
+                                    x: (parent.width - self.width) / 2;
+                                    y: (parent.height - self.height) / 2;
+                                    source: root.source-icon;
+                                    image-fit: contain;
+                                }
+                                if !root.has-source-icon: Image {
+                                    width: 34px;
+                                    height: 34px;
+                                    x: (parent.width - self.width) / 2;
+                                    y: (parent.height - self.height) / 2;
+                                    source: Theme.icon-cube;
+                                    colorize: Theme.accent;
+                                }
+                            }
+
+                            VerticalLayout {
+                                horizontal-stretch: 1;
+                                spacing: Theme.space-sm;
+
+                                name-field := CrabTextInput {
+                                    horizontal-stretch: 1;
+                                    text <=> root.new-name;
+                                    placeholder: @tr("New instance name...");
+                                    leading-icon: Theme.icon-edit;
+                                    has-leading-icon: true;
+                                    enabled: !root.busy;
+                                    accepted => {
+                                        if (root.new-name != "" && !root.busy) {
+                                            root.confirm-copy();
+                                        }
+                                    }
+                                }
+
+                                CrabDropdown {
+                                    window-width: root.width;
+                                    window-height: root.height;
+                                    horizontal-stretch: 1;
+                                    fallback-folder-icon: true;
+                                    enabled: !root.busy;
+                                    options: root.group-options;
+                                    selected-id <=> root.selected-group-id;
+                                    selected-label: root.selected-group-label;
+                                    selected-icon: root.selected-group-icon;
+                                    has-selected-icon: root.has-selected-group-icon;
+                                    selected(gid) => { root.group-selected(gid); }
+                                }
+                            }
+                        }
+
+                        // Seção de opções de cópia com cabeçalho + Select All coerente e grade 4x2 simétrica
+                        VerticalLayout {
+                            spacing: Theme.space-xs;
+
+                            HorizontalLayout {
+                                spacing: Theme.space-sm;
+
+                                Text {
+                                    text: @tr("Copy Options");
+                                    font-size: Theme.font-sm;
+                                    font-weight: 600;
+                                    color: Theme.text-primary;
+                                    vertical-alignment: center;
+                                    horizontal-stretch: 1;
+                                }
+
+                                CrabCheckbox {
+                                    label: @tr("Select All");
+                                    checked: root.all-selected;
+                                    model-controlled: true;
+                                    enabled: !root.busy;
+                                    toggled(v) => {
+                                        root.keep-playtime = v;
+                                        root.copy-saves = v;
+                                        root.copy-game-options = v;
+                                        root.copy-texture-packs = v;
+                                        root.copy-screenshots = v;
+                                        root.copy-shader-packs = v;
+                                        root.copy-servers = v;
+                                        root.copy-mods = v;
+                                    }
+                                }
+                            }
+
+                            Rectangle {
+                                border-radius: Theme.radius-sm;
+                                background: Theme.bg-secondary;
+                                border-width: 1px;
+                                border-color: Theme.border;
+
+                                HorizontalLayout {
+                                    padding-left: Theme.space-md;
+                                    padding-right: Theme.space-md;
+                                    padding-top: Theme.space-sm;
+                                    padding-bottom: Theme.space-sm;
+                                    spacing: Theme.space-md;
+
+                                    VerticalLayout {
+                                        horizontal-stretch: 1;
+                                        spacing: 4px;
+                                        alignment: start;
+                                        CrabCheckbox { label: @tr("Keep Play Time"); checked <=> root.keep-playtime; enabled: !root.busy; }
+                                        CrabCheckbox { label: @tr("Copy Saves"); checked <=> root.copy-saves; enabled: !root.busy; }
+                                        CrabCheckbox { label: @tr("Copy Game Options"); checked <=> root.copy-game-options; enabled: !root.busy; }
+                                        CrabCheckbox { label: @tr("Copy Texture Packs"); checked <=> root.copy-texture-packs; enabled: !root.busy; }
+                                    }
+
+                                    VerticalLayout {
+                                        horizontal-stretch: 1;
+                                        spacing: 4px;
+                                        alignment: start;
+                                        CrabCheckbox { label: @tr("Copy Screenshots"); checked <=> root.copy-screenshots; enabled: !root.busy; }
+                                        CrabCheckbox { label: @tr("Copy Shader Packs"); checked <=> root.copy-shader-packs; enabled: !root.busy; }
+                                        CrabCheckbox { label: @tr("Copy Servers"); checked <=> root.copy-servers; enabled: !root.busy; }
+                                        CrabCheckbox { label: @tr("Copy Mods"); checked <=> root.copy-mods; enabled: !root.busy; }
+                                    }
+                                }
+                            }
+                        }
+
+                        if root.error-message != "": CrabErrorBanner {
+                            message: root.error-message;
+                            show-copy: false;
+                            dismissible: true;
+                            dismissed => { root.error-message = ""; }
                         }
                     }
-                }
-
-                VerticalLayout {
-                    spacing: 2px;
-                    CrabCheckbox { label: @tr("Copy Worlds (saves)"); checked <=> root.copy-saves; }
-                    CrabCheckbox { label: @tr("Copy Configuration (config)"); checked <=> root.copy-config; }
-                    CrabCheckbox { label: @tr("Copy Resource Packs"); checked <=> root.copy-resourcepacks; }
-                    CrabCheckbox { label: @tr("Copy Screenshots"); checked <=> root.copy-screenshots; }
-                }
-
-                if root.error-message != "": Text {
-                    text: root.error-message;
-                    font-size: Theme.font-xs;
-                    color: Theme.error-text;
-                    overflow: elide;
                 }
             }
 
@@ -97,21 +252,12 @@ export component CopyInstanceWindow inherits Window {
                 }
 
                 CrabButton {
-                    text: @tr("Copy");
+                    text: @tr("Copy Instance");
                     icon: Theme.icon-copy;
                     has-icon: true;
                     variant: "primary";
                     enabled: root.new-name != "" && !root.busy;
-                    clicked => {
-                        root.confirm-clicked(
-                            root.source-instance-id,
-                            root.new-name,
-                            root.copy-saves,
-                            root.copy-config,
-                            root.copy-resourcepacks,
-                            root.copy-screenshots
-                        );
-                    }
+                    clicked => { root.confirm-copy(); }
                 }
             }
         }

@@ -1,16 +1,15 @@
-# CrabMC 0.1.10 — Rebrand, Proxy, Tools, FTB & Technic Modpacks, Native Window Customization, and Shortcuts
+# CrabMC 0.1.11 — CurseForge Export, Native Libraries, Authentic Elytra Preview, Hover Gradients, and Stability Fixes
 
-Welcome to **CrabMC 0.1.10**! This release brings our official rebrand to **CrabMC** along with major quality-of-life improvements, new modpack providers, external tool integrations, and native OS features.
+Welcome to **CrabMC 0.1.11**! This update delivers CurseForge modpack export, system native library overrides, authentic 3D Elytra rendering, refined UI polish, and important Windows and memory stability fixes.
 
 ## Highlights
 
-- **Official Rebrand to CrabMC**: Updated branding, icons, packaging, and window titles across Linux and Windows while keeping all existing instances, worlds, mods, and accounts intact.
-- **FTB & Technic Modpack Support**: Browse, search, and install modpacks directly from **FTB (Modpacks.ch)** and **Technic (Platform & Solder)** alongside Modrinth and CurseForge in **Add Instance**.
-- **Create Instance Shortcuts**: Generate native desktop or custom-folder shortcuts (`.desktop` on Linux, `.lnk` on Windows) from the instance sidebar, with optional one-shot account override and direct server join (`--launch`, `--account`, `--server`).
-- **Native Window Customization**: Optionally customize the Minecraft window title (`CrabMC: {instance_name}`) and window icon using native OS APIs (Win32 on Windows, X11/XWayland on Linux) without Java Agents or modifying `Minecraft.jar`.
-- **Global Settings — Proxy & Tools**: Configure HTTP, HTTPS, SOCKS5, system, or direct connections with keyring-backed authentication and live connection testing, plus **JProfiler**, **VisualVM**, **MCEdit**, and custom text editor integrations.
-- **Instance Notes & Live Server Status**: Write per-instance Markdown notes with Edit/Preview modes, and view live player counts and favicons on the **Servers** tab via asynchronous Server List Ping.
-- **Granular Visual Effects, News Toolbar & Resizable Panels**: Toggle UI animations, blur effects, glass overlays, hover outlines, and theme wallpapers independently, stay informed with the new customizable **News Toolbar**, and resize split panels across Logs, Content Downloaders, and Modpack browsers.
+- **Export as CurseForge (.zip)**: Export instances directly in the official CurseForge modpack format (`manifest.json` + `overrides/`) with automatic `projectID`/`fileID` resolution via local metadata and the CurseForge Fingerprint API.
+- **Tweaks — Native Libraries**: Independently override bundled LWJGL 3 native libraries (**GLFW**, **OpenAL**, and **SDL**) with system installations globally or per instance, with architecture/version validation and safe fallback.
+- **Skin Manager — Authentic Elytra & Responsive Layout**: Accurate Minecraft `ElytraModel` geometry, UV mapping, and cape Elytra region support (with **Preview Elytra** inside the **Capes** card), plus work-area-aware window sizing and independent panel scrollbars.
+- **Copy Instance Redesign & Group Icons**: Compact, symmetrical **Copy Instance** dialog with granular two-column **Copy Options** and custom group icons across **Change Group**, **Add Instance**, and **Copy Instance**.
+- **UI Polish — Hover Gradients, Fixed Tooltips & Settings Scroll**: Added theme-derived vertical **Hover Gradients** across all buttons (toggleable via **Enable Hover Gradients**), fixed button/checkbox tooltips with a global **Enable Tooltips** toggle, and disabled accidental drag-to-scroll in Settings.
+- **Windows Window Customization & Memory Optimizations**: Fixed Minecraft window title and icon customization on Windows 10/11, reduced modpack browser memory usage with downscaled icon/banner caches, and updated Windows installer branding with the current CrabMC logo.
 
 ## Links
 

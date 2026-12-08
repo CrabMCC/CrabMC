@@ -73,7 +73,7 @@ pub struct RenderedFrame {
 }
 
 /// Lightweight pure-Rust 3D software rasterizer for Minecraft skins, capes, and Elytra.
-/// Uses perspective-correct nearest-neighbor texture sampling so pixel art stays crisp.
+/// Uses perspective-correct nearest-neighbor texture sampling so Minecraft pixel art stays crisp.
 pub struct SkinPreviewRenderer;
 
 impl SkinPreviewRenderer {
@@ -83,6 +83,7 @@ impl SkinPreviewRenderer {
         skin: &RgbaImage,
         variant: SkinVariant,
         cape: Option<&RgbaImage>,
+        preview_elytra: bool,
         camera: PreviewCamera,
     ) -> RenderedFrame {
         let w = width.max(1) as usize;
@@ -299,9 +300,27 @@ impl SkinPreviewRenderer {
             );
         }
 
-        // 7. Cape
-        let cape_tex: Option<&RgbaImage> = cape;
-        if cape_tex.is_some() {
+        // 7. Cape OR Elytra (mutually exclusive — never overlap)
+        // For Elytra, use the cape PNG's dedicated Elytra UV region (22..46, 0..22) whenever
+        // present; fall back to the default vanilla Elytra texture only when no cape is selected
+        // or the cape PNG has no Elytra texture region painted. Never duplicate the cape front.
+        let default_elytra_buf;
+        let cape_tex: Option<&RgbaImage> = if preview_elytra {
+            match cape {
+                Some(c) if cape_has_elytra_pixels(c) => Some(c),
+                _ => {
+                    default_elytra_buf = default_elytra_texture();
+                    Some(&default_elytra_buf)
+                }
+            }
+        } else {
+            cape
+        };
+
+        let mut elytra_tris: Vec<Triangle> = Vec::new();
+        if preview_elytra {
+            push_elytra_wings(&mut elytra_tris);
+        } else if cape_tex.is_some() {
             // Cape (10x16x1) hanging from upper back, tilted slightly backward
             push_cape_box(&mut opaque_tris);
         }
@@ -345,7 +364,25 @@ impl SkinPreviewRenderer {
             );
         }
 
-        // Pass 2: Outer layers + Elytra (sorted back-to-front for clean alpha compositing, no backface culling)
+        // Pass 1b: Elytra cutout geometry (alpha-tested with backface culling & depth writes,
+        // matching Minecraft's ElytraLayer / ElytraModel rendering)
+        for tri in &elytra_tris {
+            rasterize_triangle(
+                tri,
+                &project_vertex,
+                light_dir,
+                skin,
+                cape_tex,
+                w,
+                h,
+                &mut color_buf,
+                &mut depth_buf,
+                true,
+                true,
+            );
+        }
+
+        // Pass 2: Outer skin layers (sorted back-to-front for clean alpha compositing, no backface culling)
         let mut sorted_overlays: Vec<(f32, &Triangle)> = overlay_tris
             .iter()
             .map(|tri| {
@@ -826,6 +863,220 @@ fn push_cape_box(out: &mut Vec<Triangle>) {
     );
 }
 
+/// Returns true if a cape texture (64x32 or HD multiple) contains painted Elytra pixels
+/// in the official Minecraft Elytra UV region `(22..46, 0..22)` (checking both outer `(36..46, 2..22)`
+/// and inner `(24..34, 2..22)` wing faces).
+fn cape_has_elytra_pixels(cape: &RgbaImage) -> bool {
+    let w = cape.width();
+    let h = cape.height();
+    if w < 64 || h < 32 {
+        return false;
+    }
+    let regions = [(24u32, 34u32, 2u32, 22u32), (36u32, 46u32, 2u32, 22u32)];
+    for (u0, u1, v0, v1) in regions {
+        let x0 = (u0 * w) / 64;
+        let x1 = (u1 * w) / 64;
+        let y0 = (v0 * h) / 32;
+        let y1 = (v1 * h) / 32;
+        for y in y0..y1.min(h) {
+            for x in x0..x1.min(w) {
+                if cape.get_pixel(x, y).0[3] >= 128 {
+                    return true;
+                }
+            }
+        }
+    }
+    false
+}
+
+/// Official Minecraft Elytra wing pixel mask (10 wide x 20 tall) in `(24..34, 2..22)`:
+/// Col 0 (`u=24`) is the curved inner/spine edge; Col 9 (`u=33`) is the straight outer wing edge.
+/// On the outer back face `(36..46, 2..22)`, this mask is mirrored horizontally so `u=36` is the
+/// straight outer edge and `u=45` is the curved inner edge.
+const ELYTRA_WING_MASK: [&str; 20] = [
+    "..######..",
+    ".########.",
+    "##########",
+    "##########",
+    "##########",
+    "##########",
+    "##########",
+    "##########",
+    "##########",
+    "##########",
+    "##########",
+    "##########",
+    "##########",
+    ".#########",
+    "..########",
+    "..########",
+    "...#######",
+    "....######",
+    ".....#####",
+    "......###.",
+];
+
+/// Generates an authentic 64x32 default Minecraft Elytra texture (vanilla pale-silver wing silhouette
+/// with darker border and transparent corners at UV offset (22, 0), size 10x20x2).
+fn default_elytra_texture() -> RgbaImage {
+    let mut img = RgbaImage::from_pixel(64, 32, image::Rgba([0, 0, 0, 0]));
+    let fill_wing_face = |img: &mut RgbaImage, ox: u32, oy: u32, flip_x: bool| {
+        for (row, line) in ELYTRA_WING_MASK.iter().enumerate() {
+            for (col, ch) in line.chars().take(10).enumerate() {
+                if ch != '#' {
+                    continue;
+                }
+                let is_edge = row == 0
+                    || row == 19
+                    || col == 0
+                    || col == 9
+                    || line.as_bytes().get(col.wrapping_sub(1)) != Some(&b'#')
+                    || line.as_bytes().get(col + 1) != Some(&b'#');
+                let px = if is_edge {
+                    image::Rgba([106, 106, 120, 255])
+                } else if (row + col) % 6 == 0 {
+                    image::Rgba([148, 148, 162, 255])
+                } else {
+                    image::Rgba([168, 168, 182, 255])
+                };
+                let dst_x = if flip_x {
+                    ox + (9 - col as u32)
+                } else {
+                    ox + col as u32
+                };
+                img.put_pixel(dst_x, oy + row as u32, px);
+            }
+        }
+    };
+    fill_wing_face(&mut img, 24, 2, false);
+    fill_wing_face(&mut img, 36, 2, true);
+    let edge_col = image::Rgba([108, 108, 122, 255]);
+    for (row, line) in ELYTRA_WING_MASK.iter().enumerate() {
+        let bytes = line.as_bytes();
+        if bytes.first() == Some(&b'#') {
+            img.put_pixel(22, 2 + row as u32, edge_col);
+            img.put_pixel(23, 2 + row as u32, edge_col);
+        }
+        if bytes.get(9) == Some(&b'#') {
+            img.put_pixel(34, 2 + row as u32, edge_col);
+            img.put_pixel(35, 2 + row as u32, edge_col);
+        }
+    }
+    for x in 26..32 {
+        img.put_pixel(x, 0, edge_col);
+        img.put_pixel(x, 1, edge_col);
+    }
+    img
+}
+
+/// Pushes left and right Elytra wings matching Minecraft's official `ElytraModel.java` & `ElytraLayer.java`:
+/// - `ElytraLayer`: translates `(0, 0, 0.125)` blocks = `(0, 0, -2.0)` in CrabMC's +Z-forward space.
+/// - `ElytraModel.createLayer()`:
+///   - `left_wing`: `texOffs(22, 0)`, `addBox(-10, 0, 0, 10, 20, 2, CubeDeformation(1.0F))`,
+///     `PartPose.offsetAndRotation(5, 0, 0, 0.2617994F, 0, -0.2617994F)`
+///   - `right_wing`: `texOffs(22, 0).mirror()`, `addBox(0, 0, 0, 10, 20, 2, CubeDeformation(1.0F))`,
+///     `PartPose.offsetAndRotation(-5, 0, 0, 0.2617994F, 0, 0.2617994F)`
+/// - Converted to CrabMC coordinates (`x_c = x_mc`, `y_c = 6.0 - y_mc`, `z_c = -z_mc`):
+///   - `CubeDeformation(1.0F)` inflates the physical cuboid by 1px on every axis (`12x22x4`) while
+///     preserving the `10x20x2` UV layout at `(22, 0)` on the `64x32` cape/elytra texture sheet.
+///   - Resting standing pose: `rot_x = +15°` (tilts backward), `rot_z = +15°` (left) / `-15°` (right).
+fn push_elytra_wings(out: &mut Vec<Triangle>) {
+    const X_ROT: f32 = 0.261_799_4; // +15 deg (PI / 12)
+    const Z_FAN: f32 = 0.261_799_4; // ±15 deg (PI / 12)
+    const INFLATE: f32 = 1.0; // CubeDeformation(1.0F)
+
+    let uv_rect = |u0: f32, v0: f32, uw: f32, vh: f32, flip_u: bool| -> [(f32, f32); 4] {
+        let a = u0 / 64.0;
+        let b = (u0 + uw) / 64.0;
+        let c = v0 / 32.0;
+        let d = (v0 + vh) / 32.0;
+        if flip_u {
+            [(b, c), (a, c), (a, d), (b, d)]
+        } else {
+            [(a, c), (b, c), (b, d), (a, d)]
+        }
+    };
+
+    for is_right in [false, true] {
+        let sign = if is_right { -1.0_f32 } else { 1.0_f32 };
+        // Tiny 0.02px Z separation avoids Z-fighting where the two wings overlap near the spine.
+        let pivot = Vec3::new(5.0 * sign, 6.0, if is_right { -2.02 } else { -2.0 });
+        let (x_min, x_max) = if is_right {
+            (0.0 - INFLATE, 10.0 + INFLATE)
+        } else {
+            (-10.0 - INFLATE, 0.0 + INFLATE)
+        };
+        let (y_min, y_max) = (-20.0 - INFLATE, 0.0 + INFLATE);
+        let (z_min, z_max) = (-2.0 - INFLATE, 0.0 + INFLATE);
+
+        let rot_z = Z_FAN * sign;
+        let transform = |local: Vec3| -> Vec3 { local.rotate_x(X_ROT).rotate_z(rot_z).add(pivot) };
+
+        let p000 = transform(Vec3::new(x_min, y_min, z_min));
+        let p100 = transform(Vec3::new(x_max, y_min, z_min));
+        let p010 = transform(Vec3::new(x_min, y_max, z_min));
+        let p110 = transform(Vec3::new(x_max, y_max, z_min));
+        let p001 = transform(Vec3::new(x_min, y_min, z_max));
+        let p101 = transform(Vec3::new(x_max, y_min, z_max));
+        let p011 = transform(Vec3::new(x_min, y_max, z_max));
+        let p111 = transform(Vec3::new(x_max, y_max, z_max));
+
+        // Minecraft ModelPart.Cube UV unwrapping for texOffs(22, 0), size (10, 20, 2):
+        // - left_wing:  mirror = false (is_right == false)
+        // - right_wing: mirror = true  (is_right == true)
+        let m = is_right;
+
+        // Front (+Z, inner face facing player's back) -> (tx+dz, ty+dz) = (24, 2), size 10x20
+        push_quad(
+            out,
+            [p011, p111, p101, p001],
+            uv_rect(24.0, 2.0, 10.0, 20.0, m),
+            TexId::Cape,
+            false,
+        );
+        // Back (-Z, outer visible face from behind) -> (tx+dz+dx+dz, ty+dz) = (36, 2), size 10x20
+        push_quad(
+            out,
+            [p110, p010, p000, p100],
+            uv_rect(36.0, 2.0, 10.0, 20.0, m),
+            TexId::Cape,
+            false,
+        );
+        // Right (-X) & Left (+X) thickness strips -> (22, 2) and (34, 2), size 2x20 (swapped when mirrored)
+        let (r_u, l_u) = if m { (34.0, 22.0) } else { (22.0, 34.0) };
+        push_quad(
+            out,
+            [p010, p011, p001, p000],
+            uv_rect(r_u, 2.0, 2.0, 20.0, m),
+            TexId::Cape,
+            false,
+        );
+        push_quad(
+            out,
+            [p111, p110, p100, p101],
+            uv_rect(l_u, 2.0, 2.0, 20.0, m),
+            TexId::Cape,
+            false,
+        );
+        // Top (+Y) -> (24, 0), size 10x2
+        push_quad(
+            out,
+            [p010, p110, p111, p011],
+            uv_rect(24.0, 0.0, 10.0, 2.0, m),
+            TexId::Cape,
+            false,
+        );
+        // Bottom (-Y) -> (34, 0), size 10x2
+        push_quad(
+            out,
+            [p001, p101, p100, p000],
+            uv_rect(34.0, 0.0, 10.0, 2.0, m),
+            TexId::Cape,
+            false,
+        );
+    }
+}
+
 fn push_quad(
     out: &mut Vec<Triangle>,
     corners: [Vec3; 4],
@@ -986,4 +1237,111 @@ fn rasterize_triangle(
 #[inline]
 fn edge_fn(ax: f32, ay: f32, bx: f32, by: f32, px: f32, py: f32) -> f32 {
     (px - ax) * (by - ay) - (py - ay) * (bx - ax)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn cape_has_elytra_pixels_checks_official_elytra_regions_only() {
+        let mut cape_only = RgbaImage::from_pixel(64, 32, Rgba([0, 0, 0, 0]));
+        // Paint cape front (1..11, 1..17) bright red, leaving Elytra region empty
+        for y in 1..17 {
+            for x in 1..11 {
+                cape_only.put_pixel(x, y, Rgba([255, 0, 0, 255]));
+            }
+        }
+        assert!(!cape_has_elytra_pixels(&cape_only));
+
+        // Paint outer Elytra face (36..46, 2..22) bright green
+        let mut with_outer = cape_only.clone();
+        with_outer.put_pixel(40, 10, Rgba([0, 255, 0, 255]));
+        assert!(cape_has_elytra_pixels(&with_outer));
+
+        // Paint inner Elytra face (24..34, 2..22) bright blue
+        let mut with_inner = cape_only;
+        with_inner.put_pixel(28, 10, Rgba([0, 0, 255, 255]));
+        assert!(cape_has_elytra_pixels(&with_inner));
+    }
+
+    #[test]
+    fn elytra_renders_dedicated_cape_region_and_never_duplicates_cape_front() {
+        let skin = placeholder_mannequin_skin();
+        let back_cam = PreviewCamera {
+            yaw_deg: 180.0,
+            pitch_deg: 0.0,
+            zoom: 1.0,
+        };
+
+        // Case 1: Cape PNG with red cape front (1..11, 1..17) and green Elytra outer face (36..46, 2..22)
+        let mut dual_cape = RgbaImage::from_pixel(64, 32, Rgba([0, 0, 0, 0]));
+        for y in 1..17 {
+            for x in 1..11 {
+                dual_cape.put_pixel(x, y, Rgba([240, 20, 20, 255]));
+            }
+        }
+        for y in 2..22 {
+            for x in 36..46 {
+                dual_cape.put_pixel(x, y, Rgba([20, 240, 40, 255]));
+            }
+        }
+        let frame_with_elytra = SkinPreviewRenderer::render(
+            120,
+            150,
+            &skin,
+            SkinVariant::Classic,
+            Some(&dual_cape),
+            true,
+            back_cam,
+        );
+        let mut green_pixels = 0usize;
+        let mut red_pixels = 0usize;
+        for chunk in frame_with_elytra.rgba.as_chunks::<4>().0 {
+            if chunk[3] > 200 {
+                if chunk[1] > 150 && chunk[0] < 80 {
+                    green_pixels += 1;
+                }
+                if chunk[0] > 150 && chunk[1] < 80 {
+                    red_pixels += 1;
+                }
+            }
+        }
+        assert!(
+            green_pixels > 100,
+            "expected green Elytra outer face pixels, got {green_pixels}"
+        );
+        assert_eq!(
+            red_pixels, 0,
+            "cape front pixels must never leak onto Elytra wings"
+        );
+
+        // Case 2: Cape-only PNG (red front, empty Elytra region) must fall back to default gray Elytra
+        let mut cape_only = RgbaImage::from_pixel(64, 32, Rgba([0, 0, 0, 0]));
+        for y in 1..17 {
+            for x in 1..11 {
+                cape_only.put_pixel(x, y, Rgba([240, 20, 20, 255]));
+            }
+        }
+        let frame_fallback = SkinPreviewRenderer::render(
+            120,
+            150,
+            &skin,
+            SkinVariant::Classic,
+            Some(&cape_only),
+            true,
+            back_cam,
+        );
+        let red_fallback = frame_fallback
+            .rgba
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .filter(|c| c[3] > 128 && c[0] > 150 && c[1] < 80)
+            .count();
+        assert_eq!(
+            red_fallback, 0,
+            "cape-only texture must fall back to default Elytra instead of duplicating cape front"
+        );
+    }
 }

@@ -1,6 +1,8 @@
 import { Theme } from "../../theme.slint";
 import { ChevronIcon } from "../icons/chevron.slint";
 import { CrabHoverOutline } from "hover-outline.slint";
+import { CrabHoverGradient } from "hover-gradient.slint";
+import { CrabTooltip } from "../feedback/tooltip.slint";
 
 export component CrabButton inherits Rectangle {
     in property <string> text;
@@ -20,10 +22,6 @@ export component CrabButton inherits Rectangle {
     in property <string> tooltip-align: "center"; // "start" | "center" | "end"
     in property <bool> tooltip-above: false;
     out property <bool> hovered: touch.has-hover;
-
-    private property <bool> tip-shown: false;
-    private property <length> tip-x: 0px;
-    private property <length> tip-y: 0px;
 
     callback clicked();
     callback right-clicked(length, length);
@@ -64,6 +62,14 @@ export component CrabButton inherits Rectangle {
                 : (root.is-ghost || root.is-flat-danger) ? transparent
                 : Theme.border);
 
+    // Gradiente vertical sutil de hover derivado da paleta do tema ativo
+    CrabHoverGradient {
+        active: root.enabled && touch.has-hover && !touch.pressed;
+        primary: root.is-primary;
+        danger: root.is-danger || root.is-flat-danger;
+        radius: parent.border-radius;
+    }
+
     // Outline sutil de hover na cor acentual (aparecimento instantâneo, fade-out rápido)
     CrabHoverOutline {
         active: root.enabled && touch.has-hover;
@@ -82,49 +88,27 @@ export component CrabButton inherits Rectangle {
         }
     }
 
-    tip-timer := Timer {
-        interval: 1000ms;
-        running: touch.has-hover && !touch.pressed && root.tooltip != "" && !root.tip-shown;
-        triggered => {
-            root.tip-x = touch.mouse-x;
-            root.tip-y = touch.mouse-y;
-            root.tip-shown = true;
-            tip-popup.show();
-        }
+    tip := CrabTooltip {
+        text: root.tooltip;
+        hovered: touch.has-hover;
+        pressed: touch.pressed;
+        enabled: root.enabled;
+        align: root.tooltip-align;
+        above: root.tooltip-above;
+        target-width: root.width;
+        target-height: root.height;
     }
 
     touch := TouchArea {
         enabled: root.enabled;
         mouse-cursor: root.enabled ? pointer : default;
-        moved => {
-            root.tip-x = self.mouse-x;
-            root.tip-y = self.mouse-y;
-        }
         clicked => {
-            if (root.tip-shown) {
-                root.tip-shown = false;
-                tip-popup.close();
-            }
+            tip.dismiss();
             root.clicked();
-        }
-        changed has-hover => {
-            if (!self.has-hover && root.tip-shown) {
-                root.tip-shown = false;
-                tip-popup.close();
-            }
-        }
-        changed pressed => {
-            if (self.pressed && root.tip-shown) {
-                root.tip-shown = false;
-                tip-popup.close();
-            }
         }
         pointer-event(ev) => {
             if (ev.kind == PointerEventKind.down && ev.button == PointerEventButton.right) {
-                if (root.tip-shown) {
-                    root.tip-shown = false;
-                    tip-popup.close();
-                }
+                tip.dismiss();
                 root.right-clicked(self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
             }
         }
@@ -197,43 +181,6 @@ export component CrabButton inherits Rectangle {
             direction: "down";
             icon-size: 13px;
             icon-color: !root.enabled ? Theme.text-disabled : Theme.text-secondary;
-        }
-    }
-
-    tip-popup := PopupWindow {
-        close-policy: no-auto-close;
-        x: root.tooltip-align == "end"
-            ? min(root.tip-x + 12px, root.width - tip-box.preferred-width)
-            : root.tooltip-align == "start"
-                ? max(0px, root.tip-x + 10px)
-                : clamp(root.tip-x + 10px, 0px, max(0px, root.width - tip-box.preferred-width + 12px));
-        y: root.tooltip-above
-            ? root.tip-y - tip-box.preferred-height - 8px
-            : root.tip-y + 18px;
-        width: tip-box.preferred-width;
-        height: tip-box.preferred-height;
-
-        tip-box := Rectangle {
-            border-radius: Theme.radius-sm;
-            background: Theme.bg-secondary;
-            border-width: 1px;
-            border-color: Theme.border;
-
-            HorizontalLayout {
-                padding-left: 10px;
-                padding-right: 10px;
-                padding-top: 6px;
-                padding-bottom: 6px;
-
-                Text {
-                    text: root.tooltip;
-                    font-family: Theme.font-family;
-                    font-size: Theme.font-xs;
-                    font-weight: Theme.font-weight;
-                    color: Theme.text-primary;
-                    vertical-alignment: center;
-                }
-            }
         }
     }
 }

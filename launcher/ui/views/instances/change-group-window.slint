@@ -157,6 +157,23 @@ export component ChangeGroupWindow inherits Window {
                         padding-right: Theme.space-md;
                         spacing: Theme.space-sm;
 
+                        VerticalLayout {
+                            width: 18px;
+                            alignment: center;
+                            if opt.has-icon: Image {
+                                source: opt.icon;
+                                width: 16px;
+                                height: 16px;
+                                image-fit: contain;
+                            }
+                            if !opt.has-icon: Image {
+                                source: Theme.icon-folder;
+                                width: 14px;
+                                height: 14px;
+                                colorize: opt.id == root.selected-group-id ? Theme.accent : Theme.icon-secondary;
+                            }
+                        }
+
                         Text {
                             text: opt.name;
                             font-size: Theme.font-md;

@@ -70,6 +70,7 @@ struct SkinManagerUi {
     selected_skin_id: Option<String>,
     selected_variant: SkinVariant,
     selected_cape_id: Option<String>,
+    preview_elytra: bool,
     camera: PreviewCamera,
     camera_transition: Option<CameraTransition>,
     camera_timer: Timer,
@@ -118,6 +119,7 @@ pub(crate) fn wire(
             selected_skin_id: None,
             selected_variant: SkinVariant::Classic,
             selected_cape_id: None,
+            preview_elytra: false,
             camera: PreviewCamera::default(),
             camera_transition: None,
             camera_timer: Timer::default(),
@@ -374,11 +376,13 @@ impl SkinManagerUi {
             SkinVariant::Classic
         };
         self.equipped_variant = self.selected_variant;
+        self.preview_elytra = false;
         self.camera = PreviewCamera::default();
 
         if let Some(win) = &self.window {
             let normalized_mode = if view_mode == "grid" { "grid" } else { "list" };
             win.set_is_offline_account(is_offline);
+            win.set_preview_elytra(false);
             win.set_library_view_mode(SharedString::from(normalized_mode));
             win.set_notice_text(SharedString::new());
             win.set_notice_kind(SharedString::from("info"));
@@ -398,9 +402,9 @@ impl SkinManagerUi {
             win.set_selected_skin_id(SharedString::new());
 
             if let Some(sw) = self.settings.upgrade().filter(|w| w.window().is_visible()) {
-                window_positioning::show_centered_over(win.window(), sw.window(), 900.0, 620.0);
+                window_positioning::show_centered_over(win.window(), sw.window(), 880.0, 600.0);
             } else if let Some(mw) = self.main.upgrade() {
-                window_positioning::show_centered_over(win.window(), mw.window(), 900.0, 620.0);
+                window_positioning::show_centered_over(win.window(), mw.window(), 880.0, 600.0);
             } else {
                 let _ = win.show();
             }
@@ -1633,6 +1637,7 @@ impl SkinManagerUi {
             skin_img,
             self.selected_variant,
             cape_img,
+            self.preview_elytra,
             self.camera,
         );
         win.set_preview_image(frame_to_slint_image(&frame));
@@ -1662,6 +1667,16 @@ fn wire_window_callbacks(win: &SkinManagerWindow) {
             ui.camera.zoom = PreviewCamera::DEFAULT_ZOOM;
             ui.render_preview();
             ui.animate_camera_to(PreviewCamera::FRONT_YAW, PreviewCamera::FRONT_PITCH);
+        });
+    });
+
+    win.on_preview_elytra_toggled(|enabled| {
+        with_ui(|ui| {
+            ui.preview_elytra = enabled;
+            ui.render_preview();
+            if enabled {
+                ui.animate_camera_to(PreviewCamera::BACK_YAW, PreviewCamera::BACK_PITCH);
+            }
         });
     });
 

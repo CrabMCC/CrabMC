@@ -4008,54 +4008,6 @@ msgstr "Papel de Parede"
 msgid "Enable Theme Wallpapers"
 msgstr "Ativar Papéis de Parede de Temas"
 
-msgid "Create Shortcut"
-msgstr "Criar Atalho"
-
-msgid "Create a desktop or custom shortcut for this instance"
-msgstr "Cria um atalho na Área de Trabalho ou em um local personalizado para esta instância"
-
-msgid "Create a native shortcut to launch this instance directly."
-msgstr "Crie um atalho nativo para iniciar esta instância diretamente."
-
-msgid "Save To"
-msgstr "Salvar Em"
-
-msgid "Desktop"
-msgstr "Área de Trabalho"
-
-msgid "Custom Location"
-msgstr "Local Personalizado"
-
-msgid "Select destination folder..."
-msgstr "Selecione a pasta de destino..."
-
-msgid "Shortcut name"
-msgstr "Nome do atalho"
-
-msgid "Override Default Account"
-msgstr "Substituir Conta Padrão"
-
-msgid "Default account"
-msgstr "Conta padrão"
-
-msgid "Join Server on Launch"
-msgstr "Entrar no Servidor ao Iniciar"
-
-msgid "Overwrite Shortcut?"
-msgstr "Substituir Atalho?"
-
-msgid "Overwrite"
-msgstr "Substituir"
-
-msgid "Shortcut name cannot be empty."
-msgstr "O nome do atalho não pode estar vazio."
-
-msgid "Please choose a destination folder."
-msgstr "Escolha uma pasta de destino."
-
-msgid "Please enter a server address."
-msgstr "Informe o endereço do servidor."
-
 msgid "Searching FTB..."
 msgstr "Pesquisando no FTB..."
 
@@ -4082,3 +4034,87 @@ msgstr "Nenhuma notícia disponível"
 
 msgid "Could not load news from GitHub and no cached announcement is available."
 msgstr "Não foi possível carregar as notícias do GitHub e não há nenhum anúncio em cache disponível."
+
+msgid "Native Libraries"
+msgstr "Bibliotecas Nativas"
+
+msgid "Use system installation of GLFW"
+msgstr "Usar instalação do sistema do GLFW"
+
+msgid "Auto-detect system GLFW library..."
+msgstr "Detectar biblioteca GLFW do sistema automaticamente..."
+
+msgid "Use system installation of OpenAL"
+msgstr "Usar instalação do sistema do OpenAL"
+
+msgid "Auto-detect system OpenAL library..."
+msgstr "Detectar biblioteca OpenAL do sistema automaticamente..."
+
+msgid "Use system installation of SDL"
+msgstr "Usar instalação do sistema do SDL"
+
+msgid "Auto-detect system SDL library..."
+msgstr "Detectar biblioteca SDL do sistema automaticamente..."
+
+msgid "Overrides bundled LWJGL 3 native libraries with system installations (Minecraft 1.13+ for GLFW/OpenAL; LWJGL SDL-enabled versions for SDL). Leave paths empty for automatic detection; invalid libraries fall back safely to bundled originals."
+msgstr "Substitui as bibliotecas nativas LWJGL 3 empacotadas pelas instalações do sistema (Minecraft 1.13+ para GLFW/OpenAL; versões com suporte LWJGL SDL para SDL). Deixe vazio para detecção automática; bibliotecas inválidas voltam com segurança às originais."
+
+msgid "System GLFW, OpenAL, and SDL overrides require LWJGL 3 (Minecraft 1.13+) and are not supported by this version."
+msgstr "As substituições de sistema para GLFW, OpenAL e SDL exigem LWJGL 3 (Minecraft 1.13+) e não são suportadas por esta versão."
+
+msgid "Overrides bundled LWJGL 3 native libraries with system installations. Incompatible or invalid libraries fall back safely to bundled originals."
+msgstr "Substitui as bibliotecas nativas LWJGL 3 empacotadas pelas instalações do sistema. Bibliotecas incompatíveis ou inválidas voltam com segurança às originais."
+
+msgid "Preview Elytra"
+msgstr "Visualizar Elytra"
+
+msgid "Instance Information"
+msgstr "Informações da Instância"
+
+msgid "Copy Options"
+msgstr "Opções de Cópia"
+
+msgid "Select All"
+msgstr "Selecionar Tudo"
+
+msgid "Keep Play Time"
+msgstr "Manter Tempo de Jogo"
+
+msgid "Copy Saves"
+msgstr "Copiar Mundos"
+
+msgid "Copy Game Options"
+msgstr "Copiar Opções do Jogo"
+
+msgid "Copy Texture Packs"
+msgstr "Copiar Pacotes de Textura"
+
+msgid "Copy Screenshots"
+msgstr "Copiar Capturas de Tela"
+
+msgid "Copy Shader Packs"
+msgstr "Copiar Pacotes de Shaders"
+
+msgid "Copy Servers"
+msgstr "Copiar Servidores"
+
+msgid "Copy Mods"
+msgstr "Copiar Mods"
+
+msgid "Override Global Native Libraries"
+msgstr "Substituir Bibliotecas Nativas Globais"
+
+msgid "Enable Hover Gradients"
+msgstr "Ativar Gradientes de Hover"
+
+msgid "Enable Tooltips"
+msgstr "Ativar Tooltips"
+
+msgid "CurseForge (.zip)"
+msgstr "CurseForge (.zip)"
+
+msgid "Identifying CurseForge mods…"
+msgstr "Identificando mods do CurseForge…"
+
+msgid "Recognized CurseForge mods are referenced in manifest.json. Unidentified selected files are bundled in overrides/; only share files you have permission to distribute."
+msgstr "Mods reconhecidos do CurseForge são referenciados em manifest.json. Arquivos selecionados não identificados são empacotados em overrides/; compartilhe apenas arquivos com permissão de redistribuição."

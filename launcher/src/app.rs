@@ -118,7 +118,6 @@ mod proxy_settings_ui;
 mod services_settings_ui;
 #[path = "app/setup_ui.rs"]
 mod setup_ui;
-mod shortcut_ui;
 #[path = "app/task_progress_ui.rs"]
 mod task_progress_ui;
 #[path = "app/tools_settings_ui.rs"]
@@ -437,23 +436,12 @@ fn copy_image_to_clipboard(path: &std::path::Path) -> bool {
     })
 }
 
-#[derive(Debug, Clone)]
-pub struct DirectLaunchRequest {
-    pub instance_id: String,
-    pub account_id: Option<String>,
-    pub server_address: Option<String>,
-}
-
 #[derive(Clone)]
 enum LaunchMode {
     Normal,
     Offline(LaunchCredentials),
     Demo,
     WithProfiler(crab_launcher::core::tools::ProfilerKind),
-    Direct {
-        account_id: Option<String>,
-        server_address: Option<String>,
-    },
 }
 
 fn format_utc_as_local(dt: chrono::DateTime<chrono::Utc>) -> String {
@@ -706,6 +694,8 @@ struct BroadcasterInner {
     enable_blur_effects: bool,
     enable_glass_overlays: bool,
     enable_hover_outlines: bool,
+    enable_hover_gradients: bool,
+    enable_tooltips: bool,
     enable_theme_wallpapers: bool,
     wallpaper_opacity_pct: u32,
     setup: Option<Weak<FirstRunSetupWindow>>,
@@ -736,7 +726,6 @@ struct BroadcasterInner {
     server_dialog: Option<Weak<ServerDialogWindow>>,
     add_offline_account: Option<Weak<AddOfflineAccountWindow>>,
     copy_instance: Option<Weak<CopyInstanceWindow>>,
-    create_shortcut: Option<Weak<CreateShortcutWindow>>,
     news: Option<Weak<NewsWindow>>,
     export_instance: Option<Weak<ExportInstanceWindow>>,
     export_progress: Option<Weak<TaskProgressWindow>>,
@@ -768,6 +757,8 @@ impl ThemeBroadcaster {
                 enable_blur_effects: true,
                 enable_glass_overlays: true,
                 enable_hover_outlines: true,
+                enable_hover_gradients: true,
+                enable_tooltips: true,
                 enable_theme_wallpapers: true,
                 wallpaper_opacity_pct: 100,
                 ..Default::default()
@@ -799,10 +790,6 @@ impl ThemeBroadcaster {
         self.inner.borrow_mut().skin_manager_local_skins_warning = Some(win);
     }
 
-    fn set_create_shortcut(&self, win: Weak<CreateShortcutWindow>) {
-        self.inner.borrow_mut().create_shortcut = Some(win);
-    }
-
     fn set_news(&self, win: Weak<NewsWindow>) {
         self.inner.borrow_mut().news = Some(win);
     }
@@ -823,6 +810,8 @@ impl ThemeBroadcaster {
         global.set_enable_blur_effects(inner.enable_blur_effects);
         global.set_enable_glass_overlays(inner.enable_glass_overlays);
         global.set_enable_hover_outlines(inner.enable_hover_outlines);
+        global.set_enable_hover_gradients(inner.enable_hover_gradients);
+        global.set_enable_tooltips(inner.enable_tooltips);
         global.set_enable_theme_wallpapers(inner.enable_theme_wallpapers);
         if apply_wallpaper_opacity {
             global.set_wallpaper_opacity((inner.wallpaper_opacity_pct.min(100) as f32) / 100.0);
@@ -891,7 +880,6 @@ impl ThemeBroadcaster {
             server_dialog,
             add_offline_account,
             copy_instance,
-            create_shortcut,
             news,
             export_instance,
             export_progress,
@@ -920,12 +908,14 @@ impl ThemeBroadcaster {
     }
 
     /// Aplica imediatamente preferências granulares de efeitos visuais e opacidade do wallpaper.
+    #[allow(clippy::too_many_arguments)]
     fn apply_visual_effects(
         &self,
         enable_ui_animations: bool,
         enable_blur_effects: bool,
         enable_glass_overlays: bool,
         enable_hover_outlines: bool,
+        enable_hover_gradients: bool,
         enable_theme_wallpapers: bool,
         wallpaper_opacity_pct: u32,
     ) {
@@ -935,6 +925,7 @@ impl ThemeBroadcaster {
             inner.enable_blur_effects = enable_blur_effects;
             inner.enable_glass_overlays = enable_glass_overlays;
             inner.enable_hover_outlines = enable_hover_outlines;
+            inner.enable_hover_gradients = enable_hover_gradients;
             inner.enable_theme_wallpapers = enable_theme_wallpapers;
             inner.wallpaper_opacity_pct = wallpaper_opacity_pct;
         }
@@ -944,9 +935,15 @@ impl ThemeBroadcaster {
             t.set_enable_blur_effects(enable_blur_effects);
             t.set_enable_glass_overlays(enable_glass_overlays);
             t.set_enable_hover_outlines(enable_hover_outlines);
+            t.set_enable_hover_gradients(enable_hover_gradients);
             t.set_enable_theme_wallpapers(enable_theme_wallpapers);
             t.set_wallpaper_opacity(opacity);
         });
+    }
+
+    fn apply_tooltips_enabled(&self, enabled: bool) {
+        self.inner.borrow_mut().enable_tooltips = enabled;
+        self.for_each_theme(|t| t.set_enable_tooltips(enabled));
     }
 }
 
@@ -2372,7 +2369,7 @@ fn set_desktop_app_id() {
 
 /// Inicializa o CrabMC com carregamento rápido da janela inicial, lazy loading
 /// das janelas secundárias pós-primeiro-frame e tarefas de background não bloqueantes.
-pub fn run(rt: Handle, started_at: Instant, cli_launch: Option<DirectLaunchRequest>) -> Result<()> {
+pub fn run(rt: Handle, started_at: Instant) -> Result<()> {
     let log_step = |name: &str, t: Instant| {
         info!(
             "[startup] +{:>5}ms | step={:>4}ms | {name}",
@@ -2508,9 +2505,11 @@ pub fn run(rt: Handle, started_at: Instant, cli_launch: Option<DirectLaunchReque
             cfg_snapshot.appearance.enable_blur_effects,
             cfg_snapshot.appearance.enable_glass_overlays,
             cfg_snapshot.appearance.enable_hover_outlines,
+            cfg_snapshot.appearance.enable_hover_gradients,
             cfg_snapshot.appearance.enable_theme_wallpapers,
             cfg_snapshot.appearance.wallpaper_opacity,
         );
+        theme_broadcaster.apply_tooltips_enabled(cfg_snapshot.appearance.enable_tooltips);
         setup_window.set_current_step(resume_step);
         setup_ui::sync_setup_window(&setup_window, &services);
         log_step("FirstRunSetupWindow::new+sync", t_win);
@@ -2532,7 +2531,6 @@ pub fn run(rt: Handle, started_at: Instant, cli_launch: Option<DirectLaunchReque
                 MAIN_WIN.with(|c| *c.borrow_mut() = Some(main_win.as_weak()));
                 configure_main_window(&main_win, &cfg_lazy, &tb_lazy, &svc_lazy, None);
                 export_instance_ui::wire(&main_win, &tb_lazy, &svc_lazy);
-                shortcut_ui::wire(&main_win, &tb_lazy, &svc_lazy);
                 news_ui::wire(&main_win, &tb_lazy, &svc_lazy);
                 update_ui::wire(&main_win, &tb_lazy, &svc_lazy);
                 wire_launcher_about(&main_win, &tb_lazy, &svc_lazy.rt);
@@ -2590,7 +2588,6 @@ pub fn run(rt: Handle, started_at: Instant, cli_launch: Option<DirectLaunchReque
 
     // Conecta janelas auxiliares 100% lazy por módulo e ações diretas exatamente uma vez por instância da MainWindow.
     export_instance_ui::wire(&main_window, &theme_broadcaster, &services);
-    shortcut_ui::wire(&main_window, &theme_broadcaster, &services);
     news_ui::wire(&main_window, &theme_broadcaster, &services);
     update_ui::wire(&main_window, &theme_broadcaster, &services);
     wire_launcher_about(&main_window, &theme_broadcaster, &services.rt);
@@ -2629,55 +2626,6 @@ pub fn run(rt: Handle, started_at: Instant, cli_launch: Option<DirectLaunchReque
             &rt,
             move || {
                 crate::startup_diagnostics::log_memory_snapshot("main_window_idle_no_secondaries");
-                if let Some(req) = cli_launch.clone() {
-                    let resolved_id = svc_bench.state.lock().ok().and_then(|g| {
-                        g.instances
-                            .iter()
-                            .find(|i| {
-                                i.id == req.instance_id
-                                    || i.dir_name == req.instance_id
-                                    || i.name.eq_ignore_ascii_case(&req.instance_id)
-                            })
-                            .map(|i| i.id.clone())
-                    });
-                    if let Some(main_win) = main_weak.upgrade() {
-                        if let Some(inst_id) = resolved_id {
-                            let main_rc = Rc::new(main_win.clone_strong());
-                            ensure_secondary_windows_initialized(
-                                &main_rc,
-                                &sec_holder_bench,
-                                &tb_bench,
-                                &svc_bench,
-                                started_at,
-                            );
-                            let console_weak = sec_holder_bench
-                                .borrow()
-                                .as_ref()
-                                .map(|s| s.console.as_weak())
-                                .unwrap_or_default();
-                            refresh_main_ui(&main_win, &svc_bench.state, Some(&inst_id));
-                            start_launch_flow_with_mode(
-                                &main_weak,
-                                &console_weak,
-                                &svc_bench,
-                                inst_id,
-                                false,
-                                LaunchMode::Direct {
-                                    account_id: req.account_id,
-                                    server_address: req.server_address,
-                                },
-                            );
-                        } else {
-                            apply_main_status(
-                                &main_win,
-                                format!(
-                                    "Shortcut launch failed: instance '{}' was not found.",
-                                    req.instance_id
-                                ),
-                            );
-                        }
-                    }
-                }
                 if let Some(cycles) = std::env::var("CRAB_BENCH_CYCLES")
                     .ok()
                     .and_then(|v| v.trim().parse::<usize>().ok())
@@ -3300,9 +3248,11 @@ fn configure_main_window(
         cfg.appearance.enable_blur_effects,
         cfg.appearance.enable_glass_overlays,
         cfg.appearance.enable_hover_outlines,
+        cfg.appearance.enable_hover_gradients,
         cfg.appearance.enable_theme_wallpapers,
         cfg.appearance.wallpaper_opacity,
     );
+    theme_broadcaster.apply_tooltips_enabled(cfg.appearance.enable_tooltips);
 
     main_window.set_app_version(display_version().into());
     main_window.set_show_status_bar(cfg.appearance.show_status_bar);
@@ -3316,19 +3266,6 @@ fn configure_main_window(
     main_window.set_news_toolbar_position(SharedString::from(
         cfg.layout.news_toolbar_position.as_str(),
     ));
-    {
-        use slint::winit_030::{winit::window::ResizeDirection, WinitWindowAccessor};
-        let mw_weak = main_window.as_weak();
-        main_window.on_start_resize_se(move || {
-            if let Some(win) = mw_weak.upgrade() {
-                let _ = win.window().with_winit_window(|winit_win| {
-                    if !winit_win.is_maximized() && winit_win.fullscreen().is_none() {
-                        let _ = winit_win.drag_resize_window(ResizeDirection::SouthEast);
-                    }
-                });
-            }
-        });
-    }
     apply_grid_appearance(main_window, cfg);
     refresh_main_ui(main_window, &svc.state, selected_id);
     apply_main_status(main_window, "Ready");
@@ -3559,6 +3496,7 @@ fn wire_main_callbacks(
             } else {
                 trigger_manifest_fetch(&main_weak, &add_win.as_weak(), &svc);
             }
+            let icons_dir = svc.paths.icons_dir();
             let mut group_opts = vec![DropdownOption {
                 id: SharedString::new(),
                 label: localization::message("Ungrouped"),
@@ -3569,12 +3507,14 @@ fn wire_main_callbacks(
             }];
             if let Ok(g) = svc.state.lock() {
                 for gr in &g.groups {
+                    let (icon, has_icon) =
+                        load_instance_icon_image(gr.icon_key.as_deref(), Some(&icons_dir));
                     group_opts.push(DropdownOption {
                         id: SharedString::from(&gr.id),
                         label: SharedString::from(&gr.name),
                         detail: SharedString::new(),
-                        icon: Image::default(),
-                        has_icon: false,
+                        icon,
+                        has_icon,
                         enabled: true,
                     });
                 }
@@ -4583,6 +4523,7 @@ fn wire_add_window_callbacks(
         let add_weak = add_window.as_weak();
         add_window.on_cancel_clicked(move || {
             if let Some(win) = add_weak.upgrade() {
+                modpack_ui::release_browser_resources(&win);
                 window_sizes::hide(win.window());
             }
         });
@@ -6063,6 +6004,8 @@ fn wire_settings_callbacks(
             updated.appearance.enable_blur_effects = win.get_enable_blur_effects();
             updated.appearance.enable_glass_overlays = win.get_enable_glass_overlays();
             updated.appearance.enable_hover_outlines = win.get_enable_hover_outlines();
+            updated.appearance.enable_hover_gradients = win.get_enable_hover_gradients();
+            updated.appearance.enable_tooltips = win.get_enable_tooltips();
             updated.appearance.enable_theme_wallpapers = win.get_enable_theme_wallpapers();
             updated.appearance.use_custom_mc_window_title = win.get_use_custom_mc_window_title();
             updated.appearance.use_instance_icon_as_window_icon =
@@ -6098,6 +6041,10 @@ fn wire_settings_callbacks(
             updated.minecraft.preserve_complete_logs = win.get_preserve_complete_logs();
 
             // Minecraft — Tweaks
+            let opt_path = |s: SharedString| {
+                let t = s.trim();
+                (!t.is_empty()).then(|| t.to_string())
+            };
             updated.minecraft.tweaks = PerformanceTweaks {
                 enable_gamemode: win.get_enable_gamemode(),
                 enable_mangohud: win.get_enable_mangohud(),
@@ -6105,6 +6052,12 @@ fn wire_settings_callbacks(
                 use_zink: win.get_use_zink(),
                 legacy_online_fixes: win.get_legacy_online_fixes(),
                 local_skins: win.get_local_skins(),
+                use_system_glfw: win.get_use_system_glfw(),
+                system_glfw_path: opt_path(win.get_system_glfw_path()),
+                use_system_openal: win.get_use_system_openal(),
+                system_openal_path: opt_path(win.get_system_openal_path()),
+                use_system_sdl: win.get_use_system_sdl(),
+                system_sdl_path: opt_path(win.get_system_sdl_path()),
             };
 
             updated.downloads.max_concurrent = max_dl;
@@ -6859,6 +6812,19 @@ fn wire_edit_instance_callbacks(
             w.set_use_discrete_gpu(global_mc.tweaks.use_discrete_gpu);
             w.set_use_zink(global_mc.tweaks.use_zink);
             w.set_local_skins(global_mc.tweaks.local_skins);
+            w.set_override_native_libraries(false);
+            w.set_use_system_glfw(global_mc.tweaks.use_system_glfw);
+            w.set_system_glfw_path(SharedString::from(
+                global_mc.tweaks.system_glfw_path.as_deref().unwrap_or(""),
+            ));
+            w.set_use_system_openal(global_mc.tweaks.use_system_openal);
+            w.set_system_openal_path(SharedString::from(
+                global_mc.tweaks.system_openal_path.as_deref().unwrap_or(""),
+            ));
+            w.set_use_system_sdl(global_mc.tweaks.use_system_sdl);
+            w.set_system_sdl_path(SharedString::from(
+                global_mc.tweaks.system_sdl_path.as_deref().unwrap_or(""),
+            ));
             w.set_override_legacy_tweaks(false);
             w.set_legacy_online_fixes(global_mc.tweaks.legacy_online_fixes);
             w.set_override_account(false);
@@ -6869,6 +6835,77 @@ fn wire_edit_instance_callbacks(
     }
 
     // Account override dropdown selection
+    {
+        let ew = edit_window.as_weak();
+        let svc_nl = svc.clone();
+        edit_window.on_override_native_libraries_toggled(move |enabled| {
+            let Some(w) = ew.upgrade() else { return };
+            let id = w.get_instance_id().to_string();
+            let Ok(g) = svc_nl.state.lock() else { return };
+            let src = if enabled {
+                g.instances
+                    .iter()
+                    .find(|i| i.id == id)
+                    .and_then(|i| i.overrides.tweaks.as_ref())
+                    .unwrap_or(&g.config.minecraft.tweaks)
+            } else {
+                &g.config.minecraft.tweaks
+            };
+            w.set_use_system_glfw(src.use_system_glfw);
+            w.set_system_glfw_path(SharedString::from(
+                src.system_glfw_path.as_deref().unwrap_or(""),
+            ));
+            w.set_use_system_openal(src.use_system_openal);
+            w.set_system_openal_path(SharedString::from(
+                src.system_openal_path.as_deref().unwrap_or(""),
+            ));
+            w.set_use_system_sdl(src.use_system_sdl);
+            w.set_system_sdl_path(SharedString::from(
+                src.system_sdl_path.as_deref().unwrap_or(""),
+            ));
+        });
+    }
+    {
+        let ew = edit_window.as_weak();
+        let rt = svc.rt.clone();
+        edit_window.on_browse_native_lib(move |kind| {
+            let ew = ew.clone();
+            let kind_str = kind.to_string();
+            rt.spawn_blocking(move || {
+                let (title, exts): (&str, &[&str]) = if cfg!(target_os = "windows") {
+                    match kind_str.as_str() {
+                        "glfw" => ("Select GLFW Library (glfw3.dll)", &["dll"]),
+                        "openal" => ("Select OpenAL Library (OpenAL32.dll)", &["dll"]),
+                        _ => ("Select SDL Library (SDL3.dll / SDL2.dll)", &["dll"]),
+                    }
+                } else {
+                    match kind_str.as_str() {
+                        "glfw" => ("Select GLFW Shared Library (libglfw.so)", &["so"]),
+                        "openal" => ("Select OpenAL Shared Library (libopenal.so)", &["so"]),
+                        _ => (
+                            "Select SDL Shared Library (libSDL3.so / libSDL2.so)",
+                            &["so"],
+                        ),
+                    }
+                };
+                if let Ok(Some(path)) =
+                    crab_launcher::platform::pick_open_file(title, "Shared Libraries", exts)
+                {
+                    let path_str = path.to_string_lossy().into_owned();
+                    let _ = slint::invoke_from_event_loop(move || {
+                        if let Some(w) = ew.upgrade() {
+                            match kind_str.as_str() {
+                                "glfw" => w.set_system_glfw_path(SharedString::from(path_str)),
+                                "openal" => w.set_system_openal_path(SharedString::from(path_str)),
+                                _ => w.set_system_sdl_path(SharedString::from(path_str)),
+                            }
+                            w.set_has_unsaved_changes(true);
+                        }
+                    });
+                }
+            });
+        });
+    }
     {
         let edit_weak = edit_window.as_weak();
         let svc = svc.clone();
@@ -7344,17 +7381,60 @@ fn wire_edit_instance_callbacks(
                 show_console_on_crash: Some(win.get_show_console_on_crash()),
                 close_console_on_exit: Some(win.get_close_console_on_exit()),
                 override_tweaks: win.get_override_tweaks(),
-                tweaks: Some(PerformanceTweaks {
-                    enable_gamemode: win.get_enable_gamemode(),
-                    enable_mangohud: win.get_enable_mangohud(),
-                    use_discrete_gpu: win.get_use_discrete_gpu(),
-                    use_zink: win.get_use_zink(),
-                    legacy_online_fixes: win.get_legacy_online_fixes(),
-                    local_skins: win.get_local_skins(),
-                }),
+                tweaks: {
+                    let prev_nl = svc.state.lock().ok().and_then(|g| {
+                        g.instances
+                            .iter()
+                            .find(|i| i.id == id)
+                            .and_then(|i| i.overrides.tweaks.clone())
+                    });
+                    let ov_nl = win.get_override_native_libraries();
+                    Some(PerformanceTweaks {
+                        enable_gamemode: win.get_enable_gamemode(),
+                        enable_mangohud: win.get_enable_mangohud(),
+                        use_discrete_gpu: win.get_use_discrete_gpu(),
+                        use_zink: win.get_use_zink(),
+                        legacy_online_fixes: win.get_legacy_online_fixes(),
+                        local_skins: win.get_local_skins(),
+                        use_system_glfw: if ov_nl {
+                            win.get_use_system_glfw()
+                        } else {
+                            prev_nl.as_ref().is_some_and(|p| p.use_system_glfw)
+                        },
+                        system_glfw_path: if ov_nl {
+                            let s = win.get_system_glfw_path().trim().to_string();
+                            (!s.is_empty()).then_some(s)
+                        } else {
+                            prev_nl.as_ref().and_then(|p| p.system_glfw_path.clone())
+                        },
+                        use_system_openal: if ov_nl {
+                            win.get_use_system_openal()
+                        } else {
+                            prev_nl.as_ref().is_some_and(|p| p.use_system_openal)
+                        },
+                        system_openal_path: if ov_nl {
+                            let s = win.get_system_openal_path().trim().to_string();
+                            (!s.is_empty()).then_some(s)
+                        } else {
+                            prev_nl.as_ref().and_then(|p| p.system_openal_path.clone())
+                        },
+                        use_system_sdl: if ov_nl {
+                            win.get_use_system_sdl()
+                        } else {
+                            prev_nl.as_ref().is_some_and(|p| p.use_system_sdl)
+                        },
+                        system_sdl_path: if ov_nl {
+                            let s = win.get_system_sdl_path().trim().to_string();
+                            (!s.is_empty()).then_some(s)
+                        } else {
+                            prev_nl.as_ref().and_then(|p| p.system_sdl_path.clone())
+                        },
+                    })
+                },
                 override_legacy_tweaks: win.get_override_legacy_tweaks(),
                 legacy_online_fixes: Some(win.get_legacy_online_fixes()),
                 local_skins: Some(win.get_local_skins()),
+                override_native_libraries: win.get_override_native_libraries(),
                 override_account: win.get_override_account(),
                 account_id: {
                     let s = win.get_account_override_id().trim().to_string();
@@ -8216,10 +8296,6 @@ fn start_launch_flow_internal(
             LaunchMode::WithProfiler(kind) => Some(*kind),
             _ => None,
         };
-        let direct_server_address = match &launch_mode {
-            LaunchMode::Direct { server_address, .. } => server_address.clone(),
-            _ => None,
-        };
         let creds = match launch_mode {
             LaunchMode::Normal | LaunchMode::WithProfiler(_) => {
                 set_status(&main_weak, "Authenticating...");
@@ -8230,28 +8306,6 @@ fn start_launch_flow_internal(
                     true,
                 );
                 let credentials = resolve_launch_account(&svc, &main_weak, account_id.as_deref()).await;
-                match credentials {
-                    Ok(c) => c,
-                    Err(err) => {
-                        fail_launch(&main_weak, &svc, err.to_string());
-                        return;
-                    }
-                }
-            }
-            LaunchMode::Direct {
-                account_id: direct_acc,
-                ..
-            } => {
-                set_status(&main_weak, "Authenticating...");
-                update_launch_step(
-                    3,
-                    "Authenticating & building launch plan...".to_string(),
-                    0.72,
-                    true,
-                );
-                let target_acc = direct_acc.or(account_id);
-                let credentials =
-                    resolve_launch_account(&svc, &main_weak, target_acc.as_deref()).await;
                 match credentials {
                     Ok(c) => c,
                     Err(err) => {
@@ -8325,23 +8379,6 @@ fn start_launch_flow_internal(
             }
         };
         plan.warnings.extend(prelaunch_warnings);
-
-        // Direct server join from instance shortcut (--server <host[:port]>)
-        if let Some(ref srv_addr) = direct_server_address {
-            let trimmed = srv_addr.trim();
-            if !trimmed.is_empty() {
-                if supports_quick_play_multiplayer(&instance.minecraft_version) {
-                    plan.game_args.push("--quickPlayMultiplayer".to_string());
-                    plan.game_args.push(trimmed.to_string());
-                } else {
-                    let (host, port) = split_server_host_port(trimmed);
-                    plan.game_args.push("--server".to_string());
-                    plan.game_args.push(host);
-                    plan.game_args.push("--port".to_string());
-                    plan.game_args.push(port.to_string());
-                }
-            }
-        }
 
         if let Err(err) = prepare_legacy_assets(&version_meta, &svc.paths, &plan.game_dir) {
             fail_launch(&main_weak, &svc, err.to_string());
@@ -9856,6 +9893,8 @@ fn populate_settings_window(win: &SettingsWindow, state: &Arc<Mutex<AppState>>) 
         win.set_enable_blur_effects(cfg.appearance.enable_blur_effects);
         win.set_enable_glass_overlays(cfg.appearance.enable_glass_overlays);
         win.set_enable_hover_outlines(cfg.appearance.enable_hover_outlines);
+        win.set_enable_hover_gradients(cfg.appearance.enable_hover_gradients);
+        win.set_enable_tooltips(cfg.appearance.enable_tooltips);
         win.set_enable_theme_wallpapers(cfg.appearance.enable_theme_wallpapers);
         win.set_use_custom_mc_window_title(cfg.appearance.use_custom_mc_window_title);
         win.set_use_instance_icon_as_window_icon(cfg.appearance.use_instance_icon_as_window_icon);
@@ -9903,6 +9942,51 @@ fn populate_settings_window(win: &SettingsWindow, state: &Arc<Mutex<AppState>>) 
         win.set_use_zink(cfg.minecraft.tweaks.use_zink);
         win.set_legacy_online_fixes(cfg.minecraft.tweaks.legacy_online_fixes);
         win.set_local_skins(cfg.minecraft.tweaks.local_skins);
+        win.set_use_system_glfw(cfg.minecraft.tweaks.use_system_glfw);
+        win.set_system_glfw_path(SharedString::from(
+            cfg.minecraft
+                .tweaks
+                .system_glfw_path
+                .as_deref()
+                .unwrap_or(""),
+        ));
+        win.set_detected_glfw_path(SharedString::from(
+            crab_launcher::core::tweaks::native_libs::auto_detect_native_lib(
+                crab_launcher::core::tweaks::native_libs::NativeLibKind::Glfw,
+            )
+            .map(|p| p.to_string_lossy().into_owned())
+            .unwrap_or_default(),
+        ));
+        win.set_use_system_openal(cfg.minecraft.tweaks.use_system_openal);
+        win.set_system_openal_path(SharedString::from(
+            cfg.minecraft
+                .tweaks
+                .system_openal_path
+                .as_deref()
+                .unwrap_or(""),
+        ));
+        win.set_detected_openal_path(SharedString::from(
+            crab_launcher::core::tweaks::native_libs::auto_detect_native_lib(
+                crab_launcher::core::tweaks::native_libs::NativeLibKind::OpenAl,
+            )
+            .map(|p| p.to_string_lossy().into_owned())
+            .unwrap_or_default(),
+        ));
+        win.set_use_system_sdl(cfg.minecraft.tweaks.use_system_sdl);
+        win.set_system_sdl_path(SharedString::from(
+            cfg.minecraft
+                .tweaks
+                .system_sdl_path
+                .as_deref()
+                .unwrap_or(""),
+        ));
+        win.set_detected_sdl_path(SharedString::from(
+            crab_launcher::core::tweaks::native_libs::auto_detect_native_lib(
+                crab_launcher::core::tweaks::native_libs::NativeLibKind::Sdl,
+            )
+            .map(|p| p.to_string_lossy().into_owned())
+            .unwrap_or_default(),
+        ));
         win.set_tweaks_feedback(SharedString::new());
         apply_capabilities_to_settings(win, &guard.capabilities);
 
@@ -10615,6 +10699,59 @@ fn populate_edit_instance_window(
     win.set_use_discrete_gpu(effective.tweaks.use_discrete_gpu);
     win.set_use_zink(effective.tweaks.use_zink);
     win.set_local_skins(effective.tweaks.local_skins);
+    win.set_override_native_libraries(inst.overrides.override_native_libraries);
+    win.set_use_system_glfw(effective.tweaks.use_system_glfw);
+    win.set_system_glfw_path(SharedString::from(
+        effective.tweaks.system_glfw_path.as_deref().unwrap_or(""),
+    ));
+    win.set_detected_glfw_path(SharedString::from(
+        crab_launcher::core::tweaks::native_libs::auto_detect_native_lib(
+            crab_launcher::core::tweaks::native_libs::NativeLibKind::Glfw,
+        )
+        .map(|p| p.to_string_lossy().into_owned())
+        .unwrap_or_default(),
+    ));
+    win.set_use_system_openal(effective.tweaks.use_system_openal);
+    win.set_system_openal_path(SharedString::from(
+        effective.tweaks.system_openal_path.as_deref().unwrap_or(""),
+    ));
+    win.set_detected_openal_path(SharedString::from(
+        crab_launcher::core::tweaks::native_libs::auto_detect_native_lib(
+            crab_launcher::core::tweaks::native_libs::NativeLibKind::OpenAl,
+        )
+        .map(|p| p.to_string_lossy().into_owned())
+        .unwrap_or_default(),
+    ));
+    win.set_use_system_sdl(effective.tweaks.use_system_sdl);
+    win.set_system_sdl_path(SharedString::from(
+        effective.tweaks.system_sdl_path.as_deref().unwrap_or(""),
+    ));
+    win.set_detected_sdl_path(SharedString::from(
+        crab_launcher::core::tweaks::native_libs::auto_detect_native_lib(
+            crab_launcher::core::tweaks::native_libs::NativeLibKind::Sdl,
+        )
+        .map(|p| p.to_string_lossy().into_owned())
+        .unwrap_or_default(),
+    ));
+    let lwjgl3_supported = crab_launcher::core::tweaks::native_libs::is_lwjgl3_minecraft_version(
+        &inst.minecraft_version,
+    );
+    let sdl_supported = {
+        let meta_path = svc.paths.version_metadata_file(&inst.minecraft_version);
+        std::fs::read_to_string(&meta_path)
+            .ok()
+            .and_then(|s| serde_json::from_str::<VersionMetadata>(&s).ok())
+            .map(|vm| {
+                let (l3, sdl) =
+                    crab_launcher::core::tweaks::native_libs::detect_version_native_lib_support(
+                        &vm,
+                    );
+                l3 && sdl
+            })
+            .unwrap_or(false)
+    };
+    win.set_native_lwjgl3_supported(lwjgl3_supported);
+    win.set_native_sdl_supported(sdl_supported);
     win.set_override_legacy_tweaks(inst.overrides.override_legacy_tweaks);
     win.set_legacy_online_fixes(effective.tweaks.legacy_online_fixes);
     if let Ok(g) = svc.state.lock() {
@@ -11850,6 +11987,7 @@ fn populate_change_group_window(
         return false;
     }
 
+    let icons_dir = AppPaths::resolve().map(|p| p.icons_dir()).ok();
     let mut opts = Vec::new();
     if !win.get_manage_mode()
         && (query.is_empty() || "no group".contains(&query) || "ungrouped".contains(&query))
@@ -11857,13 +11995,19 @@ fn populate_change_group_window(
         opts.push(GroupOption {
             id: SharedString::new(),
             name: SharedString::from("No Group"),
+            icon: Image::default(),
+            has_icon: false,
         });
     }
     for g in &guard.groups {
         if query.is_empty() || g.name.to_lowercase().contains(&query) {
+            let (icon, has_icon) =
+                load_instance_icon_image(g.icon_key.as_deref(), icons_dir.as_deref());
             opts.push(GroupOption {
                 id: SharedString::from(&g.id),
                 name: SharedString::from(&g.name),
+                icon,
+                has_icon,
             });
         }
     }
@@ -12092,6 +12236,8 @@ fn apply_grid_appearance(win: &MainWindow, cfg: &LauncherConfig) {
     t.set_enable_blur_effects(cfg.appearance.enable_blur_effects);
     t.set_enable_glass_overlays(cfg.appearance.enable_glass_overlays);
     t.set_enable_hover_outlines(cfg.appearance.enable_hover_outlines);
+    t.set_enable_hover_gradients(cfg.appearance.enable_hover_gradients);
+    t.set_enable_tooltips(cfg.appearance.enable_tooltips);
     t.set_enable_theme_wallpapers(cfg.appearance.enable_theme_wallpapers);
     t.set_wallpaper_opacity((cfg.appearance.wallpaper_opacity.min(100) as f32) / 100.0);
 }
@@ -12124,33 +12270,6 @@ fn resolve_instance_icon_disk_path(icon_key: Option<&str>, paths: &AppPaths) -> 
         }
     }
     None
-}
-
-fn supports_quick_play_multiplayer(mc_version: &str) -> bool {
-    let clean = mc_version.trim();
-    let mut parts = clean.split('.');
-    let major = parts.next().and_then(|s| s.parse::<u32>().ok());
-    let minor = parts.next().and_then(|s| {
-        let digits: String = s.chars().take_while(|c| c.is_ascii_digit()).collect();
-        digits.parse::<u32>().ok()
-    });
-    match (major, minor) {
-        (Some(maj), Some(min)) => maj > 1 || (maj == 1 && min >= 20),
-        (Some(maj), None) => maj >= 2,
-        _ => false,
-    }
-}
-
-fn split_server_host_port(addr: &str) -> (String, u16) {
-    let trimmed = addr.trim();
-    if let Some((host, port_str)) = trimmed.rsplit_once(':') {
-        if let Ok(port) = port_str.parse::<u16>() {
-            if !host.is_empty() {
-                return (host.to_string(), port);
-            }
-        }
-    }
-    (trimmed.to_string(), 25565)
 }
 
 fn load_instance_icon_image(
@@ -17737,16 +17856,17 @@ fn wire_rename_change_version_and_settings_accounts(
         let broadcaster = theme_broadcaster.clone();
         let svc = svc.clone();
         settings_window.on_visual_effects_changed(
-            move |ui_anim, blur_fx, glass_ov, hover_out, wallpapers, opacity_text| {
+            move |ui_anim, blur_fx, glass_ov, hover_out, hover_grad, wallpapers, opacity_text| {
                 let opacity = opacity_text.trim().parse::<u32>().unwrap_or(100).min(100);
                 broadcaster.apply_visual_effects(
-                    ui_anim, blur_fx, glass_ov, hover_out, wallpapers, opacity,
+                    ui_anim, blur_fx, glass_ov, hover_out, hover_grad, wallpapers, opacity,
                 );
                 let cfg_opt = svc.state.lock().ok().map(|mut g| {
                     g.config.appearance.enable_ui_animations = ui_anim;
                     g.config.appearance.enable_blur_effects = blur_fx;
                     g.config.appearance.enable_glass_overlays = glass_ov;
                     g.config.appearance.enable_hover_outlines = hover_out;
+                    g.config.appearance.enable_hover_gradients = hover_grad;
                     g.config.appearance.enable_theme_wallpapers = wallpapers;
                     g.config.appearance.wallpaper_opacity = opacity;
                     g.config.clone()
@@ -17760,6 +17880,65 @@ fn wire_rename_change_version_and_settings_accounts(
                 }
             },
         );
+    }
+    {
+        let broadcaster = theme_broadcaster.clone();
+        let svc = svc.clone();
+        settings_window.on_tooltips_enabled_changed(move |enabled| {
+            broadcaster.apply_tooltips_enabled(enabled);
+            let cfg_opt = svc.state.lock().ok().map(|mut g| {
+                g.config.appearance.enable_tooltips = enabled;
+                g.config.clone()
+            });
+            if let Some(cfg) = cfg_opt {
+                let paths = svc.paths.clone();
+                let rt = svc.rt.clone();
+                rt.spawn(async move {
+                    let _ = save_config(&paths, &cfg).await;
+                });
+            }
+        });
+    }
+    {
+        let sw_weak = settings_window.as_weak();
+        let rt = svc.rt.clone();
+        settings_window.on_browse_native_lib(move |kind| {
+            let sw = sw_weak.clone();
+            let kind_str = kind.to_string();
+            rt.spawn_blocking(move || {
+                let (title, exts): (&str, &[&str]) = if cfg!(target_os = "windows") {
+                    match kind_str.as_str() {
+                        "glfw" => ("Select GLFW Library (glfw3.dll)", &["dll"]),
+                        "openal" => ("Select OpenAL Library (OpenAL32.dll)", &["dll"]),
+                        _ => ("Select SDL Library (SDL3.dll / SDL2.dll)", &["dll"]),
+                    }
+                } else {
+                    match kind_str.as_str() {
+                        "glfw" => ("Select GLFW Shared Library (libglfw.so)", &["so"]),
+                        "openal" => ("Select OpenAL Shared Library (libopenal.so)", &["so"]),
+                        _ => (
+                            "Select SDL Shared Library (libSDL3.so / libSDL2.so)",
+                            &["so"],
+                        ),
+                    }
+                };
+                if let Ok(Some(path)) =
+                    crab_launcher::platform::pick_open_file(title, "Shared Libraries", exts)
+                {
+                    let path_str = path.to_string_lossy().into_owned();
+                    let _ = slint::invoke_from_event_loop(move || {
+                        if let Some(w) = sw.upgrade() {
+                            match kind_str.as_str() {
+                                "glfw" => w.set_system_glfw_path(SharedString::from(path_str)),
+                                "openal" => w.set_system_openal_path(SharedString::from(path_str)),
+                                _ => w.set_system_sdl_path(SharedString::from(path_str)),
+                            }
+                            w.set_has_unsaved_changes(true);
+                        }
+                    });
+                }
+            });
+        });
     }
     {
         let svc = svc.clone();
@@ -18518,21 +18697,106 @@ fn wire_native_dialog_windows(
     {
         let cw = Rc::clone(copy_win);
         let main_weak = main_window.as_weak();
+        let svc_copy_open = svc.clone();
         main_window.on_request_copy_instance_dialog(move |id, name| {
             if cw.get_busy() {
                 return;
             }
+            let icons_dir = svc_copy_open.paths.icons_dir();
+            let (src_icon_key, src_group_id, groups_list) = match svc_copy_open.state.lock() {
+                Ok(g) => {
+                    let inst = g.instances.iter().find(|i| i.id == id.as_str());
+                    (
+                        inst.and_then(|i| i.icon_key.clone()),
+                        inst.and_then(|i| i.group_id.clone()),
+                        g.groups.clone(),
+                    )
+                }
+                Err(_) => (None, None, Vec::new()),
+            };
+            let (src_icon, has_src_icon) =
+                load_instance_icon_image(src_icon_key.as_deref(), Some(&icons_dir));
+            let mut group_opts = vec![DropdownOption {
+                id: SharedString::new(),
+                label: localization::message("Ungrouped"),
+                detail: SharedString::new(),
+                icon: Image::default(),
+                has_icon: false,
+                enabled: true,
+            }];
+            for gr in &groups_list {
+                let (g_icon, g_has_icon) =
+                    load_instance_icon_image(gr.icon_key.as_deref(), Some(&icons_dir));
+                group_opts.push(DropdownOption {
+                    id: SharedString::from(&gr.id),
+                    label: SharedString::from(&gr.name),
+                    detail: SharedString::new(),
+                    icon: g_icon,
+                    has_icon: g_has_icon,
+                    enabled: true,
+                });
+            }
+            let target_gid = src_group_id.as_deref().unwrap_or("");
+            let selected_grp = group_opts
+                .iter()
+                .find(|o| o.id.as_str() == target_gid)
+                .unwrap_or(&group_opts[0]);
+
             cw.set_source_instance_id(id);
+            cw.set_source_icon(src_icon);
+            cw.set_has_source_icon(has_src_icon);
             cw.set_new_name(localization::template("{0} Copy", &[&name]));
+            cw.set_selected_group_id(selected_grp.id.clone());
+            cw.set_selected_group_label(selected_grp.label.clone());
+            cw.set_selected_group_icon(selected_grp.icon.clone());
+            cw.set_has_selected_group_icon(selected_grp.has_icon);
+            cw.set_group_options(ModelRc::from(Rc::new(VecModel::from(group_opts))));
+            cw.set_keep_playtime(false);
             cw.set_copy_saves(true);
-            cw.set_copy_config(true);
-            cw.set_copy_resourcepacks(true);
+            cw.set_copy_game_options(true);
+            cw.set_copy_texture_packs(true);
             cw.set_copy_screenshots(false);
+            cw.set_copy_shader_packs(true);
+            cw.set_copy_servers(true);
+            cw.set_copy_mods(true);
             cw.set_error_message(SharedString::new());
             if let Some(p) = main_weak.upgrade() {
-                window_positioning::show_centered_over(cw.window(), p.window(), 400.0, 292.0);
+                window_positioning::show_centered_over(cw.window(), p.window(), 460.0, 360.0);
             }
             cw.invoke_focus_name();
+        });
+    }
+    {
+        let cw = copy_win.as_weak();
+        let svc_grp = svc.clone();
+        copy_win.on_group_selected(move |gid| {
+            if let Some(cw) = cw.upgrade() {
+                cw.set_selected_group_id(gid.clone());
+                let icons_dir = svc_grp.paths.icons_dir();
+                let (label, icon, has_icon) = if gid.is_empty() {
+                    (localization::message("Ungrouped"), Image::default(), false)
+                } else {
+                    svc_grp
+                        .state
+                        .lock()
+                        .ok()
+                        .and_then(|g| {
+                            g.groups.iter().find(|gr| gr.id == gid.as_str()).map(|gr| {
+                                let (ic, has_ic) = load_instance_icon_image(
+                                    gr.icon_key.as_deref(),
+                                    Some(&icons_dir),
+                                );
+                                (SharedString::from(&gr.name), ic, has_ic)
+                            })
+                        })
+                        .unwrap_or_else(|| {
+                            (localization::message("Ungrouped"), Image::default(), false)
+                        })
+                };
+                cw.set_selected_group_label(label);
+                cw.set_selected_group_icon(icon);
+                cw.set_has_selected_group_icon(has_icon);
+            }
         });
     }
     {
@@ -18546,15 +18810,68 @@ fn wire_native_dialog_windows(
     {
         let cw = copy_win.as_weak();
         let main_weak = main_window.as_weak();
-        copy_win.on_confirm_clicked(move |src_id, new_name, saves, cfg, rp, ss| {
-            if let (Some(cw), Some(main)) = (cw.upgrade(), main_weak.upgrade()) {
-                if cw.get_busy() {
-                    return;
-                }
-                cw.set_busy(true);
-                cw.set_error_message(SharedString::new());
-                main.invoke_copy_instance_confirmed(src_id, new_name, saves, cfg, rp, ss);
+        let svc_copy = svc.clone();
+        copy_win.on_confirm_copy(move || {
+            let Some(cw_win) = cw.upgrade() else {
+                return;
+            };
+            if cw_win.get_busy() {
+                return;
             }
+            let src_id = cw_win.get_source_instance_id().to_string();
+            let new_name = cw_win.get_new_name().trim().to_string();
+            if new_name.is_empty() {
+                cw_win.set_error_message(localization::message("Instance name cannot be empty."));
+                return;
+            }
+            let gid_raw = cw_win.get_selected_group_id().trim().to_string();
+            let group_id = (!gid_raw.is_empty()).then_some(gid_raw);
+            let opts = crab_launcher::services::instance_manager::CopyInstanceOptions {
+                keep_playtime: cw_win.get_keep_playtime(),
+                copy_saves: cw_win.get_copy_saves(),
+                copy_game_options: cw_win.get_copy_game_options(),
+                copy_texture_packs: cw_win.get_copy_texture_packs(),
+                copy_screenshots: cw_win.get_copy_screenshots(),
+                copy_shader_packs: cw_win.get_copy_shader_packs(),
+                copy_servers: cw_win.get_copy_servers(),
+                copy_mods: cw_win.get_copy_mods(),
+            };
+            cw_win.set_busy(true);
+            cw_win.set_error_message(SharedString::new());
+
+            let cw_weak = cw.clone();
+            let mw_weak = main_weak.clone();
+            let svc_c = svc_copy.clone();
+            svc_copy.rt.spawn(async move {
+                let res = svc_c
+                    .instance_manager
+                    .copy_instance_with_options(&src_id, &new_name, group_id, &opts)
+                    .await;
+                let _ = slint::invoke_from_event_loop(move || {
+                    if let Some(cw_u) = cw_weak.upgrade() {
+                        cw_u.set_busy(false);
+                        match res {
+                            Ok(created) => {
+                                let new_id = created.id.clone();
+                                if let Ok(mut g) = svc_c.state.lock() {
+                                    g.instances.push(created);
+                                }
+                                window_sizes::hide(cw_u.window());
+                                if let Some(main) = mw_weak.upgrade() {
+                                    refresh_main_ui(&main, &svc_c.state, Some(&new_id));
+                                    apply_main_status(
+                                        &main,
+                                        format!("Copied instance '{new_name}'."),
+                                    );
+                                }
+                            }
+                            Err(err) => {
+                                cw_u.set_error_message(SharedString::from(err.to_string()));
+                            }
+                        }
+                    }
+                });
+            });
         });
     }
 

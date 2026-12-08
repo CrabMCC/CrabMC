@@ -30,19 +30,57 @@ const ARCHIVE_LIMIT: u64 = 1024 * 1024 * 1024;
 const ICON_LIMIT: u64 = 4 * 1024 * 1024;
 const MODRINTH_API_BASE: &str = "https://api.modrinth.com/v2";
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ExportFormat {
     CrabZip,
     Modrinth,
+    CurseForge,
 }
 
 impl ExportFormat {
     pub fn extension(self) -> &'static str {
         match self {
-            Self::CrabZip => "zip",
+            Self::CrabZip | Self::CurseForge => "zip",
             Self::Modrinth => "mrpack",
         }
     }
+
+    pub fn id(self) -> &'static str {
+        match self {
+            Self::CrabZip => "crab",
+            Self::Modrinth => "modrinth",
+            Self::CurseForge => "curseforge",
+        }
+    }
+
+    pub fn from_id(raw: &str) -> Self {
+        match raw.trim() {
+            "modrinth" => Self::Modrinth,
+            "curseforge" => Self::CurseForge,
+            _ => Self::CrabZip,
+        }
+    }
+}
+
+/// Entry written to CurseForge `manifest.json` `"files"` array during export.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CurseForgeExportFile {
+    pub project_id: u64,
+    pub file_id: u64,
+    pub required: bool,
+}
+
+/// Result of resolving selected instance mods against local `ModIndex` and the CurseForge
+/// Fingerprint API before writing a CurseForge modpack ZIP.
+#[derive(Debug, Clone, Default)]
+pub struct CurseForgeExportResolution {
+    /// Relative paths (e.g. `"mods/jei.jar"`) matched to authentic CurseForge `(projectID, fileID)`.
+    /// These files are written into `manifest.json` `"files"` and omitted from `overrides/`.
+    pub matched_mods: HashMap<String, CurseForgeExportFile>,
+    /// Selected mod paths under `mods/` that could not be matched to CurseForge (local or other providers).
+    pub unidentified_mods: Vec<String>,
+    /// Matched CurseForge mod paths whose author disabled third-party distribution (`downloadUrl == null`).
+    pub restricted_mods: Vec<String>,
 }
 
 pub struct ExportFile {
@@ -94,11 +132,17 @@ pub fn export_files(game: &Path, format: ExportFormat) -> Result<Vec<ExportFile>
                         | "options.txt"
                 );
                 let redistributed = matches!(category, "mods" | "resourcepacks" | "shaderpacks");
+                let excluded_by_format = match format {
+                    ExportFormat::CrabZip => false,
+                    ExportFormat::Modrinth => redistributed,
+                    // For CurseForge, include `mods/` by default so recognized CurseForge mods
+                    // are automatically mapped into `manifest.json` `files[]`; keep resource/shader packs unchecked.
+                    ExportFormat::CurseForge => matches!(category, "resourcepacks" | "shaderpacks"),
+                };
                 files.push(ExportFile {
                     path: relative,
                     size: entry.metadata().map_err(error)?.len(),
-                    included: !(personal
-                        || redistributed && matches!(format, ExportFormat::Modrinth)),
+                    included: !(personal || excluded_by_format),
                 });
             }
         }
@@ -107,11 +151,143 @@ pub fn export_files(game: &Path, format: ExportFormat) -> Result<Vec<ExportFile>
     Ok(files)
 }
 
+/// Resolves selected `mods/` files for a CurseForge export using:
+/// 1. Local `ModIndex` (`.minecraft/mods/.crab-mods-index.json`) for mods installed from CurseForge.
+/// 2. Official CurseForge MurmurHash2 Fingerprint API (`POST /v1/fingerprints/432`) for remaining `.jar` files.
+///
+/// Never invents project or file IDs; unidentified and restricted mods are reported cleanly.
+pub async fn resolve_curseforge_export_mods(
+    client: &Client,
+    game: &Path,
+    selected: &[String],
+    cancellation: &tokio_util::sync::CancellationToken,
+) -> Result<CurseForgeExportResolution> {
+    let mut resolution = CurseForgeExportResolution::default();
+    let mods_dir = game.join("mods");
+    let index = ModIndex::load(&mods_dir);
+
+    let mut pending_fingerprints: Vec<(String, u32, bool)> = Vec::new();
+    for rel_path in selected {
+        if cancellation.is_cancelled() {
+            return Err(LauncherError::Cancelled);
+        }
+        let Some(file_name) = rel_path.strip_prefix("mods/") else {
+            continue;
+        };
+        // Ignore nested directories inside mods/ or non-jar files
+        if file_name.contains('/') {
+            continue;
+        }
+        let is_disabled = file_name.ends_with(".disabled");
+        let base_name = file_name.trim_end_matches(".disabled");
+        if !base_name.to_ascii_lowercase().ends_with(".jar") {
+            continue;
+        }
+
+        // Stage 1: Check local ModIndex for authentic CurseForge metadata
+        if let Some(rec) = index.find_by_file(file_name) {
+            if rec.provider == ModProvider::CurseForge {
+                if let (Ok(pid), Ok(fid)) =
+                    (rec.project_id.parse::<u64>(), rec.version_id.parse::<u64>())
+                {
+                    if pid > 0 && fid > 0 {
+                        resolution.matched_mods.insert(
+                            rel_path.clone(),
+                            CurseForgeExportFile {
+                                project_id: pid,
+                                file_id: fid,
+                                required: !is_disabled,
+                            },
+                        );
+                        continue;
+                    }
+                }
+            } else {
+                // Known non-CurseForge provider (e.g., Modrinth) — still allow fingerprint lookup
+                // in case the exact same JAR is published on CurseForge.
+            }
+        }
+
+        let full_path = game.join(safe_path(rel_path)?);
+        if full_path.is_file() {
+            if let Ok(bytes) = tokio::fs::read(&full_path).await {
+                let fp = crate::core::mods::curseforge::compute_curseforge_fingerprint(&bytes);
+                pending_fingerprints.push((rel_path.clone(), fp, !is_disabled));
+            } else {
+                resolution.unidentified_mods.push(rel_path.clone());
+            }
+        }
+    }
+
+    // Stage 2: Official CurseForge Fingerprint API lookup (in batches of 64)
+    if !pending_fingerprints.is_empty() && crate::core::mods::curseforge::is_configured() {
+        let mut all_matches = HashMap::new();
+        for batch in pending_fingerprints.chunks(64) {
+            if cancellation.is_cancelled() {
+                return Err(LauncherError::Cancelled);
+            }
+            let fps: Vec<u32> = batch.iter().map(|(_, fp, _)| *fp).collect();
+            if let Ok(found) =
+                crate::core::mods::curseforge::lookup_fingerprints(client, &fps).await
+            {
+                all_matches.extend(found);
+            }
+        }
+        for (rel_path, fp, required) in pending_fingerprints {
+            if let Some(m) = all_matches.get(&fp) {
+                resolution.matched_mods.insert(
+                    rel_path.clone(),
+                    CurseForgeExportFile {
+                        project_id: m.project_id,
+                        file_id: m.file_id,
+                        required,
+                    },
+                );
+                if !m.has_download_url || !m.is_available {
+                    resolution.restricted_mods.push(rel_path);
+                }
+            } else {
+                resolution.unidentified_mods.push(rel_path);
+            }
+        }
+    } else {
+        for (rel_path, _, _) in pending_fingerprints {
+            resolution.unidentified_mods.push(rel_path);
+        }
+    }
+
+    Ok(resolution)
+}
+
 pub fn export_instance(
     instance: &crate::core::instance::InstanceMetadata,
     game: &Path,
     format: ExportFormat,
     selected: &[String],
+    destination: &Path,
+    progress: impl FnMut(usize, Option<&str>),
+    cancellation: &tokio_util::sync::CancellationToken,
+) -> Result<()> {
+    let empty_cf = CurseForgeExportResolution::default();
+    export_instance_with_curseforge(
+        instance,
+        game,
+        format,
+        selected,
+        &empty_cf,
+        destination,
+        progress,
+        cancellation,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn export_instance_with_curseforge(
+    instance: &crate::core::instance::InstanceMetadata,
+    game: &Path,
+    format: ExportFormat,
+    selected: &[String],
+    cf_resolution: &CurseForgeExportResolution,
     destination: &Path,
     mut progress: impl FnMut(usize, Option<&str>),
     cancellation: &tokio_util::sync::CancellationToken,
@@ -180,6 +356,58 @@ pub fn export_instance(
                 "client-overrides/",
             )
         }
+        ExportFormat::CurseForge => {
+            let mut mod_loaders = Vec::new();
+            if let Some(loader) = loader {
+                let loader_prefix = match loader.kind {
+                    ModloaderKind::Forge => "forge",
+                    ModloaderKind::NeoForge => "neoforge",
+                    ModloaderKind::Fabric => "fabric",
+                    ModloaderKind::Quilt => "quilt",
+                    ModloaderKind::LiteLoader => {
+                        return Err(error(
+                            "LiteLoader is not supported by the CurseForge pack format.",
+                        ))
+                    }
+                };
+                mod_loaders.push(serde_json::json!({
+                    "id": format!("{loader_prefix}-{}", loader.version),
+                    "primary": true,
+                }));
+            }
+            let mut manifest_files: Vec<&CurseForgeExportFile> =
+                cf_resolution.matched_mods.values().collect();
+            manifest_files.sort_unstable_by_key(|f| (f.project_id, f.file_id));
+            let files_json: Vec<serde_json::Value> = manifest_files
+                .into_iter()
+                .map(|f| {
+                    serde_json::json!({
+                        "projectID": f.project_id,
+                        "fileID": f.file_id,
+                        "required": f.required,
+                    })
+                })
+                .collect();
+            (
+                vec![(
+                    "manifest.json",
+                    serde_json::to_vec_pretty(&serde_json::json!({
+                        "minecraft": {
+                            "version": instance.minecraft_version,
+                            "modLoaders": mod_loaders,
+                        },
+                        "manifestType": "minecraftModpack",
+                        "manifestVersion": 1,
+                        "name": instance.name,
+                        "version": "1.0.0",
+                        "author": "",
+                        "files": files_json,
+                        "overrides": "overrides",
+                    }))?,
+                )],
+                "overrides/",
+            )
+        }
     };
     let parent = destination
         .parent()
@@ -209,6 +437,12 @@ pub fn export_instance(
     let mut buffer = vec![0; 128 * 1024];
     for (index, path) in selected.iter().enumerate() {
         progress(index, Some(path));
+        // CurseForge-matched mods live in `manifest.json` `"files"` and must NOT be duplicated in `overrides/`.
+        if matches!(format, ExportFormat::CurseForge)
+            && cf_resolution.matched_mods.contains_key(path)
+        {
+            continue;
+        }
         let root = game
             .as_ref()
             .ok_or_else(|| error("The instance game folder is missing."))?;
@@ -2696,5 +2930,79 @@ mod tests {
                 && c.enabled
                 && c.local_file.as_deref() == Some("jarmods/custom-b1.7.3.jar")
         }));
+    }
+
+    #[test]
+    fn exports_curseforge_zip_with_official_manifest_and_overrides() {
+        let tmp = tempfile::tempdir().unwrap();
+        let game = tmp.path().join("instance/.minecraft");
+        std::fs::create_dir_all(game.join("mods")).unwrap();
+        std::fs::create_dir_all(game.join("config")).unwrap();
+        std::fs::write(game.join("mods/jei.jar"), b"fake-jei-jar").unwrap();
+        std::fs::write(game.join("mods/local-mod.jar"), b"fake-local-jar").unwrap();
+        std::fs::write(game.join("config/test.toml"), b"enabled = true\n").unwrap();
+
+        let mut instance = crate::core::instance::InstanceMetadata::new(
+            "CF Pack",
+            "1.20.1",
+            crate::core::version::VersionType::Release,
+            "cf-pack",
+        )
+        .unwrap();
+        instance.modloader_spec = Some(crate::core::components::model::ModloaderSpec {
+            kind: ModloaderKind::Forge,
+            version: "47.2.0".into(),
+        });
+
+        let mut cf_res = CurseForgeExportResolution::default();
+        cf_res.matched_mods.insert(
+            "mods/jei.jar".into(),
+            CurseForgeExportFile {
+                project_id: 238222,
+                file_id: 5101366,
+                required: true,
+            },
+        );
+        cf_res.unidentified_mods.push("mods/local-mod.jar".into());
+
+        let dest = tmp.path().join("cf-pack.zip");
+        let selected = vec![
+            "mods/jei.jar".to_string(),
+            "mods/local-mod.jar".to_string(),
+            "config/test.toml".to_string(),
+        ];
+        export_instance_with_curseforge(
+            &instance,
+            &game,
+            ExportFormat::CurseForge,
+            &selected,
+            &cf_res,
+            &dest,
+            |_, _| {},
+            &tokio_util::sync::CancellationToken::new(),
+        )
+        .unwrap();
+
+        let mut archive = ZipArchive::new(File::open(&dest).unwrap()).unwrap();
+        let mut manifest_raw = String::new();
+        archive
+            .by_name("manifest.json")
+            .unwrap()
+            .read_to_string(&mut manifest_raw)
+            .unwrap();
+        let manifest: serde_json::Value = serde_json::from_str(&manifest_raw).unwrap();
+        assert_eq!(manifest["manifestType"], "minecraftModpack");
+        assert_eq!(manifest["manifestVersion"], 1);
+        assert_eq!(manifest["minecraft"]["version"], "1.20.1");
+        assert_eq!(manifest["minecraft"]["modLoaders"][0]["id"], "forge-47.2.0");
+        assert_eq!(manifest["files"].as_array().unwrap().len(), 1);
+        assert_eq!(manifest["files"][0]["projectID"], 238222);
+        assert_eq!(manifest["files"][0]["fileID"], 5101366);
+        assert_eq!(manifest["overrides"], "overrides");
+        // CurseForge-matched mod must NOT be duplicated into overrides/
+        assert!(archive.by_name("overrides/mods/jei.jar").is_err());
+        // Config and explicitly selected local mod live in overrides/
+        assert!(archive.by_name("overrides/config/test.toml").is_ok());
+        assert!(archive.by_name("overrides/mods/local-mod.jar").is_ok());
     }
 }

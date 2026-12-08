@@ -186,7 +186,7 @@ pub(super) fn min_size_for_key(key: &str) -> Option<(f32, f32)> {
         "settings" => Some((740.0, 540.0)),
         "edit-instance" => Some((840.0, 560.0)),
         "create-instance" => Some((700.0, 620.0)),
-        "skin-manager" => Some((820.0, 540.0)),
+        "skin-manager" => Some((680.0, 440.0)),
         "console" => Some((680.0, 420.0)),
         "download-content" => Some((780.0, 540.0)),
         "install-java" => Some((640.0, 460.0)),
@@ -205,7 +205,7 @@ pub(super) fn min_size_for_key(key: &str) -> Option<(f32, f32)> {
         "microsoft-login" => Some((380.0, 420.0)),
         "about-launcher" => Some((380.0, 360.0)),
         "accounts" => Some((520.0, 360.0)),
-        "copy-instance" => Some((360.0, 288.0)),
+        "copy-instance" => Some((400.0, 320.0)),
         "add-offline-account" => Some((360.0, 214.0)),
         "remove-account" => Some((380.0, 214.0)),
         "server-dialog" => Some((350.0, 214.0)),
@@ -222,11 +222,24 @@ pub(super) fn min_size_for_key(key: &str) -> Option<(f32, f32)> {
     }
 }
 
+pub(super) fn max_size_for_key(key: &str) -> Option<(f32, f32)> {
+    match key {
+        "skin-manager" => Some((1440.0, 1000.0)),
+        "copy-instance" => Some((600.0, 520.0)),
+        _ => None,
+    }
+}
+
 fn clamp_to_min_size(key: &str, width: f32, height: f32) -> (f32, f32) {
-    match min_size_for_key(key) {
+    let (mut w, mut h) = match min_size_for_key(key) {
         Some((min_w, min_h)) => (width.max(min_w), height.max(min_h)),
         None => (width, height),
+    };
+    if let Some((max_w, max_h)) = max_size_for_key(key) {
+        w = w.min(max_w);
+        h = h.min(max_h);
     }
+    (w, h)
 }
 
 fn should_disable_maximize(key: &str) -> bool {
@@ -250,12 +263,19 @@ pub(super) fn apply_min_size(window: &slint::Window) {
         return;
     };
     let disable_max = should_disable_maximize(key);
+    let max_size = max_size_for_key(key);
     let clamped_target = window
         .with_winit_window(|native| {
             native.set_min_inner_size(Some(winit::dpi::LogicalSize::new(
                 f64::from(min_w),
                 f64::from(min_h),
             )));
+            if let Some((max_w, max_h)) = max_size {
+                native.set_max_inner_size(Some(winit::dpi::LogicalSize::new(
+                    f64::from(max_w),
+                    f64::from(max_h),
+                )));
+            }
             if disable_max {
                 native.set_enabled_buttons(
                     winit::window::WindowButtons::CLOSE | winit::window::WindowButtons::MINIMIZE,
@@ -405,7 +425,7 @@ mod tests {
         drop(session);
 
         let _session = Session::open(path);
-        assert_eq!(saved_size("skin-manager"), Some((820.0, 540.0)));
+        assert_eq!(saved_size("skin-manager"), Some((680.0, 440.0)));
         assert_eq!(saved_size("edit-instance"), Some((840.0, 560.0)));
     }
 }
