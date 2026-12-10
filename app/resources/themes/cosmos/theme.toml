@@ -1,0 +1,8 @@
+schema_version = 1
+
+[metadata]
+id = "cosmos"
+name = "Cosmos"
+version = "1.0.0"
+base = "amoled"
+effects = ["effects/stars.toml"]

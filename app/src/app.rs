@@ -82,7 +82,7 @@ use crab_launcher::core::resources::worlds::{
 use crab_launcher::core::themes::loader::{
     discover_and_load_themes, import_theme_zip, load_theme_by_id,
 };
-use crab_launcher::core::themes::model::{ResolvedTheme, RgbaColor};
+use crab_launcher::core::themes::model::{ResolvedTheme, RgbaColor, ThemeEffect};
 use crab_launcher::core::tweaks::model::{PerformanceTweaks, SystemCapabilities};
 use crab_launcher::core::tweaks::resolver::resolve_performance_tweaks;
 use crab_launcher::core::version::{MinecraftVersion, VersionType};
@@ -3230,7 +3230,20 @@ fn configure_main_window(
     svc: &Services,
     selected_id: Option<&str>,
 ) {
-    window_sizes::remember(main_window.window(), "main");
+    let weak = main_window.as_weak();
+    let focused = std::cell::Cell::new(false);
+    let occluded = std::cell::Cell::new(false);
+    window_sizes::remember_with_observer(main_window.window(), "main", move |window, event| {
+        use slint::winit_030::winit::event::WindowEvent;
+        match event {
+            WindowEvent::Focused(value) => focused.set(*value),
+            WindowEvent::Occluded(value) => occluded.set(*value),
+            _ => return,
+        }
+        if let Some(main) = weak.upgrade() {
+            main.set_ambient_active(window.is_visible() && focused.get() && !occluded.get());
+        }
+    });
     crab_launcher::services::http::update_active_proxy(
         &cfg.proxy,
         crab_launcher::core::proxy_credentials::get_proxy_password(),
@@ -8804,11 +8817,15 @@ fn start_launch_flow_internal(
                                 match launch_behavior {
                                     LaunchBehavior::KeepOpen => {}
                                     LaunchBehavior::Minimize => main.window().set_minimized(true),
-                                    LaunchBehavior::Hide => window_sizes::hide(main.window()),
+                                    LaunchBehavior::Hide => {
+                                        main.set_ambient_active(false);
+                                        window_sizes::hide(main.window());
+                                    }
                                     LaunchBehavior::Close => {
                                         if let Ok(mut state) = state.lock() {
                                             state.close_console_state = CloseConsoleState::GameRunning;
                                         }
+                                        main.set_ambient_active(false);
                                         window_sizes::hide(main.window());
                                     }
                                 }
@@ -10320,6 +10337,30 @@ fn to_slint_color(c: RgbaColor) -> slint::Color {
 }
 
 fn apply_theme_to_global(theme_global: &Theme, resolved: &ResolvedTheme) {
+    let stars: Vec<_> = resolved
+        .effects
+        .iter()
+        .map(|effect| match effect {
+            ThemeEffect::Stars(stars) => AmbientStars {
+                spacing: (100_000.0 / stars.density as f32).sqrt(),
+                color: to_slint_color(
+                    RgbaColor::parse_hex(&stars.color).unwrap_or(resolved.text_primary),
+                ),
+                min_size: stars.min_size as f32,
+                max_size: stars.max_size as f32,
+                min_opacity: stars.min_opacity as f32 / 100.0,
+                max_opacity: stars.max_opacity as f32 / 100.0,
+                min_period: stars.min_duration_ms.div_ceil(80) as i32,
+                max_period: stars.max_duration_ms.div_ceil(80) as i32,
+            },
+        })
+        .collect();
+    if stars.is_empty() {
+        theme_global.set_ambient_stars(ModelRc::default());
+    } else {
+        theme_global.set_ambient_stars(ModelRc::new(VecModel::from(stars)));
+    }
+
     let bg = resolved.bg_primary;
     let luma = 0.2126 * f32::from(bg.r) + 0.7152 * f32::from(bg.g) + 0.0722 * f32::from(bg.b);
     theme_global.set_is_light_theme(luma > 128.0);

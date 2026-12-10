@@ -33,6 +33,8 @@ pub struct ThemeMetadata {
     pub description: String,
     #[serde(default)]
     pub base: Option<String>,
+    #[serde(default)]
+    pub effects: Option<Vec<String>>,
 }
 
 fn default_version() -> String {
@@ -80,6 +82,25 @@ pub struct ThemeWallpaperConfig {
     pub blur: Option<u32>,
 }
 
+/// Supported declarative effects. Adding a type requires an explicit renderer.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case", deny_unknown_fields)]
+pub enum ThemeEffect {
+    Stars(StarField),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct StarField {
+    pub density: u32,
+    pub color: String,
+    pub min_size: u32,
+    pub max_size: u32,
+    pub min_opacity: u32,
+    pub max_opacity: u32,
+    pub min_duration_ms: u32,
+    pub max_duration_ms: u32,
+}
+
 /// Cor RGBA pronta para aplicar no Slint.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RgbaColor {
@@ -92,6 +113,9 @@ pub struct RgbaColor {
 impl RgbaColor {
     pub fn parse_hex(raw: &str) -> Option<Self> {
         let hex = raw.trim().strip_prefix('#')?;
+        if !hex.is_ascii() {
+            return None;
+        }
         match hex.len() {
             6 => Some(Self {
                 r: u8::from_str_radix(&hex[0..2], 16).ok()?,
@@ -120,6 +144,7 @@ pub struct ResolvedTheme {
     pub description: String,
     pub is_builtin: bool,
     pub source_dir: Option<PathBuf>,
+    pub effects: Vec<ThemeEffect>,
 
     pub bg_primary: RgbaColor,
     pub bg_secondary: RgbaColor,
@@ -154,6 +179,7 @@ impl Default for ResolvedTheme {
             description: "Classic minimalist dark theme with salmon-orange accents.".into(),
             is_builtin: true,
             source_dir: None,
+            effects: Vec::new(),
             bg_primary: RgbaColor::parse_hex("#1a1a1a").expect("valid"),
             bg_secondary: RgbaColor::parse_hex("#222222").expect("valid"),
             bg_interactive: RgbaColor::parse_hex("#2b2b2b").expect("valid"),

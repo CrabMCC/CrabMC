@@ -5,6 +5,7 @@ All notable changes to CrabMC are documented in this file.
 ## [Unreleased]
 
 ### Settings & Interface
+- Added Cosmos, a Crab Black variant with soft star twinkles, and declarative ambient effects for custom themes.
 - Fixed shared dropdown wheel selection to start from the selected option and coalesce precision scrolling without wrapping.
 - Added pinned Java 8, 17, 21, and 25 installations in Global Settings, with version checks, filtered detection, and automatic launch fallback.
 - Renamed AMOLED to Crab Black while retaining its theme ID and colors.

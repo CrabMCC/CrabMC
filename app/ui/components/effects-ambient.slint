@@ -1,0 +1,70 @@
+export struct AmbientStars {
+    spacing: float,
+    color: color,
+    min-size: float,
+    max-size: float,
+    min-opacity: float,
+    max-opacity: float,
+    min-period: int,
+    max-period: int,
+}
+
+component AmbientStarField inherits Rectangle {
+    in property <AmbientStars> effect;
+    in property <int> tick;
+    in property <int> seed;
+    private property <length> cell: max(1.0, root.effect.spacing) * 1px;
+
+    pure function sample(row: int, column: int, salt: int) -> float {
+        let key = mod(row * 937 + column * 563 + salt * 233 + root.seed * 431, 8191);
+        return mod(key * key * 13 + key * 211, 8191) / 8191.0;
+    }
+
+    for row in min(128, ceil(root.height / root.cell)): Rectangle {
+        width: root.width;
+        height: root.cell;
+        y: row * root.cell;
+
+        for column in min(128, ceil(root.width / root.cell)): Rectangle {
+            private property <float> size: root.effect.min-size
+                + (root.effect.max-size - root.effect.min-size) * root.sample(row, column, 3);
+            private property <int> period: max(1, round(root.effect.min-period
+                + (root.effect.max-period - root.effect.min-period) * root.sample(row, column, 4)));
+            private property <int> phase: floor(root.sample(row, column, 5) * self.period);
+            private property <float> peak: root.effect.min-opacity
+                + (root.effect.max-opacity - root.effect.min-opacity) * (0.4 + 0.6 * root.sample(row, column, 6));
+            private property <float> fade: (1.0 + Math.sin(mod(root.tick + self.phase, self.period)
+                / (self.period * 1.0) * 360deg - 90deg)) * 0.5;
+
+            x: round((column + 0.08 + 0.84 * root.sample(row, column, 1)) * root.effect.spacing) * 1px;
+            y: round((0.08 + 0.84 * root.sample(row, column, 2)) * root.effect.spacing) * 1px;
+            width: self.size * 1px;
+            height: self.width;
+            background: root.effect.color.transparentize(1.0 - (root.effect.min-opacity
+                + (self.peak - root.effect.min-opacity) * self.fade));
+        }
+    }
+}
+
+// A single clock feeds all ambient layers. Keeping it separate from geometry
+// means each frame changes only the paint of the existing particles.
+export component AmbientBackground inherits Rectangle {
+    in property <[AmbientStars]> star-fields;
+    in property <bool> animate;
+    private property <int> tick;
+    clip: true;
+
+    Timer {
+        interval: 80ms;
+        running: root.animate && root.star-fields.length > 0 && root.width > 0px && root.height > 0px;
+        triggered => { root.tick += 1; }
+    }
+
+    for effect[index] in root.star-fields: AmbientStarField {
+        width: root.width;
+        height: root.height;
+        effect: effect;
+        tick: root.tick;
+        seed: index;
+    }
+}

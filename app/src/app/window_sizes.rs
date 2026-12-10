@@ -105,7 +105,7 @@ fn write_sizes(path: &Path, sizes: &Sizes) -> std::io::Result<()> {
 }
 
 pub(super) fn remember(window: &slint::Window, key: &'static str) {
-    register(window, key, None);
+    register(window, key, None, |_, _| {});
 }
 
 pub(super) fn remember_with_escape(
@@ -113,7 +113,15 @@ pub(super) fn remember_with_escape(
     key: &'static str,
     escape: impl Fn(&slint::Window) -> bool + 'static,
 ) {
-    register(window, key, Some(Box::new(escape)));
+    register(window, key, Some(Box::new(escape)), |_, _| {});
+}
+
+pub(super) fn remember_with_observer(
+    window: &slint::Window,
+    key: &'static str,
+    observer: impl Fn(&slint::Window, &WindowEvent) + 'static,
+) {
+    register(window, key, None, observer);
 }
 
 pub(super) fn on_file_drop(window: &slint::Window, handler: impl Fn(FileDropEvent) + 'static) {
@@ -135,7 +143,12 @@ fn dispatch_file_drop(window: &slint::Window, event: FileDropEvent) {
     });
 }
 
-fn register(window: &slint::Window, key: &'static str, escape: Option<Escape>) {
+fn register(
+    window: &slint::Window,
+    key: &'static str,
+    escape: Option<Escape>,
+    observer: impl Fn(&slint::Window, &WindowEvent) + 'static,
+) {
     STORE.with(|store| {
         if let Some(store) = store.borrow_mut().as_mut() {
             store
@@ -147,6 +160,7 @@ fn register(window: &slint::Window, key: &'static str, escape: Option<Escape>) {
     apply_min_size(window);
 
     window.on_winit_window_event(move |window, event| {
+        observer(window, event);
         match event {
             WindowEvent::Focused(true) => apply_min_size(window),
             WindowEvent::Resized(size) if window.is_visible() => {

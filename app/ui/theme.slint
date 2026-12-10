@@ -1,3 +1,4 @@
+import { AmbientStars } from "components/effects-ambient.slint";
 // Sistema de design dinâmico do CrabMC (controlado pelo Theme Engine em Rust).
 import "../resources/fonts/geist/Geist.ttf";
 import "../resources/fonts/inter/Inter.ttf";
@@ -8,6 +9,7 @@ import "../resources/fonts/source-code-pro/SourceCodePro-Regular.ttf";
 import "../resources/themes/vice/fonts/pricedown.otf";
 
 export global Theme {
+    in property <[AmbientStars]> ambient-stars;
     // Tema especial Vice + variante claro/escuro + efeitos visuais + Icon Pack ativo
     in-out property <bool> is-light-theme: false;
     out property <image> logo-full: root.is-light-theme

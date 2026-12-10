@@ -1,3 +1,4 @@
+import { AmbientBackground } from "components/effects-ambient.slint";
 import { Theme } from "theme.slint";
 import { UnsavedSettingsWindow } from "views/settings/unsaved-settings-window.slint";
 import { Strings } from "strings.slint";
@@ -188,6 +189,7 @@ export component MainWindow inherits Window {
     min-height: 480px;
     background: Theme.bg-primary;
 
+    in property <bool> ambient-active;
     in property <[InstanceItem]> instances: [];
     in property <[GroupSectionItem]> group-sections: [];
     in property <bool> has-groups: false;
@@ -688,6 +690,13 @@ export component MainWindow inherits Window {
         }
     }
 
+    if Theme.ambient-stars.length > 0: AmbientBackground {
+        width: root.width;
+        height: root.height;
+        star-fields: Theme.ambient-stars;
+        animate: root.ambient-active && !root.minimized && Theme.enable-ui-animations;
+    }
+
     VerticalLayout {
         // Barra de status encaixada no topo (quando status-bar-position == "top")
         if root.show-status-bar && root.status-bar-position == "top": DockedSlot {
@@ -989,7 +998,7 @@ export component MainWindow inherits Window {
 
             Rectangle {
                 horizontal-stretch: 1;
-                background: Theme.is-vice-theme ? transparent : Theme.bg-primary;
+                background: Theme.is-vice-theme || Theme.ambient-stars.length > 0 ? transparent : Theme.bg-primary;
                 clip: true;
 
                 // Clique direito em área vazia da grade abre exclusivamente "Create Instance"

@@ -1,67 +1,99 @@
-use crate::core::themes::model::{ResolvedTheme, RgbaColor, ThemeManifest};
+use crate::core::themes::model::{ResolvedTheme, RgbaColor, ThemeEffect, ThemeManifest};
 use crate::error::{LauncherError, Result};
 use std::collections::{HashMap, HashSet};
 use std::path::{Component, Path, PathBuf};
 use tracing::warn;
 
-const BUILTIN_THEMES: &[(&str, &str)] = &[
-    (
-        "crab-light",
-        include_str!("../../../resources/themes/crab-light/theme.toml"),
-    ),
-    (
-        "crab-dark",
-        include_str!("../../../resources/themes/crab-dark/theme.toml"),
-    ),
-    (
-        "nord",
-        include_str!("../../../resources/themes/nord/theme.toml"),
-    ),
-    (
-        "legacy",
-        include_str!("../../../resources/themes/legacy/theme.toml"),
-    ),
-    (
-        "deep-dark",
-        include_str!("../../../resources/themes/deep-dark/theme.toml"),
-    ),
-    (
-        "amoled",
-        include_str!("../../../resources/themes/amoled/theme.toml"),
-    ),
-    (
-        "evergreen",
-        include_str!("../../../resources/themes/evergreen/theme.toml"),
-    ),
-    (
-        "warm-paper",
-        include_str!("../../../resources/themes/warm-paper/theme.toml"),
-    ),
-    (
-        "vice",
-        include_str!("../../../resources/themes/vice/theme.toml"),
-    ),
-    (
-        "graphite",
-        include_str!("../../../resources/themes/graphite/theme.toml"),
-    ),
-    (
-        "catppuccin-mocha",
-        include_str!("../../../resources/themes/catppuccin-mocha/theme.toml"),
-    ),
-    (
-        "tokyo-night",
-        include_str!("../../../resources/themes/tokyo-night/theme.toml"),
-    ),
-    (
-        "gruvbox",
-        include_str!("../../../resources/themes/gruvbox/theme.toml"),
-    ),
-    (
-        "obsidian",
-        include_str!("../../../resources/themes/obsidian/theme.toml"),
-    ),
+struct BuiltinTheme {
+    id: &'static str,
+    manifest: &'static str,
+    effects: &'static [(&'static str, &'static str)],
+}
+
+macro_rules! builtin_theme {
+    ($id:literal $(, $effect:literal)*) => {
+        BuiltinTheme {
+            id: $id,
+            manifest: include_str!(concat!("../../../resources/themes/", $id, "/theme.toml")),
+            effects: &[$(($effect, include_str!(concat!("../../../resources/themes/", $id, "/", $effect)))),*],
+        }
+    };
+}
+
+// The catalog order is also the presentation order for built-in themes.
+const BUILTIN_THEMES: &[BuiltinTheme] = &[
+    builtin_theme!("crab-light"),
+    builtin_theme!("crab-dark"),
+    builtin_theme!("amoled"),
+    builtin_theme!("cosmos", "effects/stars.toml"),
+    builtin_theme!("evergreen"),
+    builtin_theme!("warm-paper"),
+    builtin_theme!("nord"),
+    builtin_theme!("legacy"),
+    builtin_theme!("deep-dark"),
+    builtin_theme!("vice"),
+    builtin_theme!("graphite"),
+    builtin_theme!("catppuccin-mocha"),
+    builtin_theme!("tokyo-night"),
+    builtin_theme!("gruvbox"),
+    builtin_theme!("obsidian"),
 ];
+
+fn safe_relative_path(path: &str) -> bool {
+    !path.is_empty()
+        && !path.contains(['\\', ':'])
+        && Path::new(path)
+            .components()
+            .all(|part| matches!(part, Component::Normal(_)))
+}
+
+fn read_effect(entry: &RawThemeEntry, path: &str) -> Option<ThemeEffect> {
+    use std::io::Read;
+
+    if !safe_relative_path(path) {
+        return None;
+    }
+    let mut text = String::new();
+    let source = if let Some(dir) = &entry.source_dir {
+        let dir = dir.canonicalize().ok()?;
+        let file = dir.join(path).canonicalize().ok()?;
+        if !file.starts_with(&dir) || !file.is_file() {
+            return None;
+        }
+        std::fs::File::open(file)
+            .ok()?
+            .take(8193)
+            .read_to_string(&mut text)
+            .ok()?;
+        if text.len() > 8192 {
+            return None;
+        }
+        &text
+    } else {
+        BUILTIN_THEMES
+            .iter()
+            .find(|theme| theme.id == entry.manifest.metadata.id)?
+            .effects
+            .iter()
+            .find(|(asset, _)| *asset == path)?
+            .1
+    };
+    let effect = toml::from_str(source).ok()?;
+    match &effect {
+        ThemeEffect::Stars(stars)
+            if (1..=24).contains(&stars.density)
+                && (1..=4).contains(&stars.min_size)
+                && (stars.min_size..=4).contains(&stars.max_size)
+                && (stars.min_opacity..=100).contains(&stars.max_opacity)
+                && (800..=30_000).contains(&stars.min_duration_ms)
+                && (stars.min_duration_ms..=30_000).contains(&stars.max_duration_ms)
+                && RgbaColor::parse_hex(&stars.color).is_some() =>
+        {
+            Some(effect)
+        }
+        _ => None,
+    }
+}
 
 struct RawThemeEntry {
     manifest: ThemeManifest,
@@ -72,8 +104,8 @@ struct RawThemeEntry {
 /// Carrega rapidamente apenas o tema ativo (e sua cadeia `base`, se houver),
 /// evitando fazer parse de todos os 14+ manifestos TOML durante a inicialização.
 pub fn load_theme_by_id(theme_id: &str, user_themes_dir: &Path) -> ResolvedTheme {
-    if let Some((_, toml_str)) = BUILTIN_THEMES.iter().find(|(id, _)| *id == theme_id)
-        && let Ok(manifest) = parse_and_validate_manifest(toml_str)
+    if let Some(theme) = BUILTIN_THEMES.iter().find(|theme| theme.id == theme_id)
+        && let Ok(manifest) = parse_and_validate_manifest(theme.manifest)
     {
         let mut raw_map = HashMap::new();
         let base_id = manifest.metadata.base.clone();
@@ -91,8 +123,8 @@ pub fn load_theme_by_id(theme_id: &str, user_themes_dir: &Path) -> ResolvedTheme
             if raw_map.contains_key(&next_base) {
                 break;
             }
-            if let Some((_, base_toml)) = BUILTIN_THEMES.iter().find(|(id, _)| *id == next_base)
-                && let Ok(base_manifest) = parse_and_validate_manifest(base_toml)
+            if let Some(theme) = BUILTIN_THEMES.iter().find(|theme| theme.id == next_base)
+                && let Ok(base_manifest) = parse_and_validate_manifest(theme.manifest)
             {
                 cursor = base_manifest.metadata.base.clone();
                 raw_map.insert(
@@ -126,8 +158,8 @@ pub fn discover_and_load_themes(user_themes_dir: &Path) -> Vec<ResolvedTheme> {
     let mut raw_map: HashMap<String, RawThemeEntry> = HashMap::new();
 
     // 1. Temas oficiais embutidos no binário
-    for (id, toml_str) in BUILTIN_THEMES {
-        match parse_and_validate_manifest(toml_str) {
+    for theme in BUILTIN_THEMES {
+        match parse_and_validate_manifest(theme.manifest) {
             Ok(manifest) => {
                 raw_map.insert(
                     manifest.metadata.id.clone(),
@@ -138,7 +170,7 @@ pub fn discover_and_load_themes(user_themes_dir: &Path) -> Vec<ResolvedTheme> {
                     },
                 );
             }
-            Err(err) => warn!("Failed to parse builtin theme '{id}': {err}"),
+            Err(err) => warn!(theme = theme.id, "Failed to parse builtin theme: {err}"),
         }
     }
 
@@ -203,27 +235,16 @@ pub fn discover_and_load_themes(user_themes_dir: &Path) -> Vec<ResolvedTheme> {
         }
     }
 
-    // Ordena: oficiais primeiro (na ordem padrão), depois personalizados por nome.
-    let order = [
-        "crab-light",
-        "crab-dark",
-        "amoled",
-        "evergreen",
-        "warm-paper",
-        "nord",
-        "legacy",
-        "deep-dark",
-        "vice",
-        "graphite",
-        "catppuccin-mocha",
-        "tokyo-night",
-        "gruvbox",
-        "obsidian",
-    ];
     resolved.sort_by(|a, b| {
-        let pos_a = order.iter().position(|&x| x == a.id).unwrap_or(99);
-        let pos_b = order.iter().position(|&x| x == b.id).unwrap_or(99);
-        pos_a.cmp(&pos_b).then_with(|| a.name.cmp(&b.name))
+        let position = |id: &str| {
+            BUILTIN_THEMES
+                .iter()
+                .position(|theme| theme.id == id)
+                .unwrap_or(BUILTIN_THEMES.len())
+        };
+        position(&a.id)
+            .cmp(&position(&b.id))
+            .then_with(|| a.name.cmp(&b.name))
     });
     resolved
 }
@@ -289,6 +310,24 @@ fn resolve_theme_recursive(
     base.description = entry.manifest.metadata.description.clone();
     base.is_builtin = entry.is_builtin;
     base.source_dir = entry.source_dir.clone();
+
+    if let Some(paths) = &entry.manifest.metadata.effects {
+        base.effects = paths
+            .iter()
+            .take(4)
+            .filter_map(|path| {
+                let effect = read_effect(entry, path);
+                if effect.is_none() {
+                    warn!(
+                        theme = id,
+                        effect = path,
+                        "Ignoring missing or invalid theme effect"
+                    );
+                }
+                effect
+            })
+            .collect();
+    }
 
     let c = &entry.manifest.colors;
     apply_color(&mut base.bg_primary, c.background.as_deref());
@@ -378,16 +417,14 @@ pub fn import_theme_zip(
             .by_index(i)
             .map_err(|e| format!("ZIP read error: {e}"))?;
         let name = entry.name().replace('\\', "/");
-        let rel = name.strip_prefix(&root_prefix).unwrap_or(&name);
+        let Some(rel) = name.strip_prefix(&root_prefix) else {
+            continue;
+        };
         if rel.is_empty() || rel.ends_with('/') {
             continue;
         }
         let rel_path = Path::new(rel);
-        if rel_path.is_absolute()
-            || rel_path
-                .components()
-                .any(|c| matches!(c, std::path::Component::ParentDir))
-        {
+        if !safe_relative_path(rel) {
             return Err(format!("Unsafe path inside theme ZIP: {rel}"));
         }
         let target = dest_dir.join(rel_path);

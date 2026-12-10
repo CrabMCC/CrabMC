@@ -1,0 +1,9 @@
+type = "stars"
+density = 11
+color = "#ffffff"
+min_size = 1
+max_size = 2
+min_opacity = 6
+max_opacity = 46
+min_duration_ms = 2700
+max_duration_ms = 6900
