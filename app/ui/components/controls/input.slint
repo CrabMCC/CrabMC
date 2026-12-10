@@ -1,0 +1,249 @@
+import { Theme } from "../../theme.slint";
+import { CrabButton } from "button.slint";
+import { TextInputContextMenu } from "../navigation/text-input-context-menu.slint";
+
+export component CrabTextInput inherits Rectangle {
+    in-out property <string> text;
+    in property <string> placeholder;
+    in property <bool> enabled: true;
+    in property <bool> read-only: false;
+    in property <image> leading-icon;
+    in property <bool> has-leading-icon: false;
+    in property <bool> clearable: false;
+    in property <string> clear-tooltip: @tr("Clear search");
+    in property <bool> clear-tooltip-above: false;
+    in property <bool> is-password: false;
+    out property <bool> input-focused: input.has-focus;
+
+    private property <string> undo-snapshot: "";
+    private property <bool> has-undo: false;
+    private property <string> redo-snapshot: "";
+    private property <bool> has-redo: false;
+    private property <string> last-known-text: "";
+    private property <length> ctx-x: 0px;
+    private property <length> ctx-y: 0px;
+
+    changed input-focused => {
+        if (root.input-focused && !root.has-undo && !root.has-redo) {
+            root.last-known-text = root.text;
+        }
+    }
+
+    callback edited(string);
+    callback accepted(string);
+    callback clear-clicked();
+
+    public function focus-input() {
+        input.focus();
+    }
+
+    public function focus-and-select-all() {
+        input.focus();
+        input.select-all();
+    }
+
+    height: Theme.control-height;
+    border-radius: Theme.radius-sm;
+    border-width: 1px;
+    background: !root.enabled || root.read-only ? Theme.bg-secondary : Theme.bg-primary;
+    border-color: !root.enabled
+        ? Theme.border-subtle
+        : input.has-focus
+            ? Theme.accent
+            : Theme.border;
+
+    HorizontalLayout {
+        padding-left: Theme.space-sm;
+        padding-right: root.clearable ? Theme.space-xs : Theme.space-sm;
+        spacing: root.clearable ? Theme.space-xs + 2px : Theme.space-sm;
+
+        if root.has-leading-icon: VerticalLayout {
+            alignment: center;
+
+            Image {
+                source: root.leading-icon;
+                width: 14px;
+                height: 14px;
+                colorize: Theme.text-secondary;
+            }
+        }
+
+        Rectangle {
+            horizontal-stretch: 1;
+            min-width: 0px;
+            clip: true;
+
+            if root.text == "" && root.placeholder != "": Text {
+                text: root.placeholder;
+                color: root.enabled ? Theme.text-secondary : Theme.text-disabled;
+                font-size: Theme.font-md;
+                vertical-alignment: center;
+                overflow: elide;
+                x: 0px;
+                height: parent.height;
+            }
+
+            TouchArea {
+                width: parent.width;
+                height: parent.height;
+                mouse-cursor: MouseCursor.text;
+                pointer-event(ev) => {
+                    if (ev.kind == PointerEventKind.down && ev.button == PointerEventButton.right) {
+                        if (!input.has-focus && root.enabled) {
+                            input.focus();
+                        }
+                        root.ctx-x = self.absolute-position.x - root.absolute-position.x + self.mouse-x + 2px;
+                        root.ctx-y = self.absolute-position.y - root.absolute-position.y + self.mouse-y + 2px;
+                        ctx-menu.show();
+                    }
+                }
+            }
+
+            FocusScope {
+                width: parent.width;
+                height: parent.height;
+                focus-on-click: false;
+                focus-on-tab-navigation: false;
+                key-pressed(ev) => {
+                    if (ev.text == Key.Escape && ctx-menu.is-open) {
+                        ctx-menu.close();
+                        return accept;
+                    }
+                    reject
+                }
+
+                input := TextInput {
+                    width: parent.width;
+                    height: parent.height;
+                    text <=> root.text;
+                    enabled: root.enabled;
+                    read-only: root.read-only;
+                    color: root.enabled ? Theme.text-primary : Theme.text-disabled;
+                    font-size: Theme.font-md;
+                    vertical-alignment: center;
+                    selection-background-color: Theme.accent;
+                    selection-foreground-color: Theme.text-on-accent;
+                    input-type: root.is-password ? InputType.password : InputType.text;
+                    single-line: true;
+
+                    edited => {
+                        if (self.text != root.last-known-text) {
+                            root.undo-snapshot = root.last-known-text;
+                            root.has-undo = true;
+                            root.has-redo = false;
+                            root.last-known-text = self.text;
+                        }
+                        root.edited(self.text);
+                    }
+
+                    accepted => {
+                        root.accepted(self.text);
+                    }
+                }
+            }
+        }
+
+        if root.clearable: Rectangle {
+            width: 22px;
+
+            if root.text != "": CrabButton {
+                width: parent.width;
+                height: min(22px, parent.height);
+                y: (parent.height - self.height) / 2;
+                icon: Theme.icon-x;
+                icon-size: 13px;
+                horizontal-padding: Theme.space-xs;
+                has-icon: true;
+                variant: "ghost";
+                enabled: root.enabled;
+                tooltip: root.clear-tooltip;
+                tooltip-above: root.clear-tooltip-above;
+                clicked => {
+                    input.focus();
+                    root.clear-clicked();
+                }
+            }
+        }
+    }
+
+    ctx-menu := TextInputContextMenu {
+        x: root.ctx-x;
+        y: root.ctx-y;
+        can-undo: root.enabled && !root.read-only && root.has-undo;
+        can-redo: root.enabled && !root.read-only && root.has-redo;
+        can-cut: root.enabled && !root.read-only && !root.is-password && root.text != "";
+        can-copy: !root.is-password && root.text != "";
+        can-paste: root.enabled && !root.read-only;
+        can-delete: root.enabled && !root.read-only && root.text != "";
+        can-select-all: root.text != "";
+
+        undo-clicked => {
+            if (root.has-undo && root.enabled && !root.read-only) {
+                let current = root.text;
+                root.redo-snapshot = current;
+                root.has-redo = true;
+                root.text = root.undo-snapshot;
+                root.last-known-text = root.text;
+                root.has-undo = false;
+                root.edited(root.text);
+            }
+        }
+        redo-clicked => {
+            if (root.has-redo && root.enabled && !root.read-only) {
+                let current = root.text;
+                root.undo-snapshot = current;
+                root.has-undo = true;
+                root.text = root.redo-snapshot;
+                root.last-known-text = root.text;
+                root.has-redo = false;
+                root.edited(root.text);
+            }
+        }
+        cut-clicked => {
+            if (root.enabled && !root.read-only && !root.is-password) {
+                let before = root.text;
+                input.cut();
+                if (root.text != before) {
+                    root.undo-snapshot = before;
+                    root.has-undo = true;
+                    root.has-redo = false;
+                    root.last-known-text = root.text;
+                    root.edited(root.text);
+                }
+            }
+        }
+        copy-clicked => {
+            if (!root.is-password) {
+                input.copy();
+            }
+        }
+        paste-clicked => {
+            if (root.enabled && !root.read-only) {
+                let before = root.text;
+                input.paste();
+                if (root.text != before) {
+                    root.undo-snapshot = before;
+                    root.has-undo = true;
+                    root.has-redo = false;
+                    root.last-known-text = root.text;
+                    root.edited(root.text);
+                }
+            }
+        }
+        delete-clicked => {
+            if (root.enabled && !root.read-only && root.text != "") {
+                let before = root.text;
+                root.undo-snapshot = before;
+                root.has-undo = true;
+                root.has-redo = false;
+                root.text = "";
+                root.last-known-text = "";
+                root.edited("");
+            }
+        }
+        select-all-clicked => {
+            input.focus();
+            input.select-all();
+        }
+    }
+}

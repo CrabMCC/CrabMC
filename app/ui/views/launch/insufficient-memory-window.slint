@@ -1,0 +1,186 @@
+import { Theme } from "../../theme.slint";
+import { CrabButton } from "../../components/controls/button.slint";
+import { DialogLayout, DialogContent, DialogFooter } from "../../components/layout/dialog-layout.slint";
+
+/// Janela independente de aviso de memória insuficiente antes do lançamento.
+export component InsufficientMemoryWindow inherits Window {
+    title: @tr("Insufficient Memory — CrabMC");
+    always-on-top: true;
+    icon: @image-url("../../../resources/branding/app-icons/logo-icon.svg");
+    default-font-family: Theme.font-family;
+    default-font-weight: Theme.font-weight;
+    forward-focus: key-scope;
+    preferred-width: 500px;
+    preferred-height: 290px;
+    min-width: 460px;
+    min-height: 265px;
+    background: Theme.bg-primary;
+
+    in-out property <string> instance-name: "";
+    in-out property <string> configured-memory-text: "";
+    in-out property <string> available-memory-text: "";
+
+    callback launch-anyway-clicked();
+    callback cancel-clicked();
+
+    key-scope := FocusScope {
+        width: parent.width;
+        height: parent.height;
+        key-pressed(ev) => {
+            if (ev.text == Key.Escape) {
+                root.cancel-clicked();
+                return accept;
+            }
+            reject
+        }
+
+        DialogLayout {
+            DialogContent {
+                content-padding: Theme.space-lg;
+                content-spacing: Theme.space-md;
+
+            HorizontalLayout {
+                spacing: Theme.space-sm;
+
+                VerticalLayout {
+                    alignment: center;
+                    Image {
+                        source: Theme.icon-info;
+                        width: 36px;
+                        height: 36px;
+                        colorize: Theme.warning-text;
+                    }
+                }
+
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    alignment: center;
+                    spacing: 2px;
+
+                    Text {
+                        text: @tr("Insufficient Memory");
+                        font-size: Theme.font-lg;
+                        font-weight: 600;
+                        color: Theme.text-primary;
+                        overflow: elide;
+                    }
+
+                    Text {
+                        text: @tr("The configured memory for '") + root.instance-name + @tr("' exceeds currently available system RAM.");
+                        font-size: Theme.font-xs;
+                        color: Theme.text-secondary;
+                        wrap: word-wrap;
+                    }
+                }
+            }
+
+            Rectangle {
+                vertical-stretch: 1;
+                border-radius: Theme.radius-sm;
+                background: Theme.bg-secondary;
+                border-width: 1px;
+                border-color: Theme.border;
+
+                VerticalLayout {
+                    padding: Theme.space-md;
+                    spacing: 8px;
+
+                    HorizontalLayout {
+                        spacing: Theme.space-md;
+                        Text {
+                            text: @tr("Configured Memory");
+                            width: 150px;
+                            font-size: Theme.font-xs;
+                            color: Theme.text-secondary;
+                            vertical-alignment: center;
+                        }
+                        Text {
+                            text: root.configured-memory-text;
+                            font-size: Theme.font-sm;
+                            font-weight: 600;
+                            color: Theme.error-text;
+                            horizontal-stretch: 1;
+                            overflow: elide;
+                            vertical-alignment: center;
+                        }
+                    }
+
+                    HorizontalLayout {
+                        spacing: Theme.space-md;
+                        Text {
+                            text: @tr("Available Memory");
+                            width: 150px;
+                            font-size: Theme.font-xs;
+                            color: Theme.text-secondary;
+                            vertical-alignment: center;
+                        }
+                        Text {
+                            text: root.available-memory-text;
+                            font-size: Theme.font-sm;
+                            font-weight: 600;
+                            color: Theme.accent;
+                            horizontal-stretch: 1;
+                            overflow: elide;
+                            vertical-alignment: center;
+                        }
+                    }
+
+                    Rectangle { height: 1px; background: Theme.border-subtle; }
+
+                    Rectangle {
+                        border-radius: Theme.radius-sm;
+                        background: Theme.warning-bg;
+                        border-width: 1px;
+                        border-color: Theme.warning-border;
+
+                        HorizontalLayout {
+                            padding: Theme.space-sm;
+                            spacing: 8px;
+
+                            VerticalLayout {
+                                alignment: center;
+                                Image {
+                                    source: Theme.icon-info;
+                                    width: 14px;
+                                    height: 14px;
+                                    colorize: Theme.warning-text;
+                                }
+                            }
+
+                            Text {
+                                text: @tr("Launching with more memory than currently available may cause freezes, crashes, or system instability.");
+                                font-size: Theme.font-xs;
+                                color: Theme.warning-text;
+                                horizontal-stretch: 1;
+                                wrap: word-wrap;
+                                vertical-alignment: center;
+                            }
+                        }
+                    }
+                }
+            }
+
+            }
+
+            DialogFooter {
+                CrabButton {
+                    text: @tr("Cancel");
+                    icon: Theme.icon-x;
+                    has-icon: true;
+                    variant: "ghost";
+                    clicked => { root.cancel-clicked(); }
+                }
+
+                Rectangle { horizontal-stretch: 1; }
+
+                CrabButton {
+                    text: @tr("Launch Anyway");
+                    icon: Theme.icon-rocket;
+                    has-icon: true;
+                    variant: "primary";
+                    clicked => { root.launch-anyway-clicked(); }
+                }
+            }
+        }
+    }
+}

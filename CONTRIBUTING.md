@@ -25,6 +25,28 @@ For release builds:
 cargo build --release
 ```
 
+### Faster Development Builds
+
+Use the release-based development profile for optimized builds with incremental
+compilation:
+
+```bash
+cargo run --profile fast-release
+```
+
+On native Linux GNU builds, opt in to Clang and Mold for a single Cargo command.
+For example, on x86-64:
+
+```bash
+CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_LINKER="$PWD/tools/clang-mold" \
+  cargo run --profile fast-release
+```
+
+The same override works with `cargo run` and `cargo run --release`. The wrapper
+uses `cc` if Clang or `ld.mold` is unavailable. Keep using plain Cargo commands
+for cross-compilation or builds that need a custom linker or SDK. Official
+builds use the `release` profile.
+
 ### Experimental Rendering Backends
 
 By default, CrabMC uses **`winit-software`** on both Linux and Windows (lowest RAM usage, zero GPU/VRAM overhead, fast startup, and full compatibility with `vendor/slint-winit`).

@@ -79,8 +79,8 @@ jobs:
       - name: Build and test Crab tweak agents
         shell: bash
         run: |
-          gradle -p tweaks/legacy-fix clean build
-          gradle -p tweaks/local-skins clean build
+          gradle -p app/patches/legacy-fix clean build
+          gradle -p app/patches/local-skins clean build
 
       - name: Run unit and integration tests
         shell: bash
@@ -110,8 +110,8 @@ jobs:
       - name: Validate desktop entry and AppStream metadata
         shell: bash
         run: |
-          desktop-file-validate packaging/linux/org.crablauncher.Crab.desktop
-          appstreamcli validate --no-net packaging/linux/org.crablauncher.Crab.metainfo.xml
+          desktop-file-validate package/linux/org.crablauncher.Crab.desktop
+          appstreamcli validate --no-net package/linux/org.crablauncher.Crab.metainfo.xml
 
       - name: Download appimagetool
         shell: bash
@@ -125,8 +125,8 @@ jobs:
         env:
           APPIMAGETOOL: ${{ runner.temp }}/appimagetool
         run: |
-          bash packaging/linux/package-appimage.sh "${{ steps.meta.outputs.version }}"
-          bash packaging/linux/package-tarball.sh "${{ steps.meta.outputs.version }}"
+          bash package/linux/package-appimage.sh "${{ steps.meta.outputs.version }}"
+          bash package/linux/package-tarball.sh "${{ steps.meta.outputs.version }}"
           ls -lh dist/
 
       - name: Validate Linux tarball and AppImage startup
@@ -275,9 +275,9 @@ jobs:
       - name: Build and test Crab tweak agents
         shell: pwsh
         run: |
-          gradle -p tweaks/legacy-fix clean build
+          gradle -p app/patches/legacy-fix clean build
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          gradle -p tweaks/local-skins clean build
+          gradle -p app/patches/local-skins clean build
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Run unit and integration tests
@@ -294,8 +294,8 @@ jobs:
         shell: pwsh
         run: |
           $ver = "${{ steps.meta.outputs.version }}"
-          .\packaging\windows\package-installer.ps1 -Version $ver
-          .\packaging\windows\package-portable.ps1 -Version $ver
+          .\package\windows\package-installer.ps1 -Version $ver
+          .\package\windows\package-portable.ps1 -Version $ver
           Get-ChildItem dist | Format-Table Name, Length
 
       - name: Validate portable ZIP and Inno Setup installer

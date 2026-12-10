@@ -1,0 +1,22 @@
+/// Full-color brand artwork displayed without cropping.
+export component BrandLogo inherits Image {
+    image-fit: contain;
+    image-rendering: smooth;
+}
+
+// Java logos have prefiltered sizes near their 17–20px display size.
+// This avoids sampling the original 128–500px artwork directly at icon scale.
+export global JavaProviderLogos {
+    public pure function for-provider(provider: string, high-density: bool) -> image {
+        if provider == "adoptium" {
+            return high-density ? @image-url("../../../resources/icons/java/adoptium-40.png") : @image-url("../../../resources/icons/java/adoptium-20.png");
+        }
+        if provider == "azul" {
+            return high-density ? @image-url("../../../resources/icons/java/azul-zulu-40.png") : @image-url("../../../resources/icons/java/azul-zulu-20.png");
+        }
+        if provider == "ibm" || provider == "semeru" {
+            return high-density ? @image-url("../../../resources/icons/java/ibm-semeru-40.png") : @image-url("../../../resources/icons/java/ibm-semeru-20.png");
+        }
+        return high-density ? @image-url("../../../resources/icons/java/mojang-40.png") : @image-url("../../../resources/icons/java/mojang-20.png");
+    }
+}

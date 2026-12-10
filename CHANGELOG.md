@@ -2,6 +2,30 @@
 
 All notable changes to CrabMC are documented in this file.
 
+## [Unreleased]
+
+### Settings & Interface
+- Fixed shared dropdown wheel selection to start from the selected option and coalesce precision scrolling without wrapping.
+- Added pinned Java 8, 17, 21, and 25 installations in Global Settings, with version checks, filtered detection, and automatic launch fallback.
+- Renamed AMOLED to Crab Black while retaining its theme ID and colors.
+- Added native Tabler, Phosphor Fill, and Fluent System equivalents for the Settings and Edit Instance navigation icons.
+- Renamed Tweaks to Patches, with Crab Legacy and Crab Wardrobe labels and updated Portuguese translations.
+- Reduced excess space below settings groups, enlarged the JVM argument editors, and updated navigation icons in Global Settings and Edit Instance.
+- Added prefiltered Java provider logos for standard and high-density displays and kept brand artwork proportionate in shared logo views.
+
+### Keyboard Navigation, Shortcuts, Focus & Avatar Fixes
+- **Enter & Insert Primary Actions**: Centralized `Enter` and `Insert` primary action handling in `DialogLayout` (`primary-action-enabled`, `auto-focus-keys`, `primary-action-triggered`) across **Global Settings**, **Edit Instance**, **Add Instance**, **Copy Instance**, **Change Group**, **Add Offline Account**, and **Select Icon** while respecting disabled states, key-repeat guards, multiline text inputs, dropdowns/context menus, and non-destructive safety.
+- **Standardized Main Window Shortcuts**: Added and standardized `Ctrl+N` (Add Instance), `Ctrl+Shift+N` (Create Group), `Ctrl+,` (Global Settings), `Ctrl+I` (Edit Instance), `Ctrl+D` (Copy Instance), `Ctrl+E` (Export Instance), `Ctrl+O` (Open Instance Folder), `Ctrl+Shift+G` (Change Group), `Ctrl+Shift+A` (Manage Accounts), `Ctrl+Shift+S` (Manage Skins), `Ctrl+1–9` (Select Account), `F1` (Help), `F2` (Rename Instance), `F5` (Refresh Instances), `Delete` (Delete Instance), and `Enter` (Launch Instance), with matching labels in tooltips and Context Menus.
+- **Instance Grid 2D Arrow-Key Navigation & Scroll Fix**: Added 2D directional navigation (`Left`/`Right`/`Up`/`Down`) respecting visual grid columns, grouped sections, collapsed groups, and automatic scroll-to-selection; removed mouse-wheel instance switching so scrolling over the Instance Grid only scrolls its viewport.
+- **Focus & Shortcut Reliability**: Added `MainWindow::focus-shortcuts()` and restored shortcut scope focus on startup, context menu dismissal, instance selection, and mouse-wheel account switching so shortcuts remain responsive regardless of selection method.
+- **Expanded Main Area Context Menu**: Updated the empty-space Context Menu with **Create Instance (`Ctrl+N`)**, **Create Group (`Ctrl+Shift+N`)**, **Refresh Instances (`F5`)**, divider, and **Settings (`Ctrl+,`)**.
+- **Definitive Account Avatar Rendering Fix**: Removed rounded corners (`border-radius: 0px`) and enforced strict 1:1 square `image-rendering: pixelated` rendering across all account avatar locations; upgraded backend head extraction (`extract_skin_head_avatar`) to dynamically scale for `64×64`, legacy `64×32`, and HD skins, skip opaque legacy hat layers, resize with `FilterType::Nearest` (`32×32`), and bump the avatar cache key (`v3`) to invalidate stale cached avatars.
+
+### Technology & Maintenance
+- **Faster Development Builds**: Added the incremental `fast-release` Cargo profile and opt-in Mold linking through Clang for native Linux GNU builds.
+- **Rust Edition 2024 Migration**: Migrated the workspace from Rust Edition 2021 to **Rust Edition 2024** (`resolver = "3"`, `rust-version = "1.95"`), audited and updated `unsafe extern "system"` blocks, `unsafe_op_in_unsafe_fn` scopes, and `std::env::remove_var` calls across Linux and Windows targets.
+- **Slint 1.19.1 Upgrade**: Upgraded `slint`, `slint-build`, and all 15 Slint workspace packages from `1.19.0` to **1.19.1**, and rebased the vendorized `vendor/slint-winit` patch cleanly onto upstream `i-slint-backend-winit 1.19.1` (incorporating upstream fix #15092 while preserving deferred Win32 window creation, idle window/GPU suspension, startup diagnostics, and `winit-software` as default renderer).
+
 ## [0.1.11] - 2026-12-08
 
 ### Bug Fixes

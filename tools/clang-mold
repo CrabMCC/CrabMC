@@ -1,0 +1,15 @@
+#!/bin/sh
+
+# rustc can pass its own -fuse-ld option. The last one selects Mold.
+if [ "$(uname -s)" = Linux ] &&
+    command -v clang >/dev/null 2>&1 &&
+    command -v ld.mold >/dev/null 2>&1; then
+    # Keep host libc ahead of foreign SDK search paths emitted by pkg-config.
+    host_libc=$(clang -print-file-name=libc.so)
+    if [ -f "$host_libc" ]; then
+        set -- "-L${host_libc%/*}" "$@"
+    fi
+    exec clang "$@" -fuse-ld=mold
+fi
+
+exec cc "$@"

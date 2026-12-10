@@ -1,0 +1,184 @@
+import { ListView } from "std-widgets.slint";
+import { Theme } from "../../theme.slint";
+import { CrabButton } from "../../components/controls/button.slint";
+import { CrabCheckbox } from "../../components/controls/checkbox.slint";
+import { DialogLayout, DialogContent, DialogFooter } from "../../components/layout/dialog-layout.slint";
+import { CrabPanelState } from "../../components/feedback/panel-state.slint";
+
+export struct UpdateCandidateItem {
+    id: string,
+    name: string,
+    installed-version: string,
+    available-version: string,
+    provider: string,
+    selected: bool,
+    icon: image,
+    has-icon: bool,
+}
+
+/// Janela independente de verificação e instalação de atualizações (Mods, Texture Packs, Shader Packs).
+export component CheckUpdatesWindow inherits Window {
+    title: @tr("Check for Updates — CrabMC");
+    icon: @image-url("../../../resources/branding/app-icons/logo-icon.svg");
+    default-font-family: Theme.font-family;
+    default-font-weight: Theme.font-weight;
+    preferred-width: 600px;
+    preferred-height: 440px;
+    min-width: 540px;
+    min-height: 380px;
+    background: Theme.bg-secondary;
+
+    in property <string> heading-title: @tr("Check for Updates");
+    in property <bool> is-checking: false;
+    in property <string> status-text: "";
+    in property <[UpdateCandidateItem]> updates: [];
+
+    callback toggle-item(string);
+    callback install-selected();
+    callback cancelled();
+
+    FocusScope {
+        width: parent.width;
+        height: parent.height;
+        key-pressed(ev) => {
+            if (ev.text == Key.Escape) {
+                root.cancelled();
+                return accept;
+            }
+            reject
+        }
+
+        DialogLayout {
+            heading: root.heading-title;
+            subtitle: root.is-checking
+                ? "Checking remote providers for compatible updates..."
+                : root.status-text;
+
+            DialogContent {
+                content-padding: Theme.space-lg;
+
+        Rectangle {
+            vertical-stretch: 1;
+            border-radius: Theme.radius-sm;
+            background: Theme.bg-primary;
+            border-width: 1px;
+            border-color: Theme.border;
+            clip: true;
+
+            if root.is-checking: CrabPanelState {
+                title: @tr("Checking for updates...");
+                loading: true;
+            }
+
+            if !root.is-checking && root.updates.length == 0: Text {
+                text: root.status-text != "" ? root.status-text : @tr("All tracked items are up to date.");
+                font-size: Theme.font-sm;
+                color: Theme.text-secondary;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+
+            if !root.is-checking && root.updates.length > 0: ListView {
+                for item in root.updates: Rectangle {
+                    height: 50px;
+
+                    HorizontalLayout {
+                        padding-left: Theme.space-md;
+                        padding-right: Theme.space-md;
+                        spacing: Theme.space-sm;
+
+                        VerticalLayout {
+                            width: 24px;
+                            alignment: center;
+                            CrabCheckbox {
+                                label: "";
+                                checked: item.selected;
+                                toggled => { root.toggle-item(item.id); }
+                            }
+                        }
+
+                        VerticalLayout {
+                            width: 32px;
+                            alignment: center;
+                            if item.has-icon: Image {
+                                source: item.icon;
+                                width: 28px;
+                                height: 28px;
+                                image-fit: cover;
+                            }
+                            if !item.has-icon: Image {
+                                source: item.provider == "Modrinth"
+                                    ? @image-url("../../../resources/icons/providers/modrinth.svg")
+                                    : item.provider == "CurseForge"
+                                        ? @image-url("../../../resources/icons/providers/curseforge.svg")
+                                        : Theme.icon-puzzle;
+                                width: 24px;
+                                height: 24px;
+                                image-fit: contain;
+                            }
+                        }
+
+                        VerticalLayout {
+                            horizontal-stretch: 1;
+                            alignment: center;
+                            spacing: 2px;
+
+                            Text {
+                                text: item.name;
+                                font-size: Theme.font-sm;
+                                font-weight: 600;
+                                color: Theme.text-primary;
+                                overflow: elide;
+                            }
+
+                            Text {
+                                text: item.installed-version + "  →  " + item.available-version;
+                                font-size: Theme.font-xs;
+                                color: Theme.accent;
+                                overflow: elide;
+                            }
+                        }
+
+                        Text {
+                            text: item.provider;
+                            font-size: Theme.font-xs;
+                            color: Theme.text-secondary;
+                            vertical-alignment: center;
+                        }
+                    }
+
+                    Rectangle {
+                        y: parent.height - 1px;
+                        height: 1px;
+                        width: parent.width;
+                        background: Theme.border-subtle;
+                    }
+                }
+            }
+        }
+
+            }
+
+            DialogFooter {
+                Rectangle { horizontal-stretch: 1; }
+
+                CrabButton {
+                    text: @tr("Close");
+                    icon: Theme.icon-x;
+                    has-icon: true;
+                    variant: "secondary";
+                    clicked => { root.cancelled(); }
+                }
+
+                CrabButton {
+                    text: @tr("Install Selected");
+                    icon: Theme.icon-download;
+                    has-icon: true;
+                    variant: "primary";
+                    enabled: !root.is-checking && root.updates.length > 0;
+                    clicked => { root.install-selected(); }
+                }
+            }
+        }
+    }
+}

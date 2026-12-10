@@ -1,0 +1,164 @@
+import { ListView } from "std-widgets.slint";
+import { Theme } from "../../theme.slint";
+import { CrabButton } from "../../components/controls/button.slint";
+import { DialogLayout, DialogContent, DialogFooter } from "../../components/layout/dialog-layout.slint";
+
+export struct LaunchSummaryRowItem {
+    label: string,
+    value: string,
+    source: string,
+}
+
+/// Janela compacta "View Launch Configuration" mostrando configurações efetivas e origem (Global vs Override).
+export component LaunchSummaryWindow inherits Window {
+    title: @tr("Launch Configuration — ") + root.instance-name;
+    icon: @image-url("../../../resources/branding/app-icons/logo-icon.svg");
+    default-font-family: Theme.font-family;
+    default-font-weight: Theme.font-weight;
+    preferred-width: 640px;
+    preferred-height: 490px;
+    min-width: 560px;
+    min-height: 420px;
+    background: Theme.bg-primary;
+
+    in property <string> instance-name: "";
+    in property <[LaunchSummaryRowItem]> rows: [];
+    in property <string> warnings-text: "";
+    in property <string> copy-feedback: "";
+
+    callback copy-clicked();
+    callback close-clicked();
+
+    DialogLayout {
+        heading: @tr("Effective Launch Configuration");
+        subtitle: @tr("Instance: ") + root.instance-name + @tr(" (sensitive credentials are never shown)");
+        show-header-divider: true;
+
+        // Tabela de configurações efetivas
+        DialogContent {
+            content-padding: Theme.space-md;
+            content-spacing: Theme.space-sm;
+
+            Rectangle {
+                vertical-stretch: 1;
+                border-radius: Theme.radius-sm;
+                background: Theme.bg-secondary;
+                border-width: 1px;
+                border-color: Theme.border;
+                clip: true;
+
+                VerticalLayout {
+                    Rectangle {
+                        height: 26px;
+                        background: Theme.bg-interactive;
+
+                        HorizontalLayout {
+                            padding-left: Theme.space-md;
+                            padding-right: Theme.space-md;
+                            spacing: Theme.space-sm;
+                            Text { text: @tr("Setting"); font-size: Theme.font-xs; font-weight: 600; color: Theme.text-secondary; width: 150px; vertical-alignment: center; }
+                            Text { text: @tr("Effective Value"); font-size: Theme.font-xs; font-weight: 600; color: Theme.text-secondary; horizontal-stretch: 1; vertical-alignment: center; }
+                            Text { text: @tr("Source"); font-size: Theme.font-xs; font-weight: 600; color: Theme.text-secondary; width: 116px; horizontal-alignment: right; vertical-alignment: center; }
+                        }
+                    }
+
+                    ListView {
+                        vertical-stretch: 1;
+
+                        for row in root.rows: Rectangle {
+                            min-height: 30px;
+                            background: transparent;
+
+                            HorizontalLayout {
+                                padding-left: Theme.space-md;
+                                padding-right: Theme.space-md;
+                                padding-top: 5px;
+                                padding-bottom: 5px;
+                                spacing: Theme.space-sm;
+
+                                Text {
+                                    text: row.label;
+                                    font-size: Theme.font-sm;
+                                    font-weight: 500;
+                                    color: Theme.text-secondary;
+                                    width: 150px;
+                                    vertical-alignment: center;
+                                }
+
+                                Text {
+                                    text: row.value;
+                                    font-size: Theme.font-sm;
+                                    color: Theme.text-primary;
+                                    horizontal-stretch: 1;
+                                    vertical-alignment: center;
+                                    wrap: word-wrap;
+                                }
+
+                                Text {
+                                    text: row.source;
+                                    font-size: Theme.font-xs;
+                                    font-weight: row.source == "Instance Override" ? 600 : 400;
+                                    color: row.source == "Instance Override" ? Theme.accent : Theme.text-secondary;
+                                    width: 116px;
+                                    horizontal-alignment: right;
+                                    vertical-alignment: center;
+                                }
+                            }
+
+                            Rectangle {
+                                y: parent.height - 1px;
+                                height: 1px;
+                                width: parent.width;
+                                background: Theme.border-subtle;
+                            }
+                        }
+                    }
+                }
+            }
+
+            if root.warnings-text != "": Rectangle {
+                border-radius: Theme.radius-sm;
+                background: Theme.warning-bg;
+                border-width: 1px;
+                border-color: Theme.warning-border;
+
+                VerticalLayout {
+                    padding: Theme.space-sm;
+                    Text {
+                        text: root.warnings-text;
+                        font-size: Theme.font-xs;
+                        color: Theme.warning-text;
+                        wrap: word-wrap;
+                    }
+                }
+            }
+        }
+
+        // Rodapé padronizado
+        DialogFooter {
+            Text {
+                text: root.copy-feedback;
+                font-size: Theme.font-xs;
+                color: Theme.success;
+                horizontal-stretch: 1;
+                vertical-alignment: center;
+            }
+
+            CrabButton {
+                text: @tr("Copy Launch Configuration");
+                icon: Theme.icon-copy;
+                has-icon: true;
+                variant: "secondary";
+                clicked => { root.copy-clicked(); }
+            }
+
+            CrabButton {
+                text: @tr("Close");
+                icon: Theme.icon-x;
+                has-icon: true;
+                variant: "primary";
+                clicked => { root.close-clicked(); }
+            }
+        }
+    }
+}

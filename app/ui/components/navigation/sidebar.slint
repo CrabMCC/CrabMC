@@ -1,0 +1,519 @@
+import { ScrollView } from "std-widgets.slint";
+import { Theme } from "../../theme.slint";
+import { Strings } from "../../strings.slint";
+import { CrabButton } from "../controls/button.slint";
+import { CrabSplitButton } from "../controls/split-button.slint";
+import { ChevronIcon } from "../icons/chevron.slint";
+
+/// Painel lateral compacto de ações da instância (referência: Prism Launcher).
+export component InstanceSidebar inherits Rectangle {
+    in property <bool> has-selection: false;
+    in property <string> instance-name;
+    in property <string> minecraft-version;
+    in property <string> modloader-display: "";
+    in property <string> playtime-display: "";
+    in property <string> last-played-display: "";
+    in property <image> custom-icon;
+    in property <bool> has-custom-icon: false;
+    in property <string> group-name: "Ungrouped";
+    in property <string> install-status-code: "not_installed";
+    in property <string> install-status-label: @tr("Not installed");
+    in property <string> install-error: "";
+    in property <bool> is-running: false;
+    in property <bool> hide-version-and-modloader: false;
+    in property <bool> is-renaming: false;
+    in-out property <string> rename-draft: "";
+    in property <length> window-width: 1100px;
+    in property <length> window-height: 700px;
+    in property <length> blur-offset-x: 0px;
+    in property <length> blur-offset-y: 0px;
+
+    callback launch-clicked();
+    callback launch-menu-toggled(length, length, length, length); // x, y, w, h
+    callback stop-clicked();
+    callback console-clicked();
+    callback install-clicked();
+    callback repair-clicked();
+    callback edit-clicked();
+    callback change-icon-clicked();
+    callback change-group-clicked();
+    callback open-folder-clicked();
+    callback copy-clicked();
+    callback export-clicked(string);
+    callback export-menu-requested(length, length, length);
+    callback delete-clicked();
+    callback start-rename-clicked();
+    callback rename-committed(string);
+    callback rename-cancelled();
+    callback copy-error-details(string);
+
+    private property <bool> is-installing: root.install-status-code == "installing";
+    private property <bool> needs-install: root.install-status-code == "not_installed"
+        || root.install-status-code == "incomplete"
+        || root.install-status-code == "failed";
+
+    width: Theme.sidebar-width;
+    background: Theme.bg-secondary;
+    clip: true;
+
+    // Blur real do wallpaper Vice alinhado às coordenadas da janela principal (desativado quando Disable Special Effects está ativo)
+    if Theme.is-vice-theme && Theme.enable-theme-wallpapers && Theme.enable-blur-effects && Theme.wallpaper-opacity > 0.0: Image {
+        x: -root.blur-offset-x;
+        y: -root.blur-offset-y;
+        width: root.window-width;
+        height: root.window-height;
+        source: @image-url("../../../resources/themes/vice/wallpaper-blurred.png");
+        image-fit: cover;
+        opacity: Theme.wallpaper-opacity;
+    }
+    if Theme.is-vice-theme && Theme.enable-theme-wallpapers && Theme.enable-glass-overlays && Theme.wallpaper-opacity > 0.0: Rectangle {
+        width: parent.width;
+        height: parent.height;
+        background: #30253888;
+        opacity: Theme.wallpaper-opacity;
+    }
+
+    Rectangle {
+        x: 0px;
+        y: 0px;
+        width: 1px;
+        height: parent.height;
+        background: Theme.border;
+    }
+
+    if !root.has-selection: VerticalLayout {
+        padding: Theme.space-lg;
+        spacing: Theme.space-xs;
+        alignment: center;
+
+        Text {
+            text: Strings.no-selection-title;
+            font-size: Theme.font-sm;
+            font-weight: 600;
+            color: Theme.text-secondary;
+            horizontal-alignment: center;
+            wrap: word-wrap;
+        }
+
+        Text {
+            text: Strings.no-selection-hint;
+            font-size: Theme.font-xs;
+            color: Theme.text-disabled;
+            horizontal-alignment: center;
+            wrap: word-wrap;
+        }
+    }
+
+    if root.has-selection: sidebar-scroll := ScrollView {
+        x: 1px;
+        y: 0px;
+        width: parent.width - 1px;
+        height: parent.height;
+        horizontal-scrollbar-policy: always-off;
+        vertical-scrollbar-policy: as-needed;
+        content-width: self.visible-width;
+        content-height: sidebar-content.preferred-height;
+
+        sidebar-content := VerticalLayout {
+            width: sidebar-scroll.visible-width;
+            padding: Theme.space-md;
+            spacing: Theme.space-sm;
+            alignment: start;
+
+        // Cabeçalho compacto: ícone + nome (editável inline) + versão opcional
+        VerticalLayout {
+            spacing: root.hide-version-and-modloader ? 10px : 4px;
+            padding-top: root.hide-version-and-modloader ? 4px : 0px;
+            padding-bottom: root.hide-version-and-modloader ? 4px : 0px;
+            alignment: start;
+
+            HorizontalLayout {
+                alignment: center;
+                Rectangle {
+                    width: 80px;
+                    height: 80px;
+                    border-radius: Theme.radius-sm;
+                    background: icon-touch.has-hover ? Theme.bg-interactive : transparent;
+                    icon-touch := TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => { root.change-icon-clicked(); }
+                    }
+                    if !root.has-custom-icon: Image {
+                        x: 4px;
+                        y: 4px;
+                        source: Theme.icon-cube;
+                        width: 72px;
+                        height: 72px;
+                        colorize: Theme.accent;
+                    }
+                    if root.has-custom-icon: Image {
+                        x: 4px;
+                        y: 4px;
+                        source: root.custom-icon;
+                        width: 72px;
+                        height: 72px;
+                        image-fit: contain;
+                    }
+                }
+            }
+
+            Rectangle {
+                height: root.is-renaming
+                    ? max(30px, sidebar-rename-input.preferred-height + 10px)
+                    : max(24px, sidebar-name-text.preferred-height + 4px);
+                border-radius: Theme.radius-sm;
+                background: root.is-renaming
+                    ? Theme.bg-primary
+                    : name-touch.has-hover ? Theme.bg-interactive : transparent;
+                border-width: root.is-renaming ? 1px : 0px;
+                border-color: Theme.accent;
+                clip: true;
+
+                name-touch := TouchArea {
+                    enabled: !root.is-renaming;
+                    mouse-cursor: pointer;
+                    clicked => { root.start-rename-clicked(); }
+                }
+
+                sidebar-name-text := Text {
+                    visible: !root.is-renaming;
+                    x: 4px;
+                    y: 2px;
+                    width: parent.width - 8px;
+                    text: root.instance-name;
+                    font-family: Theme.display-font-family;
+                    font-size: Theme.is-vice-theme ? 20px : Theme.font-lg;
+                    font-weight: 600;
+                    color: Theme.text-primary;
+                    horizontal-alignment: center;
+                    wrap: word-wrap;
+                }
+
+                sidebar-rename-input := TextInput {
+                    visible: root.is-renaming;
+                    enabled: root.is-renaming;
+                    changed visible => {
+                        if (self.visible) {
+                            self.focus();
+                            self.select-all();
+                        }
+                    }
+                    changed has-focus => {
+                        if (root.is-renaming && !self.has-focus) {
+                            root.rename-cancelled();
+                        }
+                    }
+                    x: 6px;
+                    y: 4px;
+                    width: parent.width - 12px;
+                    height: parent.height - 8px;
+                    text <=> root.rename-draft;
+                    font-family: Theme.font-family;
+                    font-size: Theme.font-md;
+                    font-weight: 600;
+                    color: Theme.text-primary;
+                    selection-background-color: Theme.accent;
+                    selection-foreground-color: Theme.text-on-accent;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                    single-line: false;
+                    wrap: word-wrap;
+                    key-pressed(ev) => {
+                        if (ev.text == Key.Return) {
+                            root.rename-committed(self.text);
+                            return accept;
+                        }
+                        if (ev.text == Key.Escape) {
+                            root.rename-cancelled();
+                            return accept;
+                        }
+                        reject
+                    }
+                }
+            }
+
+            if !root.hide-version-and-modloader: Text {
+                text: root.modloader-display != ""
+                    ? "MC " + root.minecraft-version + " • " + root.modloader-display
+                    : "Minecraft " + root.minecraft-version;
+                font-size: Theme.font-xs;
+                color: Theme.text-secondary;
+                horizontal-alignment: center;
+                wrap: word-wrap;
+            }
+
+            // Alerta compacto e unificado para status/avisos/erros da instância (sem botão Copy nem duplicação)
+            if root.install-error != "": Rectangle {
+                border-radius: Theme.radius-sm;
+                background: Theme.error-bg;
+                border-width: 1px;
+                border-color: Theme.error-border;
+
+                HorizontalLayout {
+                    padding-left: 8px;
+                    padding-right: 8px;
+                    padding-top: 6px;
+                    padding-bottom: 6px;
+                    spacing: 6px;
+                    alignment: start;
+
+                    VerticalLayout {
+                        alignment: start;
+                        padding-top: 1px;
+                        Image {
+                            source: Theme.icon-x;
+                            width: 13px;
+                            height: 13px;
+                            colorize: Theme.error-text;
+                        }
+                    }
+
+                    Text {
+                        text: root.install-error;
+                        font-family: Theme.font-family;
+                        font-size: Theme.font-xs;
+                        font-weight: 500;
+                        color: Theme.error-text;
+                        horizontal-stretch: 1;
+                        wrap: word-wrap;
+                    }
+                }
+            }
+
+            if root.install-error == "" && (root.is-running || root.install-status-code != "installed"): Rectangle {
+                private property <bool> is-warn: root.install-status-code == "incomplete" || root.install-status-code == "not_installed";
+                private property <bool> is-err: root.install-status-code == "failed";
+                border-radius: Theme.radius-sm;
+                background: is-err
+                    ? Theme.error-bg
+                    : is-warn
+                        ? Theme.warning-text.mix(Theme.bg-primary, 0.14)
+                        : Theme.accent-muted;
+                border-width: 1px;
+                border-color: is-err
+                    ? Theme.error-border
+                    : is-warn
+                        ? Theme.warning-text.mix(Theme.border, 0.45)
+                        : Theme.accent.mix(Theme.border, 0.45);
+
+                HorizontalLayout {
+                    padding-left: 8px;
+                    padding-right: 8px;
+                    padding-top: 5px;
+                    padding-bottom: 5px;
+                    spacing: 6px;
+                    alignment: start;
+
+                    VerticalLayout {
+                        alignment: center;
+                        Image {
+                            source: is-err ? Theme.icon-x : Theme.icon-info;
+                            width: 12px;
+                            height: 12px;
+                            colorize: is-err
+                                ? Theme.error-text
+                                : is-warn
+                                    ? Theme.warning-text
+                                    : Theme.accent;
+                        }
+                    }
+
+                    Text {
+                        text: root.is-running ? @tr("Running") : root.install-status-label;
+                        font-family: Theme.font-family;
+                        font-size: Theme.font-xs;
+                        font-weight: 500;
+                        color: is-err
+                            ? Theme.error-text
+                            : is-warn
+                                ? Theme.warning-text
+                                : Theme.accent;
+                        horizontal-stretch: 1;
+                        vertical-alignment: center;
+                        wrap: word-wrap;
+                    }
+                }
+            }
+        }
+
+        Rectangle {
+            height: 1px;
+            background: Theme.border;
+        }
+
+        // Ação principal (Launch split-button com chevron / Stop)
+        VerticalLayout {
+            spacing: 2px;
+
+            if !root.is-running: CrabSplitButton {
+                full-width: true;
+                align-left: true;
+                text: Strings.launch;
+                icon: Theme.icon-rocket;
+                enabled: !root.is-installing;
+                main-tooltip: @tr("Launch instance (Enter)");
+                dropdown-tooltip: @tr("Launch options (Offline / Demo)");
+                clicked => { root.launch-clicked(); }
+                dropdown-clicked(x, y, w, h) => { root.launch-menu-toggled(x, y, w, h); }
+            }
+
+            if root.is-running: CrabButton {
+                text: @tr("Stop Game");
+                icon: Theme.icon-square;
+                has-icon: true;
+                variant: "danger";
+                align-left: true;
+                tooltip: @tr("Stop running Minecraft process (Ctrl+K)");
+                tooltip-align: "end";
+                clicked => {
+                    root.stop-clicked();
+                }
+            }
+
+            if root.is-running: CrabButton {
+                text: @tr("View Console");
+                icon: Theme.icon-terminal;
+                has-icon: true;
+                variant: "ghost";
+                align-left: true;
+                tooltip: @tr("Open live Minecraft console output");
+                tooltip-align: "end";
+                clicked => {
+                    root.console-clicked();
+                }
+            }
+
+            if root.needs-install && !root.is-running: CrabButton {
+                text: root.install-status-code == "not_installed"
+                    ? Strings.install-instance
+                    : Strings.retry-install;
+                icon: Theme.icon-download;
+                has-icon: true;
+                variant: "ghost";
+                enabled: !root.is-installing;
+                align-left: true;
+                tooltip: @tr("Download and install game files");
+                tooltip-align: "end";
+                clicked => {
+                    root.install-clicked();
+                }
+            }
+        }
+
+        Rectangle {
+            height: 1px;
+            background: Theme.border;
+        }
+
+        // Ações de gerenciamento (botões planos compactos)
+        VerticalLayout {
+            spacing: 2px;
+
+            CrabButton {
+                text: Strings.edit-instance;
+                icon: Theme.icon-edit;
+                has-icon: true;
+                variant: "ghost";
+                align-left: true;
+                tooltip: @tr("Edit mods, worlds, and settings (Ctrl+I)");
+                tooltip-align: "end";
+                clicked => {
+                    root.edit-clicked();
+                }
+            }
+
+            CrabButton {
+                text: @tr("Change Group");
+                icon: Theme.icon-folder-plus;
+                has-icon: true;
+                variant: "ghost";
+                align-left: true;
+                tooltip: @tr("Move instance to another group (Ctrl+Shift+G)");
+                tooltip-align: "end";
+                clicked => {
+                    root.change-group-clicked();
+                }
+            }
+
+            CrabButton {
+                text: Strings.open-folder;
+                icon: Theme.icon-folder;
+                has-icon: true;
+                variant: "ghost";
+                align-left: true;
+                tooltip: @tr("Open instance folder in file manager (Ctrl+O)");
+                tooltip-align: "end";
+                clicked => {
+                    root.open-folder-clicked();
+                }
+            }
+
+            CrabButton {
+                text: @tr("Copy Instance");
+                icon: Theme.icon-copy;
+                has-icon: true;
+                variant: "ghost";
+                align-left: true;
+                tooltip: @tr("Duplicate this instance (Ctrl+D)");
+                tooltip-align: "end";
+                clicked => { root.copy-clicked(); }
+            }
+
+            CrabSplitButton {
+                variant: "ghost";
+                full-width: true;
+                align-left: true;
+                height: Theme.toolbar-button-height;
+                chevron-width: 32px;
+                text: @tr("Export");
+                icon: Theme.icon-download;
+                has-icon: true;
+                enabled: !root.is-running && !root.is-installing;
+                main-tooltip: @tr("Choose which files to export (Ctrl+E)");
+                dropdown-tooltip: @tr("Export formats");
+                clicked => { root.export-clicked("crab"); }
+                dropdown-clicked(x, y, w, h) => {
+                    root.export-menu-requested(x + w, y, h);
+                }
+            }
+
+            if root.install-status-code == "installed"
+                || root.install-status-code == "incomplete"
+                || root.install-status-code == "failed": CrabButton {
+                text: Strings.repair-instance;
+                icon: Theme.icon-wrench;
+                has-icon: true;
+                variant: "ghost";
+                enabled: !root.is-installing && !root.is-running;
+                align-left: true;
+                tooltip: @tr("Re-verify libraries and repair game files");
+                tooltip-align: "end";
+                clicked => {
+                    root.repair-clicked();
+                }
+            }
+        }
+
+        Rectangle {
+            height: 1px;
+            background: Theme.border;
+        }
+
+        // Ação destrutiva discreta (texto/ícone vermelho no hover, sem botão gigante isolado)
+        CrabButton {
+            text: Strings.delete-instance;
+            icon: Theme.icon-trash;
+            has-icon: true;
+            variant: "flat-danger";
+            enabled: !root.is-running;
+            align-left: true;
+            tooltip: @tr("Permanently delete this instance (Del)");
+            tooltip-align: "end";
+            tooltip-above: true;
+            clicked => {
+                root.delete-clicked();
+            }
+        }
+        }
+    }
+}

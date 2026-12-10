@@ -2,7 +2,6 @@
 /target/
 
 # Local tests and agent guidelines
-/launcher/tests/
 /TODO.md
 DESIGN.md
 

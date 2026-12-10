@@ -1,0 +1,168 @@
+import { Theme } from "../../theme.slint";
+
+/// Rodapé padronizado para todas as janelas e diálogos do CrabMC.
+/// Possui altura fixa (48px), separador superior de 1px e nunca faz parte da área rolável.
+export component DialogFooter inherits Rectangle {
+    in property <bool> show-separator: true;
+
+    height: 48px;
+    vertical-stretch: 0;
+    background: Theme.bg-secondary;
+
+    if root.show-separator: Rectangle {
+        x: 0px;
+        y: 0px;
+        height: 1px;
+        width: parent.width;
+        background: Theme.border;
+    }
+
+    HorizontalLayout {
+        padding-left: Theme.space-lg;
+        padding-right: Theme.space-lg;
+        padding-top: (48px - Theme.control-height) / 2;
+        padding-bottom: (48px - Theme.control-height) / 2;
+        spacing: Theme.space-sm;
+
+        @children
+    }
+}
+
+/// Área de conteúdo elástica de uma janela com DialogLayout.
+/// Ocupa todo o espaço disponível entre o cabeçalho (opcional) e o DialogFooter,
+/// encolhendo corretamente (`min-height: 0px`) sem jamais empurrar o rodapé para fora da janela.
+export component DialogContent inherits Rectangle {
+    in property <length> content-padding: 0px;
+    in property <length> content-spacing: Theme.space-md;
+
+    vertical-stretch: 1;
+    min-height: 0px;
+    clip: true;
+    background: transparent;
+
+    VerticalLayout {
+        width: parent.width;
+        height: parent.height;
+        padding: root.content-padding;
+        spacing: root.content-spacing;
+
+        @children
+    }
+}
+
+/// Estrutura padrão global para janelas e diálogos do CrabMC:
+///
+/// Window
+/// └── DialogLayout
+///     ├── Header (opcional via heading / subtitle / header-icon)
+///     ├── DialogContent (vertical-stretch: 1, min-height: 0px, clip: true)
+///     │   └── ScrollView (quando necessário)
+///     └── DialogFooter (separador 1px + altura fixa 48px, sempre visível)
+///         ├── Secondary Actions (esquerda)
+///         ├── Rectangle { horizontal-stretch: 1; }
+///         └── Primary Actions (direita)
+export component DialogLayout inherits Rectangle {
+    in property <string> heading: "";
+    in property <string> subtitle: "";
+    in property <image> header-icon;
+    in property <bool> has-header-icon: false;
+    in property <color> header-icon-color: Theme.accent;
+    in property <bool> show-header-divider: false;
+    in property <color> surface-background: Theme.bg-primary;
+    in property <bool> primary-action-enabled: false;
+    in property <bool> auto-focus-keys: false;
+    callback primary-action-triggered();
+
+    public function focus-keys() {
+        dialog-key-scope.focus();
+    }
+
+    init => {
+        if (root.auto-focus-keys) {
+            dialog-key-scope.focus();
+        }
+    }
+
+    width: 100%;
+    height: 100%;
+    background: root.surface-background;
+
+    dialog-key-scope := FocusScope {
+        width: 100%;
+        height: 100%;
+
+        key-pressed(ev) => {
+            if (!ev.repeat && !ev.modifiers.control && !ev.modifiers.alt && root.primary-action-enabled) {
+                if (ev.text == Key.Return || ev.text == Key.Insert) {
+                    root.primary-action-triggered();
+                    return accept;
+                }
+            }
+            return reject;
+        }
+
+        VerticalLayout {
+        width: parent.width;
+        height: parent.height;
+        spacing: 0px;
+
+        if root.heading != "" || root.subtitle != "": Rectangle {
+            vertical-stretch: 0;
+            background: transparent;
+
+            VerticalLayout {
+                padding-left: Theme.space-lg;
+                padding-right: Theme.space-lg;
+                padding-top: Theme.space-md;
+                padding-bottom: root.show-header-divider ? Theme.space-md : Theme.space-sm;
+                spacing: 0px;
+
+                HorizontalLayout {
+                    spacing: Theme.space-sm;
+
+                    if root.has-header-icon: VerticalLayout {
+                        alignment: center;
+                        Image {
+                            source: root.header-icon;
+                            width: 22px;
+                            height: 22px;
+                            colorize: root.header-icon-color;
+                        }
+                    }
+
+                    VerticalLayout {
+                        horizontal-stretch: 1;
+                        alignment: center;
+                        spacing: 2px;
+
+                        if root.heading != "": Text {
+                            text: root.heading;
+                            font-size: Theme.font-lg;
+                            font-weight: 600;
+                            color: Theme.text-primary;
+                            overflow: elide;
+                        }
+
+                        if root.subtitle != "": Text {
+                            text: root.subtitle;
+                            font-size: Theme.font-xs;
+                            color: Theme.text-secondary;
+                            wrap: word-wrap;
+                        }
+                    }
+                }
+            }
+
+            if root.show-header-divider: Rectangle {
+                x: 0px;
+                y: parent.height - 1px;
+                width: parent.width;
+                height: 1px;
+                background: Theme.border;
+            }
+        }
+
+        @children
+        }
+    }
+}

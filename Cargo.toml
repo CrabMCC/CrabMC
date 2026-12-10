@@ -1,11 +1,12 @@
 [workspace]
-resolver = "2"
-members = ["launcher"]
-default-members = ["launcher"]
+resolver = "3"
+members = ["app"]
+default-members = ["app"]
 
 [workspace.package]
 version = "0.1.11"
-edition = "2021"
+edition = "2024"
+rust-version = "1.95"
 license = "GPL-3.0-only"
 repository = "https://github.com/CrabMCC/CrabMC"
 
@@ -15,6 +16,14 @@ i-slint-backend-winit = { path = "vendor/slint-winit" }
 [profile.release]
 lto = "thin"
 strip = "symbols"
+
+[profile.fast-release]
+inherits = "release"
+opt-level = 2
+lto = false
+codegen-units = 256
+incremental = true
+debug = 0
 
 [profile.dev]
 opt-level = 1

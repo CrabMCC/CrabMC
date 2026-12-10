@@ -1,0 +1,23 @@
+import { Theme } from "../../theme.slint";
+
+/// Avatar 2D quadrado (1:1, sem arredondamento) e nítido (pixel-art) da cabeça de skin do Minecraft.
+export component AccountAvatar inherits Rectangle {
+    in property <image> avatar;
+    in property <bool> offline;
+    private property <bool> has-skin: root.avatar.width > 0;
+
+    horizontal-stretch: 0;
+    vertical-stretch: 0;
+    border-radius: 0px;
+    clip: true;
+    background: transparent;
+
+    Image {
+        width: parent.width;
+        height: parent.height;
+        source: root.has-skin ? root.avatar : root.offline ? Theme.offline-account-avatar : Theme.icon-user;
+        image-rendering: root.offline || root.has-skin ? pixelated : smooth;
+        image-fit: contain;
+        colorize: root.offline || root.has-skin ? transparent : Theme.icon-secondary;
+    }
+}

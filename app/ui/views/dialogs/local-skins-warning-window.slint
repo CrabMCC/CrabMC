@@ -1,0 +1,134 @@
+import { Theme } from "../../theme.slint";
+import { CrabButton } from "../../components/controls/button.slint";
+import { CrabCheckbox } from "../../components/controls/checkbox.slint";
+import { DialogLayout, DialogContent, DialogFooter } from "../../components/layout/dialog-layout.slint";
+
+/// Janela de aviso exibida antes de abrir o Skin Manager de uma conta offline
+/// quando o tweak experimental Crab Wardrobe está desativado.
+export component LocalSkinsWarningWindow inherits Window {
+    title: @tr("Crab Wardrobe — Experimental Feature");
+    always-on-top: true;
+    icon: @image-url("../../../resources/branding/app-icons/logo-icon.svg");
+    default-font-family: Theme.font-family;
+    default-font-weight: Theme.font-weight;
+    preferred-width: 480px;
+    preferred-height: 248px;
+    min-width: 430px;
+    min-height: 228px;
+    background: Theme.bg-primary;
+
+    in-out property <bool> enable-checked: false;
+
+    callback confirmed();
+    callback cancelled();
+
+    FocusScope {
+        width: parent.width;
+        height: parent.height;
+        key-pressed(ev) => {
+            if (ev.text == Key.Escape) {
+                root.cancelled();
+                return accept;
+            }
+            if (ev.text == Key.Return && root.enable-checked) {
+                root.confirmed();
+                return accept;
+            }
+            reject
+        }
+
+        DialogLayout {
+            heading: "";
+            show-header-divider: false;
+
+            DialogContent {
+                content-padding: Theme.space-lg;
+                content-spacing: Theme.space-md;
+
+                HorizontalLayout {
+                    spacing: Theme.space-lg;
+
+                    VerticalLayout {
+                        alignment: start;
+                        padding-top: 2px;
+                        Image {
+                            source: Theme.icon-flask-conical;
+                            width: 44px;
+                            height: 44px;
+                            colorize: Theme.warning-text;
+                        }
+                    }
+
+                    VerticalLayout {
+                        horizontal-stretch: 1;
+                        spacing: Theme.space-xs;
+
+                        Text {
+                            text: @tr("Crab Wardrobe allows offline accounts to use custom skins and capes.");
+                            font-size: Theme.font-sm;
+                            font-weight: 600;
+                            color: Theme.text-primary;
+                            wrap: word-wrap;
+                        }
+
+                        Text {
+                            text: @tr("This feature is experimental and may cause game crashes or compatibility issues with certain Minecraft versions, modloaders, and mods.");
+                            font-size: Theme.font-sm;
+                            color: Theme.text-secondary;
+                            wrap: word-wrap;
+                        }
+                    }
+                }
+
+                Rectangle {
+                    border-radius: Theme.radius-sm;
+                    background: Theme.bg-secondary;
+                    border-width: 1px;
+                    border-color: Theme.border;
+
+                    VerticalLayout {
+                        padding: Theme.space-sm;
+                        spacing: 4px;
+
+                        CrabCheckbox {
+                            label: @tr("Enable Crab Wardrobe (Experimental)");
+                            checked <=> root.enable-checked;
+                        }
+
+                        Text {
+                            text: @tr("You can disable it at any time in Minecraft → Patches.");
+                            font-size: Theme.font-xs;
+                            color: Theme.text-secondary;
+                            wrap: word-wrap;
+                        }
+                    }
+                }
+            }
+
+            DialogFooter {
+                Rectangle { horizontal-stretch: 1; }
+
+                CrabButton {
+                    text: @tr("Cancel");
+                    icon: Theme.icon-x;
+                    has-icon: true;
+                    variant: "secondary";
+                    clicked => { root.cancelled(); }
+                }
+
+                CrabButton {
+                    text: @tr("Continue");
+                    icon: Theme.icon-check;
+                    has-icon: true;
+                    variant: "primary";
+                    enabled: root.enable-checked;
+                    clicked => {
+                        if (root.enable-checked) {
+                            root.confirmed();
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

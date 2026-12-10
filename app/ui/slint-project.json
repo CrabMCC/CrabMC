@@ -1,0 +1,5 @@
+{
+  "main": "app.slint",
+  "edition": "1.18",
+  "experimental-features": ["closures"]
+}

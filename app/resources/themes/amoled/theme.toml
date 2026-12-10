@@ -1,0 +1,31 @@
+schema_version = 1
+
+[metadata]
+id = "amoled"
+name = "Crab Black"
+version = "1.1.0"
+base = "crab-dark"
+
+[colors]
+background = "#000000"
+surface = "#000000"
+surface_elevated = "#0a0a0a"
+border = "#242424"
+border_subtle = "#161616"
+accent = "#ffffff"
+accent_hover = "#e6e6e6"
+accent_pressed = "#cccccc"
+accent_muted = "#ffffff20"
+accent_foreground = "#000000"
+text_primary = "#ffffff"
+text_secondary = "#a3a3a3"
+text_disabled = "#525252"
+hover = "#141414"
+pressed = "#0d0d0d"
+danger = "#e5484d"
+success = "#3dd68c"
+warning = "#f0b429"
+console_bg = "#000000"
+
+[geometry]
+border_radius = 4
