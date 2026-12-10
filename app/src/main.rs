@@ -97,7 +97,7 @@ fn parse_cli_backend(args: &[String]) -> Option<String> {
 /// Prioridade:
 /// 1. `--backend <spec>` (ex.: `--backend qt`, `--backend winit-software`, `--backend winit-femtovg`)
 /// 2. `SLINT_BACKEND=<spec>`
-/// 3. Padrão: `winit-software`
+/// 3. Padrão: Qt, com Winit Software caso o backend Qt não tenha sido compilado.
 ///
 /// Quando um backend específico é solicitado explicitamente (como `qt`), a seleção é validada
 /// via `slint::BackendSelector::select()` e falha explicitamente se indisponível, evitando
@@ -134,7 +134,7 @@ fn select_backend(
 
         if backend_name == Some("qt") && !cfg!(feature = "backend-qt") {
             return Err(format!(
-                "requested={spec} (source={source}): this build was compiled without the optional `backend-qt` Cargo feature; rebuild with `--features backend-qt`"
+                "requested={spec} (source={source}): this build was compiled without the `backend-qt` Cargo feature; rebuild with `--features backend-qt`"
             ));
         }
 
@@ -151,7 +151,7 @@ fn select_backend(
                 if cfg!(feature = "backend-qt") {
                     " (Ensure Qt 6 development packages such as `qt6-qtbase-devel` / `qmake6` were installed when building CrabMC.)"
                 } else {
-                    " (This build was compiled without the optional `backend-qt` Cargo feature; rebuild with `--features backend-qt`.)"
+                    " (This build was compiled without the `backend-qt` Cargo feature; rebuild with `--features backend-qt`.)"
                 }
             } else {
                 ""
@@ -171,26 +171,34 @@ fn select_backend(
         return Ok(());
     }
 
-    match slint::BackendSelector::new()
+    if cfg!(feature = "backend-qt") {
+        match slint::BackendSelector::new()
+            .backend_name("qt".into())
+            .select()
+        {
+            Ok(()) => {
+                tracing::info!(
+                    "[startup] +{:>5}ms | step={:>4}ms | slint_backend (backend=qt, source=default, verified=true)",
+                    started_at.elapsed().as_millis(),
+                    t_sel.elapsed().as_millis()
+                );
+                return Ok(());
+            }
+            Err(err) => {
+                tracing::warn!("Qt backend unavailable, falling back to Winit Software: {err}")
+            }
+        }
+    }
+
+    slint::BackendSelector::new()
         .backend_name("winit".into())
         .renderer_name("software".into())
         .select()
-    {
-        Ok(()) => {
-            tracing::info!(
-                "[startup] +{:>5}ms | step={:>4}ms | slint_backend (backend=winit-software, source=default, verified=true)",
-                started_at.elapsed().as_millis(),
-                t_sel.elapsed().as_millis()
-            );
-        }
-        Err(err) => {
-            tracing::warn!(
-                "[startup] +{:>5}ms | step={:>4}ms | slint_backend fallback (requested=winit-software, error={})",
-                started_at.elapsed().as_millis(),
-                t_sel.elapsed().as_millis(),
-                err
-            );
-        }
-    }
+        .map_err(|err| format!("requested=winit-software (source=default): {err}"))?;
+    tracing::info!(
+        "[startup] +{:>5}ms | step={:>4}ms | slint_backend (backend=winit-software, source=default, verified=true)",
+        started_at.elapsed().as_millis(),
+        t_sel.elapsed().as_millis()
+    );
     Ok(())
 }

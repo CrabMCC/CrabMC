@@ -3230,18 +3230,38 @@ fn configure_main_window(
     svc: &Services,
     selected_id: Option<&str>,
 ) {
+    use slint::private_unstable_api::re_exports::{ChangeTracker, WindowInner};
+
+    thread_local! {
+        static AMBIENT_ACTIVATION: ChangeTracker = ChangeTracker::default();
+    }
+    let occluded = Rc::new(std::cell::Cell::new(false));
+    AMBIENT_ACTIVATION.with(|tracker| {
+        tracker.init(
+            (main_window.as_weak(), occluded.clone()),
+            |(weak, _)| {
+                weak.upgrade()
+                    .is_some_and(|main| WindowInner::from_pub(main.window()).active())
+            },
+            |(weak, occluded), active| {
+                if let Some(main) = weak.upgrade() {
+                    main.set_ambient_active(
+                        *active && main.window().is_visible() && !occluded.get(),
+                    );
+                }
+            },
+        );
+    });
     let weak = main_window.as_weak();
-    let focused = std::cell::Cell::new(false);
-    let occluded = std::cell::Cell::new(false);
     window_sizes::remember_with_observer(main_window.window(), "main", move |window, event| {
         use slint::winit_030::winit::event::WindowEvent;
-        match event {
-            WindowEvent::Focused(value) => focused.set(*value),
-            WindowEvent::Occluded(value) => occluded.set(*value),
-            _ => return,
-        }
-        if let Some(main) = weak.upgrade() {
-            main.set_ambient_active(window.is_visible() && focused.get() && !occluded.get());
+        if let WindowEvent::Occluded(value) = event {
+            occluded.set(*value);
+            if let Some(main) = weak.upgrade() {
+                main.set_ambient_active(
+                    !value && window.is_visible() && WindowInner::from_pub(window).active(),
+                );
+            }
         }
     });
     crab_launcher::services::http::update_active_proxy(

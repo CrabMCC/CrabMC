@@ -49,37 +49,31 @@ builds use the `release` profile.
 
 ### Experimental Rendering Backends
 
-By default, CrabMC uses **`winit-software`** on both Linux and Windows (lowest RAM usage, zero GPU/VRAM overhead, fast startup, and full compatibility with `vendor/slint-winit`).
+The default build enables Slint's Qt backend from `vendor/slint-qt`. On Fedora,
+install the Qt 6 development headers and C++ compiler with:
 
-Alternative backends are available for experimental testing via `--backend <name>` or `SLINT_BACKEND=<name>`:
+```bash
+sudo dnf install qt6-qtbase-devel gcc-c++
+cargo run --release
+```
 
-- **Winit + Software (official default):**
-  ```bash
-  ./target/release/crabmc
-  # or explicitly:
-  ./target/release/crabmc --backend winit-software
-  ```
-- **Winit + FemtoVG (experimental OpenGL renderer):**
-  ```bash
-  ./target/release/crabmc --backend winit-femtovg
-  # or:
-  SLINT_BACKEND=winit-femtovg ./target/release/crabmc
-  ```
-- **Qt 6 (`backend-qt`, optional & experimental):**
-  Disabled by default so standard and release builds have no Qt dependency. Requires Qt 6 development headers (`qt6-qtbase-devel` / `qmake6` on Fedora) and a C++ compiler at build time:
-  ```bash
-  cargo build --release --features backend-qt
-  ./target/release/crabmc --backend qt
-  # Force Wayland or X11 (XCB) on Linux:
-  QT_QPA_PLATFORM=wayland ./target/release/crabmc --backend qt
-  QT_QPA_PLATFORM=xcb ./target/release/crabmc --backend qt
-  ```
+Use `QMAKE=/usr/bin/qmake6` to select Qt 6 explicitly when multiple Qt
+installations are present. Qt-linked binaries require the matching Qt runtime
+libraries and platform plugin. Fedora provides Wayland support in `qt6-qtwayland`.
 
-**Current `backend-qt` experimental limitations:**
-- Higher memory and startup cost than `winit-software` (+46–55 MiB RSS and ~2× startup time due to `QApplication`/`Qt6Widgets`, still CPU-rendered via `QPainter` with 0 VRAM).
-- Native Window Ownership for secondary `Window`s and native OS modal dialogs are not exposed by Slint's current public API (`i-slint-backend-qt` only parents `PopupWindow` / `ToolTip` / `Menu` via `Qt::Popup`).
-- Winit-specific window hooks (resize persistence, Winit min-size/Escape handlers, and Windows DWM undecorated shadow/corners) are inactive under Qt.
-- `CrabContextMenu` is currently an in-window overlay (`Rectangle`) rather than a `PopupWindow`, while `CrabDropdown` and tooltips use `PopupWindow` (`Qt::Popup`).
+Backend selection prioritizes `--backend`, then `SLINT_BACKEND`, then Qt.
+When Qt was unavailable at build time, the launcher defaults to Winit Software.
+You can also build explicitly without Qt or switch at launch:
+
+```bash
+cargo run --release --no-default-features
+cargo run --release -- --backend winit-software
+SLINT_BACKEND=winit-femtovg cargo run --release
+QT_QPA_PLATFORM=xcb cargo run --release -- --backend qt
+```
+
+Winit-specific native hooks, such as Windows DWM styling and drag-and-drop
+handlers, are available when running with Winit.
 
 ## Development Guidelines
 

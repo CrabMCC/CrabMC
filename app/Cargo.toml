@@ -16,7 +16,7 @@ name = "crabmc"
 path = "src/main.rs"
 
 [features]
-default = []
+default = ["backend-qt"]
 backend-qt = ["slint/backend-qt"]
 
 [dependencies]

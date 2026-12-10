@@ -23,6 +23,7 @@ All notable changes to CrabMC are documented in this file.
 - **Definitive Account Avatar Rendering Fix**: Removed rounded corners (`border-radius: 0px`) and enforced strict 1:1 square `image-rendering: pixelated` rendering across all account avatar locations; upgraded backend head extraction (`extract_skin_head_avatar`) to dynamically scale for `64×64`, legacy `64×32`, and HD skins, skip opaque legacy hat layers, resize with `FilterType::Nearest` (`32×32`), and bump the avatar cache key (`v3`) to invalidate stale cached avatars.
 
 ### Technology & Maintenance
+- Enabled the vendored Slint 1.19.1 Qt backend by default when available, with Winit Software as an alternative.
 - **Faster Development Builds**: Added the incremental `fast-release` Cargo profile and opt-in Mold linking through Clang for native Linux GNU builds.
 - **Rust Edition 2024 Migration**: Migrated the workspace from Rust Edition 2021 to **Rust Edition 2024** (`resolver = "3"`, `rust-version = "1.95"`), audited and updated `unsafe extern "system"` blocks, `unsafe_op_in_unsafe_fn` scopes, and `std::env::remove_var` calls across Linux and Windows targets.
 - **Slint 1.19.1 Upgrade**: Upgraded `slint`, `slint-build`, and all 15 Slint workspace packages from `1.19.0` to **1.19.1**, and rebased the vendorized `vendor/slint-winit` patch cleanly onto upstream `i-slint-backend-winit 1.19.1` (incorporating upstream fix #15092 while preserving deferred Win32 window creation, idle window/GPU suspension, startup diagnostics, and `winit-software` as default renderer).

@@ -11,6 +11,7 @@ license = "GPL-3.0-only"
 repository = "https://github.com/CrabMCC/CrabMC"
 
 [patch.crates-io]
+i-slint-backend-qt = { path = "vendor/slint-qt" }
 i-slint-backend-winit = { path = "vendor/slint-winit" }
 
 [profile.release]
