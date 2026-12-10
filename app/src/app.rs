@@ -10357,6 +10357,7 @@ fn to_slint_color(c: RgbaColor) -> slint::Color {
 }
 
 fn apply_theme_to_global(theme_global: &Theme, resolved: &ResolvedTheme) {
+    theme_global.set_native_popups(crate::NATIVE_POPUPS.get().copied().unwrap_or(false));
     let stars: Vec<_> = resolved
         .effects
         .iter()

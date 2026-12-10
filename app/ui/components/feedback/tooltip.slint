@@ -2,7 +2,7 @@ import { Theme } from "../../theme.slint";
 
 /// Componente compartilhado de tooltip do CrabMC.
 /// - Exibe após o atraso de hover configurado sem reiniciar durante movimentos dentro do controle.
-/// - Fixa sua posição no instante em que aparece (não acompanha o cursor nem invade a área do botão).
+/// - Fixa sua posição ao abrir. O Qt usa o cursor e o Winit mantém a âncora do botão.
 /// - Oculta imediatamente quando o cursor sai, o botão é pressionado/desabilitado ou o texto é limpo.
 export component CrabTooltip {
     in property <string> text: "";
@@ -68,10 +68,10 @@ export component CrabTooltip {
     }
 
     tip-popup := PopupWindow {
-        // `no-auto-close` mantém o popup não-modal para não interceptar PointerMove do botão pai;
-        // o encerramento é controlado por `hovered`, `pressed`, `enabled`, `text` e `enable-tooltips`.
+        // The build marks this PopupWindow as Slint's passive ToolTip kind.
+        // Keep visibility and the fixed anchor under CrabTooltip's control.
         close-policy: no-auto-close;
-        // Posição fixa ancorada fora da área do botão (não depende da posição do cursor)
+        // Embedded fallback, or native placement when no pointer event was received.
         x: root.align == "end"
             ? root.anchor-x-offset + root.target-width - tip-box.preferred-width
             : root.align == "start"

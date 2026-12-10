@@ -33,7 +33,7 @@ use i_slint_core::lengths::{
     LogicalBorderRadius, LogicalLength, LogicalPoint, LogicalRect, LogicalSize, LogicalVector,
     PhysicalPx, ScaleFactor, logical_size_from_api,
 };
-use i_slint_core::platform::{PlatformError, WindowEvent};
+use i_slint_core::platform::{PlatformError, WindowEvent, WindowEventDispatchResult};
 use i_slint_core::string::ToSharedString;
 use i_slint_core::textlayout::sharedparley::{self, GlyphRenderer, fontique, parley};
 use i_slint_core::window::{
@@ -121,6 +121,64 @@ cpp! {{
     struct SlintWidget : QWidget {
         void *rust_window = nullptr;
         bool isMouseButtonDown = false;
+        QPoint popupOffset;
+        QPoint pointerPosition;
+        QPoint tooltipPointer;
+        bool hasPointerPosition = false;
+        bool tooltipAnchored = false;
+        bool popupClosureQueued = false;
+
+        void positionPopup() {
+            const auto *owner = parentWidget();
+            if (!owner)
+                return;
+            // QWidget uses Qt's logical desktop coordinates. On Wayland Qt
+            // converts this parent-relative placement to an xdg-positioner.
+            constexpr int tooltipGap = 12;
+            const QPoint anchor = owner->mapToGlobal(tooltipAnchored ? tooltipPointer : popupOffset);
+            QPoint placed = tooltipAnchored ? anchor + QPoint(tooltipGap, tooltipGap) : anchor;
+            if ((windowType() == Qt::Popup || windowType() == Qt::ToolTip)
+                && !QGuiApplication::platformName().startsWith("wayland")) {
+                auto *target = QGuiApplication::screenAt(anchor);
+                if (!target)
+                    target = owner->screen();
+                const auto bounds = target->availableGeometry();
+                const int maxX = qMax(bounds.left(), bounds.right() + 1 - width());
+                const int maxY = qMax(bounds.top(), bounds.bottom() + 1 - height());
+                if (tooltipAnchored) {
+                    if (placed.x() > maxX)
+                        placed.setX(anchor.x() - tooltipGap - width());
+                    if (placed.y() > maxY)
+                        placed.setY(anchor.y() - tooltipGap - height());
+                } else if (placed.y() > maxY && placed.y() - height() >= bounds.top()) {
+                    placed.ry() -= height();
+                }
+                placed.setX(qBound(bounds.left(), placed.x(), maxX));
+                placed.setY(qBound(bounds.top(), placed.y(), maxY));
+            }
+            move(placed);
+        }
+
+        void closeOwnedPopupsLater() {
+            if (parentWidget() || popupClosureQueued)
+                return;
+            popupClosureQueued = true;
+            QMetaObject::invokeMethod(this, [this] {
+                popupClosureQueued = false;
+                if (!rust_window)
+                    return;
+                rust!(Slint_closeOwnedPopups [rust_window: *const QtWindow as "void*"] {
+                    let owner = unsafe { QtWindow::from_widget(rust_window) };
+                    WindowInner::from_pub(&owner.window).close_all_popups();
+                });
+            }, Qt::QueuedConnection);
+        }
+
+        void moveEvent(QMoveEvent *event) override {
+            QWidget::moveEvent(event);
+            if (isVisible())
+                closeOwnedPopupsLater();
+        }
         QRect ime_position;
         QString ime_text;
         int ime_cursor = 0;
@@ -174,6 +232,9 @@ cpp! {{
         void resizeEvent(QResizeEvent *) override {
             if (!rust_window)
                 return;
+
+            if (isVisible())
+                closeOwnedPopupsLater();
 
             // On windows, the size in the event is not reliable during
             // fullscreen changes. Querying the widget itself seems to work
@@ -251,6 +312,8 @@ cpp! {{
             });
         }
         void mouseMoveEvent(QMouseEvent *event) override {
+            pointerPosition = event->pos();
+            hasPointerPosition = true;
             auto [pos, rust_window] = adjust_mouse_event_to_popup_parent(event);
             if (!rust_window)
                 return;
@@ -417,6 +480,8 @@ cpp! {{
             // state to match the actual window state.
             if (event->type() == QEvent::WindowStateChange)
             {
+                if (isMinimized())
+                    closeOwnedPopupsLater();
                 rust!(Slint_syncWindowState [rust_window: *const QtWindow as "void*"]{
                     let rust_window = unsafe { QtWindow::from_widget(rust_window) };
                     rust_window.window_state_event();
@@ -2543,7 +2608,24 @@ impl QtWindow {
         } else {
             WindowEvent::KeyPressed { text }
         };
-        self.window.dispatch_event(event);
+        if let Some(parent) = self.parent.upgrade() {
+            // Keep application shortcuts available while the native surface owns focus.
+            if matches!(self.window.dispatch_event_with_result(event.clone()),
+                Ok(WindowEventDispatchResult::Rejected))
+            {
+                let mut owner = Some(parent);
+                while let Some(window) = owner {
+                    if !matches!(window.window.dispatch_event_with_result(event.clone()),
+                        Ok(WindowEventDispatchResult::Rejected))
+                    {
+                        break;
+                    }
+                    owner = window.parent.upgrade();
+                }
+            }
+        } else {
+            self.window.dispatch_event(event);
+        }
 
         timer_event();
     }
@@ -2604,7 +2686,20 @@ impl WindowAdapter for QtWindow {
 
         if visible {
             let widget_ptr = self.widget_ptr();
-            cpp! {unsafe [widget_ptr as "QWidget*"] {
+            cpp! {unsafe [widget_ptr as "SlintWidget*"] {
+                if (auto *owner = widget_ptr->parentWidget()) {
+                    // Bind the native popup to its immediate owner, including a parent popup.
+                    widget_ptr->winId();
+                    if (auto *handle = widget_ptr->windowHandle()) {
+                        handle->setTransientParent(owner->window()->windowHandle());
+                    }
+                    auto *slintOwner = static_cast<SlintWidget *>(owner);
+                    widget_ptr->tooltipAnchored = widget_ptr->windowType() == Qt::ToolTip
+                        && slintOwner->hasPointerPosition;
+                    if (widget_ptr->tooltipAnchored)
+                        widget_ptr->tooltipPointer = slintOwner->pointerPosition;
+                    widget_ptr->positionPopup();
+                }
                 // Workaround QWidget::show() bounding the size hint to 2/3 of the screen.
                 if (widget_ptr->isWindow() && !widget_ptr->testAttribute(Qt::WA_Resized)) {
                     if (auto size = widget_ptr->sizeHint(); size.isValid()) {
@@ -2655,15 +2750,22 @@ impl WindowAdapter for QtWindow {
     }
 
     fn set_position(&self, position: i_slint_core::api::WindowPosition) {
+        use i_slint_core::api::WindowPosition;
         let physical_position = position.to_physical(self.window().scale_factor());
+        let logical_position = match position {
+            WindowPosition::Logical(position) => position,
+            WindowPosition::Physical(position) => position.to_logical(self.window().scale_factor()),
+        };
         let widget_ptr = self.widget_ptr();
-        let pos = qttypes::QPoint { x: physical_position.x as _, y: physical_position.y as _ };
-        cpp! {unsafe [widget_ptr as "QWidget*", pos as "QPoint"] {
-            const auto* parent = widget_ptr->parentWidget();
-            if (parent) {
-                widget_ptr->move(parent->mapToGlobal(QPoint(0,0)) + pos);
+        let pos = qttypes::QPoint { x: logical_position.x.round() as _, y: logical_position.y.round() as _ };
+        let physical_pos = qttypes::QPoint { x: physical_position.x, y: physical_position.y };
+        cpp! {unsafe [widget_ptr as "SlintWidget*", pos as "QPoint", physical_pos as "QPoint"] {
+            if (widget_ptr->parentWidget()) {
+                widget_ptr->popupOffset = pos;
+                if (widget_ptr->isVisible())
+                    widget_ptr->positionPopup();
             } else {
-                widget_ptr->move(pos);
+                widget_ptr->move(physical_pos);
             }
         }};
     }
@@ -2674,8 +2776,10 @@ impl WindowAdapter for QtWindow {
         let sz: qttypes::QSize = into_qsize(logical_size);
 
         // Qt uses logical units!
-        cpp! {unsafe [widget_ptr as "QWidget*", sz as "QSize"] {
+        cpp! {unsafe [widget_ptr as "SlintWidget*", sz as "QSize"] {
             widget_ptr->resize(sz);
+            if (widget_ptr->isVisible())
+                widget_ptr->positionPopup();
         }};
 
         self.resize_event(sz);
@@ -2768,7 +2872,7 @@ impl WindowAdapter for QtWindow {
                 widget_ptr->resize(size.expandedTo({1, 1}));
             }
 
-            widget_ptr->setWindowFlag(Qt::FramelessWindowHint, no_frame);
+            widget_ptr->setWindowFlag(Qt::FramelessWindowHint, no_frame || widget_ptr->windowType() == Qt::Popup || widget_ptr->windowType() == Qt::ToolTip);
             widget_ptr->setWindowFlag(Qt::WindowStaysOnTopHint, always_on_top);
 
                         {
@@ -2979,7 +3083,13 @@ impl WindowAdapterInternal for QtWindow {
             WindowKind::Menu => Qt_WindowType_Popup,
         };
         cpp! {unsafe [parent_ptr as "QWidget*", child_ptr as "QWidget*", window_kind as "Qt::WindowType"] {
-            child_ptr->setParent(parent_ptr, window_kind);
+            auto flags = window_kind | Qt::FramelessWindowHint;
+            if (window_kind == Qt::ToolTip) {
+                flags |= Qt::WindowDoesNotAcceptFocus | Qt::WindowTransparentForInput;
+                child_ptr->setAttribute(Qt::WA_ShowWithoutActivating);
+                child_ptr->setAttribute(Qt::WA_TransparentForMouseEvents);
+            }
+            child_ptr->setParent(parent_ptr, flags);
         }};
         Some(child_window as _)
     }

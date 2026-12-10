@@ -5,6 +5,8 @@ All notable changes to CrabMC are documented in this file.
 ## [Unreleased]
 
 ### Settings & Interface
+- Anchored native tooltips to the cursor and aligned the Accounts and Export menus with their triggers. Reduced context menu spacing.
+- Enabled native Qt surfaces for dropdowns and floating menus, with embedded menus on Winit.
 - Added Cosmos, a Crab Black variant with soft star twinkles, and declarative ambient effects for custom themes.
 - Fixed shared dropdown wheel selection to start from the selected option and coalesce precision scrolling without wrapping.
 - Added pinned Java 8, 17, 21, and 25 installations in Global Settings, with version checks, filtered detection, and automatic launch fallback.

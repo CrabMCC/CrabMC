@@ -1,3 +1,4 @@
+import { CrabPopupSurface } from "../navigation/popup-surface.slint";
 import { Theme } from "../../theme.slint";
 import { ChevronIcon } from "../icons/chevron.slint";
 import { CrabHoverOutline } from "hover-outline.slint";
@@ -69,15 +70,15 @@ export component CrabDropdown inherits Rectangle {
         root.absolute-position.y - 2px - Theme.space-sm
     );
     private property <bool> popup-above: root.open-upward
-        || (root.content-height > root.available-below && root.available-above > root.available-below);
+        || (!Theme.native-popups && root.content-height > root.available-below && root.available-above > root.available-below);
     private property <length> popup-height: min(
         268px,
         min(
             root.content-height,
-            max(Theme.menu-row-height + 2 * Theme.menu-padding, root.popup-above ? root.available-above : root.available-below)
+            Theme.native-popups ? root.content-height : max(Theme.menu-row-height + 2 * Theme.menu-padding, root.popup-above ? root.available-above : root.available-below)
         )
     );
-    private property <length> popup-width: min(max(0px, root.effective-window-width - 2 * Theme.space-sm), root.width);
+    private property <length> popup-width: Theme.native-popups ? root.width : min(max(0px, root.effective-window-width - 2 * Theme.space-sm), root.width);
     private property <bool> menu-revealed;
     private property <bool> menu-closing;
     private property <bool> dismiss-swallowing;
@@ -290,12 +291,14 @@ export component CrabDropdown inherits Rectangle {
     }
 
     // Popup sobreposto fora do fluxo de layout pai, com altura intrínseca ao conteúdo
-    popup := PopupWindow {
-        x: -root.absolute-position.x;
-        y: -root.absolute-position.y;
-        width: root.effective-window-width;
-        height: root.effective-window-height;
-        close-policy: no-auto-close;
+    popup := CrabPopupSurface {
+        anchor-y: root.popup-above ? -root.popup-height - 2px : root.height + 2px;
+        panel-width: root.popup-width;
+        panel-height: root.popup-height;
+        embedded-x: -root.absolute-position.x;
+        embedded-y: -root.absolute-position.y;
+        embedded-width: root.effective-window-width;
+        embedded-height: root.effective-window-height;
         forward-focus: popup-focus;
 
         popup-focus := FocusScope {
@@ -347,7 +350,7 @@ export component CrabDropdown inherits Rectangle {
         TouchArea {
             width: parent.width;
             height: parent.height;
-            enabled: !root.menu-closing || root.dismiss-swallowing;
+            enabled: !Theme.native-popups && (!root.menu-closing || root.dismiss-swallowing);
             pointer-event(ev) => {
                 if (ev.kind == PointerEventKind.down && !root.menu-closing) {
                     root.dismiss-swallowing = true;
@@ -364,8 +367,8 @@ export component CrabDropdown inherits Rectangle {
         Rectangle {
             private property <length> slide: root.menu-revealed ? 0px
                 : root.popup-above ? Theme.menu-motion-offset : -Theme.menu-motion-offset;
-            x: clamp(root.absolute-position.x, Theme.space-sm, max(Theme.space-sm, parent.width - self.width - Theme.space-sm));
-            y: clamp(root.absolute-position.y + (root.popup-above ? -self.height - 2px : root.height + 2px)
+            x: Theme.native-popups ? 0px : clamp(root.absolute-position.x, Theme.space-sm, max(Theme.space-sm, parent.width - self.width - Theme.space-sm));
+            y: Theme.native-popups ? self.slide : clamp(root.absolute-position.y + (root.popup-above ? -self.height - 2px : root.height + 2px)
                 + self.slide, Theme.space-sm, max(Theme.space-sm, parent.height - self.height - Theme.space-sm));
             width: root.popup-width;
             height: min(root.popup-height, parent.height);
@@ -404,6 +407,11 @@ export component CrabDropdown inherits Rectangle {
                                 : (opt-touch.has-hover || (root.keyboard-nav-active && idx == root.highlighted-index))
                                     ? Theme.bg-interactive-hover
                                     : transparent;
+
+                        CrabHoverGradient {
+                            active: opt.enabled && opt-touch.has-hover && !opt-touch.pressed;
+                            radius: parent.border-radius;
+                        }
 
                         CrabHoverOutline {
                             active: opt.enabled && (opt-touch.has-hover || (root.keyboard-nav-active && idx == root.highlighted-index));

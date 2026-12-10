@@ -8,6 +8,8 @@ mod startup_diagnostics;
 
 use tracing::error;
 
+pub(crate) static NATIVE_POPUPS: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+
 fn main() {
     let started_at = std::time::Instant::now();
     let args: Vec<String> = std::env::args().collect();
@@ -159,6 +161,7 @@ fn select_backend(
             format!("requested={spec} (source={source}): {err}{hint}")
         })?;
 
+        let _ = NATIVE_POPUPS.set(backend_name == Some("qt"));
         tracing::info!(
             "[startup] +{:>5}ms | step={:>4}ms | slint_backend (requested={}, backend={:?}, renderer={:?}, source={}, verified=true)",
             started_at.elapsed().as_millis(),
@@ -177,6 +180,7 @@ fn select_backend(
             .select()
         {
             Ok(()) => {
+                let _ = NATIVE_POPUPS.set(true);
                 tracing::info!(
                     "[startup] +{:>5}ms | step={:>4}ms | slint_backend (backend=qt, source=default, verified=true)",
                     started_at.elapsed().as_millis(),

@@ -473,7 +473,7 @@ export component InstanceSidebar inherits Rectangle {
                 dropdown-tooltip: @tr("Export formats");
                 clicked => { root.export-clicked("crab"); }
                 dropdown-clicked(x, y, w, h) => {
-                    root.export-menu-requested(x + w, y, h);
+                    root.export-menu-requested(Theme.native-popups ? x + w - self.chevron-width : x + w, y, h);
                 }
             }
 

@@ -9,6 +9,7 @@ import "../resources/fonts/source-code-pro/SourceCodePro-Regular.ttf";
 import "../resources/themes/vice/fonts/pricedown.otf";
 
 export global Theme {
+    in property <bool> native-popups: false;
     in property <[AmbientStars]> ambient-stars;
     // Tema especial Vice + variante claro/escuro + efeitos visuais + Icon Pack ativo
     in-out property <bool> is-light-theme: false;
@@ -102,6 +103,13 @@ export global Theme {
     out property <length> menu-row-gap: 2px;
     out property <length> menu-item-padding: 10px;
     out property <length> menu-min-width: 168px;
+    out property <length> context-menu-row-height: 26px;
+    out property <length> context-menu-header-height: 21px;
+    out property <length> context-menu-divider-height: 5px;
+    out property <length> context-menu-padding: 4px;
+    out property <length> context-menu-row-gap: 1px;
+    out property <length> context-menu-item-padding: 8px;
+    out property <length> context-menu-min-width: 148px;
     out property <length> menu-max-width: 440px;
     out property <length> java-versions-width: 156px;
     out property <length> dropdown-extra-width: 0px;

@@ -1,0 +1,19 @@
+import { Theme } from "../../theme.slint";
+
+/// Compact native surface on Qt, or the caller's existing in-window overlay on Winit.
+export component CrabPopupSurface inherits PopupWindow {
+    in property <length> anchor-x;
+    in property <length> anchor-y;
+    in property <length> panel-width;
+    in property <length> panel-height;
+    in property <length> embedded-x;
+    in property <length> embedded-y;
+    in property <length> embedded-width;
+    in property <length> embedded-height;
+
+    x: Theme.native-popups ? root.anchor-x : root.embedded-x;
+    y: Theme.native-popups ? root.anchor-y : root.embedded-y;
+    width: Theme.native-popups ? root.panel-width : root.embedded-width;
+    height: Theme.native-popups ? root.panel-height : root.embedded-height;
+    close-policy: close-on-click-outside;
+}

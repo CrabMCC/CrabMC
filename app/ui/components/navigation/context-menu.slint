@@ -1,3 +1,4 @@
+import { CrabPopupSurface } from "popup-surface.slint";
 import { Theme } from "../../theme.slint";
 import { CrabHoverOutline } from "../controls/hover-outline.slint";
 import { CrabHoverGradient } from "../controls/hover-gradient.slint";
@@ -5,7 +6,7 @@ import { CrabHoverGradient } from "../controls/hover-gradient.slint";
 /// Container centralizado de menu de contexto com dimensionamento intrínseco pelo conteúdo.
 /// Evita herdar a altura da janela pai e elimina overflow ou espaço vazio excessivo.
 export component CrabContextMenu inherits Rectangle {
-    out property <length> content-preferred-width: max(menu-layout.preferred-width, Theme.menu-min-width);
+    out property <length> content-preferred-width: max(menu-layout.preferred-width, Theme.context-menu-min-width);
     in property <length> menu-width: min(root.content-preferred-width, Theme.menu-max-width);
     in property <length> menu-max-height: 520px;
 
@@ -26,8 +27,8 @@ export component CrabContextMenu inherits Rectangle {
         content-height: menu-layout.preferred-height;
         interactive: self.content-height > self.height;
         menu-layout := VerticalLayout {
-            padding: Theme.menu-padding;
-            spacing: Theme.menu-row-gap;
+            padding: Theme.context-menu-padding;
+            spacing: Theme.context-menu-row-gap;
             @children
         }
     }
@@ -42,70 +43,105 @@ export component CrabMenuOverlay inherits Rectangle {
     in property <bool> focus-on-open: true;
     callback dismissed();
 
-    private property <bool> dismiss-swallowing: false;
+    private property <bool> shown: popup.is-open;
+    private property <bool> revealed;
+    private property <bool> closing;
 
     x: 0px;
     y: 0px;
 
     changed opened => {
-        if (root.opened && root.focus-on-open) {
-            menu-focus.focus();
-        }
-    }
-
-    TouchArea {
-        enabled: root.opened || root.dismiss-swallowing;
-        pointer-event(ev) => {
-            if (ev.kind == PointerEventKind.down && root.opened) {
-                root.dismiss-swallowing = true;
-                root.dismissed();
-            } else if (ev.kind == PointerEventKind.up || ev.kind == PointerEventKind.cancel) {
-                root.dismiss-swallowing = false;
+        if (root.opened) {
+            root.closing = false;
+            if (!popup.is-open) {
+                root.revealed = Theme.disable-special-effects;
+                popup.show();
+            } else {
+                root.revealed = true;
+            }
+        } else if (popup.is-open) {
+            if (Theme.disable-special-effects || !root.revealed) {
+                popup.close();
+            } else {
+                root.revealed = false;
+                root.closing = true;
             }
         }
     }
 
-    menu-focus := FocusScope {
-        visible: root.opened || menu.opacity > 0;
-        enabled: root.opened;
-        width: root.width;
-        height: root.height;
-        focus-on-click: false;
-        focus-on-tab-navigation: false;
-        key-pressed(event) => {
-            if (event.text == Key.Escape) {
+    changed shown => {
+        if (!root.shown) {
+            root.closing = false;
+            root.revealed = false;
+            if (root.opened) {
                 root.dismissed();
-                return accept;
             }
-            reject
+        }
+    }
+
+    Timer {
+        interval: 1ms;
+        running: root.shown && root.opened && !root.revealed;
+        triggered => { root.revealed = true; }
+    }
+
+    Timer {
+        interval: Theme.menu-transition;
+        running: root.shown && root.closing;
+        triggered => { popup.close(); }
+    }
+
+    popup := CrabPopupSurface {
+        anchor-x: root.anchor-x - (root.align-end ? menu.width : 0px);
+        anchor-y: root.anchor-y - (root.open-above ? menu.height : 0px);
+        panel-width: menu.width;
+        panel-height: menu.height;
+        embedded-width: root.width;
+        embedded-height: root.height;
+        forward-focus: menu-focus;
+
+        TouchArea {
+            enabled: !Theme.native-popups;
+            pointer-event(ev) => {
+                if (ev.kind == PointerEventKind.down) {
+                    root.dismissed();
+                }
+            }
+        }
+
+        menu-focus := FocusScope {
+            enabled: root.focus-on-open;
+            focus-on-click: false;
+            focus-on-tab-navigation: false;
+            key-pressed(event) => {
+                if (event.text == Key.Escape) {
+                    popup.close();
+                    return accept;
+                }
+                reject
+            }
         }
 
         menu := CrabContextMenu {
+            private property <length> slide: root.revealed ? 0px
+                : self.effective-open-above ? Theme.menu-motion-offset : -Theme.menu-motion-offset;
+            opacity: root.revealed ? 1 : 0;
+            animate slide, opacity { duration: Theme.menu-transition; easing: ease-out; }
             private property <bool> effective-align-end: root.align-end
                 || (root.anchor-x + self.width + Theme.space-sm > root.width
                     && root.anchor-x > self.width + Theme.space-sm);
             private property <bool> effective-open-above: root.open-above
                 || (root.anchor-y + self.height + Theme.space-sm > root.height
                     && root.anchor-y > root.height - root.anchor-y);
-            private property <length> slide: root.opened ? 0px
-                : self.effective-open-above ? Theme.menu-motion-offset : -Theme.menu-motion-offset;
-            menu-width: min(self.content-preferred-width, Theme.menu-max-width, max(0px, root.width - 2 * Theme.space-sm));
-            menu-max-height: max(Theme.menu-row-height + 2 * Theme.menu-padding, root.height - 2 * Theme.space-sm);
-            x: clamp(root.anchor-x - (self.effective-align-end ? self.width : 0px),
+            menu-width: Theme.native-popups ? min(self.content-preferred-width, Theme.menu-max-width)
+                : min(self.content-preferred-width, Theme.menu-max-width, max(0px, root.width - 2 * Theme.space-sm));
+            menu-max-height: Theme.native-popups ? 520px
+                : max(Theme.context-menu-row-height + 2 * Theme.context-menu-padding, root.height - 2 * Theme.space-sm);
+            x: Theme.native-popups ? 0px : clamp(root.anchor-x - (self.effective-align-end ? self.width : 0px),
                 Theme.space-sm, max(Theme.space-sm, root.width - self.width - Theme.space-sm));
-            y: clamp(root.anchor-y - (self.effective-open-above ? self.height : 0px) + self.slide,
-                Theme.space-sm, max(Theme.space-sm, root.height - self.height - Theme.space-sm));
-            opacity: root.opened ? 1 : 0;
-            animate slide, opacity { duration: Theme.menu-transition; easing: ease-out; }
+            y: Theme.native-popups ? self.slide : clamp(root.anchor-y - (self.effective-open-above ? self.height : 0px)
+                + self.slide, Theme.space-sm, max(Theme.space-sm, root.height - self.height - Theme.space-sm));
             @children
-        }
-
-        TouchArea {
-            x: menu.x;
-            y: menu.y;
-            width: menu.width;
-            height: menu.height;
-            enabled: !root.opened;
         }
     }
 }
@@ -113,12 +149,12 @@ export component CrabMenuOverlay inherits Rectangle {
 /// Cabeçalho informativo não clicável para menus de contexto.
 export component ContextMenuHeader inherits Rectangle {
     in property <string> text;
-    height: Theme.menu-header-height;
+    height: Theme.context-menu-header-height;
     preferred-width: header-layout.preferred-width;
 
     header-layout := HorizontalLayout {
-        padding-left: Theme.menu-item-padding;
-        padding-right: Theme.menu-item-padding;
+        padding-left: Theme.context-menu-item-padding;
+        padding-right: Theme.context-menu-item-padding;
         Text {
             text: root.text;
             font-family: Theme.font-family;
@@ -133,7 +169,7 @@ export component ContextMenuHeader inherits Rectangle {
 
 /// Divisor horizontal discreto para menus de contexto, alinhado à largura útil dos botões.
 export component ContextMenuDivider inherits Rectangle {
-    height: Theme.menu-divider-height;
+    height: Theme.context-menu-divider-height;
     Rectangle {
         y: (parent.height - self.height) / 2;
         x: 0px;
@@ -157,7 +193,7 @@ export component ContextMenuItem inherits Rectangle {
 
     callback clicked();
 
-    height: Theme.menu-row-height;
+    height: Theme.context-menu-row-height;
     preferred-width: item-layout.preferred-width;
     border-radius: Theme.radius-sm;
     background: !root.enabled
@@ -201,9 +237,9 @@ export component ContextMenuItem inherits Rectangle {
     }
 
     item-layout := HorizontalLayout {
-        padding-left: Theme.menu-item-padding;
-        padding-right: Theme.menu-item-padding;
-        spacing: Theme.menu-item-padding;
+        padding-left: Theme.context-menu-item-padding;
+        padding-right: Theme.context-menu-item-padding;
+        spacing: Theme.context-menu-item-padding;
 
         if root.has-icon: VerticalLayout {
             alignment: center;
@@ -263,7 +299,7 @@ export component ContextMenuCheckItem inherits Rectangle {
 
     callback toggled();
 
-    height: Theme.menu-row-height;
+    height: Theme.context-menu-row-height;
     preferred-width: check-layout.preferred-width;
     border-radius: Theme.radius-sm;
     background: !root.enabled
@@ -303,9 +339,9 @@ export component ContextMenuCheckItem inherits Rectangle {
     }
 
     check-layout := HorizontalLayout {
-        padding-left: Theme.menu-item-padding;
-        padding-right: Theme.menu-item-padding;
-        spacing: Theme.menu-item-padding;
+        padding-left: Theme.context-menu-item-padding;
+        padding-right: Theme.context-menu-item-padding;
+        spacing: Theme.context-menu-item-padding;
 
         VerticalLayout {
             alignment: center;

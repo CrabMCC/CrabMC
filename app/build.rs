@@ -25,6 +25,7 @@ fn main() {
         .with_default_translation_context(slint_build::DefaultTranslationContext::None);
     slint_build::compile_with_config("ui/slint-project.json", config)
         .expect("Failed to compile Slint UI");
+    make_crab_tooltip_passive(&out_dir.join("app.rs"));
 
     #[cfg(windows)]
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows") {
@@ -38,6 +39,42 @@ fn main() {
         res.compile()
             .expect("Failed to compile Windows icon and version resources");
     }
+}
+
+/// Slint 1.19.1 only exposes ToolTip to its built-in, pointer-positioned tooltips.
+/// Keep CrabTooltip's anchor and delay while using the same passive runtime kind.
+fn make_crab_tooltip_passive(path: &std::path::Path) {
+    const START: &str = "let globals = if let Some (popup_window_adapter)";
+    const CONSTRUCTOR: &str = "let popup_instance = InnerCrabTooltip_";
+    const KIND: &str = "sp :: WindowKind :: Popup";
+    let generated = std::fs::read_to_string(path).expect("Read generated Slint UI");
+    let mut result = String::with_capacity(generated.len());
+    let mut count = 0;
+    for section in generated.split_inclusive(START) {
+        if let Some(constructor) = section.find(CONSTRUCTOR) {
+            let show = constructor
+                + section[constructor..]
+                    .find("let popup_id = window . show_popup")
+                    .expect("Find generated CrabTooltip show call");
+            let end = show
+                + section[show..]
+                    .find("sp :: Box")
+                    .expect("Find generated CrabTooltip close callback");
+            let popup = &section[..end];
+            assert_eq!(
+                popup.matches(KIND).count(),
+                2,
+                "Slint popup code generation changed"
+            );
+            result.push_str(&popup.replace(KIND, "sp :: WindowKind :: ToolTip"));
+            result.push_str(&section[end..]);
+            count += 1;
+        } else {
+            result.push_str(section);
+        }
+    }
+    assert!(count > 0, "No generated CrabTooltip popup found");
+    std::fs::write(path, result).expect("Write generated Slint tooltip adapter");
 }
 
 fn bundle_instance_icons(out_dir: &std::path::Path) {

@@ -1797,10 +1797,11 @@ export component MainWindow inherits Window {
         opened: root.show-export-menu;
         width: root.width;
         height: root.height;
-        align-end: true;
+        align-end: !Theme.native-popups;
         anchor-x: root.export-menu-x;
-        open-above: root.export-menu-y + root.export-trigger-height
-            + 3 * Theme.menu-row-height + 2 * Theme.menu-row-gap + 4 * Theme.menu-padding > root.height;
+        open-above: !Theme.native-popups && root.export-menu-y + root.export-trigger-height
+            + 3 * Theme.context-menu-row-height + 2 * Theme.context-menu-row-gap
+            + 4 * Theme.context-menu-padding > root.height;
         anchor-y: self.open-above ? root.export-menu-y - Theme.menu-padding
             : root.export-menu-y + root.export-trigger-height + Theme.menu-padding;
         dismissed => { root.show-export-menu = false; }
@@ -2001,8 +2002,8 @@ export component MainWindow inherits Window {
             width: root.width;
             height: root.height;
             dismissed => { root.show-accounts-menu = false; }
-            align-end: true;
-            anchor-x: root.accounts-btn-x + root.accounts-btn-w;
+            align-end: !Theme.native-popups;
+            anchor-x: root.accounts-btn-x + (Theme.native-popups ? 0px : root.accounts-btn-w);
             open-above: root.toolbar-position == "bottom";
             anchor-y: self.open-above ? root.accounts-btn-y - 6px : root.accounts-btn-y + root.accounts-btn-h + 6px;
             for acc[idx] in root.accounts: ContextMenuItem {
