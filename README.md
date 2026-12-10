@@ -1,9 +1,9 @@
 <div align="center">
   <a href="#crabmc">
     <picture>
-      <source media="(prefers-color-scheme: light)" srcset="assets/branding/logos/logo-full-dark.svg" />
-      <source media="(prefers-color-scheme: dark)" srcset="assets/branding/logos/logo-full.svg" />
-      <img src="assets/branding/logos/logo-full.svg" alt="CrabMC" width="320" />
+      <source media="(prefers-color-scheme: light)" srcset="app/resources/branding/logos/logo-full-dark.svg" />
+      <source media="(prefers-color-scheme: dark)" srcset="app/resources/branding/logos/logo-full.svg" />
+      <img src="app/resources/branding/logos/logo-full.svg" alt="CrabMC" width="320" />
     </picture>
   </a>
 </div>
