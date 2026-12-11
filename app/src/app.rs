@@ -573,7 +573,7 @@ fn with_task_progress_op<F: FnOnce(&TaskProgressWindow)>(op_id: u64, f: F) {
 }
 
 fn center_window_over(child: &slint::Window, parent: &slint::Window) {
-    window_positioning::position_over_parent_before_show(child, parent, 440.0, 260.0);
+    window_positioning::position_modal_over_parent_before_show(child, parent, 440.0, 260.0);
 }
 
 fn ensure_all_themes_loaded(svc: &Services) {
@@ -1211,59 +1211,43 @@ fn init_secondary_windows(
         let _window = stage(key).entered();
         window_sizes::remember(window, key);
     }
+    window_sizes::remember(console_window.window(), "console");
+    window_sizes::remember(launch_summary_window.window(), "launch-summary");
+    window_sizes::remember(settings_window.window(), "settings");
+    window_sizes::remember(add_window.window(), "create-instance");
+
+    let console = console_window.as_weak();
     let console_state = services.state.clone();
-    window_sizes::remember_with_escape(console_window.window(), "console", move |window| {
-        window_sizes::hide(window);
+    let close_console = move || {
+        if let Some(console) = console.upgrade() {
+            window_sizes::hide(console.window());
+        }
         quit_when_console_done(&console_state);
-        true
+    };
+    console_window.on_close_requested(close_console.clone());
+    console_window.window().on_close_requested(move || {
+        close_console();
+        slint::CloseRequestResponse::KeepWindowShown
     });
-    {
-        let console = console_window.as_weak();
-        let state = services.state.clone();
-        console_window.window().on_close_requested(move || {
-            if let Some(console) = console.upgrade() {
-                window_sizes::hide(console.window());
-            }
-            quit_when_console_done(&state);
-            slint::CloseRequestResponse::KeepWindowShown
-        });
-    }
-    window_sizes::remember_with_escape(
-        launch_summary_window.window(),
-        "launch-summary",
-        |window| {
-            window_sizes::hide(window);
-            true
-        },
-    );
+
     let weak = settings_window.as_weak();
-    window_sizes::remember_with_escape(settings_window.window(), "settings", move |_| {
-        if weak
-            .upgrade()
-            .is_some_and(|window| window.global::<DropdownState>().get_open())
-        {
+    settings_window.on_escape_requested(move || {
+        let Some(window) = weak.upgrade() else { return false };
+        if window.global::<DropdownState>().get_open() {
             return false;
         }
-        let weak = weak.clone();
-        slint::Timer::single_shot(Duration::ZERO, move || {
-            if let Some(window) = weak.upgrade() {
-                request_global_settings_close(&window);
-            }
-        });
+        window_sizes::hide(window.window());
+        release_global_settings_transient_resources(&window);
         true
     });
-    let weak = add_window.as_weak();
-    window_sizes::remember_with_escape(add_window.window(), "create-instance", move |_| {
-        if let Some(window) = weak.upgrade() {
-            if window.global::<DropdownState>().get_open() {
-                return false;
-            }
-            if window.get_show_pack_filters() {
-                window.set_show_pack_filters(false);
-            } else if !window.get_is_creating() {
-                window.invoke_cancel_clicked();
-            }
+    let weak = edit_window.as_weak();
+    edit_window.on_escape_requested(move || {
+        let Some(window) = weak.upgrade() else { return false };
+        if window.global::<DropdownState>().get_open() {
+            return false;
         }
+        window_sizes::hide(window.window());
+        release_edit_instance_transient_resources(&window);
         true
     });
 
@@ -1662,7 +1646,7 @@ fn init_secondary_windows(
                 );
                 match jiw.upgrade() {
                     Some(w) => {
-                        window_positioning::show_centered_over(
+                        window_positioning::show_modal_over(
                             sj.window(),
                             w.window(),
                             680.0,
@@ -2152,7 +2136,7 @@ fn init_secondary_windows(
             sync_launch_offline_window(&lo_win, &svc.state, None);
             match main_weak.upgrade() {
                 Some(p) => {
-                    window_positioning::show_centered_over(
+                    window_positioning::show_modal_over(
                         lo_win.window(),
                         p.window(),
                         400.0,
@@ -2219,7 +2203,7 @@ fn init_secondary_windows(
             ow.set_error_message(SharedString::new());
             match lo_weak.upgrade() {
                 Some(p) => {
-                    window_positioning::show_centered_over(ow.window(), p.window(), 390.0, 214.0);
+                    window_positioning::show_modal_over(ow.window(), p.window(), 390.0, 214.0);
                 }
                 _ => {
                     let _ = ow.show();
@@ -2247,7 +2231,7 @@ fn init_secondary_windows(
             if populate_change_group_window(&window, &state, "") {
                 match main_weak.upgrade() {
                     Some(p) => {
-                        window_positioning::show_centered_over(
+                        window_positioning::show_modal_over(
                             window.window(),
                             p.window(),
                             420.0,
@@ -2277,23 +2261,13 @@ fn init_secondary_windows(
         let aw = add_window.as_weak();
         let svc = services.clone();
         add_window.on_group_selected(move |gid| {
-            if let Some(a) = aw.upgrade() {
-                let label = if gid.is_empty() {
-                    "Ungrouped".to_string()
-                } else {
-                    svc.state
-                        .lock()
-                        .ok()
-                        .and_then(|g| {
-                            g.groups
-                                .iter()
-                                .find(|gr| gr.id == gid.as_str())
-                                .map(|gr| gr.name.clone())
-                        })
-                        .unwrap_or_else(|| "Ungrouped".into())
-                };
-                a.set_selected_group_id(gid);
-                a.set_selected_group_label(SharedString::from(label));
+            if let Some(window) = aw.upgrade() {
+                let label = svc.state.lock().ok().and_then(|state| {
+                    state.groups.iter().find(|group| group.id == gid.as_str()).map(|group| group.name.clone())
+                }).unwrap_or_default();
+                window.set_selected_group_id(gid);
+                window.set_selected_group_label(label.into());
+                window.set_group_name_edited(false);
             }
         });
     }
@@ -2703,6 +2677,37 @@ fn wire_main_lazy_entry_points(
     services: &Services,
     started_at: Instant,
 ) {
+    main_window.on_make_instance_drag_data(|id| {
+        let mut data = slint::DataTransfer::default();
+        if !id.is_empty() {
+            data.set_plain_text("CrabMC instance".into());
+            data.set_user_data(Rc::new(id));
+        }
+        data
+    });
+    main_window.on_instance_drag_id(|data| {
+        data.user_data()
+            .and_then(|value| value.downcast::<SharedString>().ok())
+            .map(|id| (*id).clone())
+            .unwrap_or_default()
+    });
+    #[cfg(feature = "backend-qt")]
+    {
+        let themes = theme_broadcaster.clone();
+        main_window.on_render_instance_drag_preview(move |name, icon, has_icon, icon_px| {
+            let Ok(preview) = InstanceDragPreview::new() else { return Image::default() };
+            themes.apply_cached_to_theme(&preview.global::<Theme>(), false);
+            preview.set_instance_name(name);
+            preview.set_instance_icon(icon);
+            preview.set_has_custom_icon(has_icon);
+            preview.set_icon_px(icon_px);
+            preview.window().set_size(slint::LogicalSize::new(
+                preview.get_preview_width(), preview.get_preview_height(),
+            ));
+            i_slint_backend_qt::snapshot_transparent(preview.window()).unwrap_or_default()
+        });
+    }
+
     // IMPORTANTE: Nunca chamar `ensure_secondary_windows_initialized` de forma síncrona dentro de um
     // callback da `MainWindow`, pois `init_secondary_windows` registra os handlers reais nos mesmos
     // callbacks da `MainWindow` e o Slint dispara panic (`Callback Handler set while called`).
@@ -3504,7 +3509,7 @@ fn wire_main_callbacks(
             if add_win.get_is_creating() {
                 match main_weak.upgrade() {
                     Some(p) => {
-                        window_positioning::show_centered_over(
+                        window_positioning::show_modal_over(
                             add_win.window(),
                             p.window(),
                             720.0,
@@ -3570,11 +3575,16 @@ fn wire_main_callbacks(
                 .find(|option| option.id == group_id)
                 .unwrap_or(&group_opts[0]);
             add_win.set_selected_group_id(selected.id.clone());
-            add_win.set_selected_group_label(selected.label.clone());
+            add_win.set_selected_group_label(if selected.id.is_empty() {
+                SharedString::new()
+            } else {
+                selected.label.clone()
+            });
+            add_win.set_group_name_edited(false);
             add_win.set_group_options(ModelRc::from(Rc::new(VecModel::from(group_opts))));
             match main_weak.upgrade() {
                 Some(p) => {
-                    window_positioning::show_centered_over(
+                    window_positioning::show_modal_over(
                         add_win.window(),
                         p.window(),
                         720.0,
@@ -3646,7 +3656,7 @@ fn wire_main_callbacks(
             sync_settings_icon_packs_ui_async(&settings_win, &svc);
             match main_weak.upgrade() {
                 Some(p) => {
-                    window_positioning::show_centered_over(
+                    window_positioning::show_modal_over(
                         settings_win.window(),
                         p.window(),
                         820.0,
@@ -3678,7 +3688,7 @@ fn wire_main_callbacks(
             sync_settings_icon_packs_ui_async(&settings_win, &svc);
             match main_weak.upgrade() {
                 Some(p) => {
-                    window_positioning::show_centered_over(
+                    window_positioning::show_modal_over(
                         settings_win.window(),
                         p.window(),
                         820.0,
@@ -4107,7 +4117,7 @@ fn wire_main_callbacks(
             if populate_edit_instance_window(&edit_win, &svc, &id_str) {
                 match main_weak.upgrade() {
                     Some(p) => {
-                        window_positioning::show_centered_over(
+                        window_positioning::show_modal_over(
                             edit_win.window(),
                             p.window(),
                             980.0,
@@ -4135,7 +4145,7 @@ fn wire_main_callbacks(
             if populate_select_icon_window(&si_win, &svc, &id) {
                 match main_weak.upgrade() {
                     Some(p) => {
-                        window_positioning::show_centered_over(
+                        window_positioning::show_modal_over(
                             si_win.window(),
                             p.window(),
                             600.0,
@@ -4172,7 +4182,7 @@ fn wire_main_callbacks(
             populate_select_icon_window_for_key(&si_win, &svc, "", &group_name, &current_key);
             match main_weak.upgrade() {
                 Some(p) => {
-                    window_positioning::show_centered_over(
+                    window_positioning::show_modal_over(
                         si_win.window(),
                         p.window(),
                         600.0,
@@ -4251,7 +4261,7 @@ fn wire_main_callbacks(
                     Some(p) => {
                         cg_win.set_instance_icon(p.get_selected_instance_icon());
                         cg_win.set_has_instance_icon(p.get_selected_instance_has_icon());
-                        window_positioning::show_centered_over(
+                        window_positioning::show_modal_over(
                             cg_win.window(),
                             p.window(),
                             420.0,
@@ -4548,6 +4558,42 @@ fn move_group_order(main_weak: &Weak<MainWindow>, svc: &Services, gid: String, u
     });
 }
 
+enum AddInstanceGroup {
+    Existing(Option<String>),
+    Named(String),
+}
+
+impl AddInstanceGroup {
+    fn from_window(window: &AddInstanceWindow) -> Result<Self> {
+        if window.get_group_name_edited() {
+            let text = window.get_selected_group_label();
+            if text.trim().is_empty() {
+                return Ok(Self::Existing(None));
+            }
+            return crab_launcher::core::groups::validate_group_name(&text).map(Self::Named);
+        }
+
+        let id = window.get_selected_group_id().to_string();
+        Ok(Self::Existing((!id.is_empty()).then_some(id)))
+    }
+
+    async fn resolve(self, svc: &Services) -> Result<Option<String>> {
+        match self {
+            Self::Existing(id) => Ok(id),
+            Self::Named(name) => {
+                let group = svc.group_manager.get_or_create_group(&name).await?;
+                let id = group.id.clone();
+                if let Ok(mut state) = svc.state.lock()
+                    && !state.groups.iter().any(|entry| entry.id == id)
+                {
+                    state.groups.push(group);
+                }
+                Ok(Some(id))
+            }
+        }
+    }
+}
+
 fn wire_add_window_callbacks(
     main_window: &MainWindow,
     add_window: &Rc<AddInstanceWindow>,
@@ -4571,7 +4617,7 @@ fn wire_add_window_callbacks(
             populate_select_icon_window_for_key(&si_win, &svc, "", "New Instance", &current_key);
             match add_weak.upgrade() {
                 Some(p) => {
-                    window_positioning::show_centered_over(
+                    window_positioning::show_modal_over(
                         si_win.window(),
                         p.window(),
                         600.0,
@@ -4705,8 +4751,16 @@ fn wire_add_window_callbacks(
             };
             let raw_name = add_win.get_instance_name().to_string();
             let selected_version_id = add_win.get_selected_version_id().to_string();
-            let group_id = add_win.get_selected_group_id().to_string();
-            let group_id = (!group_id.is_empty()).then_some(group_id);
+            if add_win.get_is_creating() {
+                return;
+            }
+            let group = match AddInstanceGroup::from_window(&add_win) {
+                Ok(group) => group,
+                Err(err) => {
+                    add_win.set_error_message(localization::message(&err.to_string()));
+                    return;
+                }
+            };
             let selected_icon_key = {
                 let k = add_win.get_selected_icon_key().to_string();
                 if k.is_empty() {
@@ -4763,17 +4817,17 @@ fn wire_add_window_callbacks(
             let svc = svc.clone();
 
             rt.spawn(async move {
-                match svc
-                    .instance_manager
-                    .create_instance_with_icon(
+                let result = async {
+                    let group_id = group.resolve(&svc).await?;
+                    svc.instance_manager.create_instance_with_icon(
                         &raw_name,
                         &selected_version_id,
                         version_type,
                         group_id,
                         selected_icon_key,
-                    )
-                    .await
-                {
+                    ).await
+                }.await;
+                match result {
                     Ok(mut created) => {
                         let download_on_creation = svc
                             .state
@@ -5113,7 +5167,7 @@ fn wire_settings_callbacks(
                         java_major,
                         (!cur_id.is_empty()).then_some(cur_id.as_str()),
                     );
-                    window_positioning::show_centered_over(
+                    window_positioning::show_modal_over(
                         mpw.window(),
                         parent.window(),
                         780.0,
@@ -5133,7 +5187,7 @@ fn wire_settings_callbacks(
             prepare_java_picker(&sj_win, &svc, SelectJavaTarget::GlobalSettings, None);
             match sw_weak.upgrade() {
                 Some(p) => {
-                    window_positioning::show_centered_over(
+                    window_positioning::show_modal_over(
                         sj_win.window(),
                         p.window(),
                         680.0,
@@ -5398,8 +5452,11 @@ fn wire_settings_callbacks(
     {
         let ij_win = Rc::clone(install_java_window);
         let svc = svc.clone();
+        let settings = settings_window.as_weak();
         settings_window.on_open_install_java_clicked(move || {
-            open_java_catalog(&ij_win, &svc, None);
+            if let Some(settings) = settings.upgrade() {
+                open_java_catalog(&ij_win, settings.window(), &svc, None);
+            }
         });
     }
 
@@ -6361,45 +6418,23 @@ fn wire_microsoft_auth_callbacks(
                 sw.set_accounts_error_message(SharedString::new());
             }
             auth_win.set_status_message(localization::message("Requesting sign-in code..."));
-            let centered = SETUP_WIN.with(|cell| {
-                if let Some(setup) = cell.borrow().as_ref().and_then(|w| w.upgrade())
-                    && setup.window().is_visible()
-                {
-                    window_positioning::show_centered_over(
-                        auth_win.window(),
-                        setup.window(),
-                        440.0,
-                        550.0,
-                    );
-                    return true;
-                }
-                false
+            let setup_owner = SETUP_WIN.with(|cell| cell.borrow().clone()).filter(|weak| {
+                weak.upgrade().is_some_and(|setup| setup.window().is_visible())
             });
-            if !centered {
-                match sw_weak.upgrade().filter(|w| w.window().is_visible()) {
-                    Some(sw) => {
-                        window_positioning::show_centered_over(
-                            auth_win.window(),
-                            sw.window(),
-                            440.0,
-                            550.0,
-                        );
-                    }
-                    _ => match main_weak.upgrade() {
-                        Some(main) => {
-                            window_positioning::show_centered_over(
-                                auth_win.window(),
-                                main.window(),
-                                440.0,
-                                550.0,
-                            );
-                        }
-                        _ => {
-                            let _ = auth_win.show();
-                        }
-                    },
-                }
+            let settings_owner = sw_weak.upgrade().filter(|settings| settings.window().is_visible());
+            let main_owner = main_weak.upgrade();
+            let setup = setup_owner.as_ref().and_then(Weak::upgrade);
+            let owner = setup.as_ref().map(ComponentHandle::window)
+                .or_else(|| settings_owner.as_ref().map(ComponentHandle::window))
+                .or_else(|| main_owner.as_ref().map(ComponentHandle::window));
+            if let Some(owner) = owner {
+                window_positioning::show_modal_over(auth_win.window(), owner, 440.0, 550.0);
+            } else {
+                window_positioning::set_dialog_owner(auth_win.window(), None);
+                let _ = auth_win.show();
             }
+            let settings_owner = settings_owner.map(|settings| settings.as_weak());
+            let main_owner = main_owner.map(|main| main.as_weak());
 
             let main_weak = main_weak.clone();
             let auth_weak = auth_weak.clone();
@@ -6442,17 +6477,24 @@ fn wire_microsoft_auth_callbacks(
                         if pending.is_cancelled() {
                             return;
                         }
-                        if let (Some(auth), Some(progress)) = (weak.upgrade(), progress.upgrade()) {
+                        if let (Some(auth), Some(progress)) = (weak.upgrade(), progress.upgrade())
+                            && auth.window().is_visible()
+                        {
                             progress.set_error_message(SharedString::new());
                             progress.set_stage_text(localization::message(
                                 "Signing in to Microsoft...",
                             ));
-                            window_positioning::show_centered_over(
-                                progress.window(),
-                                auth.window(),
-                                390.0,
-                                205.0,
+                            let setup = setup_owner.and_then(|owner| owner.upgrade());
+                            let settings = settings_owner.and_then(|owner| owner.upgrade());
+                            let main = main_owner.and_then(|owner| owner.upgrade());
+                            let owner = setup.as_ref().map(ComponentHandle::window)
+                                .or_else(|| settings.as_ref().map(ComponentHandle::window))
+                                .or_else(|| main.as_ref().map(ComponentHandle::window));
+                            window_positioning::position_over_parent_before_show(
+                                progress.window(), auth.window(), 390.0, 205.0,
                             );
+                            window_positioning::set_dialog_owner(progress.window(), owner);
+                            let _ = progress.show();
                             window_sizes::hide(auth.window());
                         }
                     });
@@ -6819,7 +6861,7 @@ fn wire_edit_instance_callbacks(
                         java_major,
                         (!cur_id.is_empty()).then_some(cur_id.as_str()),
                     );
-                    window_positioning::show_centered_over(
+                    window_positioning::show_modal_over(
                         mpw.window(),
                         parent.window(),
                         780.0,
@@ -6842,7 +6884,7 @@ fn wire_edit_instance_callbacks(
                     SelectJavaTarget::EditInstance,
                     Some(&p.get_instance_id()),
                 );
-                window_positioning::show_centered_over(sj_win.window(), p.window(), 680.0, 440.0);
+                window_positioning::show_modal_over(sj_win.window(), p.window(), 680.0, 440.0);
             }
         });
     }
@@ -7119,7 +7161,7 @@ fn wire_edit_instance_callbacks(
             sync_settings_icon_packs_ui_async(&sw, &svc);
             match ew_weak.upgrade() {
                 Some(p) => {
-                    window_positioning::show_centered_over(sw.window(), p.window(), 820.0, 720.0);
+                    window_positioning::show_modal_over(sw.window(), p.window(), 820.0, 720.0);
                 }
                 _ => {
                     let _ = sw.show();
@@ -7139,7 +7181,7 @@ fn wire_edit_instance_callbacks(
             {
                 cg_win.set_instance_icon(ew.get_instance_icon());
                 cg_win.set_has_instance_icon(ew.get_has_instance_icon());
-                window_positioning::show_centered_over(cg_win.window(), ew.window(), 420.0, 440.0);
+                window_positioning::show_modal_over(cg_win.window(), ew.window(), 420.0, 440.0);
             }
         });
     }
@@ -7161,6 +7203,7 @@ fn wire_edit_instance_callbacks(
             };
             open_java_catalog(
                 &ij_win,
+                edit.window(),
                 &svc,
                 Some(InstanceJavaCatalog {
                     minecraft_version: instance.minecraft_version,
@@ -7219,7 +7262,7 @@ fn wire_edit_instance_callbacks(
             il_win.set_status_message(SharedString::new());
             match edit_weak.upgrade() {
                 Some(ew) => {
-                    window_positioning::show_centered_over(
+                    window_positioning::show_modal_over(
                         il_win.window(),
                         ew.window(),
                         760.0,
@@ -8829,6 +8872,9 @@ fn start_launch_flow_internal(
                                     refresh_console_window(&console, &state, &instance_id);
                                     if let Some(main) = main.as_ref().filter(|main| main.window().is_visible()) {
                                         window_positioning::show_centered_over(console.window(), main.window(), 840.0, 540.0);
+                                        if matches!(launch_behavior, LaunchBehavior::Hide | LaunchBehavior::Close) {
+                                            window_positioning::set_owner(console.window(), None);
+                                        }
                                     } else {
                                         window_positioning::show_centered_on_screen(console.window(), "console", 840.0, 540.0, None);
                                     }
@@ -8959,7 +9005,11 @@ fn start_launch_flow_internal(
                             if let Some(win) = &console {
                                 refresh_console_window(win, &st, &instance_id);
                                 if exit_kind.is_crash() && show_console_crash {
-                                    let _ = win.show();
+                                    if let Some(main) = mw.upgrade().filter(|main| main.window().is_visible()) {
+                                        window_positioning::show_centered_over(win.window(), main.window(), 840.0, 540.0);
+                                    } else {
+                                        window_positioning::show_centered_on_screen(win.window(), "console", 840.0, 540.0, None);
+                                    }
                                 } else if exit_kind == ProcessExitKind::Normal && close_console_exit
                                 {
                                     window_sizes::hide(win.window());
@@ -9109,6 +9159,7 @@ fn start_instance_installation_with_loader(
         format!("Minecraft {mc_version_label} Client")
     };
 
+    let progress_owner = main_weak.clone();
     let _ = slint::invoke_from_event_loop(move || {
         let make_row = |id: &str, name: String, provider: &str, status: &str| DownloadTaskRow {
             id: SharedString::from(id),
@@ -9173,6 +9224,8 @@ fn start_instance_installation_with_loader(
             tp.set_download_items(ModelRc::from(Rc::new(VecModel::from(initial_rows))));
             tp.set_elapsed_seconds(0);
             tp.set_is_finished(false);
+            let owner = progress_owner.upgrade();
+            window_positioning::set_owner(tp.window(), owner.as_ref().map(ComponentHandle::window));
             let _ = tp.show();
         });
     });
@@ -9848,6 +9901,9 @@ fn refresh_selection_ui(win: &MainWindow, state: &Arc<Mutex<AppState>>, selected
             win.set_selected_instance_modloader(SharedString::from(modloader_str));
             win.set_selected_instance_playtime(SharedString::from(playtime_str));
             win.set_selected_instance_last_played(SharedString::from(last_played_str));
+            win.set_selected_instance_last_session(inst.last_played
+                .map(|date| date.with_timezone(&chrono::Local).format("%Y-%m-%d %H:%M:%S %:z").to_string())
+                .unwrap_or_default().into());
             win.set_selected_instance_icon(custom_icon);
             win.set_selected_instance_has_icon(has_custom_icon);
             win.set_selected_instance_type(localization::message(inst.version_type.label()));
@@ -9870,6 +9926,7 @@ fn refresh_selection_ui(win: &MainWindow, state: &Arc<Mutex<AppState>>, selected
             win.set_selected_instance_modloader(SharedString::new());
             win.set_selected_instance_playtime(SharedString::new());
             win.set_selected_instance_last_played(SharedString::new());
+            win.set_selected_instance_last_session(SharedString::new());
             win.set_selected_instance_has_icon(false);
             win.set_selected_instance_type(SharedString::new());
             win.set_selected_instance_group_name(localization::message("Ungrouped"));
@@ -10403,6 +10460,7 @@ fn apply_theme_to_global(theme_global: &Theme, resolved: &ResolvedTheme) {
     theme_global.set_danger(to_slint_color(resolved.danger));
     theme_global.set_success(to_slint_color(resolved.success));
     theme_global.set_warning_text(to_slint_color(resolved.warning_text));
+    theme_global.set_repair_accent(to_slint_color(resolved.repair_accent));
     theme_global.set_console_bg(to_slint_color(resolved.console_bg));
     theme_global.set_adaptive_status_colors(resolved.adaptive_status_colors);
     let is_vice = resolved.id == "vice";
@@ -11664,6 +11722,7 @@ fn wire_install_java_callbacks(
 
 fn open_java_catalog(
     win: &InstallJavaWindow,
+    owner: &slint::Window,
     svc: &Services,
     instance: Option<InstanceJavaCatalog>,
 ) {
@@ -11676,48 +11735,7 @@ fn open_java_catalog(
     win.set_major_search(SharedString::new());
     win.set_build_search(SharedString::new());
     trigger_java_catalog_fetch(&win.as_weak(), svc, JavaProviderKind::Mojang);
-    if !win.window().is_visible() {
-        let positioned_over_setup = SETUP_WIN.with(|cell| {
-            if let Some(setup) = cell.borrow().as_ref().and_then(|w| w.upgrade())
-                && setup.window().is_visible()
-            {
-                window_positioning::position_over_parent_before_show(
-                    win.window(),
-                    setup.window(),
-                    900.0,
-                    560.0,
-                );
-                return true;
-            }
-            false
-        });
-        if !positioned_over_setup {
-            let sw_weak = svc.settings_window();
-            match sw_weak.upgrade().filter(|w| w.window().is_visible()) {
-                Some(sw) => {
-                    window_positioning::position_over_parent_before_show(
-                        win.window(),
-                        sw.window(),
-                        900.0,
-                        560.0,
-                    );
-                }
-                _ => {
-                    MAIN_WIN.with(|cell| {
-                        if let Some(main) = cell.borrow().as_ref().and_then(|w| w.upgrade()) {
-                            window_positioning::position_over_parent_before_show(
-                                win.window(),
-                                main.window(),
-                                900.0,
-                                560.0,
-                            );
-                        }
-                    });
-                }
-            }
-        }
-    }
-    let _ = win.show();
+    window_positioning::show_modal_over(win.window(), owner, 900.0, 560.0);
 }
 
 async fn instance_java_range(
@@ -14768,12 +14786,14 @@ fn sync_downloader_filter_panel(
 
 fn open_content_downloader(
     dm_win: &Rc<DownloadModsWindow>,
+    owner: &slint::Window,
     session: &Arc<Mutex<DownloadModsSession>>,
     svc: &Services,
     inst: &InstanceMetadata,
     kind: ContentKind,
     initial_query: &str,
 ) {
+    window_positioning::set_dialog_owner(dm_win.window(), Some(owner));
     if dm_win.get_instance_id().as_str() == inst.id
         && dm_win.get_content_kind().as_str() == kind.as_id()
         && initial_query.is_empty()
@@ -14803,17 +14823,7 @@ fn open_content_downloader(
     dm_win.set_show_review_modal(false);
     dm_win.set_status_message(SharedString::new());
     dm_win.set_error_message(SharedString::new());
-    MAIN_WIN.with(|cell| {
-        if let Some(main) = cell.borrow().as_ref().and_then(|w| w.upgrade()) {
-            window_positioning::position_over_parent_before_show(
-                dm_win.window(),
-                main.window(),
-                1020.0,
-                680.0,
-            );
-        }
-    });
-    let _ = dm_win.show();
+    window_positioning::show_modal_over(dm_win.window(), owner, 1020.0, 680.0);
     trigger_mod_platform_search(&dm_win.as_weak(), session, svc);
 }
 
@@ -15370,6 +15380,8 @@ fn wire_download_mods_callbacks(
                     tp.set_indeterminate(false);
                     tp.set_error_message(SharedString::new());
                     tp.set_is_cancelling(false);
+                    let owner = ew.upgrade();
+                    window_positioning::set_owner(tp.window(), owner.as_ref().map(ComponentHandle::window));
                     let _ = tp.show();
                 }
             });
@@ -15720,6 +15732,8 @@ fn wire_download_mods_callbacks(
                     tp.set_indeterminate(false);
                     tp.set_error_message(SharedString::new());
                     tp.set_is_cancelling(false);
+                    let owner = ew.upgrade();
+                    window_positioning::set_owner(tp.window(), owner.as_ref().map(ComponentHandle::window));
                     let _ = tp.show();
                 }
             });
@@ -15812,7 +15826,7 @@ fn wire_download_mods_callbacks(
             let Some((inst, _)) = find_instance_by_id(&svc, &inst_id) else {
                 return;
             };
-            open_content_downloader(&dm_win, &session, &svc, &inst, kind, "");
+            open_content_downloader(&dm_win, w.window(), &session, &svc, &inst, kind, "");
         };
         match kind {
             ContentKind::Mod => edit_window.on_download_mods_clicked(handler),
@@ -15867,7 +15881,7 @@ fn wire_download_mods_callbacks(
                         .trim_end_matches(".zip")
                         .to_string()
                 });
-            open_content_downloader(&dm_win, &session, &svc, &inst, kind, &search_term);
+            open_content_downloader(&dm_win, w.window(), &session, &svc, &inst, kind, &search_term);
         };
         match kind {
             ContentKind::Mod => edit_window.on_change_mod_version_clicked(handler),
@@ -16629,7 +16643,7 @@ fn wire_download_mods_callbacks(
                     tp.set_completed_count(0);
                     tp.set_total_count(total as i32);
                     tp.set_download_items(ModelRc::from(Rc::new(VecModel::from(initial_rows))));
-                    center_window_over(tp.window(), w.window());
+                    window_positioning::position_over_parent_before_show(tp.window(), w.window(), 440.0, 260.0);
                     let _ = tp.show();
                 }
             });
@@ -17904,7 +17918,7 @@ fn wire_rename_change_version_and_settings_accounts(
                 raw_open.set_account_avatar(avatar);
                 match sw_open.upgrade() {
                     Some(sw) => {
-                        window_positioning::show_centered_over(
+                        window_positioning::show_modal_over(
                             raw_open.window(),
                             sw.window(),
                             420.0,
@@ -18433,7 +18447,7 @@ fn wire_rename_change_version_and_settings_accounts(
                     ""
                 },
             ));
-            window_positioning::show_centered_over(cv.window(), w.window(), 560.0, 520.0);
+            window_positioning::show_modal_over(cv.window(), w.window(), 560.0, 520.0);
 
             if is_loader {
                 let kind = match uid_str.as_str() {
@@ -18687,7 +18701,7 @@ fn wire_native_dialog_windows(
                 let _ = cw.show();
                 return;
             };
-            window_positioning::show_centered_over(cw.window(), p.window(), 440.0, 224.0);
+            window_positioning::show_modal_over(cw.window(), p.window(), 440.0, 224.0);
         });
     }
 
@@ -18769,7 +18783,7 @@ fn wire_native_dialog_windows(
                 });
             }));
 
-            window_positioning::show_centered_over(cw.window(), w.window(), 450.0, 232.0);
+            window_positioning::show_modal_over(cw.window(), w.window(), 450.0, 232.0);
         });
     }
 
@@ -18938,7 +18952,7 @@ fn wire_native_dialog_windows(
             ow.set_error_message(SharedString::new());
             match main_weak.upgrade() {
                 Some(p) => {
-                    window_positioning::show_centered_over(ow.window(), p.window(), 390.0, 214.0);
+                    window_positioning::show_modal_over(ow.window(), p.window(), 390.0, 214.0);
                 }
                 _ => {
                     let _ = ow.show();
@@ -18959,7 +18973,7 @@ fn wire_native_dialog_windows(
             ow.set_error_message(SharedString::new());
             match sw_weak.upgrade() {
                 Some(p) => {
-                    window_positioning::show_centered_over(ow.window(), p.window(), 390.0, 214.0);
+                    window_positioning::show_modal_over(ow.window(), p.window(), 390.0, 214.0);
                 }
                 _ => {
                     let _ = ow.show();
@@ -18991,7 +19005,7 @@ fn wire_native_dialog_windows(
             ow.invoke_input_changed(SharedString::from(current_name), false);
             match sw_weak.upgrade() {
                 Some(p) => {
-                    window_positioning::show_centered_over(ow.window(), p.window(), 390.0, 214.0);
+                    window_positioning::show_modal_over(ow.window(), p.window(), 390.0, 214.0);
                 }
                 _ => {
                     let _ = ow.show();
@@ -19079,7 +19093,7 @@ fn wire_native_dialog_windows(
             cw.set_copy_mods(true);
             cw.set_error_message(SharedString::new());
             if let Some(p) = main_weak.upgrade() {
-                window_positioning::show_centered_over(cw.window(), p.window(), 460.0, 360.0);
+                window_positioning::show_modal_over(cw.window(), p.window(), 460.0, 360.0);
             }
             cw.invoke_focus_name();
         });

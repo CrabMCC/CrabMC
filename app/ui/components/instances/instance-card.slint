@@ -1,3 +1,4 @@
+import { CrabInlineRenameInput } from "../controls/inline-rename-input.slint";
 import { Theme } from "../../theme.slint";
 
 /// Bloco compacto de instância com destaque aplicado somente ao nome.
@@ -24,6 +25,10 @@ export component InstanceCard inherits Rectangle {
     // Edição inline do nome da instância (F2 ou Context Menu -> Rename)
     in property <bool> is-renaming: false;
     in-out property <string> rename-draft: "";
+
+    in property <data-transfer> native-drag-data;
+    pure callback native-drag-image(bool) -> image;
+    callback native-drag-state(bool);
 
     callback clicked();
     callback double-clicked();
@@ -52,58 +57,68 @@ export component InstanceCard inherits Rectangle {
     height: Theme.instance-card-height(root.icon-px, root.show-name, root.show-version);
     background: transparent;
 
-    touch := TouchArea {
-        enabled: root.interactive && !root.is-renaming;
-        mouse-cursor: root.dragging ? grabbing : pointer;
-        clicked => {
-            if (!root.dragging) {
-                root.clicked();
+    native-drag := DragArea {
+        enabled: Theme.native-popups && root.interactive && root.draggable && !root.is-renaming;
+        allow-move: true;
+        data: root.native-drag-data;
+        drag-image: root.native-drag-image(self.dragging);
+        drag-image-offset-x: -12;
+        drag-image-offset-y: -12;
+        changed dragging => { root.native-drag-state(self.dragging); }
+
+        touch := TouchArea {
+            enabled: root.interactive && !root.is-renaming;
+            mouse-cursor: root.dragging ? grabbing : pointer;
+            clicked => {
+                if (!root.dragging) {
+                    root.clicked();
+                }
             }
-        }
-        double-clicked => {
-            root.double-clicked();
-        }
-        pointer-event(ev) => {
-            if (ev.kind == PointerEventKind.down && ev.button == PointerEventButton.right) {
-                root.right-clicked(
-                    self.absolute-position.x + self.mouse-x,
-                    self.absolute-position.y + self.mouse-y
-                );
-            } else if (ev.kind == PointerEventKind.down && ev.button == PointerEventButton.middle) {
-                root.middle-clicked();
-            } else if (ev.kind == PointerEventKind.down && ev.button == PointerEventButton.left) {
-                root.left-down = true;
-                root.dragging = false;
-                root.press-x = self.mouse-x;
-                root.press-y = self.mouse-y;
-            } else if (ev.kind == PointerEventKind.up || ev.kind == PointerEventKind.cancel) {
-                if (root.dragging && ev.kind == PointerEventKind.cancel) {
-                    root.drag-cancelled();
+            double-clicked => {
+                root.double-clicked();
+            }
+            pointer-event(ev) => {
+                if (ev.kind == PointerEventKind.down && ev.button == PointerEventButton.right) {
+                    root.right-clicked(
+                        self.absolute-position.x + self.mouse-x,
+                        self.absolute-position.y + self.mouse-y
+                    );
+                } else if (ev.kind == PointerEventKind.down && ev.button == PointerEventButton.middle) {
+                    root.middle-clicked();
+                } else if (ev.kind == PointerEventKind.down && ev.button == PointerEventButton.left) {
+                    root.left-down = true;
+                    root.dragging = false;
+                    root.press-x = self.mouse-x;
+                    root.press-y = self.mouse-y;
+                } else if (ev.kind == PointerEventKind.up || ev.kind == PointerEventKind.cancel) {
+                    if (root.dragging && ev.kind == PointerEventKind.cancel) {
+                        root.drag-cancelled();
+                    } else if (root.dragging) {
+                        root.drag-ended(
+                            self.absolute-position.x + self.mouse-x,
+                            self.absolute-position.y + self.mouse-y
+                        );
+                    }
+                    root.dragging = false;
+                    root.left-down = false;
+                }
+            }
+            moved => {
+                if (!Theme.native-popups && root.draggable && root.left-down && !root.dragging) {
+                    if (abs(self.mouse-x - root.press-x) > 8px || abs(self.mouse-y - root.press-y) > 8px) {
+                        root.dragging = true;
+                        root.drag-started(
+                            root.name,
+                            self.absolute-position.x + self.mouse-x,
+                            self.absolute-position.y + self.mouse-y
+                        );
+                    }
                 } else if (root.dragging) {
-                    root.drag-ended(
+                    root.drag-moved(
                         self.absolute-position.x + self.mouse-x,
                         self.absolute-position.y + self.mouse-y
                     );
                 }
-                root.dragging = false;
-                root.left-down = false;
-            }
-        }
-        moved => {
-            if (root.draggable && root.left-down && !root.dragging) {
-                if (abs(self.mouse-x - root.press-x) > 8px || abs(self.mouse-y - root.press-y) > 8px) {
-                    root.dragging = true;
-                    root.drag-started(
-                        root.name,
-                        self.absolute-position.x + self.mouse-x,
-                        self.absolute-position.y + self.mouse-y
-                    );
-                }
-            } else if (root.dragging) {
-                root.drag-moved(
-                    self.absolute-position.x + self.mouse-x,
-                    self.absolute-position.y + self.mouse-y
-                );
             }
         }
     }
@@ -226,20 +241,9 @@ export component InstanceCard inherits Rectangle {
                 overflow: elide;
             }
 
-            rename-input := TextInput {
+            rename-input := CrabInlineRenameInput {
                 visible: root.is-renaming;
                 enabled: root.is-renaming;
-                changed visible => {
-                    if (self.visible) {
-                        self.focus();
-                        self.select-all();
-                    }
-                }
-                changed has-focus => {
-                    if (root.is-renaming && !self.has-focus) {
-                        root.rename-cancelled();
-                    }
-                }
                 x: 4px;
                 y: 4px;
                 width: parent.width - 8px;
@@ -255,16 +259,11 @@ export component InstanceCard inherits Rectangle {
                 vertical-alignment: center;
                 single-line: false;
                 wrap: word-wrap;
-                key-pressed(ev) => {
-                    if (ev.text == Key.Return) {
-                        root.rename-committed(self.text);
-                        return accept;
-                    }
-                    if (ev.text == Key.Escape) {
-                        root.rename-cancelled();
-                        return accept;
-                    }
-                    reject
+                committed(value) => {
+                    root.rename-committed(value);
+                }
+                cancelled => {
+                    root.rename-cancelled();
                 }
             }
         }
@@ -277,6 +276,31 @@ export component InstanceCard inherits Rectangle {
             color: Theme.text-secondary;
             horizontal-alignment: center;
             overflow: elide;
+        }
+    }
+}
+
+// A transparent, never-mapped Slint window renders the actual themed preview.
+export component InstanceDragPreview inherits Window {
+    in property <string> instance-name;
+    in property <image> instance-icon;
+    in property <bool> has-custom-icon;
+    in property <length> icon-px;
+    out property <length> preview-width: Theme.instance-card-width;
+    out property <length> preview-height: card.height;
+    width: root.preview-width;
+    height: root.preview-height;
+    background: transparent;
+
+    Rectangle {
+        opacity: 0.94;
+        card := InstanceCard {
+            interactive: false;
+            drag-preview: true;
+            name: root.instance-name;
+            custom-icon: root.instance-icon;
+            has-custom-icon: root.has-custom-icon;
+            icon-px: root.icon-px;
         }
     }
 }

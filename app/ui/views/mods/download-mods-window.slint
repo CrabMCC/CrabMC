@@ -129,6 +129,15 @@ export component DownloadModsWindow inherits Window {
     callback close-clicked();
 
     DialogLayout {
+        auto-focus-keys: true;
+        escape-requested => {
+            if (root.show-review-modal) {
+                root.show-review-modal = false;
+            } else {
+                root.close-clicked();
+            }
+            return true;
+        }
         DialogContent {
             content-padding: 0px;
             content-spacing: 0px;

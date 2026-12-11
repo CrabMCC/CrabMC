@@ -71,6 +71,7 @@ export component DialogLayout inherits Rectangle {
     in property <color> surface-background: Theme.bg-primary;
     in property <bool> primary-action-enabled: false;
     in property <bool> auto-focus-keys: false;
+    callback escape-requested() -> bool;
     callback primary-action-triggered();
 
     public function focus-keys() {
@@ -92,6 +93,9 @@ export component DialogLayout inherits Rectangle {
         height: 100%;
 
         key-pressed(ev) => {
+            if (ev.text == Key.Escape && !ev.repeat && root.escape-requested()) {
+                return accept;
+            }
             if (!ev.repeat && !ev.modifiers.control && !ev.modifiers.alt && root.primary-action-enabled) {
                 if (ev.text == Key.Return || ev.text == Key.Insert) {
                     root.primary-action-triggered();

@@ -544,7 +544,10 @@ export component EditInstanceWindow inherits Window {
         + (root.override-tweaks ? 1 : 0)
         + (root.override-legacy-tweaks ? 1 : 0);
 
+    callback escape-requested() -> bool;
+
     DialogLayout {
+        escape-requested => { return root.escape-requested(); }
         primary-action-enabled: root.instance-name != "" && !root.show-launch-menu && !root.show-item-context-menu && !root.show-screenshot-context-menu;
         auto-focus-keys: true;
         primary-action-triggered => { root.ok-clicked(); }

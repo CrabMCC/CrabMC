@@ -17,9 +17,11 @@ export component CrabTooltip {
     in property <duration> delay: 800ms;
 
     private property <bool> shown: false;
+    private property <bool> suppressed: false;
     private property <bool> tooltips-enabled: Theme.enable-tooltips;
 
     public function dismiss() {
+        root.suppressed = true;
         if (root.shown) {
             root.shown = false;
             tip-popup.close();
@@ -35,6 +37,7 @@ export component CrabTooltip {
     changed hovered => {
         if (!root.hovered) {
             root.dismiss();
+            root.suppressed = false;
         }
     }
 
@@ -58,9 +61,9 @@ export component CrabTooltip {
 
     tip-timer := Timer {
         interval: root.delay;
-        running: Theme.enable-tooltips && root.enabled && root.hovered && !root.pressed && root.text != "" && !root.shown;
+        running: Theme.enable-tooltips && root.enabled && root.hovered && !root.pressed && !root.suppressed && root.text != "" && !root.shown;
         triggered => {
-            if (Theme.enable-tooltips && root.enabled && root.hovered && !root.pressed && root.text != "") {
+            if (Theme.enable-tooltips && root.enabled && root.hovered && !root.pressed && !root.suppressed && root.text != "") {
                 root.shown = true;
                 tip-popup.show();
             }

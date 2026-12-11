@@ -55,6 +55,7 @@ export component ConsoleWindow inherits Window {
     callback copy-log-clicked();
     callback clear-clicked();
     callback open-log-folder-clicked();
+    callback close-requested();
     callback stop-game-clicked();
 
     Timer {
@@ -65,334 +66,348 @@ export component ConsoleWindow inherits Window {
         }
     }
 
-    VerticalLayout {
-        // Barra superior do console (ícone da instância + nome + status + ações)
-        Rectangle {
-            height: 50px;
-            background: Theme.bg-secondary;
-
-            HorizontalLayout {
-                padding-left: Theme.space-md;
-                padding-right: Theme.space-md;
-                spacing: Theme.space-sm;
-
-                // Ícone da instância ao lado do nome
-                VerticalLayout {
-                    alignment: center;
-                    Rectangle {
-                        width: 28px;
-                        height: 28px;
-                        border-radius: Theme.radius-sm;
-                        background: Theme.bg-primary;
-                        border-width: 1px;
-                        border-color: Theme.border-subtle;
-
-                        if root.has-instance-icon: Image {
-                            x: 3px;
-                            y: 3px;
-                            width: 22px;
-                            height: 22px;
-                            source: root.instance-icon;
-                            image-fit: contain;
-                        }
-                        if !root.has-instance-icon: Image {
-                            x: 5px;
-                            y: 5px;
-                            width: 18px;
-                            height: 18px;
-                            source: Theme.icon-cube;
-                            colorize: Theme.accent;
-                        }
-                    }
+    FocusScope {
+        key-pressed(ev) => {
+            if (ev.text == Key.Escape && !ev.repeat) {
+                if (root.show-clear-confirm) {
+                    root.show-clear-confirm = false;
+                } else {
+                    root.close-requested();
                 }
+                return accept;
+            }
+            reject
+        }
 
-                Text {
-                    text: root.instance-name;
-                    font-size: Theme.font-md;
-                    font-weight: 600;
-                    color: Theme.text-primary;
-                    vertical-alignment: center;
-                }
+        VerticalLayout {
+            // Barra superior do console (ícone da instância + nome + status + ações)
+            Rectangle {
+                height: 50px;
+                background: Theme.bg-secondary;
 
-                Rectangle {
-                    height: 22px;
-                    y: (parent.height - self.height) / 2;
-                    border-radius: Theme.radius-sm;
-                    background: root.is-running ? Theme.accent-muted : Theme.bg-primary;
-                    border-width: 1px;
-                    border-color: root.is-running ? Theme.accent : Theme.border;
+                HorizontalLayout {
+                    padding-left: Theme.space-md;
+                    padding-right: Theme.space-md;
+                    spacing: Theme.space-sm;
 
-                    HorizontalLayout {
-                        padding-left: 7px;
-                        padding-right: 8px;
-                        spacing: 5px;
+                    // Ícone da instância ao lado do nome
+                    VerticalLayout {
+                        alignment: center;
+                        Rectangle {
+                            width: 28px;
+                            height: 28px;
+                            border-radius: Theme.radius-sm;
+                            background: Theme.bg-primary;
+                            border-width: 1px;
+                            border-color: Theme.border-subtle;
 
-                        VerticalLayout {
-                            alignment: center;
-                            Image {
-                                width: 11px;
-                                height: 11px;
-                                source: root.is-running ? Theme.icon-play : Theme.icon-square;
-                                colorize: root.is-running ? Theme.accent : Theme.text-disabled;
+                            if root.has-instance-icon: Image {
+                                x: 3px;
+                                y: 3px;
+                                width: 22px;
+                                height: 22px;
+                                source: root.instance-icon;
+                                image-fit: contain;
+                            }
+                            if !root.has-instance-icon: Image {
+                                x: 5px;
+                                y: 5px;
+                                width: 18px;
+                                height: 18px;
+                                source: Theme.icon-cube;
+                                colorize: Theme.accent;
                             }
                         }
+                    }
 
-                        Text {
-                            text: root.process-status;
-                            font-size: 11px;
-                            font-weight: 600;
-                            color: root.is-running ? Theme.accent : Theme.text-secondary;
-                            vertical-alignment: center;
+                    Text {
+                        text: root.instance-name;
+                        font-size: Theme.font-md;
+                        font-weight: 600;
+                        color: Theme.text-primary;
+                        vertical-alignment: center;
+                    }
+
+                    Rectangle {
+                        height: 22px;
+                        y: (parent.height - self.height) / 2;
+                        border-radius: Theme.radius-sm;
+                        background: root.is-running ? Theme.accent-muted : Theme.bg-primary;
+                        border-width: 1px;
+                        border-color: root.is-running ? Theme.accent : Theme.border;
+
+                        HorizontalLayout {
+                            padding-left: 7px;
+                            padding-right: 8px;
+                            spacing: 5px;
+
+                            VerticalLayout {
+                                alignment: center;
+                                Image {
+                                    width: 11px;
+                                    height: 11px;
+                                    source: root.is-running ? Theme.icon-play : Theme.icon-square;
+                                    colorize: root.is-running ? Theme.accent : Theme.text-disabled;
+                                }
+                            }
+
+                            Text {
+                                text: root.process-status;
+                                font-size: 11px;
+                                font-weight: 600;
+                                color: root.is-running ? Theme.accent : Theme.text-secondary;
+                                vertical-alignment: center;
+                            }
+                        }
+                    }
+
+                    Rectangle {
+                        horizontal-stretch: 1;
+                    }
+
+                    CrabButton {
+                        text: root.copied-feedback ? @tr("Copied!") : @tr("Copy Log");
+                        icon: root.copied-feedback ? Theme.icon-check : Theme.icon-copy;
+                        has-icon: true;
+                        variant: "secondary";
+                        tooltip: @tr("Copy all console lines to clipboard");
+                        y: (parent.height - self.height) / 2;
+                        clicked => {
+                            root.copy-log-clicked();
+                        }
+                    }
+
+                    CrabButton {
+                        text: @tr("Clear");
+                        icon: Theme.icon-trash;
+                        has-icon: true;
+                        variant: "secondary";
+                        tooltip: @tr("Clear visible console output");
+                        y: (parent.height - self.height) / 2;
+                        clicked => {
+                            if (root.confirm-before-clear) {
+                                root.show-clear-confirm = true;
+                            } else {
+                                root.clear-clicked();
+                            }
+                        }
+                    }
+
+                    CrabButton {
+                        text: @tr("Logs Folder");
+                        icon: Theme.icon-folder;
+                        has-icon: true;
+                        variant: "secondary";
+                        tooltip: @tr("Open Minecraft logs directory");
+                        y: (parent.height - self.height) / 2;
+                        clicked => {
+                            root.open-log-folder-clicked();
+                        }
+                    }
+
+                    CrabButton {
+                        text: @tr("Stop Game");
+                        icon: Theme.icon-square;
+                        has-icon: true;
+                        variant: "danger";
+                        enabled: root.is-running;
+                        tooltip: @tr("Terminate running Minecraft process");
+                        tooltip-align: "end";
+                        y: (parent.height - self.height) / 2;
+                        clicked => {
+                            root.stop-game-clicked();
                         }
                     }
                 }
 
                 Rectangle {
-                    horizontal-stretch: 1;
+                    y: parent.height - 1px;
+                    height: 1px;
+                    width: parent.width;
+                    background: Theme.border;
                 }
+            }
 
-                CrabButton {
-                    text: root.copied-feedback ? @tr("Copied!") : @tr("Copy Log");
-                    icon: root.copied-feedback ? Theme.icon-check : Theme.icon-copy;
-                    has-icon: true;
-                    variant: "secondary";
-                    tooltip: @tr("Copy all console lines to clipboard");
-                    y: (parent.height - self.height) / 2;
-                    clicked => {
-                        root.copy-log-clicked();
+            // Confirmação inline ao limpar console quando habilitado
+            if root.show-clear-confirm: Rectangle {
+                height: 38px;
+                background: Theme.warning-bg;
+
+                HorizontalLayout {
+                    padding-left: Theme.space-md;
+                    padding-right: Theme.space-md;
+                    spacing: Theme.space-sm;
+
+                    Text {
+                        text: @tr("Clear visible console output? Log files on disk are preserved.");
+                        font-size: Theme.font-xs;
+                        color: Theme.warning-text;
+                        horizontal-stretch: 1;
+                        vertical-alignment: center;
                     }
-                }
 
-                CrabButton {
-                    text: @tr("Clear");
-                    icon: Theme.icon-trash;
-                    has-icon: true;
-                    variant: "secondary";
-                    tooltip: @tr("Clear visible console output");
-                    y: (parent.height - self.height) / 2;
-                    clicked => {
-                        if (root.confirm-before-clear) {
-                            root.show-clear-confirm = true;
-                        } else {
+                    CrabButton {
+                        text: @tr("Cancel");
+                        variant: "secondary";
+                        y: (parent.height - self.height) / 2;
+                        clicked => { root.show-clear-confirm = false; }
+                    }
+
+                    CrabButton {
+                        text: @tr("Confirm Clear");
+                        variant: "danger";
+                        y: (parent.height - self.height) / 2;
+                        clicked => {
+                            root.show-clear-confirm = false;
                             root.clear-clicked();
                         }
                     }
                 }
-
-                CrabButton {
-                    text: @tr("Logs Folder");
-                    icon: Theme.icon-folder;
-                    has-icon: true;
-                    variant: "secondary";
-                    tooltip: @tr("Open Minecraft logs directory");
-                    y: (parent.height - self.height) / 2;
-                    clicked => {
-                        root.open-log-folder-clicked();
-                    }
-                }
-
-                CrabButton {
-                    text: @tr("Stop Game");
-                    icon: Theme.icon-square;
-                    has-icon: true;
-                    variant: "danger";
-                    enabled: root.is-running;
-                    tooltip: @tr("Terminate running Minecraft process");
-                    tooltip-align: "end";
-                    y: (parent.height - self.height) / 2;
-                    clicked => {
-                        root.stop-game-clicked();
-                    }
-                }
             }
 
+            // Barra de pesquisa, autoscroll e word wrap
             Rectangle {
-                y: parent.height - 1px;
-                height: 1px;
-                width: parent.width;
-                background: Theme.border;
-            }
-        }
+                height: 40px;
+                background: Theme.bg-primary;
 
-        // Confirmação inline ao limpar console quando habilitado
-        if root.show-clear-confirm: Rectangle {
-            height: 38px;
-            background: Theme.warning-bg;
+                HorizontalLayout {
+                    padding-left: Theme.space-md;
+                    padding-right: Theme.space-md;
+                    spacing: Theme.space-sm;
 
-            HorizontalLayout {
-                padding-left: Theme.space-md;
-                padding-right: Theme.space-md;
-                spacing: Theme.space-sm;
+                    CrabTextInput {
+                        horizontal-stretch: 1;
+                        y: (parent.height - self.height) / 2;
+                        text <=> root.search-query;
+                        placeholder: @tr("Filter logs...");
+                        leading-icon: Theme.icon-search;
+                        has-leading-icon: true;
+                        edited(q) => {
+                            root.search-changed(q);
+                        }
+                    }
 
-                Text {
-                    text: @tr("Clear visible console output? Log files on disk are preserved.");
-                    font-size: Theme.font-xs;
-                    color: Theme.warning-text;
-                    horizontal-stretch: 1;
-                    vertical-alignment: center;
-                }
+                    Text {
+                        text: root.lines.length == 1 ? @tr("1 line") : root.lines.length + @tr(" lines");
+                        font-size: Theme.font-xs;
+                        color: Theme.text-disabled;
+                        vertical-alignment: center;
+                    }
 
-                CrabButton {
-                    text: @tr("Cancel");
-                    variant: "secondary";
-                    y: (parent.height - self.height) / 2;
-                    clicked => { root.show-clear-confirm = false; }
-                }
+                    Rectangle {
+                        width: 1px;
+                        height: 16px;
+                        y: (parent.height - self.height) / 2;
+                        background: Theme.border-subtle;
+                    }
 
-                CrabButton {
-                    text: @tr("Confirm Clear");
-                    variant: "danger";
-                    y: (parent.height - self.height) / 2;
-                    clicked => {
-                        root.show-clear-confirm = false;
-                        root.clear-clicked();
+                    CrabCheckbox {
+                        y: (parent.height - self.height) / 2;
+                        label: @tr("Word Wrap");
+                        checked <=> root.word-wrap;
+                    }
+
+                    CrabCheckbox {
+                        y: (parent.height - self.height) / 2;
+                        label: @tr("Autoscroll");
+                        checked <=> root.autoscroll;
                     }
                 }
             }
-        }
 
-        // Barra de pesquisa, autoscroll e word wrap
-        Rectangle {
-            height: 40px;
-            background: Theme.bg-primary;
+            // Área de logs monoespaçada (zoom Ctrl+Scroll / Ctrl++ / Ctrl+- / Ctrl+0 afeta somente o console)
+            Rectangle {
+                vertical-stretch: 1;
+                background: Theme.console-bg;
+                clip: true;
 
-            HorizontalLayout {
-                padding-left: Theme.space-md;
-                padding-right: Theme.space-md;
-                spacing: Theme.space-sm;
-
-                CrabTextInput {
-                    horizontal-stretch: 1;
-                    y: (parent.height - self.height) / 2;
-                    text <=> root.search-query;
-                    placeholder: @tr("Filter logs...");
-                    leading-icon: Theme.icon-search;
-                    has-leading-icon: true;
-                    edited(q) => {
-                        root.search-changed(q);
+                console-key-scope := FocusScope {
+                    key-pressed(ev) => {
+                        root.ctrl-held = ev.modifiers.control;
+                        if (ev.modifiers.control) {
+                            if (ev.text == "+" || ev.text == "=") {
+                                root.console-font-size = min(28px, root.console-font-size + 1px);
+                                return accept;
+                            }
+                            if (ev.text == "-") {
+                                root.console-font-size = max(8px, root.console-font-size - 1px);
+                                return accept;
+                            }
+                            if (ev.text == "0") {
+                                root.console-font-size = root.base-font-size;
+                                return accept;
+                            }
+                        }
+                        reject
+                    }
+                    key-released(ev) => {
+                        root.ctrl-held = ev.modifiers.control;
+                        reject
                     }
                 }
 
-                Text {
-                    text: root.lines.length == 1 ? @tr("1 line") : root.lines.length + @tr(" lines");
-                    font-size: Theme.font-xs;
-                    color: Theme.text-disabled;
-                    vertical-alignment: center;
+                log-list := ListView {
+                    width: parent.width;
+                    height: parent.height;
+
+                    for line in root.lines: Rectangle {
+                        min-height: root.console-font-size + root.line-spacing + 6px;
+                        background: transparent;
+
+                        HorizontalLayout {
+                            padding-left: Theme.space-sm;
+                            padding-right: Theme.space-sm;
+                            padding-top: root.line-spacing / 2;
+                            padding-bottom: root.line-spacing / 2;
+                            spacing: Theme.space-sm;
+
+                            if root.show-timestamps: Text {
+                                text: "[" + line.timestamp + "]";
+                                font-family: root.use-theme-font ? Theme.console-font-family : root.custom-font-family;
+                                font-size: root.console-font-size;
+                                color: Theme.text-disabled;
+                                vertical-alignment: top;
+                            }
+
+                            Text {
+                                text: line.message;
+                                font-family: root.use-theme-font ? Theme.console-font-family : root.custom-font-family;
+                                font-size: root.console-font-size;
+                                color: !root.colorize-levels
+                                    ? Theme.text-primary
+                                    : line.level == "error"
+                                        ? Theme.error-text
+                                        : line.level == "warn"
+                                            ? Theme.warning-text
+                                            : line.level == "debug"
+                                                ? Theme.text-secondary
+                                                : Theme.text-primary;
+                                horizontal-stretch: 1;
+                                wrap: root.word-wrap ? TextWrap.word-wrap : TextWrap.no-wrap;
+                            }
+                        }
+                    }
                 }
 
-                Rectangle {
-                    width: 1px;
-                    height: 16px;
-                    y: (parent.height - self.height) / 2;
-                    background: Theme.border-subtle;
-                }
-
-                CrabCheckbox {
-                    y: (parent.height - self.height) / 2;
-                    label: @tr("Word Wrap");
-                    checked <=> root.word-wrap;
-                }
-
-                CrabCheckbox {
-                    y: (parent.height - self.height) / 2;
-                    label: @tr("Autoscroll");
-                    checked <=> root.autoscroll;
-                }
-            }
-        }
-
-        // Área de logs monoespaçada (zoom Ctrl+Scroll / Ctrl++ / Ctrl+- / Ctrl+0 afeta somente o console)
-        Rectangle {
-            vertical-stretch: 1;
-            background: Theme.console-bg;
-            clip: true;
-
-            console-key-scope := FocusScope {
-                key-pressed(ev) => {
-                    root.ctrl-held = ev.modifiers.control;
-                    if (ev.modifiers.control) {
-                        if (ev.text == "+" || ev.text == "=") {
-                            root.console-font-size = min(28px, root.console-font-size + 1px);
+                // Captura Ctrl+Scroll sem bloquear a rolagem normal do ListView
+                TouchArea {
+                    width: parent.width;
+                    height: parent.height;
+                    scroll-event(ev) => {
+                        if (root.ctrl-held && ev.delta-y != 0px) {
+                            if (ev.delta-y > 0px) {
+                                root.console-font-size = min(28px, root.console-font-size + 1px);
+                            } else {
+                                root.console-font-size = max(8px, root.console-font-size - 1px);
+                            }
                             return accept;
                         }
-                        if (ev.text == "-") {
-                            root.console-font-size = max(8px, root.console-font-size - 1px);
-                            return accept;
-                        }
-                        if (ev.text == "0") {
-                            root.console-font-size = root.base-font-size;
-                            return accept;
-                        }
+                        reject
                     }
-                    reject
-                }
-                key-released(ev) => {
-                    root.ctrl-held = ev.modifiers.control;
-                    reject
-                }
-            }
-
-            log-list := ListView {
-                width: parent.width;
-                height: parent.height;
-
-                for line in root.lines: Rectangle {
-                    min-height: root.console-font-size + root.line-spacing + 6px;
-                    background: transparent;
-
-                    HorizontalLayout {
-                        padding-left: Theme.space-sm;
-                        padding-right: Theme.space-sm;
-                        padding-top: root.line-spacing / 2;
-                        padding-bottom: root.line-spacing / 2;
-                        spacing: Theme.space-sm;
-
-                        if root.show-timestamps: Text {
-                            text: "[" + line.timestamp + "]";
-                            font-family: root.use-theme-font ? Theme.console-font-family : root.custom-font-family;
-                            font-size: root.console-font-size;
-                            color: Theme.text-disabled;
-                            vertical-alignment: top;
+                    pointer-event(ev) => {
+                        if (ev.kind == PointerEventKind.down) {
+                            console-key-scope.focus();
                         }
-
-                        Text {
-                            text: line.message;
-                            font-family: root.use-theme-font ? Theme.console-font-family : root.custom-font-family;
-                            font-size: root.console-font-size;
-                            color: !root.colorize-levels
-                                ? Theme.text-primary
-                                : line.level == "error"
-                                    ? Theme.error-text
-                                    : line.level == "warn"
-                                        ? Theme.warning-text
-                                        : line.level == "debug"
-                                            ? Theme.text-secondary
-                                            : Theme.text-primary;
-                            horizontal-stretch: 1;
-                            wrap: root.word-wrap ? TextWrap.word-wrap : TextWrap.no-wrap;
-                        }
-                    }
-                }
-            }
-
-            // Captura Ctrl+Scroll sem bloquear a rolagem normal do ListView
-            TouchArea {
-                width: parent.width;
-                height: parent.height;
-                scroll-event(ev) => {
-                    if (root.ctrl-held && ev.delta-y != 0px) {
-                        if (ev.delta-y > 0px) {
-                            root.console-font-size = min(28px, root.console-font-size + 1px);
-                        } else {
-                            root.console-font-size = max(8px, root.console-font-size - 1px);
-                        }
-                        return accept;
-                    }
-                    reject
-                }
-                pointer-event(ev) => {
-                    if (ev.kind == PointerEventKind.down) {
-                        console-key-scope.focus();
                     }
                 }
             }

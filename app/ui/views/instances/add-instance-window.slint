@@ -107,6 +107,7 @@ export component AddInstanceWindow inherits Window {
     in property <[DropdownOption]> group-options: [];
     in-out property <string> selected-group-id: "";
     in-out property <string> selected-group-label: @tr("Ungrouped");
+    in-out property <bool> group-name-edited: false;
     callback group-selected(string);
     in-out property <string> selected-icon-key: "";
     in property <image> selected-icon-preview;
@@ -181,6 +182,14 @@ export component AddInstanceWindow inherits Window {
     }
 
     DialogLayout {
+        escape-requested => {
+            if (root.show-pack-filters) {
+                root.show-pack-filters = false;
+            } else if (!root.is-creating) {
+                root.cancel-clicked();
+            }
+            return true;
+        }
         primary-action-enabled: root.can-create;
         auto-focus-keys: true;
         primary-action-triggered => {
@@ -277,7 +286,14 @@ export component AddInstanceWindow inherits Window {
                         fallback-folder-icon: true;
                         options: root.group-options;
                         selected-id: root.selected-group-id;
-                        selected-label: root.selected-group-label;
+                        editable: true;
+                        edit-text <=> root.selected-group-label;
+                        edit-placeholder: @tr("Ungrouped");
+                        enabled: !root.is-creating;
+                        edited => {
+                            root.group-name-edited = true;
+                            root.selected-group-id = "";
+                        }
                         selected(gid) => { root.selected-group-id = gid; root.group-selected(gid); }
                     }
                 }

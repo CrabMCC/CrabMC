@@ -4,6 +4,7 @@ import { Theme } from "../../theme.slint";
 /// Intensidade ligeiramente maior no topo, transição suave ao longo da altura e transparência
 /// total na base, utilizando exclusivamente tokens da paleta do tema ativo.
 export component CrabHoverGradient inherits Rectangle {
+    in property <color> accent: Theme.accent;
     in property <bool> active: false;
     in property <bool> primary: false;
     in property <bool> danger: false;
@@ -14,12 +15,12 @@ export component CrabHoverGradient inherits Rectangle {
         ? Theme.danger.transparentize(0.74)
         : root.primary
             ? Theme.text-primary.transparentize(0.78)
-            : Theme.accent.transparentize(0.78);
+            : root.accent.transparentize(0.78);
     private property <color> mid-color: root.danger
         ? Theme.danger.transparentize(0.90)
         : root.primary
             ? Theme.text-primary.transparentize(0.92)
-            : Theme.accent.transparentize(0.92);
+            : root.accent.transparentize(0.92);
 
     x: 0px;
     y: 0px;

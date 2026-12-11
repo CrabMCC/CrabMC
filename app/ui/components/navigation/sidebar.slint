@@ -1,3 +1,4 @@
+import { CrabInlineRenameInput } from "../controls/inline-rename-input.slint";
 import { ScrollView } from "std-widgets.slint";
 import { Theme } from "../../theme.slint";
 import { Strings } from "../../strings.slint";
@@ -29,7 +30,7 @@ export component InstanceSidebar inherits Rectangle {
     in property <length> blur-offset-y: 0px;
 
     callback launch-clicked();
-    callback launch-menu-toggled(length, length, length, length); // x, y, w, h
+    callback launch-menu-toggled(length, length, length); // x, y, h
     callback stop-clicked();
     callback console-clicked();
     callback install-clicked();
@@ -189,20 +190,9 @@ export component InstanceSidebar inherits Rectangle {
                     wrap: word-wrap;
                 }
 
-                sidebar-rename-input := TextInput {
+                sidebar-rename-input := CrabInlineRenameInput {
                     visible: root.is-renaming;
                     enabled: root.is-renaming;
-                    changed visible => {
-                        if (self.visible) {
-                            self.focus();
-                            self.select-all();
-                        }
-                    }
-                    changed has-focus => {
-                        if (root.is-renaming && !self.has-focus) {
-                            root.rename-cancelled();
-                        }
-                    }
                     x: 6px;
                     y: 4px;
                     width: parent.width - 12px;
@@ -218,16 +208,11 @@ export component InstanceSidebar inherits Rectangle {
                     vertical-alignment: center;
                     single-line: false;
                     wrap: word-wrap;
-                    key-pressed(ev) => {
-                        if (ev.text == Key.Return) {
-                            root.rename-committed(self.text);
-                            return accept;
-                        }
-                        if (ev.text == Key.Escape) {
-                            root.rename-cancelled();
-                            return accept;
-                        }
-                        reject
+                    committed(value) => {
+                        root.rename-committed(value);
+                    }
+                    cancelled => {
+                        root.rename-cancelled();
                     }
                 }
             }
@@ -354,7 +339,9 @@ export component InstanceSidebar inherits Rectangle {
                 main-tooltip: @tr("Launch instance (Enter)");
                 dropdown-tooltip: @tr("Launch options (Offline / Demo)");
                 clicked => { root.launch-clicked(); }
-                dropdown-clicked(x, y, w, h) => { root.launch-menu-toggled(x, y, w, h); }
+                dropdown-clicked(x, y, w, h) => {
+                    root.launch-menu-toggled(Theme.native-popups ? x + w - self.chevron-width : x + w, y, h);
+                }
             }
 
             if root.is-running: CrabButton {
@@ -484,6 +471,7 @@ export component InstanceSidebar inherits Rectangle {
                 icon: Theme.icon-wrench;
                 has-icon: true;
                 variant: "ghost";
+                hover-accent: Theme.repair-accent;
                 enabled: !root.is-installing && !root.is-running;
                 align-left: true;
                 tooltip: @tr("Re-verify libraries and repair game files");

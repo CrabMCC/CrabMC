@@ -26,6 +26,10 @@ export component CrabDropdown inherits Rectangle {
     in property <string> selected-label: @tr("Select...");
     in property <image> selected-icon;
     in property <bool> has-selected-icon: false;
+    in property <bool> editable: false;
+    in-out property <string> edit-text;
+    in property <string> edit-placeholder;
+    callback edited();
     in property <bool> enabled: true;
     in property <bool> open-upward: false;
     in property <bool> show-scroll-arrows: false;
@@ -222,6 +226,8 @@ export component CrabDropdown inherits Rectangle {
 
         h-touch := TouchArea {
             enabled: root.enabled;
+            x: root.editable ? parent.width - 32px : 0px;
+            width: root.editable ? 32px : parent.width;
             mouse-cursor: root.enabled ? pointer : default;
             clicked => {
                 if (popup.is-open && !root.menu-closing) {
@@ -256,7 +262,35 @@ export component CrabDropdown inherits Rectangle {
                 }
             }
 
-            Text {
+            if root.editable: Rectangle {
+                horizontal-stretch: 1;
+                Text {
+                    width: parent.width;
+                    height: parent.height;
+                    visible: edit.text == "";
+                    text: root.edit-placeholder;
+                    font-size: Theme.font-md;
+                    color: Theme.text-disabled;
+                    vertical-alignment: center;
+                }
+                edit := TextInput {
+                    width: parent.width;
+                    height: parent.height;
+                    enabled: root.enabled;
+                    text <=> root.edit-text;
+                    single-line: true;
+                    font-family: Theme.font-family;
+                    font-size: Theme.font-md;
+                    font-weight: Theme.font-weight;
+                    color: Theme.text-primary;
+                    selection-background-color: Theme.accent;
+                    selection-foreground-color: Theme.text-on-accent;
+                    vertical-alignment: center;
+                    edited => { root.edited(); }
+                }
+            }
+
+            if !root.editable: Text {
                 text: root.selected-label;
                 font-family: root.preview-option-font && root.selected-id != "" ? root.selected-id : Theme.font-family;
                 font-size: Theme.font-md;

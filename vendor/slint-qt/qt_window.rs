@@ -80,6 +80,8 @@ cpp! {{
     #include <QtGui/QScreen>
     #include <QtGui/QTextLayout>
     #include <QtGui/QWindow>
+    #include <QtGui/QShowEvent>
+    #include <QtWidgets/QApplication>
     #include <QtWidgets/QGesture>
     #include <QtWidgets/QCheckBox>
     #include <QtWidgets/QComboBox>
@@ -179,6 +181,56 @@ cpp! {{
             if (isVisible())
                 closeOwnedPopupsLater();
         }
+        bool tooltipBlocked = false;
+        bool tooltipResetQueued = false;
+
+        void resetTooltips() {
+            // Hide visible native tooltips immediately. Reset Slint hover after
+            // the current input dispatch, which may itself be opening a dialog.
+            for (auto *child : findChildren<QWidget *>(QString(), Qt::FindDirectChildrenOnly)) {
+                if (child->windowType() == Qt::ToolTip)
+                    child->hide();
+            }
+            if (tooltipResetQueued)
+                return;
+            tooltipResetQueued = true;
+            QMetaObject::invokeMethod(this, [this] {
+                tooltipResetQueued = false;
+                if (!rust_window)
+                    return;
+                rust!(Slint_resetTooltips [rust_window: *const QtWindow as "void*"] {
+                    let window = unsafe { QtWindow::from_widget(rust_window) };
+                    let inner = WindowInner::from_pub(&window.window);
+                    let ids: Vec<_> = inner.active_popups().iter()
+                        .filter(|popup| matches!(popup.window_kind, WindowKind::ToolTip))
+                        .map(|popup| popup.popup_id)
+                        .collect();
+                    for id in ids {
+                        inner.close_popup(id);
+                    }
+                    window.mouse_event(BackendMouseEvent::Exit);
+                });
+            }, Qt::QueuedConnection);
+        }
+
+        void showEvent(QShowEvent *event) override {
+            if (!parentWidget() && windowHandle())
+                windowHandle()->installEventFilter(this);
+            QWidget::showEvent(event);
+        }
+
+        bool eventFilter(QObject *object, QEvent *event) override {
+            if (object == windowHandle()) {
+                if (event->type() == QEvent::WindowBlocked) {
+                    tooltipBlocked = true;
+                    resetTooltips();
+                } else if (event->type() == QEvent::WindowUnblocked) {
+                    tooltipBlocked = false;
+                }
+            }
+            return QWidget::eventFilter(object, event);
+        }
+
         QRect ime_position;
         QString ime_text;
         int ime_cursor = 0;
@@ -469,6 +521,8 @@ cpp! {{
 
             if (event->type() == QEvent::ActivationChange) {
                 bool active = isActiveWindow();
+                if (!active && !parentWidget())
+                    resetTooltips();
                 rust!(Slint_updateWindowActivation [rust_window: *const QtWindow as "void*", active: bool as "bool"] {
                     let rust_window = unsafe { QtWindow::from_widget(rust_window) };
                     rust_window.window.dispatch_event(WindowEvent::WindowActiveChanged(active));
@@ -2396,6 +2450,7 @@ pub struct QtWindow {
     window_icon_cache_key: RefCell<Option<ImageCacheKey>>,
 
     parent: Weak<QtWindow>,
+    owner: RefCell<Weak<QtWindow>>,
 }
 
 impl Drop for QtWindow {
@@ -2432,6 +2487,7 @@ impl QtWindow {
                 tree_structure_changed: RefCell::new(false),
                 window_icon_cache_key: Default::default(),
                 parent,
+                owner: Default::default(),
             }
         });
         let widget_ptr = rc.widget_ptr();
@@ -2441,6 +2497,24 @@ impl QtWindow {
         }};
         ALL_WINDOWS.with(|aw| aw.borrow_mut().push(rc.self_weak.clone()));
         rc
+    }
+
+    fn from_window(window: &i_slint_core::api::Window) -> Option<Rc<Self>> {
+        let adapter = WindowInner::from_pub(window).window_adapter();
+        let qt_window = adapter.internal(i_slint_core::InternalToken)?;
+        <dyn std::any::Any>::downcast_ref::<Self>(qt_window)?.self_weak.upgrade()
+    }
+
+    fn owned_windows(&self) -> Vec<Rc<Self>> {
+        ALL_WINDOWS.with(|windows| {
+            let mut windows = windows.borrow_mut();
+            windows.retain(|window| window.strong_count() != 0);
+            windows
+                .iter()
+                .filter_map(Weak::upgrade)
+                .filter(|window| window.owner.borrow().ptr_eq(&self.self_weak))
+                .collect()
+        })
     }
 
     /// Return the QWidget*
@@ -2608,10 +2682,24 @@ impl QtWindow {
         } else {
             WindowEvent::KeyPressed { text }
         };
+        let escape = key as key_generated::Qt_Key == key_generated::Qt_Key_Key_Escape;
+        if escape && !released && !repeat {
+            let inner = WindowInner::from_pub(&self.window);
+            let popup = inner.active_popups().iter().rev()
+                .find(|popup| !matches!(popup.window_kind, WindowKind::ToolTip))
+                .map(|popup| popup.popup_id);
+            if let Some(id) = popup {
+                inner.close_popup(id);
+                timer_event();
+                return;
+            }
+        }
+
         if let Some(parent) = self.parent.upgrade() {
-            // Keep application shortcuts available while the native surface owns focus.
+            // A popup's Escape belongs to that surface. Other unhandled shortcuts
+            // may travel back up the popup chain.
             if matches!(self.window.dispatch_event_with_result(event.clone()),
-                Ok(WindowEventDispatchResult::Rejected))
+                Ok(WindowEventDispatchResult::Rejected)) && !escape
             {
                 let mut owner = Some(parent);
                 while let Some(window) = owner {
@@ -2665,6 +2753,121 @@ impl QtWindow {
     }
 }
 
+pub(crate) fn set_window_owner(
+    window: &i_slint_core::api::Window,
+    owner: Option<&i_slint_core::api::Window>,
+) -> bool {
+    let Some(window) = QtWindow::from_window(window).filter(|window| window.parent.upgrade().is_none()) else {
+        return false;
+    };
+    let owner = match owner {
+        Some(owner) => {
+            let Some(owner) = QtWindow::from_window(owner).filter(|owner| owner.parent.upgrade().is_none()) else {
+                return false;
+            };
+            Some(owner)
+        }
+        None => None,
+    };
+
+    let mut ancestor = owner.clone();
+    while let Some(current) = ancestor {
+        if Rc::ptr_eq(&window, &current) {
+            return false;
+        }
+        ancestor = current.owner.borrow().upgrade();
+    }
+
+    *window.owner.borrow_mut() = owner.as_ref().map_or_else(Weak::new, Rc::downgrade);
+    window.apply_window_owner();
+    true
+}
+
+pub(crate) fn snapshot_transparent(
+    window: &i_slint_core::api::Window,
+) -> Option<i_slint_core::graphics::Image> {
+    let window = QtWindow::from_window(window)?;
+    let widget_ptr = window.widget_ptr();
+    let image = cpp! {unsafe [widget_ptr as "SlintWidget*"] -> qttypes::QImage as "QImage" {
+        QImage image(widget_ptr->size(), QImage::Format_ARGB32_Premultiplied);
+        image.fill(Qt::transparent);
+        widget_ptr->render(&image, QPoint(), QRegion(), QWidget::DrawChildren);
+        return image;
+    }};
+    qimage_to_shared_pixel_buffer(image).map(i_slint_core::graphics::Image::from_rgba8)
+}
+
+pub(crate) fn set_window_modality(
+    window: &i_slint_core::api::Window,
+    modality: crate::WindowModality,
+) -> bool {
+    let Some(window) = QtWindow::from_window(window) else {
+        return false;
+    };
+    let widget_ptr = window.widget_ptr();
+    let mode = match modality {
+        crate::WindowModality::NonModal => 0_i32,
+        crate::WindowModality::WindowModal => 1,
+        crate::WindowModality::ApplicationModal => 2,
+    };
+    cpp! {unsafe [widget_ptr as "SlintWidget*", mode as "int"] -> bool as "bool" {
+        if (widget_ptr->parentWidget())
+            return false;
+        const auto modality = mode == 0 ? Qt::NonModal
+            : mode == 1 ? Qt::WindowModal : Qt::ApplicationModal;
+        if (modality == widget_ptr->windowModality())
+            return true;
+
+        // QWidget applies modality when it shows its QWindow. Remap only for
+        // calls that change the modality of an already visible top-level window.
+        const bool wasVisible = widget_ptr->isVisible();
+        if (wasVisible)
+            widget_ptr->hide();
+        widget_ptr->setWindowModality(modality);
+        if (wasVisible)
+            widget_ptr->show();
+        return true;
+    }}
+}
+
+impl QtWindow {
+    fn apply_window_owner(&self) {
+        let owner = self.owner.borrow().upgrade();
+        let widget_ptr = self.widget_ptr();
+        let owner_ptr = owner.as_ref().map_or(std::ptr::null_mut(), |owner| owner.widget_ptr().as_ptr());
+        cpp! {unsafe [widget_ptr as "SlintWidget*", owner_ptr as "SlintWidget*"] {
+            const bool x11 = QGuiApplication::platformName() == QStringLiteral("xcb");
+            auto *handle = widget_ptr->windowHandle();
+            if ((!owner_ptr && (!handle || !handle->transientParent())
+                    && !(x11 && widget_ptr->windowType() == Qt::Dialog))
+                || (owner_ptr && handle && owner_ptr->windowHandle()
+                    && handle->transientParent() == owner_ptr->windowHandle()))
+                return;
+
+            // Some platform plugins apply the native owner when the surface is mapped.
+            const bool wasVisible = widget_ptr->isVisible();
+            if (wasVisible)
+                widget_ptr->hide();
+            if (x11) {
+                // Qt's XCB plugin publishes WM_TRANSIENT_FOR only for transient
+                // window types. Keep the existing decoration hints and modality.
+                const auto pos = widget_ptr->pos();
+                const auto type = owner_ptr ? Qt::Dialog : Qt::Window;
+                widget_ptr->setWindowFlags((widget_ptr->windowFlags() & ~Qt::WindowType_Mask) | type);
+                widget_ptr->move(pos);
+            }
+            if (owner_ptr) {
+                owner_ptr->winId();
+                widget_ptr->winId();
+            }
+            if (auto *handle = widget_ptr->windowHandle())
+                handle->setTransientParent(owner_ptr ? owner_ptr->windowHandle() : nullptr);
+            if (wasVisible)
+                widget_ptr->show();
+        }};
+    }
+}
+
 impl WindowAdapter for QtWindow {
     fn window(&self) -> &i_slint_core::api::Window {
         &self.window
@@ -2685,6 +2888,9 @@ impl WindowAdapter for QtWindow {
         }
 
         if visible {
+            if self.owner.borrow().strong_count() != 0 {
+                self.apply_window_owner();
+            }
             let widget_ptr = self.widget_ptr();
             cpp! {unsafe [widget_ptr as "SlintWidget*"] {
                 if (auto *owner = widget_ptr->parentWidget()) {
@@ -2694,6 +2900,11 @@ impl WindowAdapter for QtWindow {
                         handle->setTransientParent(owner->window()->windowHandle());
                     }
                     auto *slintOwner = static_cast<SlintWidget *>(owner);
+                    if (widget_ptr->windowType() == Qt::ToolTip
+                        && (slintOwner->tooltipBlocked || !slintOwner->isActiveWindow())) {
+                        slintOwner->resetTooltips();
+                        return;
+                    }
                     widget_ptr->tooltipAnchored = widget_ptr->windowType() == Qt::ToolTip
                         && slintOwner->hasPointerPosition;
                     if (widget_ptr->tooltipAnchored)
@@ -2705,6 +2916,11 @@ impl WindowAdapter for QtWindow {
                     if (auto size = widget_ptr->sizeHint(); size.isValid()) {
                         widget_ptr->resize(size.boundedTo(widget_ptr->screen()->availableSize()));
                     }
+                }
+                if (!widget_ptr->parentWidget()) {
+                    auto *active = dynamic_cast<SlintWidget *>(QApplication::activeWindow());
+                    if (active && active != widget_ptr)
+                        active->resetTooltips();
                 }
                 widget_ptr->show();
             }};
@@ -2718,21 +2934,33 @@ impl WindowAdapter for QtWindow {
         } else {
             self.rendering_metrics_collector.take();
             let widget_ptr = self.widget_ptr();
-            cpp! {unsafe [widget_ptr as "QWidget*"] {
-
-                bool wasVisible = widget_ptr->isVisible();
-
+            let was_visible = cpp! {unsafe [widget_ptr as "QWidget*"] -> bool as "bool" {
+                const bool wasVisible = widget_ptr->isVisible();
+                QPointer<QWindow> owner = widget_ptr->windowHandle()
+                    ? widget_ptr->windowHandle()->transientParent() : nullptr;
+                const bool restoreFocus = owner && widget_ptr->isActiveWindow()
+                    && !widget_ptr->parentWidget();
                 widget_ptr->hide();
-                if (wasVisible) {
-                    // Since we don't call close(), try to compute whether this was the last window and that
-                    // we must end the application
-                    auto windows = QGuiApplication::topLevelWindows();
-                    bool visible_windows_left = std::any_of(windows.begin(), windows.end(), [](auto window) {
-                        return window->isVisible() || window->transientParent();
-                    });
-                    g_lastWindowClosed = !visible_windows_left;
-                }
+                if (restoreFocus && owner && owner->isVisible()
+                    && owner->visibility() != QWindow::Minimized
+                    && (!QGuiApplication::focusWindow() || QGuiApplication::focusWindow() == owner))
+                    owner->requestActivate();
+                return wasVisible;
             }};
+            if was_visible {
+                // A transient parent does not own the QWidget or the Slint component.
+                for child in self.owned_windows() {
+                    if child.window.is_visible() {
+                        child.window.hide()?;
+                    }
+                }
+                cpp! {unsafe [] {
+                    const auto windows = QGuiApplication::topLevelWindows();
+                    g_lastWindowClosed = std::none_of(windows.begin(), windows.end(), [](auto window) {
+                        return window->isVisible();
+                    });
+                }};
+            }
 
             Ok(())
         }
@@ -3278,7 +3506,6 @@ fn accessible_item(item: Option<ItemRc>) -> Option<ItemRc> {
 }
 
 thread_local! {
-    // FIXME: currently the window are never removed
     static ALL_WINDOWS: RefCell<Vec<Weak<QtWindow>>> = Default::default();
 }
 

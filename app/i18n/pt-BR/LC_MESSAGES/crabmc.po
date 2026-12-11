@@ -3975,14 +3975,14 @@ msgstr "Servidor offline ou inacessível"
 msgid "Window Customization"
 msgstr "Personalização da Janela"
 
-msgid "Use custom Minecraft window title"
-msgstr "Usar título personalizado na janela do Minecraft"
+msgid "Use custom Minecraft window title (Experimental)"
+msgstr "Usar título personalizado na janela do Minecraft (Experimental)"
 
 msgid "Sets the Minecraft window title to \"CrabMC: {{instance_name}}\" using native OS window APIs (Windows / X11 / XWayland)."
 msgstr "Define o título da janela do Minecraft como \"CrabMC: {{instance_name}}\" usando APIs nativas do sistema (Windows / X11 / XWayland)."
 
-msgid "Use instance icon as window icon"
-msgstr "Usar ícone da instância como ícone da janela"
+msgid "Use instance icon as window icon (Experimental)"
+msgstr "Usar ícone da instância como ícone da janela (Experimental)"
 
 msgid "Applies the instance icon to the Minecraft window on supported window systems (Windows / X11 / XWayland)."
 msgstr "Aplica o ícone da instância à janela do Minecraft em sistemas de janela compatíveis (Windows / X11 / XWayland)."
@@ -4181,3 +4181,16 @@ msgstr "Não foi possível usar o Java {0} fixado. Usando a seleção automátic
 
 msgid "Pinned Java {0}"
 msgstr "Java {0} fixado"
+
+
+msgid "Total instances: {0}"
+msgstr "Total de instâncias: {0}"
+
+msgid "Launcher status: {0}"
+msgstr "Estado do launcher: {0}"
+
+msgid "Total time played: {0}"
+msgstr "Tempo total jogado: {0}"
+
+msgid "Last session: {0}"
+msgstr "Última sessão: {0}"

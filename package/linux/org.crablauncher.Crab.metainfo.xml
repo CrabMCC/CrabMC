@@ -25,6 +25,11 @@
   </provides>
   <content_rating type="oars-1.1" />
   <releases>
+    <release version="0.1.12" date="2026-12-11" type="development">
+      <description>
+        <p>Native Qt instance drag previews, keyboard and modal window refinements, and an updated Launch options menu.</p>
+      </description>
+    </release>
     <release version="0.1.11" date="2026-12-08" type="stable">
       <description>
         <p>CurseForge (.zip) modpack export, system Native Libraries overrides (GLFW, OpenAL, SDL), authentic 3D Elytra preview and responsive Skin Manager sizing, Copy Instance redesign with group icons, Hover Gradients and fixed tooltips with global toggles, Windows 10/11 Window Customization fixes, modpack memory optimizations, and updated Windows installer branding.</p>

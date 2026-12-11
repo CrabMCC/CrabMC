@@ -45,11 +45,12 @@ impl Default for GroupsFile {
 #[derive(Clone)]
 pub struct GroupManager {
     paths: AppPaths,
+    writes: std::sync::Arc<tokio::sync::Mutex<()>>,
 }
 
 impl GroupManager {
     pub fn new(paths: AppPaths) -> Self {
-        Self { paths }
+        Self { paths, writes: Default::default() }
     }
 
     pub async fn load(&self) -> Vec<InstanceGroup> {
@@ -85,9 +86,21 @@ impl GroupManager {
     }
 
     pub async fn create_group(&self, raw_name: &str) -> Result<InstanceGroup> {
+        self.create_named_group(raw_name, false).await
+    }
+
+    pub async fn get_or_create_group(&self, raw_name: &str) -> Result<InstanceGroup> {
+        self.create_named_group(raw_name, true).await
+    }
+
+    async fn create_named_group(&self, raw_name: &str, reuse_existing: bool) -> Result<InstanceGroup> {
         let name = validate_group_name(raw_name)?;
+        let _write = self.writes.lock().await;
         let mut groups = self.load().await;
-        if groups.iter().any(|g| g.name.eq_ignore_ascii_case(&name)) {
+        if let Some(existing) = groups.iter().find(|g| g.name.eq_ignore_ascii_case(&name)) {
+            if reuse_existing {
+                return Ok(existing.clone());
+            }
             return Err(LauncherError::InvalidGroupName(format!(
                 "A group named '{name}' already exists."
             )));
@@ -107,6 +120,7 @@ impl GroupManager {
 
     pub async fn rename_group(&self, id: &str, raw_name: &str) -> Result<InstanceGroup> {
         let name = validate_group_name(raw_name)?;
+        let _write = self.writes.lock().await;
         let mut groups = self.load().await;
         if groups
             .iter()
@@ -128,6 +142,7 @@ impl GroupManager {
     }
 
     pub async fn delete_group(&self, id: &str) -> Result<()> {
+        let _write = self.writes.lock().await;
         let mut groups = self.load().await;
         let before = groups.len();
         groups.retain(|g| g.id != id);
@@ -138,6 +153,7 @@ impl GroupManager {
     }
 
     pub async fn set_collapsed(&self, id: &str, collapsed: bool) -> Result<()> {
+        let _write = self.writes.lock().await;
         let mut groups = self.load().await;
         let target = groups
             .iter_mut()
@@ -148,6 +164,7 @@ impl GroupManager {
     }
 
     pub async fn set_icon_key(&self, id: &str, icon_key: Option<String>) -> Result<InstanceGroup> {
+        let _write = self.writes.lock().await;
         let mut groups = self.load().await;
         let target = groups
             .iter_mut()
@@ -160,6 +177,7 @@ impl GroupManager {
     }
 
     pub async fn move_group(&self, id: &str, up: bool) -> Result<Vec<InstanceGroup>> {
+        let _write = self.writes.lock().await;
         let mut groups = self.load().await;
         let Some(pos) = groups.iter().position(|g| g.id == id) else {
             return Err(LauncherError::GroupNotFound(id.to_string()));

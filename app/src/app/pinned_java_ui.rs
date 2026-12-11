@@ -60,7 +60,7 @@ pub(super) fn wire(settings: &Rc<SettingsWindow>, picker: &Rc<SelectJavaWindow>,
             picker.set_selected_path(SharedString::new());
             picker.set_error_message(SharedString::new());
             prepare_java_picker(&picker, &svc, SelectJavaTarget::Pinned(major as u32), None);
-            window_positioning::show_centered_over(picker.window(), window.window(), 680.0, 440.0);
+            window_positioning::show_modal_over(picker.window(), window.window(), 680.0, 440.0);
             if !picker.get_is_scanning() {
                 picker.invoke_refresh_clicked();
             }

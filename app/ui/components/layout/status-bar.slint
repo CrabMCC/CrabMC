@@ -1,5 +1,33 @@
 import { Theme } from "../../theme.slint";
 
+import { CrabTooltip } from "../feedback/tooltip.slint";
+
+component StatusSegment inherits Rectangle {
+    in property <string> tooltip;
+    in property <bool> tooltip-above;
+    in property <length> gap: 5px;
+    in property <string> tooltip-align: "start";
+
+    preferred-width: content.preferred-width;
+    preferred-height: content.preferred-height;
+
+    pointer := TouchArea {}
+    content := HorizontalLayout {
+        spacing: root.gap;
+        alignment: start;
+        @children
+    }
+    CrabTooltip {
+        text: root.tooltip;
+        above: root.tooltip-above;
+        align: root.tooltip-align;
+        hovered: pointer.has-hover;
+        pressed: pointer.pressed;
+        target-width: root.width;
+        target-height: root.height;
+    }
+}
+
 /// Barra de status unificada do CrabMC (utilizada identicamente no topo e no rodapé).
 export component CrabStatusBar inherits Rectangle {
     in property <string> position: "bottom"; // "top" | "bottom"
@@ -11,7 +39,8 @@ export component CrabStatusBar inherits Rectangle {
     in property <string> selected-instance-id: "";
     in property <string> selected-instance-playtime: "";
     in property <string> selected-instance-last-played: "";
-    in property <string> app-version: "v0.1.11";
+    in property <string> selected-instance-last-session: "";
+    in property <string> app-version: "v0.1.12";
     in property <bool> customize-layout-mode: false;
     in property <bool> show-resize-grip: false;
     in property <length> blur-offset-y: 0px;
@@ -91,9 +120,10 @@ export component CrabStatusBar inherits Rectangle {
         }
 
         // Contagem de instâncias com ícone
-        HorizontalLayout {
-            spacing: 5px;
-            alignment: start;
+        StatusSegment {
+            tooltip: @tr("Total instances: {0}", root.instance-count);
+            tooltip-above: root.position == "bottom";
+            gap: 5px;
 
             VerticalLayout {
                 alignment: center;
@@ -125,10 +155,11 @@ export component CrabStatusBar inherits Rectangle {
         }
 
         // Status atual com ícone e cor dinâmicos conforme a situação
-        HorizontalLayout {
+        StatusSegment {
+            tooltip: @tr("Launcher status: {0}", root.status-text);
+            tooltip-above: root.position == "bottom";
             horizontal-stretch: 1;
-            spacing: 6px;
-            alignment: start;
+            gap: 6px;
 
             VerticalLayout {
                 alignment: center;
@@ -179,9 +210,11 @@ export component CrabStatusBar inherits Rectangle {
         }
 
         // Tempo jogado da instância selecionada
-        if root.selected-instance-id != "" && root.selected-instance-playtime != "": HorizontalLayout {
-            spacing: 5px;
-            alignment: start;
+        if root.selected-instance-id != "" && root.selected-instance-playtime != "": StatusSegment {
+            tooltip: @tr("Total time played: {0}", root.selected-instance-playtime);
+            tooltip-align: "end";
+            tooltip-above: root.position == "bottom";
+            gap: 5px;
 
             VerticalLayout {
                 alignment: center;
@@ -217,9 +250,11 @@ export component CrabStatusBar inherits Rectangle {
             background: Theme.border;
         }
 
-        if root.selected-instance-id != "" && root.selected-instance-playtime != "" && root.selected-instance-last-played != "": HorizontalLayout {
-            spacing: 5px;
-            alignment: start;
+        if root.selected-instance-id != "" && root.selected-instance-playtime != "" && root.selected-instance-last-played != "": StatusSegment {
+            tooltip: @tr("Last session: {0}", root.selected-instance-last-session);
+            tooltip-align: "end";
+            tooltip-above: root.position == "bottom";
+            gap: 5px;
 
             VerticalLayout {
                 alignment: center;

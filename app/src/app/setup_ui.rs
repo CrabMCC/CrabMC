@@ -492,14 +492,8 @@ pub(super) fn wire_setup_callbacks(
         let svc = svc.clone();
         setup_window.on_open_install_java_clicked(move || {
             if let Some(setup) = setup_weak.upgrade() {
-                window_positioning::position_over_parent_before_show(
-                    ij_win.window(),
-                    setup.window(),
-                    900.0,
-                    560.0,
-                );
+                open_java_catalog(&ij_win, setup.window(), &svc, None);
             }
-            open_java_catalog(&ij_win, &svc, None);
         });
     }
 
@@ -530,7 +524,7 @@ pub(super) fn wire_setup_callbacks(
             ow.set_error_message(SharedString::new());
             match setup_weak.upgrade() {
                 Some(setup) => {
-                    window_positioning::show_centered_over(
+                    window_positioning::show_modal_over(
                         ow.window(),
                         setup.window(),
                         390.0,

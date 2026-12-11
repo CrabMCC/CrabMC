@@ -522,7 +522,7 @@ async fn import(
     release: String,
     icon_url: String,
     name: String,
-    group: Option<String>,
+    group: AddInstanceGroup,
 ) -> Result<(InstanceMetadata, Option<(ModloaderKind, String)>)> {
     let root = svc.paths.instances_dir();
     tokio::fs::create_dir_all(&root)
@@ -714,6 +714,7 @@ async fn import(
         homepage_url: project_homepage,
         managed_files,
     });
+    let group = group.resolve(svc).await?;
     let instance = svc
         .instance_manager
         .publish_import(
@@ -1222,6 +1223,13 @@ pub(super) fn wire(main: &MainWindow, add: &AddInstanceWindow, svc: &Services) {
                     return;
                 }
             };
+            let group = match AddInstanceGroup::from_window(&win) {
+                Ok(group) => group,
+                Err(err) => {
+                    win.set_error_message(localization::message(&err.to_string()));
+                    return;
+                }
+            };
             win.set_is_creating(true);
             win.set_error_message("".into());
             let source = win.get_active_source();
@@ -1231,8 +1239,6 @@ pub(super) fn wire(main: &MainWindow, add: &AddInstanceWindow, svc: &Services) {
             let project_homepage = win.get_pack_detail_homepage().to_string();
             let release = win.get_pack_release().to_string();
             let icon = win.get_pack_icon_url().to_string();
-            let group = win.get_selected_group_id().to_string();
-            let group = (!group.is_empty()).then_some(group);
 
             let title_display = name.clone();
             let op_id = task_progress_ui::begin_session(

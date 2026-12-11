@@ -2,9 +2,21 @@
 
 All notable changes to CrabMC are documented in this file.
 
-## [Unreleased]
+## [0.1.12] — Unreleased
+
+### Launcher
+- Dismissed tooltips on press, window deactivation and modal blocking, and added status bar tooltips with full session timestamps.
+- Made the Add Instance group selector editable and reused matching group names.
+- Expanded or collapsed groups on left-button press.
+- Added native Qt drag previews and group drops for instances.
+- Restored Escape behavior in secondary windows and keyboard focus in inline rename fields.
+- Aligned the native Launch chevron menu with its trigger and added a themeable yellow hover accent to Repair Instance.
+- Labeled Minecraft window customization options as experimental.
+
 
 ### Settings & Interface
+- Opened settings, instance editors, catalogs and confirmations as native window-modal dialogs on Qt.
+- Grouped secondary Qt windows under their originating windows using native, non-modal ownership.
 - Anchored native tooltips to the cursor and aligned the Accounts and Export menus with their triggers. Reduced context menu spacing.
 - Enabled native Qt surfaces for dropdowns and floating menus, with embedded menus on Winit.
 - Added Cosmos, a Crab Black variant with soft star twinkles, and declarative ambient effects for custom themes.

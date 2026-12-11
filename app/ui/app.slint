@@ -1,3 +1,5 @@
+export { InstanceDragPreview } from "components/instances/instance-card.slint";
+import { CrabInlineRenameInput } from "components/controls/inline-rename-input.slint";
 import { AmbientBackground } from "components/effects-ambient.slint";
 import { Theme } from "theme.slint";
 import { UnsavedSettingsWindow } from "views/settings/unsaved-settings-window.slint";
@@ -221,7 +223,6 @@ export component MainWindow inherits Window {
     private property <length> accounts-btn-h: 44px;
     private property <length> launch-menu-x: 0px;
     private property <length> launch-menu-y: 0px;
-    private property <length> launch-menu-w: 164px;
     private property <length> launch-menu-h: 30px;
     private property <string> prev-sidebar-position: "right";
     private property <string> prev-status-bar-position: "bottom";
@@ -251,6 +252,7 @@ export component MainWindow inherits Window {
     in property <string> selected-instance-modloader: "";
     in property <string> selected-instance-playtime: "";
     in property <string> selected-instance-last-played: "";
+    in property <string> selected-instance-last-session: "";
     in property <image> selected-instance-icon;
     in property <bool> selected-instance-has-icon: false;
     in property <string> selected-instance-type: "";
@@ -291,12 +293,20 @@ export component MainWindow inherits Window {
     }
 
     public function focus-shortcuts() {
-        key-scope.focus();
+        if (root.renaming-instance-id == "" && root.renaming-group-id == "") {
+            key-scope.focus();
+        }
     }
 
     init => {
         key-scope.focus();
     }
+
+    private property <string> native-drag-instance: "";
+    private property <string> native-drag-group: "";
+    pure callback make-instance-drag-data(string) -> data-transfer;
+    pure callback instance-drag-id(data-transfer) -> string;
+    pure callback render-instance-drag-preview(string, image, bool, length) -> image;
 
     callback move-instance-to-group(string, string); // (instance_id, group_id)
     callback select-adjacent-instance(int);
@@ -616,9 +626,9 @@ export component MainWindow inherits Window {
                 if (ev.text == Key.F2) {
                     root.dismiss-context-menu();
                     if (root.selected-instance-id != "") {
-                        root.renaming-instance-id = root.selected-instance-id;
                         root.renaming-source = "grid";
                         root.renaming-draft = root.selected-instance-name;
+                        root.renaming-instance-id = root.selected-instance-id;
                     }
                     return accept;
                 }
@@ -712,6 +722,7 @@ export component MainWindow inherits Window {
             selected-instance-id: root.selected-instance-id;
             selected-instance-playtime: root.selected-instance-playtime;
             selected-instance-last-played: root.selected-instance-last-played;
+            selected-instance-last-session: root.selected-instance-last-session;
             app-version: root.app-version;
             customize-layout-mode: root.customize-layout-mode;
             blur-offset-y: 0px;
@@ -943,7 +954,7 @@ export component MainWindow inherits Window {
                         + (root.show-status-bar && root.status-bar-position == "top" ? Theme.statusbar-height : 0px);
 
                     launch-clicked => { if (!root.customize-layout-mode) { root.show-launch-menu = false; root.launch-instance-clicked(root.selected-instance-id); } }
-                    launch-menu-toggled(bx, by, bw, bh) => {
+                    launch-menu-toggled(bx, by, bh) => {
                         if (!root.customize-layout-mode) {
                             root.show-folders-menu = false;
                             root.show-groups-menu = false;
@@ -953,7 +964,6 @@ export component MainWindow inherits Window {
                             root.dismiss-context-menu();
                             root.launch-menu-x = bx;
                             root.launch-menu-y = by;
-                            root.launch-menu-w = bw;
                             root.launch-menu-h = bh;
                             root.show-launch-menu = !root.show-launch-menu;
                         }
@@ -973,9 +983,9 @@ export component MainWindow inherits Window {
                     start-rename-clicked => {
                         if (!root.customize-layout-mode && root.selected-instance-id != "") {
                             root.dismiss-context-menu();
-                            root.renaming-instance-id = root.selected-instance-id;
                             root.renaming-source = "sidebar";
                             root.renaming-draft = root.selected-instance-name;
+                            root.renaming-instance-id = root.selected-instance-id;
                         }
                     }
                     rename-committed(new-name) => {
@@ -1189,6 +1199,25 @@ export component MainWindow inherits Window {
                                 : self.absolute-position.y
                                     + (section.is-ungrouped ? 0px : 36px)
                                     + floor(self.drop-slot-idx / groups-flick.columns) * (groups-flick.card-h + groups-flick.gap);
+                            native-drop := DropArea {
+                                enabled: Theme.native-popups && root.native-drag-instance != ""
+                                    && root.native-drag-group != section.id;
+                                can-drop(event) => {
+                                    let global-y = self.absolute-position.y + event.position.y;
+                                    return global-y >= groups-flick.absolute-position.y
+                                        && global-y < groups-flick.absolute-position.y + groups-flick.height
+                                        && root.instance-drag-id(event.data) == root.native-drag-instance
+                                        ? DragAction.move : DragAction.none;
+                                }
+                                dropped(event) => {
+                                    let id = root.instance-drag-id(event.data);
+                                    if (id == "" || id != root.native-drag-instance) {
+                                        return DragAction.none;
+                                    }
+                                    root.move-instance-to-group(id, section.id);
+                                    return DragAction.move;
+                                }
+                            }
                             private property <bool> is-drop-target: root.instance-dragging
                                 && root.drag-cursor-y >= groups-flick.absolute-position.y
                                 && root.drag-cursor-y < groups-flick.absolute-position.y + groups-flick.height
@@ -1207,7 +1236,7 @@ export component MainWindow inherits Window {
                                 }
                             }
                             border-radius: Theme.radius-sm;
-                            border-width: self.is-drop-target ? 1px : 0px;
+                            border-width: (self.is-drop-target || native-drop.has-drag) ? 1px : 0px;
                             border-color: Theme.accent;
                             background: self.is-drop-target ? Theme.accent-muted : transparent;
                             animate background { duration: Theme.disable-special-effects ? 0ms : 120ms; easing: ease-out; }
@@ -1233,12 +1262,10 @@ export component MainWindow inherits Window {
 
                                 grp-hdr-touch := TouchArea {
                                     mouse-cursor: pointer;
-                                    clicked => {
-                                        if (!section.is-ungrouped) {
+                                    pointer-event(ev) => {
+                                        if (ev.kind == PointerEventKind.down && ev.button == PointerEventButton.left) {
                                             root.toggle-group-collapsed(section.id);
                                         }
-                                    }
-                                    pointer-event(ev) => {
                                         if (!section.is-ungrouped
                                             && ev.kind == PointerEventKind.down
                                             && ev.button == PointerEventButton.right) {
@@ -1300,16 +1327,7 @@ export component MainWindow inherits Window {
                                             border-width: 1px;
                                             border-color: Theme.accent;
 
-                                            group-rename-input := TextInput {
-                                                init => {
-                                                    self.focus();
-                                                    self.select-all();
-                                                }
-                                                changed has-focus => {
-                                                    if (root.renaming-group-id == section.id && !self.has-focus) {
-                                                        root.renaming-group-id = "";
-                                                    }
-                                                }
+                                            group-rename-input := CrabInlineRenameInput {
                                                 x: 6px;
                                                 y: 0px;
                                                 width: parent.width - 12px;
@@ -1323,19 +1341,14 @@ export component MainWindow inherits Window {
                                                 selection-foreground-color: Theme.text-on-accent;
                                                 vertical-alignment: center;
                                                 single-line: true;
-                                                key-pressed(ev) => {
-                                                    if (ev.text == Key.Return) {
-                                                        root.group-dialog-confirmed(section.id, self.text);
-                                                        root.renaming-group-id = "";
-                                                        key-scope.focus();
-                                                        return accept;
-                                                    }
-                                                    if (ev.text == Key.Escape) {
-                                                        root.renaming-group-id = "";
-                                                        key-scope.focus();
-                                                        return accept;
-                                                    }
-                                                    reject
+                                                committed(value) => {
+                                                    root.group-dialog-confirmed(section.id, value);
+                                                    root.renaming-group-id = "";
+                                                    key-scope.focus();
+                                                }
+                                                cancelled => {
+                                                    root.renaming-group-id = "";
+                                                    key-scope.focus();
                                                 }
                                             }
                                         }
@@ -1370,7 +1383,20 @@ export component MainWindow inherits Window {
                                     is-running: inst.is-running;
                                     selected: inst.id == root.selected-instance-id;
                                     draggable: !root.customize-layout-mode;
-                                    opacity: (root.instance-dragging && root.dragging-instance-id == inst.id) ? 0.38
+                                    native-drag-data: Theme.native-popups ? root.make-instance-drag-data(inst.id) : root.make-instance-drag-data("");
+                                    native-drag-image(active) => {
+                                        return root.render-instance-drag-preview(inst.name, inst.custom-icon, inst.has-custom-icon, root.grid-icon-px);
+                                    }
+                                    native-drag-state(active) => {
+                                        if (active) {
+                                            root.native-drag-instance = inst.id;
+                                            root.native-drag-group = section.id;
+                                        } else if (root.native-drag-instance == inst.id) {
+                                            root.native-drag-instance = "";
+                                            root.native-drag-group = "";
+                                        }
+                                    }
+                                    opacity: ((root.instance-dragging && root.dragging-instance-id == inst.id) || root.native-drag-instance == inst.id) ? 0.38
                                         : (root.instance-snapping && root.snap-instance-id == inst.id) ? 0.0
                                         : 1.0;
                                     animate opacity { duration: Theme.disable-special-effects ? 0ms : 110ms; easing: ease-out; }
@@ -1541,7 +1567,7 @@ export component MainWindow inherits Window {
                         + (root.show-status-bar && root.status-bar-position == "top" ? Theme.statusbar-height : 0px);
 
                     launch-clicked => { if (!root.customize-layout-mode) { root.show-launch-menu = false; root.launch-instance-clicked(root.selected-instance-id); } }
-                    launch-menu-toggled(bx, by, bw, bh) => {
+                    launch-menu-toggled(bx, by, bh) => {
                         if (!root.customize-layout-mode) {
                             root.show-folders-menu = false;
                             root.show-groups-menu = false;
@@ -1551,7 +1577,6 @@ export component MainWindow inherits Window {
                             root.dismiss-context-menu();
                             root.launch-menu-x = bx;
                             root.launch-menu-y = by;
-                            root.launch-menu-w = bw;
                             root.launch-menu-h = bh;
                             root.show-launch-menu = !root.show-launch-menu;
                         }
@@ -1571,9 +1596,9 @@ export component MainWindow inherits Window {
                     start-rename-clicked => {
                         if (!root.customize-layout-mode && root.selected-instance-id != "") {
                             root.dismiss-context-menu();
-                            root.renaming-instance-id = root.selected-instance-id;
                             root.renaming-source = "sidebar";
                             root.renaming-draft = root.selected-instance-name;
+                            root.renaming-instance-id = root.selected-instance-id;
                         }
                     }
                     rename-committed(new-name) => {
@@ -1766,6 +1791,7 @@ export component MainWindow inherits Window {
             selected-instance-id: root.selected-instance-id;
             selected-instance-playtime: root.selected-instance-playtime;
             selected-instance-last-played: root.selected-instance-last-played;
+            selected-instance-last-session: root.selected-instance-last-session;
             app-version: root.app-version;
             customize-layout-mode: root.customize-layout-mode;
             show-resize-grip: root.resize-grip-supported && !root.maximized && !root.full-screen;
@@ -1841,8 +1867,8 @@ export component MainWindow inherits Window {
             width: root.width;
             height: root.height;
             dismissed => { root.show-launch-menu = false; }
-            align-end: true;
-            anchor-x: root.launch-menu-x + root.launch-menu-w;
+            align-end: !Theme.native-popups;
+            anchor-x: root.launch-menu-x;
             anchor-y: root.launch-menu-y + root.launch-menu-h + 6px;
 
             ContextMenuItem {
@@ -2044,7 +2070,7 @@ export component MainWindow inherits Window {
     }
 
     // Menu de contexto de grupo (clique direito no cabeçalho do grupo)
-    CrabMenuOverlay {
+    group-context-overlay := CrabMenuOverlay {
             opened: root.show-group-context-menu;
             width: root.width;
             height: root.height;
@@ -2058,10 +2084,10 @@ export component MainWindow inherits Window {
                 text: @tr("Rename Group");
                 icon: Theme.icon-edit;
                 clicked => {
-                    root.show-group-context-menu = false;
+                    group-context-overlay.close-immediately();
                     if (root.group-context-id != "") {
-                        root.renaming-group-id = root.group-context-id;
                         root.renaming-group-draft = root.group-context-name;
+                        root.renaming-group-id = root.group-context-id;
                     }
                 }
             }
@@ -2129,7 +2155,7 @@ export component MainWindow inherits Window {
     }
 
     // Menu de contexto da instância (clique direito sobre qualquer InstanceCard)
-    CrabMenuOverlay {
+    instance-context-overlay := CrabMenuOverlay {
             opened: root.show-instance-context-menu;
             width: root.width;
             height: root.height;
@@ -2145,11 +2171,11 @@ export component MainWindow inherits Window {
                     shortcut: "F2";
                     icon: Theme.icon-edit;
                     clicked => {
-                        root.show-instance-context-menu = false;
+                        instance-context-overlay.close-immediately();
                         if (root.selected-instance-id != "") {
-                            root.renaming-instance-id = root.selected-instance-id;
                             root.renaming-source = "grid";
                             root.renaming-draft = root.selected-instance-name;
+                            root.renaming-instance-id = root.selected-instance-id;
                         }
                     }
                 }

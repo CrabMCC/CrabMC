@@ -52,6 +52,8 @@ export component InstallLoaderWindow inherits Window {
     callback cancel-clicked();
 
     DialogLayout {
+        auto-focus-keys: true;
+        escape-requested => { root.cancel-clicked(); return true; }
         DialogContent {
             content-padding: 0px;
             content-spacing: 0px;

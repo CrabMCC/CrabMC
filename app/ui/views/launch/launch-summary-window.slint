@@ -30,6 +30,8 @@ export component LaunchSummaryWindow inherits Window {
     callback close-clicked();
 
     DialogLayout {
+        auto-focus-keys: true;
+        escape-requested => { root.close-clicked(); return true; }
         heading: @tr("Effective Launch Configuration");
         subtitle: @tr("Instance: ") + root.instance-name + @tr(" (sensitive credentials are never shown)");
         show-header-divider: true;

@@ -513,7 +513,10 @@ export component SettingsWindow inherits Window {
     callback reset-folder-paths-clicked();
     callback close-clicked();
 
+    callback escape-requested() -> bool;
+
     DialogLayout {
+        escape-requested => { return root.escape-requested(); }
         primary-action-enabled: !root.show-account-context-menu;
         auto-focus-keys: true;
         primary-action-triggered => { root.ok-clicked(); }
@@ -3081,7 +3084,7 @@ export component SettingsWindow inherits Window {
                                 title: @tr("Window Customization");
 
                                 CrabCheckbox {
-                                    label: @tr("Use custom Minecraft window title");
+                                    label: @tr("Use custom Minecraft window title (Experimental)");
                                     checked <=> root.use-custom-mc-window-title;
                                     toggled => {
                                         root.window-customization-changed(
@@ -3099,7 +3102,7 @@ export component SettingsWindow inherits Window {
                                 }
 
                                 CrabCheckbox {
-                                    label: @tr("Use instance icon as window icon");
+                                    label: @tr("Use instance icon as window icon (Experimental)");
                                     checked <=> root.use-instance-icon-as-window-icon;
                                     toggled => {
                                         root.window-customization-changed(

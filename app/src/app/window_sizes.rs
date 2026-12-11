@@ -8,14 +8,10 @@ use std::{
     thread::JoinHandle,
     time::Duration,
 };
-use winit::{
-    event::{ElementState, WindowEvent},
-    keyboard::{Key, NamedKey},
-};
+use winit::event::WindowEvent;
 
 type Sizes = BTreeMap<String, (f32, f32)>;
 type Resize = (&'static str, (f32, f32));
-type Escape = Box<dyn Fn(&slint::Window) -> bool>;
 type FileDropHandler = Box<dyn Fn(FileDropEvent)>;
 
 pub(super) enum FileDropEvent {
@@ -105,15 +101,7 @@ fn write_sizes(path: &Path, sizes: &Sizes) -> std::io::Result<()> {
 }
 
 pub(super) fn remember(window: &slint::Window, key: &'static str) {
-    register(window, key, None, |_, _| {});
-}
-
-pub(super) fn remember_with_escape(
-    window: &slint::Window,
-    key: &'static str,
-    escape: impl Fn(&slint::Window) -> bool + 'static,
-) {
-    register(window, key, Some(Box::new(escape)), |_, _| {});
+    register(window, key, |_, _| {});
 }
 
 pub(super) fn remember_with_observer(
@@ -121,7 +109,7 @@ pub(super) fn remember_with_observer(
     key: &'static str,
     observer: impl Fn(&slint::Window, &WindowEvent) + 'static,
 ) {
-    register(window, key, None, observer);
+    register(window, key, observer);
 }
 
 pub(super) fn on_file_drop(window: &slint::Window, handler: impl Fn(FileDropEvent) + 'static) {
@@ -146,7 +134,6 @@ fn dispatch_file_drop(window: &slint::Window, event: FileDropEvent) {
 fn register(
     window: &slint::Window,
     key: &'static str,
-    escape: Option<Escape>,
     observer: impl Fn(&slint::Window, &WindowEvent) + 'static,
 ) {
     STORE.with(|store| {
@@ -168,14 +155,6 @@ fn register(
                 capture(window, key, Some(*size));
             }
             WindowEvent::CloseRequested => capture(window, key, None),
-            WindowEvent::KeyboardInput { event, .. }
-                if event.state == ElementState::Pressed
-                    && !event.repeat
-                    && event.logical_key == Key::Named(NamedKey::Escape)
-                    && escape.as_ref().is_some_and(|handle| handle(window)) =>
-            {
-                return EventResult::PreventDefault;
-            }
             WindowEvent::HoveredFile(_) => {
                 dispatch_file_drop(window, FileDropEvent::Hovered);
             }

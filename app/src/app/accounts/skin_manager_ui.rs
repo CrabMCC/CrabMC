@@ -51,7 +51,7 @@ struct SkinManagerUi {
     confirm_delete: Option<ConfirmDialogWindow>,
     pending_delete_skin_id: Option<String>,
     local_skins_warning: Option<LocalSkinsWarningWindow>,
-    pending_warning_account_id: Option<String>,
+    pending_warning_account: Option<(String, bool)>,
 
     account_id: String,
     account_username: String,
@@ -102,7 +102,7 @@ pub(crate) fn wire(
             confirm_delete: None,
             pending_delete_skin_id: None,
             local_skins_warning: None,
-            pending_warning_account_id: None,
+            pending_warning_account: None,
             account_id: String::new(),
             account_username: String::new(),
             account_kind: AccountKind::Microsoft,
@@ -129,7 +129,7 @@ pub(crate) fn wire(
 
     settings.on_manage_skins_clicked(move |account_id| {
         let id = account_id.to_string();
-        with_ui(|ui| ui.open_for_account(&id));
+        with_ui(|ui| ui.open_for_account(&id, true));
     });
 
     let services_for_main = services.clone();
@@ -142,7 +142,7 @@ pub(crate) fn wire(
                 .map(|a| a.id.clone())
         });
         if let Some(id) = active_id {
-            with_ui(|ui| ui.open_for_account(&id));
+            with_ui(|ui| ui.open_for_account(&id, false));
         }
     });
 }
@@ -231,7 +231,7 @@ impl SkinManagerUi {
             });
             let weak_w = warn_win.as_weak();
             warn_win.window().on_close_requested(move || {
-                with_ui(|ui| ui.pending_warning_account_id = None);
+                with_ui(|ui| ui.pending_warning_account = None);
                 if let Some(w) = weak_w.upgrade() {
                     window_sizes::hide(w.window());
                 }
@@ -242,41 +242,38 @@ impl SkinManagerUi {
         true
     }
 
-    fn show_local_skins_warning(&mut self, account_id: String) {
+    fn show_from_origin(
+        &self,
+        window: &slint::Window,
+        from_settings: bool,
+        width: f32,
+        height: f32,
+    ) {
+        let settings = self.settings.upgrade().filter(|_| from_settings);
+        let main = self.main.upgrade();
+        if let Some(owner) = settings.as_ref().map(ComponentHandle::window)
+            .or_else(|| main.as_ref().map(ComponentHandle::window))
+        {
+            window_positioning::show_modal_over(window, owner, width, height);
+        } else {
+            window_positioning::set_dialog_owner(window, None);
+            let _ = window.show();
+        }
+    }
+
+    fn show_local_skins_warning(&mut self, account_id: String, from_settings: bool) {
         if !self.ensure_local_skins_warning() {
             return;
         }
-        self.pending_warning_account_id = Some(account_id);
+        self.pending_warning_account = Some((account_id, from_settings));
         if let Some(warn_win) = &self.local_skins_warning {
             warn_win.set_enable_checked(false);
-            match self.settings.upgrade().filter(|w| w.window().is_visible()) {
-                Some(sw) => {
-                    window_positioning::show_centered_over(
-                        warn_win.window(),
-                        sw.window(),
-                        440.0,
-                        264.0,
-                    );
-                }
-                _ => match self.main.upgrade() {
-                    Some(mw) => {
-                        window_positioning::show_centered_over(
-                            warn_win.window(),
-                            mw.window(),
-                            440.0,
-                            264.0,
-                        );
-                    }
-                    _ => {
-                        let _ = warn_win.show();
-                    }
-                },
-            }
+            self.show_from_origin(warn_win.window(), from_settings, 440.0, 264.0);
         }
     }
 
     fn cancel_local_skins_warning(&mut self) {
-        self.pending_warning_account_id = None;
+        self.pending_warning_account = None;
         if let Some(warn_win) = &self.local_skins_warning {
             window_sizes::hide(warn_win.window());
         }
@@ -289,7 +286,7 @@ impl SkinManagerUi {
             }
             window_sizes::hide(warn_win.window());
         }
-        let Some(account_id) = self.pending_warning_account_id.take() else {
+        let Some((account_id, from_settings)) = self.pending_warning_account.take() else {
             return;
         };
 
@@ -308,10 +305,10 @@ impl SkinManagerUi {
             });
         }
 
-        self.open_for_account(&account_id);
+        self.open_for_account(&account_id, from_settings);
     }
 
-    fn open_for_account(&mut self, account_id: &str) {
+    fn open_for_account(&mut self, account_id: &str, from_settings: bool) {
         let account_info = self.services.state.lock().ok().and_then(|g| {
             let view_mode = g.config.appearance.skin_library_view_mode.clone();
             let local_skins_enabled = g.config.minecraft.tweaks.local_skins;
@@ -349,7 +346,7 @@ impl SkinManagerUi {
         };
 
         if kind == AccountKind::Offline && !local_skins_enabled {
-            self.show_local_skins_warning(id);
+            self.show_local_skins_warning(id, from_settings);
             return;
         }
 
@@ -407,24 +404,7 @@ impl SkinManagerUi {
             win.set_selected_cape_icon(win.global::<Theme>().get_icon_x());
             win.set_selected_skin_id(SharedString::new());
 
-            match self.settings.upgrade().filter(|w| w.window().is_visible()) {
-                Some(sw) => {
-                    window_positioning::show_centered_over(win.window(), sw.window(), 880.0, 600.0);
-                }
-                _ => match self.main.upgrade() {
-                    Some(mw) => {
-                        window_positioning::show_centered_over(
-                            win.window(),
-                            mw.window(),
-                            880.0,
-                            600.0,
-                        );
-                    }
-                    _ => {
-                        let _ = win.show();
-                    }
-                },
-            }
+            self.show_from_origin(win.window(), from_settings, 880.0, 600.0);
         }
 
         self.render_preview();
@@ -611,7 +591,7 @@ impl SkinManagerUi {
             confirm.set_confirm_label(localization::message("Remove"));
             confirm.set_confirm_variant(SharedString::from("danger"));
             if let Some(win) = &self.window {
-                window_positioning::show_centered_over(
+                window_positioning::show_modal_over(
                     confirm.window(),
                     win.window(),
                     400.0,

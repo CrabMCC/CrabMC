@@ -35,6 +35,67 @@ mod qt_widgets;
 #[cfg(not(no_qt))]
 mod qt_window;
 
+/// Sets or clears the native owner of a Slint top-level window. Both windows
+/// must use the Qt backend. Returns false for unsupported windows or a cycle.
+/// Call on the UI thread, preferably before showing the dependent window.
+pub fn set_window_owner(
+    window: &i_slint_core::api::Window,
+    owner: Option<&i_slint_core::api::Window>,
+) -> bool {
+    #[cfg(not(no_qt))]
+    {
+        qt_window::set_window_owner(window, owner)
+    }
+    #[cfg(no_qt)]
+    {
+        let _ = (window, owner);
+        false
+    }
+}
+
+
+/// Native input blocking for a Qt top-level window.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub enum WindowModality {
+    #[default]
+    NonModal,
+    WindowModal,
+    ApplicationModal,
+}
+
+/// Sets native modality independently of ownership. Set the transient owner
+/// separately before showing a window-modal dialog. Call on the UI thread.
+/// Returns false for popups, tooltips, and windows using another backend.
+pub fn set_window_modality(
+    window: &i_slint_core::api::Window,
+    modality: WindowModality,
+) -> bool {
+    #[cfg(not(no_qt))]
+    {
+        qt_window::set_window_modality(window, modality)
+    }
+    #[cfg(no_qt)]
+    {
+        let _ = (window, modality);
+        false
+    }
+}
+
+/// Renders a Slint widget into a transparent image without showing it.
+pub fn snapshot_transparent(
+    window: &i_slint_core::api::Window,
+) -> Option<i_slint_core::graphics::Image> {
+    #[cfg(not(no_qt))]
+    {
+        qt_window::snapshot_transparent(window)
+    }
+    #[cfg(no_qt)]
+    {
+        let _ = window;
+        None
+    }
+}
+
 mod accessible_generated;
 mod key_generated;
 

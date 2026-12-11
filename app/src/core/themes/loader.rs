@@ -348,6 +348,7 @@ fn resolve_theme_recursive(
     apply_color(&mut base.danger, c.danger.as_deref());
     apply_color(&mut base.success, c.success.as_deref());
     apply_color(&mut base.warning_text, c.warning.as_deref());
+    apply_color(&mut base.repair_accent, c.repair_accent.as_deref());
     apply_color(&mut base.console_bg, c.console_bg.as_deref());
     if let Some(adaptive) = c.adaptive_status_colors {
         base.adaptive_status_colors = adaptive;

@@ -12,6 +12,7 @@ export component CrabButton inherits Rectangle {
     in property <image> trailing-icon;
     in property <bool> has-trailing-icon: false;
     in property <bool> show-chevron: false;
+    in property <color> hover-accent: Theme.accent;
     in property <string> variant: "secondary"; // "primary" | "secondary" | "danger" | "ghost" | "flat-danger"
     in property <bool> enabled: true;
     in property <bool> full-width: false;
@@ -67,6 +68,7 @@ export component CrabButton inherits Rectangle {
         active: root.enabled && touch.has-hover && !touch.pressed;
         primary: root.is-primary;
         danger: root.is-danger || root.is-flat-danger;
+        accent: root.hover-accent;
         radius: parent.border-radius;
     }
 
@@ -74,6 +76,7 @@ export component CrabButton inherits Rectangle {
     CrabHoverOutline {
         active: root.enabled && touch.has-hover;
         danger: root.is-danger || root.is-flat-danger;
+        accent: root.hover-accent;
         radius: parent.border-radius;
     }
 

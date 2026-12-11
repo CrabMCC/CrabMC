@@ -61,6 +61,7 @@ pub struct ThemeColorsOverride {
     pub danger: Option<String>,
     pub success: Option<String>,
     pub warning: Option<String>,
+    pub repair_accent: Option<String>,
     pub console_bg: Option<String>,
     pub adaptive_status_colors: Option<bool>,
 }
@@ -164,6 +165,7 @@ pub struct ResolvedTheme {
     pub danger: RgbaColor,
     pub success: RgbaColor,
     pub warning_text: RgbaColor,
+    pub repair_accent: RgbaColor,
     pub console_bg: RgbaColor,
     pub adaptive_status_colors: bool,
     pub border_radius: u32,
@@ -198,6 +200,7 @@ impl Default for ResolvedTheme {
             danger: RgbaColor::parse_hex("#d14343").expect("valid"),
             success: RgbaColor::parse_hex("#4caf50").expect("valid"),
             warning_text: RgbaColor::parse_hex("#f0b35a").expect("valid"),
+            repair_accent: RgbaColor::parse_hex("#eab308").expect("valid"),
             console_bg: RgbaColor::parse_hex("#141414").expect("valid"),
             adaptive_status_colors: false,
             border_radius: 4,

@@ -140,6 +140,41 @@ pub(super) fn fit_logical_size_to_work_area(
     (desired_w.min(avail_w), desired_h.min(avail_h))
 }
 
+/// Updates native ownership independently of window position and modality.
+pub(super) fn set_owner(window: &slint::Window, owner: Option<&slint::Window>) {
+    #[cfg(feature = "backend-qt")]
+    i_slint_backend_qt::set_window_owner(window, owner);
+    #[cfg(not(feature = "backend-qt"))]
+    let _ = (window, owner);
+}
+
+/// Configures a dialog for presentation with its immediate owner.
+pub(super) fn set_dialog_owner(window: &slint::Window, owner: Option<&slint::Window>) {
+    set_owner(window, owner);
+    #[cfg(feature = "backend-qt")]
+    {
+        use i_slint_backend_qt::{WindowModality, set_window_modality};
+        let modality = if owner.is_some() {
+            WindowModality::WindowModal
+        } else {
+            WindowModality::NonModal
+        };
+        set_window_modality(window, modality);
+    }
+}
+
+pub(super) fn position_modal_over_parent_before_show(
+    child: &slint::Window,
+    parent: &slint::Window,
+    logical_width: f32,
+    logical_height: f32,
+) {
+    set_dialog_owner(child, Some(parent));
+    if !present_if_visible(child) {
+        position_hidden_over_parent(child, parent, logical_width, logical_height);
+    }
+}
+
 /// Centraliza uma janela secundária ou diálogo sobre a janela pai ANTES de exibi-la,
 /// considerando DPI, múltiplos monitores e área útil do monitor da janela pai.
 pub(super) fn position_over_parent_before_show(
@@ -148,9 +183,18 @@ pub(super) fn position_over_parent_before_show(
     fallback_logical_width: f32,
     fallback_logical_height: f32,
 ) {
-    if present_if_visible(child) {
-        return;
+    set_owner(child, Some(parent));
+    if !present_if_visible(child) {
+        position_hidden_over_parent(child, parent, fallback_logical_width, fallback_logical_height);
     }
+}
+
+fn position_hidden_over_parent(
+    child: &slint::Window,
+    parent: &slint::Window,
+    fallback_logical_width: f32,
+    fallback_logical_height: f32,
+) {
     super::window_sizes::restore(child);
     if is_wayland_session() {
         return;
@@ -198,10 +242,30 @@ pub(super) fn show_centered_over(
     logical_width: f32,
     logical_height: f32,
 ) {
+    set_owner(child, Some(parent));
+    show_positioned_over(child, parent, logical_width, logical_height);
+}
+
+pub(super) fn show_modal_over(
+    child: &slint::Window,
+    parent: &slint::Window,
+    logical_width: f32,
+    logical_height: f32,
+) {
+    set_dialog_owner(child, Some(parent));
+    show_positioned_over(child, parent, logical_width, logical_height);
+}
+
+fn show_positioned_over(
+    child: &slint::Window,
+    parent: &slint::Window,
+    logical_width: f32,
+    logical_height: f32,
+) {
     if present_if_visible(child) {
         return;
     }
-    position_over_parent_before_show(child, parent, logical_width, logical_height);
+    position_hidden_over_parent(child, parent, logical_width, logical_height);
     let _ = child.show();
     super::window_sizes::apply_min_size(child);
 }
@@ -235,6 +299,7 @@ pub(super) fn show_centered_on_screen(
     logical_height: f32,
     saved_position: Option<(i32, i32)>,
 ) {
+    set_owner(win, None);
     if present_if_visible(win) {
         return;
     }

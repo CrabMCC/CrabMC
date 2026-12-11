@@ -1,0 +1,44 @@
+export component CrabInlineRenameInput inherits TextInput {
+    callback committed(string);
+    callback cancelled();
+    private property <bool> focus-started: false;
+    private property <bool> had-focus: false;
+
+    changed enabled => {
+        if (!self.enabled) {
+            root.focus-started = false;
+            root.had-focus = false;
+        }
+    }
+
+    Timer {
+        interval: 1ms;
+        running: root.enabled && root.visible && !root.focus-started;
+        triggered => {
+            root.focus-started = true;
+            root.focus();
+            root.select-all();
+        }
+    }
+
+    changed has-focus => {
+        if (self.has-focus) {
+            root.had-focus = true;
+        } else if (self.enabled && root.had-focus) {
+            root.had-focus = false;
+            root.cancelled();
+        }
+    }
+
+    key-pressed(event) => {
+        if (event.text == Key.Return) {
+            root.committed(self.text);
+            return accept;
+        }
+        if (event.text == Key.Escape) {
+            root.cancelled();
+            return accept;
+        }
+        reject
+    }
+}

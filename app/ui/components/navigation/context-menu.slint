@@ -50,6 +50,11 @@ export component CrabMenuOverlay inherits Rectangle {
     x: 0px;
     y: 0px;
 
+    public function close-immediately() {
+        popup.close();
+        root.dismissed();
+    }
+
     changed opened => {
         if (root.opened) {
             root.closing = false;
