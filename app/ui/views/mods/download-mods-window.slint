@@ -24,7 +24,6 @@ export struct RemoteModListItem {
     downloads-display: string,
     homepage-url: string,
     icon: image,
-    has-icon: bool,
     installed: bool,
     selected-for-download: bool,
 }
@@ -127,8 +126,10 @@ export component DownloadModsWindow inherits Window {
     callback review-clicked();
     callback confirm-download-clicked();
     callback close-clicked();
+    callback result-viewport-changed(int, int);
 
-    DialogLayout {
+    in property <bool> content-mounted: false;
+    if root.content-mounted: DialogLayout {
         auto-focus-keys: true;
         escape-requested => {
             if (root.show-review-modal) {
@@ -484,6 +485,12 @@ export component DownloadModsWindow inherits Window {
                                 mod-list-view := ListView {
                                     width: parent.width;
                                     height: parent.height;
+                                    property <int> first-visible-row: floor(max(0px, -self.content-y) / 64px);
+                                    function request-visible-icons() {
+                                        root.result-viewport-changed(self.first-visible-row, ceil(self.height / 64px) + 1);
+                                    }
+                                    changed height => { self.request-visible-icons(); }
+                                    changed first-visible-row => { self.request-visible-icons(); }
                                     scrolled => {
                                         if (root.can-load-more && !root.is-loading-more
                                             && -self.content-y + self.height >= self.content-height - 140px)
@@ -536,20 +543,20 @@ export component DownloadModsWindow inherits Window {
                                                 width: 44px;
                                                 horizontal-stretch: 0;
                                                 alignment: center;
-                                                Rectangle {
+                                                result-icon-box := Rectangle {
                                                     width: 44px;
                                                     height: 44px;
                                                     border-radius: Theme.radius-sm;
                                                     background: Theme.bg-primary;
                                                     clip: true;
 
-                                                    if item.has-icon: Image {
+                                                    if item.icon.width > 0: Image {
                                                         width: 44px;
                                                         height: 44px;
                                                         source: item.icon;
                                                         image-fit: cover;
                                                     }
-                                                    if !item.has-icon: Image {
+                                                    if item.icon.width == 0: Image {
                                                         x: 10px;
                                                         y: 10px;
                                                         width: 24px;

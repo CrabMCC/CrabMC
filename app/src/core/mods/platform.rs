@@ -977,6 +977,17 @@ pub async fn fetch_and_cache_remote_image(
     fetch_and_cache_remote_image_sized(client, dir, cache_key, url, 640).await
 }
 
+// One budget for remote catalog images across providers and windows. Keep the
+// permit through blocking decode, even if its calling task is cancelled.
+const REMOTE_IMAGE_PARALLELISM: usize = 3;
+const REMOTE_IMAGE_DOWNLOAD_BYTES: usize = 8 * 1024 * 1024;
+static REMOTE_IMAGE_SLOTS: std::sync::LazyLock<std::sync::Arc<tokio::sync::Semaphore>> =
+    std::sync::LazyLock::new(|| {
+        std::sync::Arc::new(tokio::sync::Semaphore::new(REMOTE_IMAGE_PARALLELISM))
+    });
+static REMOTE_IMAGE_KEYS: [tokio::sync::Mutex<()>; 64] =
+    [const { tokio::sync::Mutex::const_new(()) }; 64];
+
 async fn fetch_and_cache_remote_image_sized(
     client: &Client,
     dir: &Path,
@@ -987,42 +998,80 @@ async fn fetch_and_cache_remote_image_sized(
     if url.trim().is_empty() {
         return None;
     }
-    let _ = tokio::fs::create_dir_all(dir).await;
     let dest = dir.join(format!("{cache_key}.png"));
-    if dest.is_file() {
+    if tokio::fs::try_exists(&dest).await.ok()? {
         return Some(dest);
     }
-    let resp = client
+    let stripe = std::hash::BuildHasher::hash_one(
+        &std::hash::BuildHasherDefault::<std::collections::hash_map::DefaultHasher>::default(),
+        &dest,
+    ) as usize
+        % REMOTE_IMAGE_KEYS.len();
+    let key = REMOTE_IMAGE_KEYS[stripe].lock().await;
+    if tokio::fs::try_exists(&dest).await.ok()? {
+        return Some(dest);
+    }
+    let permit = REMOTE_IMAGE_SLOTS.clone().acquire_owned().await.ok()?;
+    tokio::fs::create_dir_all(dir).await.ok()?;
+    let mut response = client
         .get(url)
         .header(reqwest::header::USER_AGENT, CRAB_USER_AGENT)
         .send()
         .await
+        .ok()?
+        .error_for_status()
         .ok()?;
-    if !resp.status().is_success() {
+    if response
+        .content_length()
+        .is_some_and(|len| len > REMOTE_IMAGE_DOWNLOAD_BYTES as u64)
+    {
         return None;
     }
-    let bytes = resp.bytes().await.ok()?;
-    if bytes.is_empty() {
-        return None;
+    let mut bytes = Vec::new();
+    while let Some(chunk) = response.chunk().await.ok()? {
+        if chunk.len() > REMOTE_IMAGE_DOWNLOAD_BYTES - bytes.len() {
+            return None;
+        }
+        bytes.extend_from_slice(&chunk);
     }
-    let dest_clone = dest.clone();
     tokio::task::spawn_blocking(move || {
-        let img = image::load_from_memory(&bytes).ok()?;
-        let out_img = if img.width() > max_dim || img.height() > max_dim {
-            img.thumbnail(max_dim, max_dim)
-        } else {
-            img
-        };
-        let tmp = dest_clone.with_extension("png.tmp");
-        out_img
-            .save_with_format(&tmp, image::ImageFormat::Png)
+        let (_permit, _key) = (permit, key);
+        let thumbnail = decode_remote_thumbnail(&bytes, max_dim)?;
+        let mut tmp = tempfile::NamedTempFile::new_in(dest.parent()?).ok()?;
+        thumbnail
+            .write_to(tmp.as_file_mut(), image::ImageFormat::Png)
             .ok()?;
-        std::fs::rename(&tmp, &dest_clone).ok()?;
-        Some(dest_clone)
+        tmp.persist(&dest).ok()?;
+        Some(dest)
     })
     .await
     .ok()
     .flatten()
+}
+
+fn decode_remote_thumbnail(bytes: &[u8], max_dim: u32) -> Option<image::DynamicImage> {
+    let mut reader = image::ImageReader::new(std::io::Cursor::new(bytes))
+        .with_guessed_format()
+        .ok()?;
+    #[cfg(feature = "backend-qt")]
+    if reader.format() == Some(image::ImageFormat::Jpeg)
+        && let Some(pixels) = i_slint_backend_qt::read_scaled_jpeg(bytes, max_dim)
+        && let Some(image) =
+            image::RgbaImage::from_raw(pixels.width(), pixels.height(), pixels.as_bytes().to_vec())
+    {
+        return Some(image::DynamicImage::ImageRgba8(image));
+    }
+    let mut limits = image::Limits::default();
+    limits.max_image_width = Some(4096);
+    limits.max_image_height = Some(4096);
+    limits.max_alloc = Some(32 * 1024 * 1024);
+    reader.limits(limits);
+    let image = reader.decode().ok()?;
+    Some(if image.width() > max_dim || image.height() > max_dim {
+        image.thumbnail(max_dim, max_dim)
+    } else {
+        image
+    })
 }
 
 /// Converte Markdown de projeto em texto limpo estruturado para exibição no painel de detalhes.

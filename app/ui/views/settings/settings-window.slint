@@ -515,7 +515,8 @@ export component SettingsWindow inherits Window {
 
     callback escape-requested() -> bool;
 
-    DialogLayout {
+    in property <bool> content-mounted: false;
+    if root.content-mounted: DialogLayout {
         escape-requested => { return root.escape-requested(); }
         primary-action-enabled: !root.show-account-context-menu;
         auto-focus-keys: true;

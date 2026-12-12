@@ -10,9 +10,15 @@ use crab_launcher::services::modpack::{self, PackSearchFilters, Project, Release
 use std::{
     collections::HashSet,
     io::Cursor,
+    ops::Range,
     path::{Path, PathBuf},
     sync::Mutex,
 };
+
+const PACK_ICON_EDGE: u32 = 96;
+const PACK_ICON_BYTES: usize = PACK_ICON_EDGE as usize * PACK_ICON_EDGE as usize * 4;
+const PACK_ICON_BUDGET: usize = 1024 * 1024;
+const PACK_ICON_OVERSCAN: usize = 2;
 
 const PACK_LOADERS: &[(&str, &str)] = &[
     ("fabric", "Fabric"),
@@ -41,7 +47,16 @@ struct PackBrowserState {
     sort: ModSortBy,
     selected_loaders: HashSet<String>,
     selected_categories: HashSet<String>,
+    generation: i32,
     detail_request: u64,
+    icon_request: u64,
+    viewport: (usize, usize),
+    icon_rows: Range<usize>,
+    search_task: Option<CatalogTask>,
+    detail_task: Option<CatalogTask>,
+    icon_task: Option<CatalogTask>,
+    detail_images: Vec<(usize, String)>,
+    detail_image_tasks: Vec<CatalogTask>,
 }
 
 impl Default for PackBrowserState {
@@ -53,8 +68,37 @@ impl Default for PackBrowserState {
             sort: ModSortBy::Relevance,
             selected_loaders: HashSet::new(),
             selected_categories: HashSet::new(),
+            generation: 0,
             detail_request: 0,
+            icon_request: 0,
+            viewport: (0, 10),
+            icon_rows: 0..0,
+            search_task: None,
+            detail_task: None,
+            icon_task: None,
+            detail_images: Vec::new(),
+            detail_image_tasks: Vec::new(),
         }
+    }
+}
+
+impl PackBrowserState {
+    fn clear_results(&mut self, generation: i32) {
+        self.generation = generation;
+        self.search_task.take();
+        self.clear_detail();
+        self.icon_task.take();
+        self.results = Vec::new();
+        self.total_hits = 0;
+        self.offset = 0;
+        self.viewport = (0, 10);
+        self.icon_rows = 0..0;
+    }
+    fn clear_detail(&mut self) {
+        self.detail_task.take();
+        self.detail_images.clear();
+        self.detail_image_tasks.clear();
+        self.detail_request = self.detail_request.wrapping_add(1);
     }
 }
 
@@ -65,19 +109,10 @@ fn begin(win: &AddInstanceWindow) -> i32 {
     request
 }
 
-pub(super) fn release_browser_resources(win: &AddInstanceWindow) {
-    let _ = begin(win);
-    clear_selection(win);
-    win.set_pack_icon(Image::default());
-    win.set_pack_results(ModelRc::default());
-    win.set_pack_searching(false);
-    win.set_pack_loading_more(false);
-    win.set_pack_can_load_more(false);
-}
-
 fn clear_selection(win: &AddInstanceWindow) {
     win.set_pack_ready(false);
     win.set_has_pack_icon(false);
+    win.set_pack_icon(Image::default());
     win.set_pack_icon_url("".into());
     win.set_pack_project("".into());
     win.set_pack_release("".into());
@@ -126,45 +161,172 @@ fn provider_for_source(source: i32) -> Option<ModProvider> {
     }
 }
 
-fn icon_prefix_for_provider(provider: ModProvider) -> &'static str {
-    match provider {
-        ModProvider::CurseForge => "curseforge",
-        ModProvider::Ftb => "ftb",
-        ModProvider::Technic => "technic",
-        _ => "modrinth",
+fn pack_row(project: &Project) -> PackResultItem {
+    PackResultItem {
+        id: project.project_id.as_str().into(),
+        title: project.title.as_str().into(),
+        description: project.description.as_str().into(),
+        author: project.author.as_str().into(),
+        homepage_url: project.homepage_url().into(),
+        icon_url: project.icon_url.as_deref().unwrap_or_default().into(),
+        ..Default::default()
     }
 }
 
-fn build_pack_list_model(projects: &[Project], cache_dir: &Path) -> ModelRc<PackResultItem> {
-    let items: Vec<PackResultItem> = projects
-        .iter()
-        .map(|p| {
-            let safe_id: String = p
-                .project_id
-                .chars()
-                .map(|c| if c.is_ascii_alphanumeric() { c } else { '_' })
-                .collect();
-            let prefix = icon_prefix_for_provider(p.provider);
-            let icon_file = cache_dir
-                .join("mod-icons")
-                .join(format!("{prefix}-{safe_id}.png"));
-            let (icon, has_icon) = Image::load_from_path(&icon_file)
-                .ok()
-                .map(|img| (img, true))
-                .unwrap_or_else(|| (Image::default(), false));
-            PackResultItem {
-                id: p.project_id.as_str().into(),
-                title: p.title.as_str().into(),
-                description: p.description.as_str().into(),
-                author: p.author.as_str().into(),
-                homepage_url: p.homepage_url().into(),
-                icon_url: p.icon_url.as_deref().unwrap_or_default().into(),
-                icon,
-                has_icon,
-            }
+pub(super) fn pack_icon_rows(first: usize, count: usize, total: usize) -> Range<usize> {
+    let start = first.saturating_sub(PACK_ICON_OVERSCAN).min(total);
+    let end = first
+        .saturating_add(count)
+        .saturating_add(PACK_ICON_OVERSCAN)
+        .min(start + PACK_ICON_BUDGET / PACK_ICON_BYTES)
+        .min(total);
+    start..end
+}
+
+async fn load_pack_pixels(
+    path: PathBuf,
+    edge: u32,
+) -> Option<SharedPixelBuffer<slint::Rgba8Pixel>> {
+    tokio::task::spawn_blocking(move || {
+        let mut reader = image::ImageReader::open(path).ok()?;
+        let mut limits = image::Limits::default();
+        limits.max_image_width = Some(edge);
+        limits.max_image_height = Some(edge);
+        limits.max_alloc = Some(u64::from(edge) * u64::from(edge) * 8);
+        reader.limits(limits);
+        let rgba = reader.decode().ok()?.into_rgba8();
+        Some(SharedPixelBuffer::clone_from_slice(
+            rgba.as_raw(),
+            rgba.width(),
+            rgba.height(),
+        ))
+    })
+    .await
+    .ok()
+    .flatten()
+}
+
+type IconJob = (usize, ModProvider, String, String);
+
+pub(super) fn visible_icon_jobs(
+    rows: Range<usize>,
+    first: usize,
+    count: usize,
+    job: impl FnMut(usize) -> Option<IconJob>,
+) -> Vec<IconJob> {
+    let mut indices: Vec<_> = rows.collect();
+    // Load on-screen rows first, followed by a small scroll margin.
+    indices.sort_by_key(|&index| !(first..first.saturating_add(count)).contains(&index));
+    indices.into_iter().filter_map(job).collect()
+}
+
+pub(super) async fn load_visible_icons(
+    jobs: Vec<IconJob>,
+    client: &Client,
+    cache: &Path,
+    mut deliver: impl FnMut(usize, SharedPixelBuffer<slint::Rgba8Pixel>),
+) {
+    use futures_util::{StreamExt, stream};
+    let images = stream::iter(
+        jobs.into_iter()
+            .map(|(index, provider, id, url)| async move {
+                let path = fetch_and_cache_mod_icon(client, cache, provider, &id, &url).await?;
+                Some((index, load_pack_pixels(path, PACK_ICON_EDGE).await?))
+            }),
+    )
+    .buffer_unordered(3);
+    futures_util::pin_mut!(images);
+    while let Some(image) = images.next().await {
+        if let Some((index, pixels)) = image {
+            deliver(index, pixels);
+        }
+    }
+}
+
+fn request_pack_icons(
+    win: &AddInstanceWindow,
+    svc: &Services,
+    browser: &Arc<Mutex<PackBrowserState>>,
+    first: usize,
+    count: usize,
+) {
+    let model = win.get_pack_results();
+    let Some(rows) = model.as_any().downcast_ref::<VecModel<PackResultItem>>() else {
+        return;
+    };
+    let Ok(mut state) = browser.lock() else {
+        return;
+    };
+    state.viewport = (first, count);
+    let wanted = pack_icon_rows(first, count, rows.row_count());
+    let visible_end = first.saturating_add(count).min(rows.row_count());
+    if state.icon_rows == wanted
+        || (state.icon_rows.start <= first && state.icon_rows.end >= visible_end)
+    {
+        return;
+    }
+    state.icon_task.take();
+    for index in std::mem::replace(&mut state.icon_rows, wanted.clone()) {
+        if !wanted.contains(&index)
+            && let Some(mut row) = rows.row_data(index)
+            && row.has_icon
+        {
+            row.icon = Image::default();
+            row.has_icon = false;
+            rows.set_row_data(index, row);
+        }
+    }
+    let jobs = visible_icon_jobs(wanted, first, count, |index| {
+        let row = rows.row_data(index)?;
+        (!row.has_icon).then_some(())?;
+        let project = state.results.get(index)?;
+        let url = project.icon_url.as_ref().filter(|url| !url.is_empty())?;
+        Some((
+            index,
+            project.provider,
+            project.project_id.clone(),
+            url.clone(),
+        ))
+    });
+    state.icon_request = state.icon_request.wrapping_add(1);
+    let icon_request = state.icon_request;
+    let request = state.generation;
+    if jobs.is_empty() {
+        return;
+    }
+    let weak = win.as_weak();
+    let client = svc.http_client.clone();
+    let cache = svc.paths.cache_dir.clone();
+    let browser_weak = Arc::downgrade(browser);
+    state.icon_task = Some(CatalogTask(svc.rt.spawn(async move {
+        load_visible_icons(jobs, &client, &cache, move |index, pixels| {
+            let weak = weak.clone();
+            let browser = browser_weak.clone();
+            let _ = slint::invoke_from_event_loop(move || {
+                let Some(win) = latest(&weak, request) else {
+                    return;
+                };
+                let current = browser.upgrade().is_some_and(|browser| {
+                    browser
+                        .lock()
+                        .ok()
+                        .is_some_and(|state| state.icon_request == icon_request)
+                });
+                if !current {
+                    return;
+                }
+                let model = win.get_pack_results();
+                if let Some(rows) = model.as_any().downcast_ref::<VecModel<PackResultItem>>()
+                    && let Some(mut row) = rows.row_data(index)
+                {
+                    row.icon = Image::from_rgba8(pixels);
+                    row.has_icon = true;
+                    rows.set_row_data(index, row);
+                }
+            });
         })
-        .collect();
-    ModelRc::from(Rc::new(VecModel::from(items)))
+        .await;
+    })));
 }
 
 pub(super) fn decode_icon(bytes: &[u8]) -> Option<image::RgbaImage> {
@@ -186,6 +348,18 @@ pub(super) fn decode_icon(bytes: &[u8]) -> Option<image::RgbaImage> {
 
 fn latest(window: &Weak<AddInstanceWindow>, request: i32) -> Option<AddInstanceWindow> {
     window.upgrade().filter(|w| w.get_pack_request() == request)
+}
+
+fn latest_pack_detail(
+    window: &Weak<AddInstanceWindow>,
+    request: i32,
+    browser: &std::sync::Weak<Mutex<PackBrowserState>>,
+    detail_request: u64,
+) -> Option<AddInstanceWindow> {
+    let browser = browser.upgrade()?;
+    let state = browser.lock().ok()?;
+    (state.detail_request == detail_request).then_some(())?;
+    latest(window, request)
 }
 
 fn sort_from_id(id: &str) -> (ModSortBy, &'static str) {
@@ -223,9 +397,7 @@ fn search(
             return;
         };
         if !append {
-            st.results.clear();
-            st.total_hits = 0;
-            st.offset = 0;
+            st.clear_results(request);
         }
         let mc_ver = win.get_pack_mc_version_filter().trim().to_string();
         let filters = PackSearchFilters {
@@ -254,118 +426,75 @@ fn search(
     let query = win.get_pack_query().to_string();
     let weak = win.as_weak();
     let client = svc.http_client.clone();
-    let cache_dir = svc.paths.cache_dir.clone();
-    let browser = Arc::clone(browser);
-
-    svc.rt.spawn(async move {
+    let browser_weak = Arc::downgrade(browser);
+    let worker = svc.rt.spawn(async move {
         let result =
             modpack::search_by_provider_paged(&client, provider, &query, &filters, sort, offset)
                 .await;
-        match result {
-            Ok((hits, total_hits)) => {
-                let icon_jobs: Vec<(String, String)> = hits
-                    .iter()
-                    .filter_map(|p| {
-                        p.icon_url
-                            .as_deref()
-                            .filter(|u| !u.trim().is_empty())
-                            .map(|u| (p.project_id.clone(), u.to_string()))
-                    })
-                    .collect();
-
-                let (all_results, can_more) = {
-                    let Ok(mut st) = browser.lock() else {
+        let _ = slint::invoke_from_event_loop(move || {
+            let (Some(win), Some(browser)) = (latest(&weak, request), browser_weak.upgrade())
+            else {
+                return;
+            };
+            win.set_pack_searching(false);
+            win.set_pack_loading_more(false);
+            let (new_rows, can_more, first, count) = match result {
+                Ok((hits, total_hits)) => {
+                    let Ok(mut state) = browser.lock() else {
                         return;
                     };
-                    let added_count = if append {
-                        let existing: HashSet<String> =
-                            st.results.iter().map(|p| p.project_id.clone()).collect();
-                        let mut added = 0usize;
-                        for hit in hits {
-                            if !existing.contains(&hit.project_id) {
-                                st.results.push(hit);
-                                added += 1;
-                            }
+                    let mut existing: HashSet<_> =
+                        state.results.iter().map(|p| p.project_id.clone()).collect();
+                    // The API offset counts returned records, including overlapping results.
+                    state.offset += hits.len();
+                    let mut new_rows = Vec::new();
+                    for hit in hits {
+                        if existing.insert(hit.project_id.clone()) {
+                            new_rows.push(pack_row(&hit));
+                            state.results.push(hit);
                         }
-                        added
-                    } else {
-                        let n = hits.len();
-                        st.results = hits;
-                        n
-                    };
-                    st.total_hits = total_hits;
-                    st.offset = st.results.len();
-                    let can_more = st.results.len() < st.total_hits && (!append || added_count > 0);
-                    (st.results.clone(), can_more)
-                };
-
-                let weak_ui = weak.clone();
-                let cache_ui = cache_dir.clone();
-                let _ = slint::invoke_from_event_loop(move || {
-                    let Some(win) = latest(&weak_ui, request) else {
-                        return;
-                    };
-                    win.set_pack_searching(false);
-                    win.set_pack_loading_more(false);
-                    win.set_pack_can_load_more(can_more);
-                    win.set_pack_message(if all_results.is_empty() {
-                        localization::message("No modpacks found.")
-                    } else {
-                        "".into()
-                    });
-                    win.set_pack_results(build_pack_list_model(&all_results, &cache_ui));
-                });
-
-                // Carrega ícones em paralelo e atualiza o modelo assim que os arquivos entram em cache.
-                let client_icons = client.clone();
-                let cache_icons = cache_dir.clone();
-                let browser_icons = Arc::clone(&browser);
-                let weak_icons = weak.clone();
-                tokio::spawn(async move {
-                    use futures_util::{StreamExt, stream};
-                    stream::iter(icon_jobs.into_iter().map(|(pid, url)| {
-                        let client_c = client_icons.clone();
-                        let cache_c = cache_icons.clone();
-                        async move {
-                            let _ =
-                                fetch_and_cache_mod_icon(&client_c, &cache_c, provider, &pid, &url)
-                                    .await;
-                        }
-                    }))
-                    .buffer_unordered(6)
-                    .collect::<Vec<()>>()
-                    .await;
-
-                    let snapshot = browser_icons
-                        .lock()
-                        .ok()
-                        .map(|st| st.results.clone())
-                        .unwrap_or_default();
-                    let _ = slint::invoke_from_event_loop(move || {
-                        let Some(win) = latest(&weak_icons, request) else {
-                            return;
-                        };
-                        win.set_pack_results(build_pack_list_model(&snapshot, &cache_icons));
-                    });
-                });
-            }
-            Err(err) => {
-                let msg = err.to_string();
-                let _ = slint::invoke_from_event_loop(move || {
-                    let Some(win) = latest(&weak, request) else {
-                        return;
-                    };
-                    win.set_pack_searching(false);
-                    win.set_pack_loading_more(false);
+                    }
+                    state.total_hits = total_hits;
+                    let can_more = state.offset < state.total_hits && !new_rows.is_empty();
+                    (new_rows, can_more, state.viewport.0, state.viewport.1)
+                }
+                Err(err) => {
                     win.set_pack_message("".into());
-                    win.set_error_message(localization::message(&msg));
+                    win.set_error_message(localization::message(&err.to_string()));
+                    return;
+                }
+            };
+            win.set_pack_can_load_more(can_more);
+            let model = win.get_pack_results();
+            if append && let Some(rows) = model.as_any().downcast_ref::<VecModel<PackResultItem>>()
+            {
+                for row in new_rows {
+                    rows.push(row);
+                }
+            } else {
+                win.set_pack_message(if new_rows.is_empty() {
+                    localization::message("No modpacks found.")
+                } else {
+                    "".into()
                 });
+                win.set_pack_results(ModelRc::from(Rc::new(VecModel::from(new_rows))));
             }
-        }
+            win.invoke_pack_viewport_changed(first as i32, count as i32);
+        });
     });
+    if let Ok(mut state) = browser.lock() {
+        state.search_task = Some(CatalogTask(worker));
+    } else {
+        worker.abort();
+    }
 }
 
-fn inspect(win: &AddInstanceWindow, svc: &Services, browse: bool) {
+fn inspect(
+    win: &AddInstanceWindow,
+    svc: &Services,
+    browser: &Mutex<PackBrowserState>,
+    browse: bool,
+) {
     if win.get_is_creating() || win.get_pack_loading() || win.get_active_source() != 1 {
         return;
     }
@@ -374,7 +503,7 @@ fn inspect(win: &AddInstanceWindow, svc: &Services, browse: bool) {
     win.set_pack_message(localization::message("Reading modpack..."));
     let current_path = win.get_pack_path().to_string();
     let weak = win.as_weak();
-    svc.rt.spawn(async move {
+    let worker = svc.rt.spawn(async move {
         let result = tokio::task::spawn_blocking(move || -> Result<_> {
             let path = if browse {
                 crab_launcher::platform::pick_modpack_file()?
@@ -427,6 +556,11 @@ fn inspect(win: &AddInstanceWindow, svc: &Services, browse: bool) {
             }
         });
     });
+    if let Ok(mut state) = browser.lock() {
+        state.search_task = Some(CatalogTask(worker));
+    } else {
+        worker.abort();
+    }
 }
 
 async fn fetch_icon(client: &Client, url: &str, folder: &Path) -> Option<Vec<u8>> {
@@ -731,10 +865,10 @@ async fn import(
     Ok((instance, pack_loader))
 }
 
-fn rich_blocks_to_ui(blocks: Vec<(RichBlock, Option<PathBuf>)>) -> Vec<DescriptionBlockItem> {
+fn rich_blocks_to_ui(blocks: Vec<RichBlock>) -> Vec<DescriptionBlockItem> {
     blocks
         .into_iter()
-        .map(|(blk, img_path)| match blk {
+        .map(|blk| match blk {
             RichBlock::Heading(t) => DescriptionBlockItem {
                 kind: "heading".into(),
                 text: t.into(),
@@ -770,19 +904,13 @@ fn rich_blocks_to_ui(blocks: Vec<(RichBlock, Option<PathBuf>)>) -> Vec<Descripti
                 image: Image::default(),
                 has_image: false,
             },
-            RichBlock::Image { link_url, alt, .. } => {
-                let (img, has) = img_path
-                    .and_then(|p| Image::load_from_path(&p).ok())
-                    .map(|i| (i, true))
-                    .unwrap_or_else(|| (Image::default(), false));
-                DescriptionBlockItem {
-                    kind: "image".into(),
-                    text: alt.into(),
-                    url: link_url.unwrap_or_default().into(),
-                    image: img,
-                    has_image: has,
-                }
-            }
+            RichBlock::Image { link_url, alt, .. } => DescriptionBlockItem {
+                kind: "image".into(),
+                text: alt.into(),
+                url: link_url.unwrap_or_default().into(),
+                image: Image::default(),
+                has_image: false,
+            },
             RichBlock::Separator => DescriptionBlockItem {
                 kind: "separator".into(),
                 text: "".into(),
@@ -794,7 +922,12 @@ fn rich_blocks_to_ui(blocks: Vec<(RichBlock, Option<PathBuf>)>) -> Vec<Descripti
         .collect()
 }
 
-pub(super) fn wire(main: &MainWindow, add: &AddInstanceWindow, svc: &Services) {
+pub(super) fn wire(
+    main: &MainWindow,
+    add: &AddInstanceWindow,
+    svc: &Services,
+    slot: &AddInstanceSlot,
+) {
     {
         let aw = add.as_weak();
         super::window_sizes::on_file_drop(add.window(), move |ev| {
@@ -833,33 +966,55 @@ pub(super) fn wire(main: &MainWindow, add: &AddInstanceWindow, svc: &Services) {
         });
     }
     let browser = Arc::new(Mutex::new(PackBrowserState::default()));
+    if let Ok(state) = browser.lock() {
+        sync_filter_models(add, &state);
+    }
     {
-        let aw = add.as_weak();
-        let browser_close = Arc::clone(&browser);
-        add.window().on_close_requested(move || {
-            if let Some(win) = aw.upgrade() {
-                release_browser_resources(&win);
+        let weak = add.as_weak();
+        let slot = Rc::downgrade(slot);
+        let browser = Arc::clone(&browser);
+        add.on_cancel_clicked(move || {
+            let (Some(win), Some(slot)) = (weak.upgrade(), slot.upgrade()) else {
+                return;
+            };
+            if win.get_is_creating() {
+                return;
             }
-            if let Ok(mut st) = browser_close.lock() {
-                st.results.clear();
-                st.results.shrink_to_fit();
-                st.offset = 0;
-                st.total_hits = 0;
+            let request = begin(&win);
+            if let Ok(mut state) = browser.lock() {
+                state.clear_results(request);
             }
-            slint::CloseRequestResponse::HideWindow
+            clear_selection(&win);
+            win.set_pack_results(ModelRc::default());
+            win.set_selected_icon_preview(slint::Image::default());
+            crab_launcher::core::mods::ftb::clear_memory_caches();
+            crab_launcher::core::mods::technic::clear_memory_caches();
+            crab_launcher::core::mods::curseforge::clear_memory_caches();
+            close_dialog(&win, &slot, "add_instance_component_destroyed");
         });
     }
-    if let Ok(st) = browser.lock() {
-        sync_filter_models(add, &st);
-    }
-
     {
         let weak = add.as_weak();
         add.window().on_close_requested(move || {
-            if weak.upgrade().is_some_and(|win| win.get_is_creating()) {
-                slint::CloseRequestResponse::KeepWindowShown
-            } else {
-                slint::CloseRequestResponse::HideWindow
+            if let Some(win) = weak.upgrade() {
+                win.invoke_cancel_clicked();
+            }
+            slint::CloseRequestResponse::KeepWindowShown
+        });
+    }
+    {
+        let weak = add.as_weak();
+        let svc = svc.clone();
+        let browser = Arc::clone(&browser);
+        add.on_pack_viewport_changed(move |first, count| {
+            if let Some(win) = weak.upgrade() {
+                request_pack_icons(
+                    &win,
+                    &svc,
+                    &browser,
+                    first.max(0) as usize,
+                    count.max(1) as usize,
+                );
             }
         });
     }
@@ -869,7 +1024,10 @@ pub(super) fn wire(main: &MainWindow, add: &AddInstanceWindow, svc: &Services) {
         let browser = Arc::clone(&browser);
         add.on_source_changed(move |source| {
             let Some(win) = weak.upgrade() else { return };
-            begin(&win);
+            let request = begin(&win);
+            if let Ok(mut state) = browser.lock() {
+                state.clear_results(request);
+            }
             clear_selection(&win);
             win.set_active_source(source);
             win.set_pack_loading(false);
@@ -897,9 +1055,10 @@ pub(super) fn wire(main: &MainWindow, add: &AddInstanceWindow, svc: &Services) {
     for browse in [false, true] {
         let weak = add.as_weak();
         let svc = svc.clone();
+        let browser = Arc::clone(&browser);
         let callback = move || {
             if let Some(win) = weak.upgrade() {
-                inspect(&win, &svc, browse);
+                inspect(&win, &svc, &browser, browse);
             }
         };
         if browse {
@@ -910,9 +1069,13 @@ pub(super) fn wire(main: &MainWindow, add: &AddInstanceWindow, svc: &Services) {
     }
     {
         let weak = add.as_weak();
+        let browser = Arc::clone(&browser);
         add.on_pack_path_edited(move || {
             if let Some(win) = weak.upgrade() {
-                begin(&win);
+                let request = begin(&win);
+                if let Ok(mut state) = browser.lock() {
+                    state.clear_results(request);
+                }
                 clear_selection(&win);
                 win.set_pack_loading(false);
                 win.set_pack_message("".into());
@@ -1027,7 +1190,7 @@ pub(super) fn wire(main: &MainWindow, add: &AddInstanceWindow, svc: &Services) {
             let pid = project_id.to_string();
             let Some((hit, detail_req)) = browser.lock().ok().and_then(|mut st| {
                 let hit = st.results.iter().find(|p| p.project_id == pid).cloned()?;
-                st.detail_request = st.detail_request.wrapping_add(1);
+                st.clear_detail();
                 Some((hit, st.detail_request))
             }) else {
                 return;
@@ -1054,45 +1217,33 @@ pub(super) fn wire(main: &MainWindow, add: &AddInstanceWindow, svc: &Services) {
             win.set_pack_loading(true);
             win.set_error_message("".into());
 
-            // Usa imediatamente o ícone já em cache no topo se disponível.
-            let safe_id: String = hit
-                .project_id
-                .chars()
-                .map(|c| if c.is_ascii_alphanumeric() { c } else { '_' })
-                .collect();
-            let icon_prefix = icon_prefix_for_provider(hit.provider);
-            let cached_icon = svc
-                .paths
-                .cache_dir
-                .join("mod-icons")
-                .join(format!("{icon_prefix}-{safe_id}.png"));
-            match Image::load_from_path(&cached_icon) {
-                Ok(img) => {
-                    win.set_pack_icon(img);
-                    win.set_has_pack_icon(true);
-                }
-                _ => {
-                    win.set_has_pack_icon(false);
-                }
-            }
+            let rows = win.get_pack_results();
+            let cached_row = (0..rows.row_count()).find_map(|index| {
+                rows.row_data(index)
+                    .filter(|row| row.id == project_id && row.has_icon)
+            });
+            let needs_icon = cached_row.is_none();
+            win.set_has_pack_icon(!needs_icon);
+            win.set_pack_icon(cached_row.map(|row| row.icon).unwrap_or_default());
 
             let client = svc.http_client.clone();
             let cache_dir = svc.paths.cache_dir.clone();
             let weak = weak.clone();
-            let browser = Arc::clone(&browser);
+            let browser_weak = Arc::downgrade(&browser);
 
-            svc.rt.spawn(async move {
+            let worker = svc.rt.spawn(async move {
                 let icon_url = hit.icon_url.clone().unwrap_or_default();
                 let icon_task = async {
-                    if !icon_url.is_empty() {
-                        fetch_and_cache_mod_icon(
+                    if needs_icon && !icon_url.is_empty() {
+                        let path = fetch_and_cache_mod_icon(
                             &client,
                             &cache_dir,
                             hit.provider,
                             &hit.project_id,
                             &icon_url,
                         )
-                        .await
+                        .await?;
+                        load_pack_pixels(path, PACK_ICON_EDGE).await
                     } else {
                         None
                     }
@@ -1104,44 +1255,32 @@ pub(super) fn wire(main: &MainWindow, add: &AddInstanceWindow, svc: &Services) {
                     tokio::join!(details_task, releases_task, icon_task);
 
                 let details_opt = details_res.ok();
-                let rich_blocks_with_imgs = if let Some(ref d) = details_opt {
-                    let parsed = parse_rich_description(&d.body_markdown);
-                    let img_dir = cache_dir.join("mod-images");
-                    let mut img_count = 0usize;
-                    let mut out = Vec::with_capacity(parsed.len());
-                    for blk in parsed {
-                        let cached_path = match &blk {
-                            RichBlock::Image { image_url, .. } if img_count < 6 => {
-                                img_count += 1;
-                                let key = format!("{}-img-{}", hit.project_id, img_count);
-                                fetch_and_cache_remote_image(&client, &img_dir, &key, image_url)
-                                    .await
+                let blocks = details_opt
+                    .as_ref()
+                    .map(|details| parse_rich_description(&details.body_markdown));
+                let mut images = Vec::new();
+                if let Some(blocks) = &blocks {
+                    for (index, block) in blocks.iter().enumerate() {
+                        if let RichBlock::Image { image_url, .. } = block {
+                            images.push((index, image_url.clone()));
+                            if images.len() == 6 {
+                                break;
                             }
-                            _ => None,
-                        };
-                        out.push((blk, cached_path));
+                        }
                     }
-                    Some(out)
-                } else {
-                    None
-                };
+                }
 
+                let weak_ui = weak.clone();
+                let browser_ui = browser_weak.clone();
                 let _ = slint::invoke_from_event_loop(move || {
-                    let is_latest = browser
-                        .lock()
-                        .ok()
-                        .is_some_and(|st| st.detail_request == detail_req);
-                    if !is_latest {
-                        return;
-                    }
-                    let Some(win) = latest(&weak, search_req) else {
+                    let Some(win) =
+                        latest_pack_detail(&weak_ui, search_req, &browser_ui, detail_req)
+                    else {
                         return;
                     };
                     win.set_pack_loading(false);
-                    if let Some(p) = cached_icon_path
-                        && let Ok(img) = Image::load_from_path(&p)
-                    {
-                        win.set_pack_icon(img);
+                    if let Some(pixels) = cached_icon_path {
+                        win.set_pack_icon(Image::from_rgba8(pixels));
                         win.set_has_pack_icon(true);
                     }
                     if let Some(d) = details_opt {
@@ -1150,9 +1289,18 @@ pub(super) fn wire(main: &MainWindow, add: &AddInstanceWindow, svc: &Services) {
                         win.set_pack_detail_source_url(d.source_url.unwrap_or_default().into());
                         win.set_pack_detail_discord_url(d.discord_url.unwrap_or_default().into());
                         win.set_pack_detail_wiki_url(d.wiki_url.unwrap_or_default().into());
-                        if let Some(blocks) = rich_blocks_with_imgs {
+                        if let Some(blocks) = blocks {
+                            let mut rows = rich_blocks_to_ui(blocks);
+                            for (index, _) in &images {
+                                rows[*index].kind = "image-pending".into();
+                            }
+                            if let Some(browser) = browser_ui.upgrade()
+                                && let Ok(mut state) = browser.lock()
+                            {
+                                state.detail_images = images;
+                            }
                             win.set_pack_detail_blocks(ModelRc::from(Rc::new(VecModel::from(
-                                rich_blocks_to_ui(blocks),
+                                rows,
                             ))));
                         }
                     }
@@ -1190,6 +1338,73 @@ pub(super) fn wire(main: &MainWindow, add: &AddInstanceWindow, svc: &Services) {
                     }
                 });
             });
+            if let Ok(mut state) = browser.lock() {
+                state.detail_task = Some(CatalogTask(worker));
+            } else {
+                worker.abort();
+            }
+        });
+    }
+    {
+        let weak = add.as_weak();
+        let browser = Arc::clone(&browser);
+        let svc = svc.clone();
+        add.on_pack_detail_image_visible(move |row| {
+            let Some(win) = weak.upgrade() else { return };
+            let Ok(mut state) = browser.lock() else {
+                return;
+            };
+            let index = row as usize;
+            let Some(pos) = state.detail_images.iter().position(|(i, _)| *i == index) else {
+                return;
+            };
+            let (_, url) = state.detail_images.swap_remove(pos);
+            let model = win.get_pack_detail_blocks();
+            if let Some(rows) = model
+                .as_any()
+                .downcast_ref::<VecModel<DescriptionBlockItem>>()
+                && let Some(mut row) = rows.row_data(index)
+            {
+                row.kind = "image-loading".into();
+                rows.set_row_data(index, row);
+            }
+
+            let request = win.get_pack_request();
+            let detail_request = state.detail_request;
+            let browser_weak = Arc::downgrade(&browser);
+            let weak = weak.clone();
+            let client = svc.http_client.clone();
+            let img_dir = svc.paths.cache_dir.join("mod-images");
+            state
+                .detail_image_tasks
+                .push(CatalogTask(svc.rt.spawn(async move {
+                    use std::hash::BuildHasher;
+                    let hash = std::hash::BuildHasherDefault::<std::hash::DefaultHasher>::default();
+                    let key = format!("pack-{:016x}", hash.hash_one(&url));
+                    let pixels =
+                        match fetch_and_cache_remote_image(&client, &img_dir, &key, &url).await {
+                            Some(path) => load_pack_pixels(path, 640).await,
+                            None => None,
+                        };
+                    let _ = slint::invoke_from_event_loop(move || {
+                        let Some(win) =
+                            latest_pack_detail(&weak, request, &browser_weak, detail_request)
+                        else {
+                            return;
+                        };
+                        let model = win.get_pack_detail_blocks();
+                        if let Some(rows) = model
+                            .as_any()
+                            .downcast_ref::<VecModel<DescriptionBlockItem>>()
+                            && let Some(mut row) = rows.row_data(index)
+                        {
+                            row.kind = "image".into();
+                            row.has_image = pixels.is_some();
+                            row.image = pixels.map(Image::from_rgba8).unwrap_or_default();
+                            rows.set_row_data(index, row);
+                        }
+                    });
+                })));
         });
     }
     {
@@ -1311,7 +1526,7 @@ pub(super) fn wire(main: &MainWindow, add: &AddInstanceWindow, svc: &Services) {
                         let _ = slint::invoke_from_event_loop(move || {
                             if let Some(win) = weak.upgrade() {
                                 win.set_is_creating(false);
-                                window_sizes::hide(win.window());
+                                win.invoke_cancel_clicked();
                             }
                             if let Some(win) = main_ui.upgrade() {
                                 refresh_main_ui(&win, &state, Some(&selected));
@@ -1355,10 +1570,9 @@ fn apply_changelog_to_edit(win: &EditInstanceWindow, changelog: Option<&str>) {
         win.set_modpack_changelog_blocks(ModelRc::default());
         return;
     }
-    let parsed: Vec<(RichBlock, Option<PathBuf>)> = parse_rich_description(raw)
+    let parsed: Vec<RichBlock> = parse_rich_description(raw)
         .into_iter()
         .filter(|b| !matches!(b, RichBlock::Image { .. }))
-        .map(|b| (b, None))
         .collect();
     win.set_modpack_changelog_plain(render_markdown_plain(raw).into());
     win.set_modpack_changelog_blocks(ModelRc::from(Rc::new(VecModel::from(rich_blocks_to_ui(

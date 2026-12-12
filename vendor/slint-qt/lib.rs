@@ -96,6 +96,39 @@ pub fn snapshot_transparent(
     }
 }
 
+/// Decodes a bounded JPEG with codec scaling, when the Qt JPEG plugin is available.
+pub fn read_scaled_jpeg(
+    bytes: &[u8],
+    max_edge: u32,
+) -> Option<i_slint_core::graphics::SharedPixelBuffer<i_slint_core::graphics::Rgba8Pixel>> {
+    #[cfg(not(no_qt))]
+    {
+        qt_window::read_scaled_jpeg(bytes, max_edge)
+    }
+    #[cfg(no_qt)]
+    {
+        let _ = (bytes, max_edge);
+        None
+    }
+}
+
+/// Positions an owned Qt dialog at presentation, using Qt logical screen geometry.
+pub fn center_on_owner_before_show(window: &i_slint_core::api::Window) -> bool {
+    #[cfg(not(no_qt))]
+    { qt_window::center_on_owner_before_show(window) }
+    #[cfg(no_qt)]
+    { let _ = window; false }
+}
+
+/// Applies the Windows native caption theme to current and future Qt windows.
+#[cfg(target_os = "windows")]
+pub fn set_dark_title_bars(dark: bool) {
+    #[cfg(not(no_qt))]
+    qt_window::set_dark_title_bars(dark);
+    #[cfg(no_qt)]
+    let _ = dark;
+}
+
 mod accessible_generated;
 mod key_generated;
 
@@ -273,7 +306,9 @@ impl i_slint_core::platform::Platform for Backend {
             cpp! {unsafe [] {
                 ensure_initialized(true);
                 qApp->exec();
+                QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
             } }
+            crate::qt_window::stop_timer();
             Ok(())
         }
         #[cfg(no_qt)]
@@ -294,6 +329,9 @@ impl i_slint_core::platform::Platform for Backend {
             let loop_was_quit = cpp! {unsafe [timeout_ms as "int"] -> bool as "bool" {
                 ensure_initialized(true);
                 qApp->processEvents(QEventLoop::AllEvents, timeout_ms);
+                // A manually pumped loop skips DeferredDelete events. At this
+                // boundary, Qt has returned from the popup's event handlers.
+                QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
                 return std::exchange(g_lastWindowClosed, false);
             } };
             Ok(if loop_was_quit {

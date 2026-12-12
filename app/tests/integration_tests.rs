@@ -724,3 +724,50 @@ async fn end_to_end_install_reuse_shared_cache_and_repair_corrupted_file() {
 
     exact_server.abort();
 }
+
+#[tokio::test]
+async fn catalog_images_share_a_bounded_disk_thumbnail() {
+    use crab_launcher::core::mods::platform::{ModProvider, fetch_and_cache_mod_icon};
+    use std::io::Cursor;
+
+    let mut png = Cursor::new(Vec::new());
+    image::DynamicImage::new_rgba8(384, 192)
+        .write_to(&mut png, image::ImageFormat::Png)
+        .unwrap();
+    let (base, hits, server) = spawn_mock_http_server(HashMap::from([
+        ("/icon".into(), png.into_inner()),
+        ("/over-budget".into(), vec![0; 8 * 1024 * 1024 + 1]),
+    ]))
+    .await;
+    let cache = TempDir::new().unwrap();
+    let client = reqwest::Client::new();
+    let url = format!("{base}/icon");
+    let requests = (0..8).map(|_| {
+        fetch_and_cache_mod_icon(&client, cache.path(), ModProvider::Modrinth, "test", &url)
+    });
+    let paths = futures_util::future::join_all(requests).await;
+    let path = paths[0].as_ref().unwrap();
+    assert!(paths.iter().all(|result| result.as_ref() == Some(path)));
+    assert_eq!(hits.load(Ordering::Relaxed), 1);
+    assert_eq!(image::image_dimensions(path).unwrap(), (96, 48));
+
+    let large = format!("{base}/over-budget");
+    assert!(
+        fetch_and_cache_mod_icon(
+            &client,
+            cache.path(),
+            ModProvider::Modrinth,
+            "large",
+            &large
+        )
+        .await
+        .is_none()
+    );
+    assert_eq!(
+        std::fs::read_dir(cache.path().join("mod-icons"))
+            .unwrap()
+            .count(),
+        1
+    );
+    server.abort();
+}

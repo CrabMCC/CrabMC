@@ -20,7 +20,25 @@ fn main() {
     bundle_instance_icons(&out_dir);
     bundle_tweak_agents(&out_dir);
 
+    // Slint decodes embedded PNGs at source resolution, including when
+    // constructing the loader choices in a newly opened Add Instance.
+    let badges = out_dir.join("loader-badges");
+    std::fs::create_dir_all(&badges).expect("Failed to create loader badge directory");
+    for name in ["quilt.png", "neoforge.png"] {
+        let source = format!("resources/icons/modloaders/{name}");
+        println!("cargo:rerun-if-changed={source}");
+        image::open(&source)
+            .expect("Failed to decode loader badge")
+            .resize(96, 96, image::imageops::FilterType::Lanczos3)
+            .save(badges.join(name))
+            .expect("Failed to encode loader badge");
+    }
+
     let config = slint_build::CompilerConfiguration::new()
+        .with_library_paths(std::collections::HashMap::from([(
+            "loader-badges".into(),
+            badges,
+        )]))
         .with_bundled_translations("i18n")
         .with_default_translation_context(slint_build::DefaultTranslationContext::None);
     slint_build::compile_with_config("ui/slint-project.json", config)

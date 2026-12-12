@@ -35,6 +35,18 @@ fn technic_pack_cache() -> &'static Mutex<TechnicPackCacheMap> {
     CACHE.get_or_init(|| Mutex::new(HashMap::new()))
 }
 
+/// Releases in-memory Technic search and modpack metadata caches when the catalog window closes.
+pub fn clear_memory_caches() {
+    if let Ok(mut guard) = technic_search_cache().lock() {
+        guard.clear();
+        guard.shrink_to_fit();
+    }
+    if let Ok(mut guard) = technic_pack_cache().lock() {
+        guard.clear();
+        guard.shrink_to_fit();
+    }
+}
+
 fn deserialize_null_default<'de, D, T>(deserializer: D) -> std::result::Result<T, D::Error>
 where
     T: Default + Deserialize<'de>,

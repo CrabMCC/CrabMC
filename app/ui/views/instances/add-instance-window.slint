@@ -91,6 +91,8 @@ export component AddInstanceWindow inherits Window {
     callback pack-path-edited();
     callback search-packs();
     callback pack-load-more();
+    callback pack-viewport-changed(int, int);
+    callback pack-detail-image-visible(int);
     callback pack-sort-changed(string);
     callback pack-filters-changed();
     callback pack-toggle-filter-loader(string);
@@ -845,6 +847,12 @@ export component AddInstanceWindow inherits Window {
                             if !root.pack-searching && root.pack-results.length > 0: ListView {
                                 width: parent.width;
                                 height: parent.height;
+                                property <int> first-visible-row: floor(max(0px, -self.content-y) / 64px);
+                                function request-visible-icons() {
+                                    root.pack-viewport-changed(self.first-visible-row, ceil(self.height / 64px) + 1);
+                                }
+                                changed height => { self.request-visible-icons(); }
+                                changed first-visible-row => { self.request-visible-icons(); }
                                 scrolled => {
                                     if (root.pack-can-load-more && !root.pack-loading-more
                                         && -self.content-y + self.height >= self.content-height - 140px)
@@ -987,7 +995,7 @@ export component AddInstanceWindow inherits Window {
                                 detail: @tr("Select a modpack to view its description, links and versions.");
                             }
 
-                            if root.pack-project != "": Flickable {
+                            if root.pack-project != "": pack-details := Flickable {
                                 width: parent.width;
                                 height: parent.height;
                                 content-width: self.width;
@@ -1067,7 +1075,7 @@ export component AddInstanceWindow inherits Window {
                                         wrap: word-wrap;
                                     }
 
-                                    for blk in root.pack-detail-blocks: VerticalLayout {
+                                    for blk[index] in root.pack-detail-blocks: VerticalLayout {
                                         spacing: 2px;
 
                                         if blk.kind == "heading": Text {
@@ -1116,20 +1124,29 @@ export component AddInstanceWindow inherits Window {
                                             }
                                         }
 
-                                        if blk.kind == "image" && blk.has-image: Rectangle {
+                                        if blk.kind == "image-pending" || blk.kind == "image-loading" || (blk.kind == "image" && blk.has-image): Rectangle {
                                             height: 96px;
                                             border-radius: Theme.radius-sm;
                                             background: transparent;
                                             clip: true;
 
-                                            Image {
+                                            property <length> relative-y: self.absolute-position.y - pack-details.absolute-position.y;
+                                            property <bool> near-viewport: self.relative-y + self.height >= -96px
+                                                && self.relative-y <= pack-details.height + 96px;
+                                            Timer {
+                                                running: blk.kind == "image-pending" && parent.near-viewport;
+                                                interval: 120ms;
+                                                triggered => { root.pack-detail-image-visible(index); }
+                                            }
+
+                                            if blk.has-image: Image {
                                                 width: parent.width;
                                                 height: parent.height;
                                                 source: blk.image;
                                                 image-fit: contain;
                                             }
 
-                                            if blk.url != "": TouchArea {
+                                            if blk.has-image && blk.url != "": TouchArea {
                                                 mouse-cursor: pointer;
                                                 clicked => { root.open-pack-url(blk.url); }
                                             }
@@ -1532,8 +1549,8 @@ export component AddInstanceWindow inherits Window {
                                             { idx: 0, label: "Vanilla", icon: @image-url("../../../resources/icons/modloaders/vanilla.svg") },
                                             { idx: 1, label: "Fabric", icon: @image-url("../../../resources/icons/modloaders/fabric.png") },
                                             { idx: 2, label: "Forge", icon: @image-url("../../../resources/icons/modloaders/forge.jpg") },
-                                            { idx: 3, label: "NeoForge", icon: @image-url("../../../resources/icons/modloaders/neoforge.png") },
-                                            { idx: 4, label: "Quilt", icon: @image-url("../../../resources/icons/modloaders/quilt.png") },
+                                            { idx: 3, label: "NeoForge", icon: @image-url("@loader-badges/neoforge.png") },
+                                            { idx: 4, label: "Quilt", icon: @image-url("@loader-badges/quilt.png") },
                                             { idx: 5, label: "LiteLoader", icon: @image-url("../../../resources/icons/modloaders/liteloader.png") },
                                         ]: Rectangle {
                                             height: 28px;

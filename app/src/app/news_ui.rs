@@ -1,4 +1,3 @@
-use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::{Arc, Mutex};
 
@@ -13,7 +12,7 @@ use super::{
 
 pub(super) fn wire(main_window: &MainWindow, broadcaster: &ThemeBroadcaster, svc: &Services) {
     let current_doc: Arc<Mutex<Option<NewsDocument>>> = Arc::new(Mutex::new(None));
-    let dialog_slot: Rc<RefCell<Option<Rc<NewsWindow>>>> = Rc::new(RefCell::new(None));
+    let dialog_slot = super::DialogSlot::<NewsWindow>::default();
 
     // Background non-blocking load: reads local cache immediately, then fetches GitHub Raw if stale/missing.
     {
@@ -72,10 +71,10 @@ pub(super) fn wire(main_window: &MainWindow, broadcaster: &ThemeBroadcaster, svc
         let win = {
             let mut slot = dialog_slot.borrow_mut();
             if let Some(existing) = slot.as_ref() {
-                Rc::clone(existing)
+                existing.0.clone_strong()
             } else {
                 let created = match NewsWindow::new() {
-                    Ok(w) => Rc::new(w),
+                    Ok(w) => w,
                     Err(err) => {
                         tracing::error!("Failed to create NewsWindow: {err}");
                         return;
@@ -87,10 +86,18 @@ pub(super) fn wire(main_window: &MainWindow, broadcaster: &ThemeBroadcaster, svc
 
                 {
                     let nw = created.as_weak();
+                    let owner = Rc::downgrade(&dialog_slot);
                     created.on_close_clicked(move || {
-                        if let Some(w) = nw.upgrade() {
-                            window_sizes::hide(w.window());
+                        if let (Some(w), Some(slot)) = (nw.upgrade(), owner.upgrade()) {
+                            super::close_dialog(&w, &slot, "news_component_destroyed");
                         }
+                    });
+                    let weak = created.as_weak();
+                    created.window().on_close_requested(move || {
+                        if let Some(w) = weak.upgrade() {
+                            w.invoke_close_clicked();
+                        }
+                        slint::CloseRequestResponse::KeepWindowShown
                     });
                 }
 
@@ -110,6 +117,7 @@ pub(super) fn wire(main_window: &MainWindow, broadcaster: &ThemeBroadcaster, svc
                     let client = svc_open.http_client.clone();
                     let cache_dir = svc_open.paths.cache_dir.clone();
                     let rt = svc_open.rt.clone();
+                    let mut refresh = None;
                     created.on_refresh_clicked(move || {
                         if let Some(w) = nw.upgrade() {
                             w.set_is_loading(true);
@@ -120,7 +128,8 @@ pub(super) fn wire(main_window: &MainWindow, broadcaster: &ThemeBroadcaster, svc
                         let doc_c = Arc::clone(&doc_r);
                         let client_c = client.clone();
                         let cache_c = cache_dir.clone();
-                        rt.spawn(async move {
+                        refresh.take();
+                        refresh = Some(super::CatalogTask(rt.spawn(async move {
                             let res = fetch_remote_news(&client_c, &cache_c).await;
                             let _ = slint::invoke_from_event_loop(move || match res {
                                 Ok(doc) => {
@@ -144,11 +153,11 @@ pub(super) fn wire(main_window: &MainWindow, broadcaster: &ThemeBroadcaster, svc
                                     }
                                 }
                             });
-                        });
+                        })));
                     });
                 }
 
-                *slot = Some(Rc::clone(&created));
+                *slot = Some(super::DialogSession(created.clone_strong()));
                 created
             }
         };

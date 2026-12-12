@@ -550,11 +550,23 @@ pub async fn fetch_versions(
     Ok(out)
 }
 
-/// Fetches rich project details + HTML description (converted to Markdown) with TTL caching.
-pub async fn fetch_project_details(client: &Client, project_id: &str) -> Result<ModProjectDetails> {
+fn details_cache() -> &'static Mutex<HashMap<String, (Instant, ModProjectDetails)>> {
     static DETAILS_CACHE: OnceLock<Mutex<HashMap<String, (Instant, ModProjectDetails)>>> =
         OnceLock::new();
-    let cache = DETAILS_CACHE.get_or_init(|| Mutex::new(HashMap::new()));
+    DETAILS_CACHE.get_or_init(|| Mutex::new(HashMap::new()))
+}
+
+/// Releases in-memory CurseForge project detail metadata when catalog windows close.
+pub fn clear_memory_caches() {
+    if let Ok(mut guard) = details_cache().lock() {
+        guard.clear();
+        guard.shrink_to_fit();
+    }
+}
+
+/// Fetches rich project details + HTML description (converted to Markdown) with TTL caching.
+pub async fn fetch_project_details(client: &Client, project_id: &str) -> Result<ModProjectDetails> {
+    let cache = details_cache();
 
     if let Ok(guard) = cache.lock()
         && let Some((ts, cached)) = guard.get(project_id)

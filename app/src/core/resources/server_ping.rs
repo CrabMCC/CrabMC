@@ -32,6 +32,14 @@ fn ping_cache() -> &'static Mutex<HashMap<String, CachedPing>> {
     CACHE.get_or_init(|| Mutex::new(HashMap::new()))
 }
 
+/// Releases cached server ping results (including decoded favicons) when Instance Settings closes.
+pub fn clear_memory_cache() {
+    if let Ok(mut guard) = ping_cache().lock() {
+        guard.clear();
+        guard.shrink_to_fit();
+    }
+}
+
 fn ping_semaphore() -> &'static Arc<Semaphore> {
     static SEM: OnceLock<Arc<Semaphore>> = OnceLock::new();
     SEM.get_or_init(|| Arc::new(Semaphore::new(MAX_CONCURRENT_PINGS)))

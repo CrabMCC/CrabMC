@@ -38,6 +38,18 @@ fn ftb_pack_cache() -> &'static Mutex<FtbPackCacheMap> {
     CACHE.get_or_init(|| Mutex::new(HashMap::new()))
 }
 
+/// Releases in-memory FTB catalog and pack metadata caches when the catalog window closes.
+pub fn clear_memory_caches() {
+    if let Ok(mut guard) = ftb_id_cache().lock() {
+        guard.clear();
+        guard.shrink_to_fit();
+    }
+    if let Ok(mut guard) = ftb_pack_cache().lock() {
+        guard.clear();
+        guard.shrink_to_fit();
+    }
+}
+
 #[derive(Debug, Clone)]
 pub struct FtbPackSummary {
     pub id: u64,

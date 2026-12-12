@@ -52,6 +52,7 @@ uuid = { version = "1", features = ["v4", "serde"] }
 zip = { version = "2", default-features = false, features = ["deflate"] }
 
 [build-dependencies]
+image = { version = "0.25", default-features = false, features = ["png"] }
 slint-build = "1.19.1"
 rspolib = "0.1.2"
 

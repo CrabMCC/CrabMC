@@ -1,8 +1,8 @@
 use crate::app::{
     ConfirmDialogWindow, DropdownOption, LocalSkinsWarningWindow, MainWindow, Services,
     SettingsWindow, SkinLibraryItem, SkinManagerWindow, TaskProgressWindow, Theme,
-    ThemeBroadcaster, localization, pick_file_with_filter, reload_account_state, save_config,
-    update_account_avatar_views, window_positioning, window_sizes,
+    ThemeBroadcaster, dispose_owned, localization, pick_file_with_filter, reload_account_state,
+    save_config, update_account_avatar_views, window_positioning, window_sizes,
 };
 use crab_launcher::core::auth::account::AccountKind;
 use crab_launcher::core::auth::skin_renderer::{
@@ -31,6 +31,24 @@ const CAMERA_TRANSITION_MS: f32 = 440.0;
 
 thread_local! {
     static SKIN_MANAGER: RefCell<Option<SkinManagerUi>> = const { RefCell::new(None) };
+}
+
+pub(in crate::app) fn shutdown() {
+    if let Some(mut ui) = SKIN_MANAGER.with(|slot| slot.borrow_mut().take()) {
+        ui.cancel_camera_transition();
+        ui.cancel_active_op();
+        for window in [
+            ui.window.as_ref().map(ComponentHandle::window),
+            ui.progress.as_ref().map(ComponentHandle::window),
+            ui.confirm_delete.as_ref().map(ComponentHandle::window),
+            ui.local_skins_warning.as_ref().map(ComponentHandle::window),
+        ]
+        .into_iter()
+        .flatten()
+        {
+            let _ = window.hide();
+        }
+    }
 }
 
 struct CameraTransition {
@@ -75,6 +93,7 @@ struct SkinManagerUi {
     camera_transition: Option<CameraTransition>,
     camera_timer: Timer,
     active_op: Option<CancellationToken>,
+    session: CancellationToken,
 }
 
 fn with_ui(f: impl FnOnce(&mut SkinManagerUi)) {
@@ -85,16 +104,11 @@ fn with_ui(f: impl FnOnce(&mut SkinManagerUi)) {
     });
 }
 
-pub(crate) fn wire(
-    main: &MainWindow,
-    settings: &SettingsWindow,
-    themes: &ThemeBroadcaster,
-    services: &Services,
-) {
+pub(crate) fn wire(main: &MainWindow, themes: &ThemeBroadcaster, services: &Services) {
     SKIN_MANAGER.with(|cell| {
         *cell.borrow_mut() = Some(SkinManagerUi {
             main: main.as_weak(),
-            settings: settings.as_weak(),
+            settings: Weak::default(),
             themes: themes.clone(),
             services: services.clone(),
             window: None,
@@ -124,12 +138,8 @@ pub(crate) fn wire(
             camera_transition: None,
             camera_timer: Timer::default(),
             active_op: None,
+            session: CancellationToken::new(),
         });
-    });
-
-    settings.on_manage_skins_clicked(move |account_id| {
-        let id = account_id.to_string();
-        with_ui(|ui| ui.open_for_account(&id, true));
     });
 
     let services_for_main = services.clone();
@@ -147,8 +157,16 @@ pub(crate) fn wire(
     });
 }
 
+pub(crate) fn wire_settings(settings: &SettingsWindow) {
+    with_ui(|ui| ui.settings = settings.as_weak());
+    settings.on_manage_skins_clicked(move |account_id| {
+        let id = account_id.to_string();
+        with_ui(|ui| ui.open_for_account(&id, true));
+    });
+}
+
 impl SkinManagerUi {
-    fn ensure_windows(&mut self) -> bool {
+    fn ensure_window(&mut self) -> bool {
         if self.window.is_none() {
             let win = match SkinManagerWindow::new() {
                 Ok(w) => w,
@@ -165,6 +183,10 @@ impl SkinManagerUi {
             self.window = Some(win);
         }
 
+        true
+    }
+
+    fn ensure_progress(&mut self) {
         if self.progress.is_none()
             && let Ok(progress) = TaskProgressWindow::new()
         {
@@ -178,17 +200,15 @@ impl SkinManagerUi {
             progress.on_hide_clicked(|| {
                 with_ui(|ui| ui.hide_progress());
             });
-            let weak_p = progress.as_weak();
-            progress.window().on_close_requested(move || {
-                with_ui(|ui| ui.cancel_active_op());
-                if let Some(p) = weak_p.upgrade() {
-                    window_sizes::hide(p.window());
-                }
-                slint::CloseRequestResponse::HideWindow
+            progress.window().on_close_requested(|| {
+                with_ui(Self::cancel_active_op);
+                slint::CloseRequestResponse::KeepWindowShown
             });
             self.progress = Some(progress);
         }
+    }
 
+    fn ensure_confirmation(&mut self) {
         if self.confirm_delete.is_none()
             && let Ok(confirm) = ConfirmDialogWindow::new()
         {
@@ -201,17 +221,12 @@ impl SkinManagerUi {
             confirm.on_cancelled(|| {
                 with_ui(|ui| ui.cancel_remove_skin());
             });
-            let weak_c = confirm.as_weak();
-            confirm.window().on_close_requested(move || {
-                with_ui(|ui| ui.pending_delete_skin_id = None);
-                if let Some(c) = weak_c.upgrade() {
-                    window_sizes::hide(c.window());
-                }
-                slint::CloseRequestResponse::HideWindow
+            confirm.window().on_close_requested(|| {
+                with_ui(Self::cancel_remove_skin);
+                slint::CloseRequestResponse::KeepWindowShown
             });
             self.confirm_delete = Some(confirm);
         }
-        true
     }
 
     fn ensure_local_skins_warning(&mut self) -> bool {
@@ -229,13 +244,9 @@ impl SkinManagerUi {
             warn_win.on_cancelled(|| {
                 with_ui(|ui| ui.cancel_local_skins_warning());
             });
-            let weak_w = warn_win.as_weak();
-            warn_win.window().on_close_requested(move || {
-                with_ui(|ui| ui.pending_warning_account = None);
-                if let Some(w) = weak_w.upgrade() {
-                    window_sizes::hide(w.window());
-                }
-                slint::CloseRequestResponse::HideWindow
+            warn_win.window().on_close_requested(|| {
+                with_ui(Self::cancel_local_skins_warning);
+                slint::CloseRequestResponse::KeepWindowShown
             });
             self.local_skins_warning = Some(warn_win);
         }
@@ -251,7 +262,9 @@ impl SkinManagerUi {
     ) {
         let settings = self.settings.upgrade().filter(|_| from_settings);
         let main = self.main.upgrade();
-        if let Some(owner) = settings.as_ref().map(ComponentHandle::window)
+        if let Some(owner) = settings
+            .as_ref()
+            .map(ComponentHandle::window)
             .or_else(|| main.as_ref().map(ComponentHandle::window))
         {
             window_positioning::show_modal_over(window, owner, width, height);
@@ -274,9 +287,10 @@ impl SkinManagerUi {
 
     fn cancel_local_skins_warning(&mut self) {
         self.pending_warning_account = None;
-        if let Some(warn_win) = &self.local_skins_warning {
-            window_sizes::hide(warn_win.window());
-        }
+        dispose_owned(
+            &mut self.local_skins_warning,
+            "skin_warning_component_destroyed",
+        );
     }
 
     fn confirm_enable_local_skins_and_open(&mut self) {
@@ -284,7 +298,10 @@ impl SkinManagerUi {
             if !warn_win.get_enable_checked() {
                 return;
             }
-            window_sizes::hide(warn_win.window());
+            dispose_owned(
+                &mut self.local_skins_warning,
+                "skin_warning_component_destroyed",
+            );
         }
         let Some((account_id, from_settings)) = self.pending_warning_account.take() else {
             return;
@@ -350,10 +367,12 @@ impl SkinManagerUi {
             return;
         }
 
-        if !self.ensure_windows() {
+        if !self.ensure_window() {
             return;
         }
 
+        self.session.cancel();
+        self.session = CancellationToken::new();
         let is_offline = kind == AccountKind::Offline;
         self.cancel_active_op();
         self.cancel_camera_transition();
@@ -437,7 +456,13 @@ impl SkinManagerUi {
         }
     }
 
-    fn release_transient_resources(&mut self) {
+    fn close(&mut self) {
+        self.session.cancel();
+        self.cancel_active_op();
+        self.cancel_camera_transition();
+        self.cancel_remove_skin();
+        dispose_owned(&mut self.window, "skin_manager_component_destroyed");
+
         self.profile = None;
         self.active_skin_sha256 = None;
         self.active_skin_image = None;
@@ -449,11 +474,6 @@ impl SkinManagerUi {
         self.local_capes.shrink_to_fit();
         self.cape_images.clear();
         self.cape_images.shrink_to_fit();
-        if let Some(win) = &self.window {
-            win.set_preview_image(Image::default());
-            win.set_skins(ModelRc::default());
-            win.set_cape_options(ModelRc::default());
-        }
     }
 
     fn clear_notice(&self) {
@@ -523,6 +543,7 @@ impl SkinManagerUi {
         self.cancel_active_op();
         let cancel = CancellationToken::new();
         self.active_op = Some(cancel.clone());
+        self.ensure_progress();
 
         if let Some(win) = &self.window {
             win.set_busy(true);
@@ -557,11 +578,8 @@ impl SkinManagerUi {
         self.hide_progress();
     }
 
-    fn hide_progress(&self) {
-        if let Some(progress) = &self.progress {
-            progress.set_is_finished(true);
-            window_sizes::hide(progress.window());
-        }
+    fn hide_progress(&mut self) {
+        dispose_owned(&mut self.progress, "skin_progress_component_destroyed");
     }
 
     fn cancel_active_op(&mut self) {
@@ -579,6 +597,7 @@ impl SkinManagerUi {
             return;
         };
         let skin_name = entry.name.clone();
+        self.ensure_confirmation();
         self.pending_delete_skin_id = Some(skin_id);
 
         if let Some(confirm) = &self.confirm_delete {
@@ -591,12 +610,7 @@ impl SkinManagerUi {
             confirm.set_confirm_label(localization::message("Remove"));
             confirm.set_confirm_variant(SharedString::from("danger"));
             if let Some(win) = &self.window {
-                window_positioning::show_modal_over(
-                    confirm.window(),
-                    win.window(),
-                    400.0,
-                    176.0,
-                );
+                window_positioning::show_modal_over(confirm.window(), win.window(), 400.0, 176.0);
             } else {
                 let _ = confirm.show();
             }
@@ -604,9 +618,10 @@ impl SkinManagerUi {
     }
 
     fn confirm_remove_skin(&mut self) {
-        if let Some(confirm) = &self.confirm_delete {
-            window_sizes::hide(confirm.window());
-        }
+        dispose_owned(
+            &mut self.confirm_delete,
+            "skin_confirmation_component_destroyed",
+        );
         if let Some(skin_id) = self.pending_delete_skin_id.take() {
             self.remove_skin(skin_id);
         }
@@ -614,12 +629,14 @@ impl SkinManagerUi {
 
     fn cancel_remove_skin(&mut self) {
         self.pending_delete_skin_id = None;
-        if let Some(confirm) = &self.confirm_delete {
-            window_sizes::hide(confirm.window());
-        }
+        dispose_owned(
+            &mut self.confirm_delete,
+            "skin_confirmation_component_destroyed",
+        );
     }
 
     fn load_offline_library(&mut self) {
+        let session = self.session.clone();
         let account_id = self.account_id.clone();
         let services = self.services.clone();
 
@@ -652,7 +669,10 @@ impl SkinManagerUi {
 
             let _ = slint::invoke_from_event_loop(move || {
                 with_ui(|ui| {
-                    if ui.account_id != account_id || ui.account_kind != AccountKind::Offline {
+                    if session.is_cancelled()
+                        || ui.account_id != account_id
+                        || ui.account_kind != AccountKind::Offline
+                    {
                         return;
                     }
                     ui.local_skins = entries;
@@ -698,6 +718,7 @@ impl SkinManagerUi {
             return;
         }
         let services = self.services.clone();
+        let session = self.session.clone();
         let account_id = self.account_id.clone();
 
         services.rt.clone().spawn(async move {
@@ -730,7 +751,10 @@ impl SkinManagerUi {
 
             let _ = slint::invoke_from_event_loop(move || {
                 with_ui(|ui| {
-                    if ui.account_id != account_id || ui.account_kind != AccountKind::Offline {
+                    if session.is_cancelled()
+                        || ui.account_id != account_id
+                        || ui.account_kind != AccountKind::Offline
+                    {
                         return;
                     }
                     match result {
@@ -765,6 +789,7 @@ impl SkinManagerUi {
 
     fn load_profile_and_library(&mut self) {
         let cancel = self.show_progress("Loading Minecraft Profile", "Fetching skin and capes...");
+        let session = self.session.clone();
         let account_id = self.account_id.clone();
         let services = self.services.clone();
 
@@ -825,7 +850,7 @@ impl SkinManagerUi {
 
             let _ = slint::invoke_from_event_loop(move || {
                 with_ui(|ui| {
-                    if ui.account_id != account_id {
+                    if session.is_cancelled() || ui.account_id != account_id {
                         return;
                     }
                     ui.finish_progress();
@@ -869,6 +894,7 @@ impl SkinManagerUi {
 
     fn import_png_file(&mut self) {
         let services = self.services.clone();
+        let session = self.session.clone();
         let account_id = self.account_id.clone();
 
         services.rt.clone().spawn(async move {
@@ -899,7 +925,7 @@ impl SkinManagerUi {
 
             let _ = slint::invoke_from_event_loop(move || {
                 with_ui(|ui| {
-                    if ui.account_id != account_id {
+                    if session.is_cancelled() || ui.account_id != account_id {
                         return;
                     }
                     match result {
@@ -933,6 +959,7 @@ impl SkinManagerUi {
     fn import_remote_skin(&mut self, raw_input: String) {
         let cancel = self.show_progress("Importing Skin", "Downloading skin texture...");
         let services = self.services.clone();
+        let session = self.session.clone();
         let account_id = self.account_id.clone();
 
         services.rt.clone().spawn(async move {
@@ -954,7 +981,7 @@ impl SkinManagerUi {
 
             let _ = slint::invoke_from_event_loop(move || {
                 with_ui(|ui| {
-                    if ui.account_id != account_id {
+                    if session.is_cancelled() || ui.account_id != account_id {
                         return;
                     }
                     ui.finish_progress();
@@ -994,6 +1021,7 @@ impl SkinManagerUi {
 
     fn rename_skin(&mut self, skin_id: String, new_name: String) {
         let services = self.services.clone();
+        let session = self.session.clone();
         let account_id = self.account_id.clone();
 
         services.rt.clone().spawn(async move {
@@ -1001,7 +1029,7 @@ impl SkinManagerUi {
             let result = library.rename_skin(&skin_id, &new_name).await;
             let _ = slint::invoke_from_event_loop(move || {
                 with_ui(|ui| {
-                    if ui.account_id != account_id {
+                    if session.is_cancelled() || ui.account_id != account_id {
                         return;
                     }
                     match result {
@@ -1032,6 +1060,7 @@ impl SkinManagerUi {
             .map(|s| s.name.clone())
             .unwrap_or_default();
         let services = self.services.clone();
+        let session = self.session.clone();
         let account_id = self.account_id.clone();
 
         services.rt.clone().spawn(async move {
@@ -1039,7 +1068,7 @@ impl SkinManagerUi {
             let result = library.remove_skin(&skin_id).await;
             let _ = slint::invoke_from_event_loop(move || {
                 with_ui(|ui| {
-                    if ui.account_id != account_id {
+                    if session.is_cancelled() || ui.account_id != account_id {
                         return;
                     }
                     match result {
@@ -1119,6 +1148,7 @@ impl SkinManagerUi {
 
         if self.account_kind == AccountKind::Offline {
             let services = self.services.clone();
+            let session = self.session.clone();
             let account_id = self.account_id.clone();
 
             services.rt.clone().spawn(async move {
@@ -1150,7 +1180,7 @@ impl SkinManagerUi {
 
                 let _ = slint::invoke_from_event_loop(move || {
                     with_ui(|ui| {
-                        if ui.account_id != account_id {
+                        if session.is_cancelled() || ui.account_id != account_id {
                             return;
                         }
                         match result {
@@ -1174,10 +1204,7 @@ impl SkinManagerUi {
                                 ui.sync_capes_model();
                                 ui.sync_selection_ui();
                                 ui.render_preview();
-                                ui.cancel_camera_transition();
-                                if let Some(win) = &ui.window {
-                                    window_sizes::hide(win.window());
-                                }
+                                ui.close();
                             }
                             Err(error) => {
                                 ui.show_notice("error", SharedString::from(error.to_string()));
@@ -1199,6 +1226,7 @@ impl SkinManagerUi {
 
         let cancel = self.show_progress("Applying Skin", "Uploading skin to Minecraft Services...");
         let services = self.services.clone();
+        let session = self.session.clone();
         let account_id = self.account_id.clone();
 
         services.rt.clone().spawn(async move {
@@ -1231,7 +1259,7 @@ impl SkinManagerUi {
 
             let _ = slint::invoke_from_event_loop(move || {
                 with_ui(|ui| {
-                    if ui.account_id != account_id {
+                    if session.is_cancelled() || ui.account_id != account_id {
                         return;
                     }
                     ui.finish_progress();
@@ -1255,10 +1283,7 @@ impl SkinManagerUi {
                             ui.sync_capes_model();
                             ui.sync_selection_ui();
                             ui.render_preview();
-                            ui.cancel_camera_transition();
-                            if let Some(win) = &ui.window {
-                                window_sizes::hide(win.window());
-                            }
+                            ui.close();
                         }
                         Err(LauncherError::Cancelled) => {}
                         Err(error) => {
@@ -1273,6 +1298,7 @@ impl SkinManagerUi {
     fn reset_default_skin(&mut self) {
         if self.account_kind == AccountKind::Offline {
             let services = self.services.clone();
+            let session = self.session.clone();
             let account_id = self.account_id.clone();
 
             services.rt.clone().spawn(async move {
@@ -1294,7 +1320,7 @@ impl SkinManagerUi {
 
                 let _ = slint::invoke_from_event_loop(move || {
                     with_ui(|ui| {
-                        if ui.account_id != account_id {
+                        if session.is_cancelled() || ui.account_id != account_id {
                             return;
                         }
                         match result {
@@ -1336,6 +1362,7 @@ impl SkinManagerUi {
 
         let cancel = self.show_progress("Restoring Default Skin", "Updating Minecraft profile...");
         let services = self.services.clone();
+        let session = self.session.clone();
         let account_id = self.account_id.clone();
 
         services.rt.clone().spawn(async move {
@@ -1362,7 +1389,7 @@ impl SkinManagerUi {
 
             let _ = slint::invoke_from_event_loop(move || {
                 with_ui(|ui| {
-                    if ui.account_id != account_id {
+                    if session.is_cancelled() || ui.account_id != account_id {
                         return;
                     }
                     ui.finish_progress();
@@ -1769,30 +1796,10 @@ fn wire_window_callbacks(win: &SkinManagerWindow) {
         with_ui(|ui| ui.clear_notice());
     });
 
-    win.on_close_clicked(|| {
-        with_ui(|ui| {
-            ui.cancel_active_op();
-            ui.cancel_camera_transition();
-            ui.cancel_remove_skin();
-            if let Some(w) = &ui.window {
-                window_sizes::hide(w.window());
-            }
-            ui.release_transient_resources();
-        });
-    });
-
-    let weak = win.as_weak();
-    win.window().on_close_requested(move || {
-        with_ui(|ui| {
-            ui.cancel_active_op();
-            ui.cancel_camera_transition();
-            ui.cancel_remove_skin();
-            ui.release_transient_resources();
-        });
-        if let Some(w) = weak.upgrade() {
-            window_sizes::hide(w.window());
-        }
-        slint::CloseRequestResponse::HideWindow
+    win.on_close_clicked(|| with_ui(SkinManagerUi::close));
+    win.window().on_close_requested(|| {
+        with_ui(SkinManagerUi::close);
+        slint::CloseRequestResponse::KeepWindowShown
     });
 }
 

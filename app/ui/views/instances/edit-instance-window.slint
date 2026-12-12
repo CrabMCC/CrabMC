@@ -133,6 +133,8 @@ export component EditInstanceWindow inherits Window {
 
     // 0=Version, 1=Mods, 2=Texture Packs, 3=Shader Packs, 4=Worlds, 5=Servers, 6=Settings
     in-out property <int> active-page: 0;
+    callback release-inactive-tab-models(int);
+    changed active-page => { root.release-inactive-tab-models(root.active-page); }
     // 0=General, 1=Java, 2=Console, 3=Tweaks (abas secundárias da página Settings)
     in-out property <int> settings-subtab: 0;
 
@@ -286,6 +288,7 @@ export component EditInstanceWindow inherits Window {
     in-out property <string> add-mod-path: "";
     in-out property <string> mod-search-query: "";
 
+    callback close-content-catalog();
     callback download-mods-clicked();
     callback check-mod-updates-clicked();
     callback verify-dependencies-clicked();
@@ -546,7 +549,8 @@ export component EditInstanceWindow inherits Window {
 
     callback escape-requested() -> bool;
 
-    DialogLayout {
+    in property <bool> content-mounted: false;
+    if root.content-mounted: DialogLayout {
         escape-requested => { return root.escape-requested(); }
         primary-action-enabled: root.instance-name != "" && !root.show-launch-menu && !root.show-item-context-menu && !root.show-screenshot-context-menu;
         auto-focus-keys: true;
@@ -812,13 +816,13 @@ export component EditInstanceWindow inherits Window {
                                                 image-fit: contain;
                                             }
                                             if comp.uid == "net.neoforged": Image {
-                                                source: @image-url("../../../resources/icons/modloaders/neoforge.png");
+                                                source: @image-url("@loader-badges/neoforge.png");
                                                 width: 16px;
                                                 height: 16px;
                                                 image-fit: contain;
                                             }
                                             if comp.uid == "org.quiltmc.quilt-loader": Image {
-                                                source: @image-url("../../../resources/icons/modloaders/quilt.png");
+                                                source: @image-url("@loader-badges/quilt.png");
                                                 width: 16px;
                                                 height: 16px;
                                                 image-fit: contain;

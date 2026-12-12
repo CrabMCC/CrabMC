@@ -21,6 +21,7 @@ export struct SetupLanguageOption {
 }
 
 export component FirstRunSetupWindow inherits Window {
+    callback dispose-wizard();
     title: @tr("CrabMC — Setup");
     icon: @image-url("../../../resources/branding/app-icons/logo-icon.svg");
     default-font-family: Theme.font-family;

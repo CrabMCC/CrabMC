@@ -183,8 +183,8 @@ export component InstanceCard inherits Rectangle {
                         height: parent.height - 2px;
                         source: root.modloader-kind == "fabric" ? @image-url("../../../resources/icons/modloaders/fabric.png")
                             : root.modloader-kind == "forge" ? @image-url("../../../resources/icons/modloaders/forge.jpg")
-                            : root.modloader-kind == "neoforge" ? @image-url("../../../resources/icons/modloaders/neoforge.png")
-                            : root.modloader-kind == "quilt" ? @image-url("../../../resources/icons/modloaders/quilt.png")
+                            : root.modloader-kind == "neoforge" ? @image-url("@loader-badges/neoforge.png")
+                            : root.modloader-kind == "quilt" ? @image-url("@loader-badges/quilt.png")
                             : @image-url("../../../resources/icons/modloaders/liteloader.png");
                         image-fit: contain;
                     }

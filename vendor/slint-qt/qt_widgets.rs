@@ -179,7 +179,22 @@ cpp! {{
         });
 
         static int argc  = 1;
+#if defined(Q_OS_LINUX)
+        // CrabMC supplies its own styles and Linux file pickers. Avoid the
+        // GNOME Qt theme plugin starting GTK and its graphics driver in
+        // this raster-rendered process. Keep explicit platform theme overrides.
+        static char platformThemeOption[] = "-platformtheme";
+        static char genericTheme[] = "generic";
+        static char *argv[] = { executable.data(), platformThemeOption, genericTheme, nullptr };
+        if (from_qt_backend && !qEnvironmentVariableIsSet("QT_QPA_PLATFORMTHEME")
+            && qgetenv("XDG_CURRENT_DESKTOP").toUpper().split(':').contains("GNOME")) {
+            argc = 3;
+        } else {
+            argv[1] = nullptr;
+        }
+#else
         static char *argv[] = { executable.data() };
+#endif
         // Leak the QApplication, otherwise it crashes on exit
         // (because the QGuiApplication destructor access some Q_GLOBAL_STATIC which are already gone)
         new QApplication(argc, argv);

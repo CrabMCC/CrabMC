@@ -347,14 +347,22 @@ pub(super) fn restore(window: &slint::Window) {
 }
 
 pub(super) fn forget(window: &slint::Window) {
-    STORE.with(|store| {
+    let _ = STORE.try_with(|store| {
         if let Some(store) = store.borrow_mut().as_mut() {
-            store.windows.remove(&(std::ptr::from_ref(window) as usize));
+            let id = std::ptr::from_ref(window) as usize;
+            store.windows.remove(&id);
+            store.file_drops.remove(&id);
         }
     });
 }
 
 pub(super) fn hide(window: &slint::Window) {
+    if hide_for_disposal(window) {
+        restore(window);
+    }
+}
+
+pub(super) fn hide_for_disposal(window: &slint::Window) -> bool {
     if window.is_visible()
         && let Some(key) = key_for(window)
     {
@@ -362,10 +370,13 @@ pub(super) fn hide(window: &slint::Window) {
     }
     match window.hide() {
         Ok(()) => {
-            restore(window);
             crate::startup_diagnostics::log_memory_snapshot("window_hide");
+            true
         }
-        Err(err) => tracing::warn!(%err, "Could not hide the window"),
+        Err(err) => {
+            tracing::warn!(%err, "Could not hide the window");
+            false
+        }
     }
 }
 

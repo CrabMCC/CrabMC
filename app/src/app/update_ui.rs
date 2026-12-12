@@ -10,6 +10,24 @@ thread_local! {
     static UPDATE_EXIT_PIPE: RefCell<Option<ChildStdin>> = const { RefCell::new(None) };
 }
 
+pub(super) fn shutdown() {
+    if let Some(mut ui) = UPDATER.with(|slot| slot.borrow_mut().take()) {
+        for token in [ui.check.take(), ui.download.take()].into_iter().flatten() {
+            token.cancel();
+        }
+        for window in [
+            ui.dialog.as_ref().map(ComponentHandle::window),
+            ui.check_window.as_ref().map(ComponentHandle::window),
+            ui.progress.as_ref().map(ComponentHandle::window),
+        ]
+        .into_iter()
+        .flatten()
+        {
+            let _ = window.hide();
+        }
+    }
+}
+
 struct UpdateUi {
     main: Weak<MainWindow>,
     themes: ThemeBroadcaster,
@@ -187,9 +205,10 @@ impl UpdateUi {
         if self.download.is_some() {
             return;
         }
-        if let Some(dialog) = &self.dialog {
-            let _ = dialog.hide();
-        }
+        dispose_owned(&mut self.dialog, "update_component_destroyed");
+        self.update = None;
+        self.package = None;
+        self.manual_file = None;
     }
 
     fn show_check(&mut self) -> bool {
@@ -226,9 +245,7 @@ impl UpdateUi {
         if let Some(check) = &self.check {
             check.cancel();
         }
-        if let Some(window) = &self.check_window {
-            let _ = window.hide();
-        }
+        dispose_owned(&mut self.check_window, "update_check_component_destroyed");
     }
 
     fn check(&mut self, manual: bool) {
@@ -286,9 +303,7 @@ impl UpdateUi {
             }
             return;
         }
-        if let Some(window) = &self.check_window {
-            let _ = window.hide();
-        }
+        dispose_owned(&mut self.check_window, "update_check_component_destroyed");
         match result {
             Ok(Some((update, package))) => {
                 if !self.ensure_dialog() {
@@ -476,9 +491,7 @@ impl UpdateUi {
             .download
             .take()
             .is_some_and(|cancel| cancel.is_cancelled());
-        if let Some(progress) = self.progress.take() {
-            let _ = progress.hide();
-        }
+        dispose_owned(&mut self.progress, "update_progress_component_destroyed");
         if let Some(dialog) = &self.dialog {
             dialog.set_busy(false);
         }
@@ -491,7 +504,7 @@ impl UpdateUi {
                     let _ = pipe.write_all(b"cancel\n");
                 } else if can_restart && pipe.write_all(b"install\n").is_ok() {
                     UPDATE_EXIT_PIPE.with(|cell| *cell.borrow_mut() = Some(pipe));
-                    let _ = slint::quit_event_loop();
+                    request_shutdown();
                 } else {
                     self.show_manual_file(path, false);
                 }

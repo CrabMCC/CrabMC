@@ -11,7 +11,7 @@ use i_slint_core::graphics::rendering_metrics_collector::{
     RenderingMetrics, RenderingMetricsCollector,
 };
 use i_slint_core::graphics::{
-    Brush, Color, ImageCacheKey, IntSize, Point, Rgba8Pixel, SharedImageBuffer, SharedPixelBuffer,
+    Brush, Color, Image, ImageCacheKey, IntSize, Point, Rgba8Pixel, SharedImageBuffer, SharedPixelBuffer,
     euclid,
 };
 use i_slint_core::input::{
@@ -42,7 +42,7 @@ use i_slint_core::window::{
 use i_slint_core::{ImageInner, SharedString};
 
 use std::cell::RefCell;
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 use std::pin::Pin;
 use std::ptr::NonNull;
 use std::rc::{Rc, Weak};
@@ -54,7 +54,12 @@ cpp! {{
     // Note: Do not include <QtWidgets> to avoid inclusion of gl.h (see #10989).
     #include <QtCore/QBasicTimer>
     #include <QtCore/QBuffer>
+    #include <QtCore/QBuffer>
     #include <QtCore/QEvent>
+    #include <cmath>
+    #ifdef Q_OS_WIN
+    #include <QtCore/qt_windows.h>
+    #endif
     #include <QtCore/QFileInfo>
     #include <QtCore/QMutex>
     #include <QtCore/QPointer>
@@ -119,6 +124,10 @@ cpp! {{
         }
 
     };
+
+    #ifdef Q_OS_WIN
+    static int darkTitleBars = -1;
+    #endif
 
     struct SlintWidget : QWidget {
         void *rust_window = nullptr;
@@ -213,10 +222,81 @@ cpp! {{
             }, Qt::QueuedConnection);
         }
 
+        QBasicTimer hiddenResourcesTimer;
+        bool centerOnOwner = false;
+
+        void positionOverOwner(QWidget *owner) {
+            const QRect area = owner->screen()->availableGeometry();
+            const QMargins margins = windowHandle() ? windowHandle()->frameMargins() : QMargins();
+            const QSize available(qMax(1, area.width() - margins.left() - margins.right()),
+                                  qMax(1, area.height() - margins.top() - margins.bottom()));
+            resize(size().boundedTo(available));
+            // Wayland decides the position of transients from their native parent.
+            if (QGuiApplication::platformName().startsWith(QStringLiteral("wayland")))
+                return;
+            const QSize outer = size() + QSize(margins.left() + margins.right(),
+                                              margins.top() + margins.bottom());
+            const QRect parent = owner->frameGeometry();
+            const int x = parent.x() + (parent.width() - outer.width()) / 2;
+            const int y = parent.y() + (parent.height() - outer.height()) / 2;
+            move(qBound(area.x(), x, area.x() + qMax(0, area.width() - outer.width())),
+                 qBound(area.y(), y, area.y() + qMax(0, area.height() - outer.height())));
+        }
+
+        void timerEvent(QTimerEvent *event) override {
+            if (event->timerId() == hiddenResourcesTimer.timerId()) {
+                hiddenResourcesTimer.stop();
+                if (rust_window && isHidden()) {
+                    // Keep the QWidget and Slint component warm. The native
+                    // surface and its backing store are recreated on show.
+                    destroy();
+                    if (!rust_window)
+                        return;
+                    rust!(Slint_releaseHiddenGraphics [rust_window: *const QtWindow as "void*"] {
+                        let window = unsafe { QtWindow::from_widget(rust_window) };
+                        window.update_window_icon(Image::default());
+                        window.cache.clear_all();
+                        window.text_layout_cache.clear_all();
+                    });
+                }
+            } else {
+                QWidget::timerEvent(event);
+            }
+        }
+
+        void applyDarkTitleBar() {
+    #ifdef Q_OS_WIN
+            if (darkTitleBars < 0 || parentWidget() || !windowHandle() || !internalWinId())
+                return;
+            using SetAttribute = HRESULT (WINAPI *)(HWND, DWORD, LPCVOID, DWORD);
+            static const auto setAttribute = [] {
+                const auto dll = LoadLibraryExA("dwmapi.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32);
+                return dll ? reinterpret_cast<SetAttribute>(GetProcAddress(dll, "DwmSetWindowAttribute"))
+                           : nullptr;
+            }();
+            if (!setAttribute)
+                return;
+            const auto hwnd = reinterpret_cast<HWND>(internalWinId());
+            const BOOL dark = darkTitleBars != 0;
+            constexpr DWORD immersiveDarkMode = 20;
+            constexpr DWORD legacyImmersiveDarkMode = 19;
+            if (SUCCEEDED(setAttribute(hwnd, immersiveDarkMode, &dark, sizeof(dark)))
+                || SUCCEEDED(setAttribute(hwnd, legacyImmersiveDarkMode, &dark, sizeof(dark)))) {
+                using Redraw = BOOL (WINAPI *)(HWND, const RECT *, HRGN, UINT);
+                static const auto redraw = reinterpret_cast<Redraw>(
+                    GetProcAddress(GetModuleHandleA("user32.dll"), "RedrawWindow"));
+                if (redraw)
+                    redraw(hwnd, nullptr, nullptr, RDW_INVALIDATE | RDW_FRAME);
+            }
+    #endif
+        }
+
         void showEvent(QShowEvent *event) override {
+            hiddenResourcesTimer.stop();
             if (!parentWidget() && windowHandle())
                 windowHandle()->installEventFilter(this);
             QWidget::showEvent(event);
+            applyDarkTitleBar();
         }
 
         bool eventFilter(QObject *object, QEvent *event) override {
@@ -2017,6 +2097,33 @@ pub(crate) fn image_to_pixmap(
     shared_image_buffer_to_pixmap(&image.render_to_buffer(source_size)?)
 }
 
+pub(crate) fn read_scaled_jpeg(
+    bytes: &[u8],
+    max_edge: u32,
+) -> Option<SharedPixelBuffer<Rgba8Pixel>> {
+    let length = i32::try_from(bytes.len()).ok()?;
+    let max_edge = i32::try_from(max_edge).ok()?;
+    let source = bytes.as_ptr();
+    // QImageReader and its device are local to the calling worker. The
+    // QByteArray borrows the input only for this synchronous decode.
+    let image = cpp! {unsafe [source as "const char*", length as "int", max_edge as "int"]
+        -> qttypes::QImage as "QImage" {
+        QByteArray encoded = QByteArray::fromRawData(source, length);
+        QBuffer device(&encoded);
+        device.open(QIODevice::ReadOnly);
+        QImageReader reader(&device, "jpeg");
+        const QSize size = reader.size();
+        if (max_edge <= 0 || !size.isValid() || size.width() > 4096 || size.height() > 4096
+            || qint64(size.width()) * size.height() > 8 * 1024 * 1024
+            || !reader.supportsOption(QImageIOHandler::ScaledSize))
+            return QImage();
+        if (size.width() > max_edge || size.height() > max_edge)
+            reader.setScaledSize(size.scaled(max_edge, max_edge, Qt::KeepAspectRatio));
+        return reader.read();
+    }};
+    qimage_to_shared_pixel_buffer(image)
+}
+
 /// Converts a Qt image to a Slint `SharedPixelBuffer<Rgba8Pixel>`, repacking each
 /// scan line so the result has no row padding. Returns `None` for empty images.
 pub(crate) fn qimage_to_shared_pixel_buffer(
@@ -2433,6 +2540,7 @@ cpp! {{
 }}
 
 cpp_class!(pub(crate) unsafe struct QWidgetPtr as "std::unique_ptr<QWidget, QWidgetDeleteLater>");
+cpp_class!(unsafe struct QtWindowIcon as "QIcon");
 
 pub struct QtWindow {
     widget_ptr: QWidgetPtr,
@@ -2447,7 +2555,7 @@ pub struct QtWindow {
     tree_structure_changed: RefCell<bool>,
 
     // Last icon image set on the window
-    window_icon_cache_key: RefCell<Option<ImageCacheKey>>,
+    window_icon: RefCell<Image>,
 
     parent: Weak<QtWindow>,
     owner: RefCell<Weak<QtWindow>>,
@@ -2455,10 +2563,16 @@ pub struct QtWindow {
 
 impl Drop for QtWindow {
     fn drop(&mut self) {
+        let _ = ALL_WINDOWS.try_with(|windows| {
+            if let Ok(mut windows) = windows.try_borrow_mut() {
+                windows.retain(|window| !window.ptr_eq(&self.self_weak));
+            }
+        });
         let widget_ptr = self.widget_ptr();
         cpp! {unsafe [widget_ptr as "SlintWidget*"]  {
             // widget_ptr uses deleteLater to destroy the SlintWidget, we must prevent events to still call us
             widget_ptr->rust_window = nullptr;
+            widget_ptr->hiddenResourcesTimer.stop();
         }};
     }
 }
@@ -2485,7 +2599,7 @@ impl QtWindow {
                 cache: Default::default(),
                 text_layout_cache: Default::default(),
                 tree_structure_changed: RefCell::new(false),
-                window_icon_cache_key: Default::default(),
+                window_icon: Default::default(),
                 parent,
                 owner: Default::default(),
             }
@@ -2495,7 +2609,10 @@ impl QtWindow {
         cpp! {unsafe [widget_ptr as "SlintWidget*", rust_window as "void*"]  {
             widget_ptr->rust_window = rust_window;
         }};
-        ALL_WINDOWS.with(|aw| aw.borrow_mut().push(rc.self_weak.clone()));
+        // Native popups are tracked by their parent widget, not as owned dialogs.
+        if rc.parent.strong_count() == 0 {
+            ALL_WINDOWS.with(|aw| aw.borrow_mut().push(rc.self_weak.clone()));
+        }
         rc
     }
 
@@ -2797,6 +2914,18 @@ pub(crate) fn snapshot_transparent(
     qimage_to_shared_pixel_buffer(image).map(i_slint_core::graphics::Image::from_rgba8)
 }
 
+pub(crate) fn center_on_owner_before_show(window: &i_slint_core::api::Window) -> bool {
+    let Some(window) = QtWindow::from_window(window) else { return false };
+    if window.owner.borrow().strong_count() == 0 {
+        return false;
+    }
+    let widget_ptr = window.widget_ptr();
+    cpp! {unsafe [widget_ptr as "SlintWidget*"] {
+        widget_ptr->centerOnOwner = true;
+    }};
+    true
+}
+
 pub(crate) fn set_window_modality(
     window: &i_slint_core::api::Window,
     modality: crate::WindowModality,
@@ -2831,6 +2960,26 @@ pub(crate) fn set_window_modality(
 }
 
 impl QtWindow {
+    fn widget_is_visible(&self) -> bool {
+        let widget_ptr = self.widget_ptr();
+        cpp! {unsafe [widget_ptr as "QWidget*"] -> bool as "bool" {
+            return widget_ptr->isVisible();
+        }}
+    }
+
+    fn update_window_icon(&self, image: Image) {
+        if *self.window_icon.borrow() == image {
+            return;
+        }
+
+        let widget_ptr = self.widget_ptr();
+        let icon = native_window_icon((&image).into());
+        *self.window_icon.borrow_mut() = image;
+        cpp! {unsafe [widget_ptr as "QWidget*", icon as "QIcon"] {
+            widget_ptr->setWindowIcon(icon);
+        }};
+    }
+
     fn apply_window_owner(&self) {
         let owner = self.owner.borrow().upgrade();
         let widget_ptr = self.widget_ptr();
@@ -2868,6 +3017,40 @@ impl QtWindow {
     }
 }
 
+fn native_window_icon(image: &ImageInner) -> QtWindowIcon {
+    let make_icon = || {
+        let pixmap = image_to_pixmap(image, None).unwrap_or_default();
+        cpp! {unsafe [pixmap as "QPixmap"] -> QtWindowIcon as "QIcon" {
+            return pixmap.isNull() ? QIcon() : QIcon(pixmap);
+        }}
+    };
+
+    // Share implicit Qt pixmap storage for repeated embedded icons, including
+    // the launcher logo used by every dialog. Large and dynamic icons stay local.
+    let size = image.size();
+    let Some(key @ ImageCacheKey::EmbeddedData(_)) = ImageCacheKey::new(image) else {
+        return make_icon();
+    };
+    if size.width > 256 || size.height > 256 {
+        return make_icon();
+    }
+    WINDOW_ICONS.with(|icons| {
+        let mut icons = icons.borrow_mut();
+        if let Some(index) = icons.iter().position(|(cached, _)| *cached == key) {
+            let entry = icons.remove(index).unwrap();
+            let icon = entry.1.clone();
+            icons.push_back(entry);
+            return icon;
+        }
+        let icon = make_icon();
+        if icons.len() == 4 {
+            icons.pop_front();
+        }
+        icons.push_back((key, icon.clone()));
+        icon
+    })
+}
+
 impl WindowAdapter for QtWindow {
     fn window(&self) -> &i_slint_core::api::Window {
         &self.window
@@ -2888,11 +3071,16 @@ impl WindowAdapter for QtWindow {
         }
 
         if visible {
+            if let Some(item) = WindowInner::from_pub(&self.window).window_item() {
+                self.update_window_icon(item.as_pin_ref().icon());
+            }
             if self.owner.borrow().strong_count() != 0 {
                 self.apply_window_owner();
             }
+            let owner = self.owner.borrow().upgrade();
+            let owner_ptr = owner.as_ref().map_or(std::ptr::null_mut(), |owner| owner.widget_ptr().as_ptr());
             let widget_ptr = self.widget_ptr();
-            cpp! {unsafe [widget_ptr as "SlintWidget*"] {
+            cpp! {unsafe [widget_ptr as "SlintWidget*", owner_ptr as "QWidget*"] {
                 if (auto *owner = widget_ptr->parentWidget()) {
                     // Bind the native popup to its immediate owner, including a parent popup.
                     widget_ptr->winId();
@@ -2922,6 +3110,9 @@ impl WindowAdapter for QtWindow {
                     if (active && active != widget_ptr)
                         active->resetTooltips();
                 }
+                if (widget_ptr->centerOnOwner && owner_ptr)
+                    widget_ptr->positionOverOwner(owner_ptr);
+                widget_ptr->centerOnOwner = false;
                 widget_ptr->show();
             }};
             let qt_platform_name = cpp! {unsafe [] -> qttypes::QString as "QString" {
@@ -2934,13 +3125,15 @@ impl WindowAdapter for QtWindow {
         } else {
             self.rendering_metrics_collector.take();
             let widget_ptr = self.widget_ptr();
-            let was_visible = cpp! {unsafe [widget_ptr as "QWidget*"] -> bool as "bool" {
+            let was_visible = cpp! {unsafe [widget_ptr as "SlintWidget*"] -> bool as "bool" {
                 const bool wasVisible = widget_ptr->isVisible();
                 QPointer<QWindow> owner = widget_ptr->windowHandle()
                     ? widget_ptr->windowHandle()->transientParent() : nullptr;
                 const bool restoreFocus = owner && widget_ptr->isActiveWindow()
                     && !widget_ptr->parentWidget();
                 widget_ptr->hide();
+                if (wasVisible && owner && !widget_ptr->parentWidget())
+                    widget_ptr->hiddenResourcesTimer.start(2000, widget_ptr);
                 if (restoreFocus && owner && owner->isVisible()
                     && owner->visibility() != QWindow::Minimized
                     && (!QGuiApplication::focusWindow() || QGuiApplication::focusWindow() == owner))
@@ -3023,7 +3216,9 @@ impl WindowAdapter for QtWindow {
 
     fn request_redraw(&self) {
         let widget_ptr = self.widget_ptr();
-        cpp! {unsafe [widget_ptr as "QWidget*"] {
+        cpp! {unsafe [widget_ptr as "SlintWidget*"] {
+            if (!widget_ptr->isVisible() || widget_ptr->isMinimized())
+                return;
             // If embedded as a QWidget, just use regular QWidget::update(), but if we're a top-level,
             // then use requestUpdate() to achieve frame-throttling.
             if (widget_ptr->parentWidget()) {
@@ -3064,29 +3259,9 @@ impl WindowAdapter for QtWindow {
         let background =
             into_qbrush(properties.background(), size.width.into(), size.height.into());
 
-        let pixmap = match (&window_item.icon()).into() {
-            &ImageInner::None => {
-                if self.window_icon_cache_key.borrow().is_some() {
-                    self.window_icon_cache_key.borrow_mut().take();
-                    Some(qttypes::QPixmap::default())
-                } else {
-                    None
-                }
-            }
-            r => {
-                let icon_image_cache_key = ImageCacheKey::new(r);
-                if *self.window_icon_cache_key.borrow() != icon_image_cache_key {
-                    *self.window_icon_cache_key.borrow_mut() = icon_image_cache_key;
-                    image_to_pixmap(r, None)
-                } else {
-                    None
-                }
-            }
-        };
-        if let Some(pixmap) = pixmap {
-            cpp! {unsafe [widget_ptr as "QWidget*", pixmap as "QPixmap"] {
-                widget_ptr->setWindowIcon(QIcon(pixmap));
-            }};
+        let icon = window_item.icon();
+        if self.widget_is_visible() {
+            self.update_window_icon(icon);
         }
 
         let fullscreen: bool = properties.is_fullscreen();
@@ -3506,7 +3681,34 @@ fn accessible_item(item: Option<ItemRc>) -> Option<ItemRc> {
 }
 
 thread_local! {
+    static WINDOW_ICONS: RefCell<VecDeque<(ImageCacheKey, QtWindowIcon)>> = Default::default();
     static ALL_WINDOWS: RefCell<Vec<Weak<QtWindow>>> = Default::default();
+}
+
+#[cfg(target_os = "windows")]
+pub(crate) fn set_dark_title_bars(dark: bool) {
+    cpp! {unsafe [dark as "bool"] {
+    #ifdef Q_OS_WIN
+        darkTitleBars = dark;
+    #else
+        Q_UNUSED(dark);
+    #endif
+    }};
+    let windows = ALL_WINDOWS.with(|windows| {
+        windows.borrow().iter().filter_map(Weak::upgrade).collect::<Vec<_>>()
+    });
+    for window in windows {
+        let widget_ptr = window.widget_ptr();
+        cpp! {unsafe [widget_ptr as "SlintWidget*"] {
+            widget_ptr->applyDarkTitleBar();
+        }};
+    }
+}
+
+pub(crate) fn stop_timer() {
+    cpp! {unsafe [] {
+        TimerHandler::instance().timer.stop();
+    }};
 }
 
 /// Called by C++'s TimerHandler::timerEvent, or every time a timer might have been started

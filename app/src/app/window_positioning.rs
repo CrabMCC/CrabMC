@@ -185,7 +185,12 @@ pub(super) fn position_over_parent_before_show(
 ) {
     set_owner(child, Some(parent));
     if !present_if_visible(child) {
-        position_hidden_over_parent(child, parent, fallback_logical_width, fallback_logical_height);
+        position_hidden_over_parent(
+            child,
+            parent,
+            fallback_logical_width,
+            fallback_logical_height,
+        );
     }
 }
 
@@ -196,6 +201,10 @@ fn position_hidden_over_parent(
     fallback_logical_height: f32,
 ) {
     super::window_sizes::restore(child);
+    #[cfg(feature = "backend-qt")]
+    if i_slint_backend_qt::center_on_owner_before_show(child) {
+        return;
+    }
     if is_wayland_session() {
         return;
     }

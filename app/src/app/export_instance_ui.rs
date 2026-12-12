@@ -116,8 +116,7 @@ pub(super) fn wire(main: &MainWindow, themes: &ThemeBroadcaster, svc: &Services)
     let themes = themes.clone();
     let svc = svc.clone();
     let main_weak = main.as_weak();
-    let mut dialog = None;
-    let selection = Arc::new(Mutex::new(Selection::default()));
+    let dialog = super::DialogSlot::<ExportInstanceWindow>::default();
     main.on_request_export_instance(move |id, format_id| {
         let Some(main) = main_weak.upgrade() else {
             return;
@@ -125,12 +124,13 @@ pub(super) fn wire(main: &MainWindow, themes: &ThemeBroadcaster, svc: &Services)
         let Some((instance, false)) = find_instance_by_id(&svc, &id) else {
             return;
         };
-        if let Some(window) = &dialog {
-            let window: &ExportInstanceWindow = window;
-            if window.get_busy() {
-                return;
-            }
-        } else {
+        if let Some(current) = dialog.borrow().as_ref()
+            && (current.0.get_busy() || window_positioning::present_if_visible(current.0.window()))
+        {
+            return;
+        }
+        let selection = Arc::new(Mutex::new(Selection::default()));
+        let window = {
             let window = match ExportInstanceWindow::new() {
                 Ok(window) => window,
                 Err(err) => {
@@ -141,20 +141,10 @@ pub(super) fn wire(main: &MainWindow, themes: &ThemeBroadcaster, svc: &Services)
             themes.apply_cached_to_theme(&window.global::<Theme>(), false);
             super::window_sizes::remember(window.window(), "export-instance");
             themes.inner.borrow_mut().export_instance = Some(window.as_weak());
-            let progress = match TaskProgressWindow::new() {
-                Ok(progress) => progress,
-                Err(err) => {
-                    apply_main_status(&main, err.to_string());
-                    return;
-                }
-            };
-            themes.apply_cached_to_theme(&progress.global::<Theme>(), false);
-            super::window_sizes::remember(progress.window(), "export-progress");
-            themes.inner.borrow_mut().export_progress = Some(progress.as_weak());
-            connect(&window, progress, &main, &svc, &selection);
-            dialog = Some(window);
-        }
-        let Some(window) = &dialog else { return };
+            connect(&window, &dialog, &main, &svc, &selection, themes.clone());
+            *dialog.borrow_mut() = Some(super::DialogSession(window.clone_strong()));
+            window
+        };
         window.set_instance_id(id);
         window.set_instance_name(instance.name.into());
         window.set_export_format(SharedString::from(
@@ -168,7 +158,7 @@ pub(super) fn wire(main: &MainWindow, themes: &ThemeBroadcaster, svc: &Services)
 
         let weak = window.as_weak();
         let game = svc.paths.instance_game_dir(&instance.dir_name);
-        let format = format(window);
+        let format = format(&window);
         let selection = selection.clone();
         svc.rt.spawn_blocking(move || {
             let result = export_files(&game, format);
@@ -198,23 +188,26 @@ fn format(window: &ExportInstanceWindow) -> ExportFormat {
 
 fn connect(
     window: &ExportInstanceWindow,
-    progress: TaskProgressWindow,
+    dialog: &super::DialogSlot<ExportInstanceWindow>,
     main: &MainWindow,
     svc: &Services,
     selection: &Arc<Mutex<Selection>>,
+    themes: ThemeBroadcaster,
 ) {
     let weak = window.as_weak();
     window.window().on_close_requested(move || {
-        if weak.upgrade().is_some_and(|window| window.get_busy()) {
-            CloseRequestResponse::KeepWindowShown
-        } else {
-            CloseRequestResponse::HideWindow
+        if let Some(window) = weak.upgrade() {
+            window.invoke_cancel_clicked();
         }
+        CloseRequestResponse::KeepWindowShown
     });
     let weak = window.as_weak();
+    let slot = std::rc::Rc::downgrade(dialog);
     window.on_cancel_clicked(move || {
-        if let Some(window) = weak.upgrade() {
-            super::window_sizes::hide(window.window());
+        if let (Some(window), Some(slot)) = (weak.upgrade(), slot.upgrade())
+            && !window.get_busy()
+        {
+            super::close_dialog(&window, &slot, "export_component_destroyed");
         }
     });
     let weak = window.as_weak();
@@ -256,6 +249,7 @@ fn connect(
     let main_weak = main.as_weak();
     let svc = svc.clone();
     let selection = selection.clone();
+    let mut progress_session = None;
     window.on_save_clicked(move || {
         let Some(window) = weak.upgrade() else { return };
         if window.get_busy() || !window.get_ready() {
@@ -265,6 +259,20 @@ fn connect(
             window.set_status(localization::message("Stop the instance before exporting."));
             return;
         };
+        let progress = match TaskProgressWindow::new() {
+            Ok(progress) => progress,
+            Err(err) => {
+                window.set_status(localization::message(&err.to_string()));
+                return;
+            }
+        };
+        themes.apply_cached_to_theme(&progress.global::<Theme>(), false);
+        super::window_sizes::remember(progress.window(), "export-progress");
+        themes.inner.borrow_mut().export_progress = Some(progress.as_weak());
+        let progress = progress_session
+            .insert(super::DialogSession(progress))
+            .0
+            .as_weak();
         let format = format(&window);
         let extension = format.extension();
         let default_name = format!("{}.{}", instance.dir_name, extension);
@@ -292,7 +300,6 @@ fn connect(
         let state = svc.state.clone();
         let http_client = svc.http_client.clone();
         let rt_handle = svc.rt.clone();
-        let progress = progress.as_weak();
         svc.rt.spawn_blocking(move || {
             let result: Result<Option<(PathBuf, Option<String>)>, String> = (|| {
                 let Some(destination) =
@@ -411,7 +418,7 @@ fn connect(
                 window.set_busy(false);
                 match result {
                     Ok(Some((destination, note))) => {
-                        super::window_sizes::hide(window.window());
+                        window.invoke_cancel_clicked();
                         if let Some(main) = main_weak.upgrade() {
                             let base = localization::template(
                                 "Exported instance to {0}.",

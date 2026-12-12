@@ -5,6 +5,18 @@ All notable changes to CrabMC are documented in this file.
 ## [0.1.12] — Unreleased
 
 ### Launcher
+- Break the reference cycle that kept previous Settings windows alive after the secondary window set was recreated.
+- Release Copy Instance, Export Instance, News, Skin Manager, the setup wizard, update dialogs and the console after closing. Keep the game log available independently of the console view.
+- Build small Quilt and NeoForge badges for the instance list and loader controls. Opening Add Instance no longer decodes their full-resolution PNGs.
+- Open Add Instance without creating the other dialogs. Build About, confirmation, text-entry and server dialogs on demand and dispose of them on close.
+- Destroy Add Instance and the content downloader on close, and cancel catalog work when its results are no longer needed.
+- Load catalog thumbnails near the visible results, and bound image downloads and decodes across providers.
+- Share native Qt window icons and discard the Settings, Edit Instance and catalog views after closing them.
+- Reduced Qt memory use on GNOME and released hidden dialog graphics and catalog models. Catalog icon decoding now follows the visible results.
+- Shut down the launcher after closing its main window, flush pending settings, and leave running Minecraft processes alive.
+- Match native Qt title bars to the launcher theme on Windows.
+- Restore Qt’s native redraw scheduling and keep catalog thumbnail updates off the per-pixel scrolling path.
+- Center owned Qt dialogs in the parent monitor’s work area, with placement delegated to the Wayland compositor.
 - Dismissed tooltips on press, window deactivation and modal blocking, and added status bar tooltips with full session timestamps.
 - Made the Add Instance group selector editable and reused matching group names.
 - Expanded or collapsed groups on left-button press.

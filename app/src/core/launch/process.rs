@@ -154,7 +154,7 @@ impl ProcessManager {
         }
 
         let mut cmd = command.to_tokio_command();
-        cmd.stdout(Stdio::piped()).stderr(Stdio::piped());
+        cmd.stdout(Stdio::piped()).stderr(Stdio::piped()).kill_on_drop(false);
 
         let mut child = match cmd.spawn() {
             Ok(c) => c,
@@ -234,9 +234,11 @@ impl ProcessManager {
 
         tokio::spawn(async move {
             let status = tokio::select! {
-                _ = &mut kill_rx => {
-                    killed_by_launcher.store(true, Ordering::SeqCst);
-                    let _ = child.kill().await;
+                request = &mut kill_rx => {
+                    if request.is_ok() {
+                        killed_by_launcher.store(true, Ordering::SeqCst);
+                        let _ = child.kill().await;
+                    }
                     child.wait().await.ok()
                 }
                 st = child.wait() => {

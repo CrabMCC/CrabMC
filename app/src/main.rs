@@ -10,21 +10,21 @@ use tracing::error;
 
 pub(crate) static NATIVE_POPUPS: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
 
-fn main() {
+fn main() -> std::process::ExitCode {
     let started_at = std::time::Instant::now();
     let args: Vec<String> = std::env::args().collect();
 
     if args.len() == 2 && args[1] == "--apply-launcher-update" {
         if let Err(err) = crab_launcher::services::updates::run_helper() {
             eprintln!("{err}");
-            std::process::exit(1);
+            return std::process::ExitCode::FAILURE;
         }
-        return;
+        return std::process::ExitCode::SUCCESS;
     }
 
     if args.len() == 2 && (args[1] == "--version" || args[1] == "-V") {
         println!("crabmc {}", env!("CARGO_PKG_VERSION"));
-        return;
+        return std::process::ExitCode::SUCCESS;
     }
 
     // Modo supervisor headless: usado quando "Close Launcher" está ativo.
@@ -37,9 +37,9 @@ fn main() {
         let res =
             runtime.block_on(crab_launcher::core::launch::supervisor::run_supervisor_from_stdin());
         if res.is_err() {
-            std::process::exit(1);
+            return std::process::ExitCode::FAILURE;
         }
-        return;
+        return std::process::ExitCode::SUCCESS;
     }
 
     startup_diagnostics::init_logging();
@@ -47,7 +47,7 @@ fn main() {
     if let Err(err) = select_backend(started_at, cli_backend.as_deref()) {
         error!("Failed to initialize requested Slint backend: {err}");
         eprintln!("Failed to initialize requested Slint backend: {err}");
-        std::process::exit(1);
+        return std::process::ExitCode::FAILURE;
     }
 
     let t_rt = std::time::Instant::now();
@@ -68,10 +68,13 @@ fn main() {
         worker_threads
     );
 
-    if let Err(err) = app::run(runtime.handle().clone(), started_at) {
+    let result = app::run(runtime.handle().clone(), started_at);
+    runtime.shutdown_timeout(std::time::Duration::from_secs(2));
+    if let Err(err) = result {
         error!("Application error: {err}");
-        std::process::exit(1);
+        return std::process::ExitCode::FAILURE;
     }
+    std::process::ExitCode::SUCCESS
 }
 
 fn parse_cli_backend(args: &[String]) -> Option<String> {

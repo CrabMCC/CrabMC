@@ -185,15 +185,23 @@ fn persist_config_change(
 
 #[allow(clippy::too_many_arguments)]
 pub(super) fn wire_setup_callbacks(
+    slot: &DialogSlot<FirstRunSetupWindow>,
     main_window: &MainWindow,
-    setup_window: &Rc<FirstRunSetupWindow>,
-    settings_window: &Rc<SettingsWindow>,
+    setup_window: &FirstRunSetupWindow,
+    settings_window: &SettingsWindow,
     install_java_window: &Rc<InstallJavaWindow>,
     offline_window: &Rc<AddOfflineAccountWindow>,
     theme_broadcaster: &ThemeBroadcaster,
     svc: &Services,
     pre_wizard_config: Rc<std::cell::RefCell<Option<LauncherConfig>>>,
 ) {
+    let owner = Rc::downgrade(slot);
+    let weak = setup_window.as_weak();
+    setup_window.on_dispose_wizard(move || {
+        if let (Some(window), Some(slot)) = (weak.upgrade(), owner.upgrade()) {
+            close_dialog(&window, &slot, "setup_component_destroyed");
+        }
+    });
     // Fechar a janela durante o primeiro uso encerra o app mantendo o progresso salvo para retomar depois.
     // Ao cancelar um "Run Setup Again" (quando setup.completed já era true), restaura a configuração
     // anterior ao assistente para garantir que cancelar não altere preferências existentes.
@@ -228,7 +236,7 @@ pub(super) fn wire_setup_callbacks(
                     populate_settings_window(&sw, &svc.state);
                 }
                 if let Some(w) = setup_weak.upgrade() {
-                    window_sizes::hide(w.window());
+                    w.invoke_dispose_wizard();
                 }
                 if let Some(main) = main_weak.upgrade() {
                     refresh_main_ui(&main, &svc.state, None);
@@ -242,7 +250,7 @@ pub(super) fn wire_setup_callbacks(
                 .unwrap_or(true);
             if completed {
                 if let Some(w) = setup_weak.upgrade() {
-                    window_sizes::hide(w.window());
+                    w.invoke_dispose_wizard();
                 }
                 if let Some(main) = main_weak.upgrade() {
                     window_positioning::show_centered_on_screen(
@@ -524,12 +532,7 @@ pub(super) fn wire_setup_callbacks(
             ow.set_error_message(SharedString::new());
             match setup_weak.upgrade() {
                 Some(setup) => {
-                    window_positioning::show_modal_over(
-                        ow.window(),
-                        setup.window(),
-                        390.0,
-                        184.0,
-                    );
+                    window_positioning::show_modal_over(ow.window(), setup.window(), 390.0, 184.0);
                 }
                 _ => {
                     let _ = ow.show();
@@ -587,7 +590,7 @@ pub(super) fn wire_setup_callbacks(
                     Ok(()) => {
                         let _ = slint::invoke_from_event_loop(move || {
                             if let Some(setup) = setup_weak.upgrade() {
-                                window_sizes::hide(setup.window());
+                                setup.invoke_dispose_wizard();
                             }
                             if let Some(sw) = sw_weak.upgrade() {
                                 populate_settings_window(&sw, &svc.state);
@@ -625,7 +628,7 @@ pub(super) fn wire_setup_callbacks(
 #[allow(clippy::too_many_arguments)]
 pub(super) fn wire_run_setup_again(
     main_window: &MainWindow,
-    setup_slot: Rc<std::cell::RefCell<Option<Rc<FirstRunSetupWindow>>>>,
+    setup_slot: DialogSlot<FirstRunSetupWindow>,
     settings_window: &Rc<SettingsWindow>,
     install_java_window: &Rc<InstallJavaWindow>,
     offline_window: &Rc<AddOfflineAccountWindow>,
@@ -634,13 +637,16 @@ pub(super) fn wire_run_setup_again(
     pre_wizard_config: Rc<std::cell::RefCell<Option<LauncherConfig>>>,
 ) {
     let main_weak = main_window.as_weak();
-    let sw_ref = Rc::clone(settings_window);
+    let sw_ref = settings_window.as_weak();
     let ij_ref = Rc::clone(install_java_window);
     let aoa_ref = Rc::clone(offline_window);
     let tb = theme_broadcaster.clone();
     let svc = svc.clone();
 
     settings_window.on_run_setup_again_clicked(move || {
+        let Some(sw_ref) = sw_ref.upgrade() else {
+            return;
+        };
         window_sizes::hide(sw_ref.window());
 
         // Salva snapshot da configuração atual para restaurar caso o usuário cancele/feche o assistente.
@@ -651,17 +657,17 @@ pub(super) fn wire_run_setup_again(
         let win = {
             let mut slot = setup_slot.borrow_mut();
             if let Some(existing) = slot.as_ref() {
-                Rc::clone(existing)
+                existing.0.clone_strong()
             } else {
-                let created = Rc::new(
-                    FirstRunSetupWindow::new().expect("Failed to create FirstRunSetupWindow"),
-                );
+                let created =
+                    FirstRunSetupWindow::new().expect("Failed to create FirstRunSetupWindow");
                 window_sizes::remember(created.window(), "first-run");
                 SETUP_WIN.with(|c| *c.borrow_mut() = Some(created.as_weak()));
                 tb.set_setup(created.as_weak());
                 tb.apply_cached_to_theme(&created.global::<Theme>(), true);
                 if let Some(main_win) = main_weak.upgrade() {
                     wire_setup_callbacks(
+                        &setup_slot,
                         &main_win,
                         &created,
                         &sw_ref,
@@ -672,7 +678,7 @@ pub(super) fn wire_run_setup_again(
                         Rc::clone(&pre_wizard_config),
                     );
                 }
-                *slot = Some(Rc::clone(&created));
+                *slot = Some(DialogSession(created.clone_strong()));
                 created
             }
         };

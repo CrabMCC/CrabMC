@@ -59,7 +59,7 @@ use crab_launcher::core::mods::manager::{
 use crab_launcher::core::mods::platform::{
     ContentKind, ModIndex, ModProvider, ModRemoteVersion, ModSearchResult, ModSortBy,
     SearchFilters, download_and_record_content_with_progress, export_mods_list_markdown,
-    fetch_and_cache_mod_icon, fetch_and_cache_remote_image, fetch_content_versions,
+    fetch_and_cache_remote_image, fetch_content_versions,
     fetch_curseforge_versions, fetch_modrinth_versions, fetch_project_details,
     render_markdown_plain, resolve_required_dependencies, search_content_filtered_paged,
 };
@@ -215,6 +215,8 @@ struct AppState {
     session_starts: HashMap<String, std::time::Instant>,
     console_buffers: HashMap<String, ConsoleBuffer>,
     focused_console_id: Option<String>,
+    console_open: bool,
+    console_refresh_pending: bool,
     close_console_state: CloseConsoleState,
     auth_cancel: Option<CancellationToken>,
 }
@@ -256,6 +258,8 @@ impl AppState {
             session_starts: HashMap::new(),
             console_buffers: HashMap::new(),
             focused_console_id: None,
+            console_open: false,
+            console_refresh_pending: false,
             close_console_state: CloseConsoleState::Inactive,
             auth_cancel: None,
         }
@@ -642,23 +646,71 @@ fn confirm_settings_close(
     let _ = dialog.show();
 }
 
+// Slint evaluates conditionals during tree traversal. Flush the hidden tree
+// after the originating callback returns so its handlers can unwind first.
+fn discard_hidden_dialog_content(win: &(impl ComponentHandle + 'static)) {
+    let weak = win.as_weak();
+    let _ = weak.upgrade_in_event_loop(|win| {
+        if !win.window().is_visible() {
+            let window =
+                slint::private_unstable_api::re_exports::WindowInner::from_pub(win.window());
+            window.close_all_popups();
+            window.ensure_tree_instantiated();
+        }
+    });
+}
+
 fn release_global_settings_transient_resources(win: &SettingsWindow) {
+    win.set_content_mounted(false);
+    discard_hidden_dialog_content(win);
+    win.set_default_account_avatar(slint::Image::default());
     win.set_icon_pack_preview_images(ModelRc::default());
+    win.set_icon_packs(ModelRc::default());
+    win.set_themes(ModelRc::default());
     win.set_accounts(ModelRc::default());
+    win.set_java_runtimes(ModelRc::default());
+    win.set_interface_font_options(ModelRc::default());
+    win.set_language_options(ModelRc::default());
+    win.set_java_provider_options(ModelRc::default());
+    win.set_resolution_preset_options(ModelRc::default());
+    win.set_memory_preset_options(ModelRc::default());
+    win.set_theme_dropdown_options(ModelRc::default());
+    win.set_icon_pack_dropdown_options(ModelRc::default());
+    win.set_font_dropdown_options(ModelRc::default());
 }
 
 fn release_edit_instance_transient_resources(win: &EditInstanceWindow) {
+    win.invoke_close_content_catalog();
+    win.set_content_mounted(false);
+    discard_hidden_dialog_content(win);
+    win.set_mods_request(win.get_mods_request().wrapping_add(1));
+    win.set_resources_request(win.get_resources_request().wrapping_add(1));
     EDIT_MOD_CACHE.with(|cache| {
         *cache.borrow_mut() = None;
     });
     EDIT_RESOURCE_CACHE.with(|cache| {
         *cache.borrow_mut() = None;
     });
+    crab_launcher::core::resources::server_ping::clear_memory_cache();
+    win.set_instance_icon(slint::Image::default());
+    win.set_selected_mod_icon(slint::Image::default());
+    win.set_selected_texture_pack_icon(slint::Image::default());
+    win.set_selected_shader_pack_icon(slint::Image::default());
+    win.set_account_override_icon(slint::Image::default());
     win.set_mods(ModelRc::default());
     win.set_texture_packs(ModelRc::default());
     win.set_shader_packs(ModelRc::default());
     win.set_worlds(ModelRc::default());
     win.set_servers(ModelRc::default());
+    win.set_screenshots(ModelRc::default());
+    win.set_session_logs(ModelRc::default());
+    win.set_session_log_lines(ModelRc::default());
+    win.set_notes_preview_blocks(ModelRc::default());
+    win.set_components(ModelRc::default());
+    win.set_available_mc_versions(ModelRc::default());
+    win.set_modpack_version_options(ModelRc::default());
+    win.set_modpack_changelog_blocks(ModelRc::default());
+    win.set_account_override_options(ModelRc::default());
 }
 
 fn request_global_settings_close(win: &SettingsWindow) {
@@ -816,6 +868,14 @@ impl ThemeBroadcaster {
     fn apply(&self, theme: &ResolvedTheme) {
         self.inner.borrow_mut().active_theme = Some(theme.clone());
         self.for_each_theme(|global| apply_theme_to_global(global, theme));
+        #[cfg(all(target_os = "windows", feature = "backend-qt"))]
+        if crate::NATIVE_POPUPS.get() == Some(&true) {
+            let background = theme.bg_primary;
+            let luminance =
+                2126 * u32::from(background.r) + 7152 * u32::from(background.g)
+                + 722 * u32::from(background.b);
+            i_slint_backend_qt::set_dark_title_bars(luminance < 128 * 10_000);
+        }
     }
 
     fn apply_font(&self, font: InterfaceFont) {
@@ -973,11 +1033,53 @@ impl Services {
     }
 }
 
+struct DialogSession<T: ComponentHandle>(T);
+
+// Take the old owner immediately, but unwind the native callback before
+// dropping its component. A reopen cannot be mistaken for the old session.
+fn dispose_owned<T: ComponentHandle + 'static>(owner: &mut Option<T>, event: &'static str) {
+    if let Some(window) = owner.as_ref()
+        && window_sizes::hide_for_disposal(window.window())
+        && let Some(window) = owner.take()
+    {
+        let session = DialogSession(window);
+        let _ = slint::spawn_local(async move {
+            let weak = session.0.as_weak();
+            drop(session);
+            if weak.upgrade().is_none() {
+                crate::startup_diagnostics::log_memory_snapshot(event);
+            } else {
+                tracing::warn!(event, "Closed dialog still has a strong owner");
+            }
+        });
+    }
+}
+
+impl<T: ComponentHandle> Drop for DialogSession<T> {
+    fn drop(&mut self) {
+        if self.0.window().is_visible() {
+            let _ = self.0.hide();
+        }
+        window_sizes::forget(self.0.window());
+    }
+}
+
+type DialogSlot<T> = Rc<std::cell::RefCell<Option<DialogSession<T>>>>;
+type WeakDialogSlot<T> = std::rc::Weak<std::cell::RefCell<Option<DialogSession<T>>>>;
+type AddInstanceSlot = DialogSlot<AddInstanceWindow>;
+type ContentCatalogSlot = DialogSlot<DownloadModsWindow>;
+type SelectIconWindowFactory = Rc<dyn Fn() -> Option<Rc<SelectIconWindow>>>;
+
+thread_local! {
+    static BENCH_TIMER: std::cell::RefCell<Option<Rc<slint::Timer>>> = const { std::cell::RefCell::new(None) };
+    static CONSOLE: DialogSlot<ConsoleWindow> = DialogSlot::default();
+    static ADD_INSTANCE: AddInstanceSlot = AddInstanceSlot::default();
+}
+
 #[allow(dead_code)]
 struct SecondaryWindowSet {
     settings: Rc<SettingsWindow>,
-    setup: Option<Rc<FirstRunSetupWindow>>,
-    add: Rc<AddInstanceWindow>,
+    setup: DialogSlot<FirstRunSetupWindow>,
     ms_auth: Rc<MicrosoftAuthWindow>,
     ms_auth_progress: Rc<MicrosoftAuthProgressWindow>,
     install_java: Rc<InstallJavaWindow>,
@@ -985,18 +1087,13 @@ struct SecondaryWindowSet {
     change_group: Rc<ChangeGroupWindow>,
     select_java: Rc<SelectJavaWindow>,
     edit: Rc<EditInstanceWindow>,
-    console: Rc<ConsoleWindow>,
     launch_summary: Rc<LaunchSummaryWindow>,
     select_icon: Rc<SelectIconWindow>,
     task_progress: Rc<TaskProgressWindow>,
-    download_mods: Rc<DownloadModsWindow>,
+    download_mods: ContentCatalogSlot,
     change_version: Rc<ChangeVersionWindow>,
     remove_account: Rc<RemoveAccountWindow>,
-    confirm_dialog: Rc<ConfirmDialogWindow>,
-    text_input_dialog: Rc<TextInputDialogWindow>,
-    server_dialog: Rc<ServerDialogWindow>,
     add_offline_account: Rc<AddOfflineAccountWindow>,
-    copy_instance: Rc<CopyInstanceWindow>,
     review_mods: Rc<ReviewModsWindow>,
     rename_folder_confirm: Rc<RenameFolderConfirmWindow>,
     java_incompatible: Rc<JavaIncompatibleWindow>,
@@ -1009,9 +1106,8 @@ struct SecondaryWindowSet {
 
 impl SecondaryWindowSet {
     fn has_any_visible_window(&self) -> bool {
-        let windows: [&slint::Window; 29] = [
+        let windows: [&slint::Window; 22] = [
             self.settings.window(),
-            self.add.window(),
             self.ms_auth.window(),
             self.ms_auth_progress.window(),
             self.install_java.window(),
@@ -1019,18 +1115,12 @@ impl SecondaryWindowSet {
             self.change_group.window(),
             self.select_java.window(),
             self.edit.window(),
-            self.console.window(),
             self.launch_summary.window(),
             self.select_icon.window(),
             self.task_progress.window(),
-            self.download_mods.window(),
             self.change_version.window(),
             self.remove_account.window(),
-            self.confirm_dialog.window(),
-            self.text_input_dialog.window(),
-            self.server_dialog.window(),
             self.add_offline_account.window(),
-            self.copy_instance.window(),
             self.review_mods.window(),
             self.rename_folder_confirm.window(),
             self.java_incompatible.window(),
@@ -1041,15 +1131,17 @@ impl SecondaryWindowSet {
             self.verify_dependencies.window(),
         ];
         windows.into_iter().any(slint::Window::is_visible)
-            || self.setup.as_ref().is_some_and(|w| w.window().is_visible())
+            || self.download_mods.borrow().as_ref().is_some_and(|session| session.0.window().is_visible())
+            || self.setup.borrow().as_ref().is_some_and(|w| w.0.window().is_visible())
     }
 }
 
 impl Drop for SecondaryWindowSet {
     fn drop(&mut self) {
-        let windows: [&slint::Window; 29] = [
+        self.edit.invoke_close_content_catalog();
+        self.download_mods.borrow_mut().take();
+        let windows: [&slint::Window; 22] = [
             self.settings.window(),
-            self.add.window(),
             self.ms_auth.window(),
             self.ms_auth_progress.window(),
             self.install_java.window(),
@@ -1057,18 +1149,12 @@ impl Drop for SecondaryWindowSet {
             self.change_group.window(),
             self.select_java.window(),
             self.edit.window(),
-            self.console.window(),
             self.launch_summary.window(),
             self.select_icon.window(),
             self.task_progress.window(),
-            self.download_mods.window(),
             self.change_version.window(),
             self.remove_account.window(),
-            self.confirm_dialog.window(),
-            self.text_input_dialog.window(),
-            self.server_dialog.window(),
             self.add_offline_account.window(),
-            self.copy_instance.window(),
             self.review_mods.window(),
             self.rename_folder_confirm.window(),
             self.java_incompatible.window(),
@@ -1082,10 +1168,7 @@ impl Drop for SecondaryWindowSet {
             window_sizes::forget(win);
             let _ = win.hide();
         }
-        if let Some(setup) = &self.setup {
-            window_sizes::forget(setup.window());
-            let _ = setup.hide();
-        }
+        self.setup.borrow_mut().take();
         TASK_PROGRESS_WIN.with(|c| *c.borrow_mut() = None);
         REVIEW_MODS_WIN.with(|c| *c.borrow_mut() = None);
         JAVA_INCOMPAT_WIN.with(|c| *c.borrow_mut() = None);
@@ -1115,7 +1198,6 @@ fn init_secondary_windows(
 
     let setup_window = existing_setup;
 
-    let add_window = Rc::new(AddInstanceWindow::new().expect("Failed to create AddInstanceWindow"));
     let ms_auth_window =
         Rc::new(MicrosoftAuthWindow::new().expect("Failed to create MicrosoftAuthWindow"));
     let ms_auth_progress = Rc::new(
@@ -1131,29 +1213,19 @@ fn init_secondary_windows(
         Rc::new(SelectJavaWindow::new().expect("Failed to create SelectJavaWindow"));
     let edit_window =
         Rc::new(EditInstanceWindow::new().expect("Failed to create EditInstanceWindow"));
-    let console_window = Rc::new(ConsoleWindow::new().expect("Failed to create ConsoleWindow"));
     let launch_summary_window =
         Rc::new(LaunchSummaryWindow::new().expect("Failed to create LaunchSummaryWindow"));
     let select_icon_window =
         Rc::new(SelectIconWindow::new().expect("Failed to create SelectIconWindow"));
     let task_progress_window =
         Rc::new(TaskProgressWindow::new().expect("Failed to create TaskProgressWindow"));
-    let download_mods_window =
-        Rc::new(DownloadModsWindow::new().expect("Failed to create DownloadModsWindow"));
+    let content_catalog = ContentCatalogSlot::default();
     let change_version_window =
         Rc::new(ChangeVersionWindow::new().expect("Failed to create ChangeVersionWindow"));
     let remove_account_window =
         Rc::new(RemoveAccountWindow::new().expect("Failed to create RemoveAccountWindow"));
-    let confirm_dialog_window =
-        Rc::new(ConfirmDialogWindow::new().expect("Failed to create ConfirmDialogWindow"));
-    let text_input_dialog_window =
-        Rc::new(TextInputDialogWindow::new().expect("Failed to create TextInputDialogWindow"));
-    let server_dialog_window =
-        Rc::new(ServerDialogWindow::new().expect("Failed to create ServerDialogWindow"));
     let add_offline_account_window =
         Rc::new(AddOfflineAccountWindow::new().expect("Failed to create AddOfflineAccountWindow"));
-    let copy_instance_window =
-        Rc::new(CopyInstanceWindow::new().expect("Failed to create CopyInstanceWindow"));
     let review_mods_window =
         Rc::new(ReviewModsWindow::new().expect("Failed to create ReviewModsWindow"));
     let rename_folder_confirm_window = Rc::new(
@@ -1183,7 +1255,6 @@ fn init_secondary_windows(
     let sizing = stage("ui.register_window_sizes_and_callbacks").entered();
     for (window, key) in [
         (edit_window.window(), "edit-instance"),
-        (download_mods_window.window(), "download-content"),
         (install_java_window.window(), "install-java"),
         (install_loader_window.window(), "install-loader"),
         (select_java_window.window(), "select-java"),
@@ -1198,11 +1269,7 @@ fn init_secondary_windows(
         (check_updates_window.window(), "check-updates"),
         (verify_dependencies_window.window(), "verify-dependencies"),
         (remove_account_window.window(), "remove-account"),
-        (confirm_dialog_window.window(), "confirm-dialog"),
-        (text_input_dialog_window.window(), "text-input-dialog"),
-        (server_dialog_window.window(), "server-dialog"),
         (add_offline_account_window.window(), "add-offline-account"),
-        (copy_instance_window.window(), "copy-instance"),
         (rename_folder_confirm_window.window(), "rename-folder"),
         (java_incompatible_window.window(), "java-incompatible"),
         (insufficient_memory_window.window(), "insufficient-memory"),
@@ -1211,24 +1278,8 @@ fn init_secondary_windows(
         let _window = stage(key).entered();
         window_sizes::remember(window, key);
     }
-    window_sizes::remember(console_window.window(), "console");
     window_sizes::remember(launch_summary_window.window(), "launch-summary");
     window_sizes::remember(settings_window.window(), "settings");
-    window_sizes::remember(add_window.window(), "create-instance");
-
-    let console = console_window.as_weak();
-    let console_state = services.state.clone();
-    let close_console = move || {
-        if let Some(console) = console.upgrade() {
-            window_sizes::hide(console.window());
-        }
-        quit_when_console_done(&console_state);
-    };
-    console_window.on_close_requested(close_console.clone());
-    console_window.window().on_close_requested(move || {
-        close_console();
-        slint::CloseRequestResponse::KeepWindowShown
-    });
 
     let weak = settings_window.as_weak();
     settings_window.on_escape_requested(move || {
@@ -1355,7 +1406,6 @@ fn init_secondary_windows(
         let mut inner = theme_broadcaster.inner.borrow_mut();
         inner.setup = setup_window.as_ref().map(|w| w.as_weak());
         inner.unsaved_settings = None;
-        inner.add = Some(add_window.as_weak());
         inner.settings = Some(settings_window.as_weak());
         inner.ms_auth = Some(ms_auth_window.as_weak());
         inner.ms_auth_progress = Some(ms_auth_progress.as_weak());
@@ -1364,18 +1414,13 @@ fn init_secondary_windows(
         inner.change_group = Some(change_group_window.as_weak());
         inner.select_java = Some(select_java_window.as_weak());
         inner.edit = Some(edit_window.as_weak());
-        inner.console = Some(console_window.as_weak());
         inner.launch_summary = Some(launch_summary_window.as_weak());
         inner.select_icon = Some(select_icon_window.as_weak());
         inner.task_progress = Some(task_progress_window.as_weak());
-        inner.download_mods = Some(download_mods_window.as_weak());
+        inner.download_mods = None;
         inner.change_version = Some(change_version_window.as_weak());
         inner.remove_account = Some(remove_account_window.as_weak());
-        inner.confirm_dialog = Some(confirm_dialog_window.as_weak());
-        inner.text_input_dialog = Some(text_input_dialog_window.as_weak());
-        inner.server_dialog = Some(server_dialog_window.as_weak());
         inner.add_offline_account = Some(add_offline_account_window.as_weak());
-        inner.copy_instance = Some(copy_instance_window.as_weak());
         inner.review_mods = Some(review_mods_window.as_weak());
         inner.check_updates = Some(check_updates_window.as_weak());
         inner.verify_dependencies = Some(verify_dependencies_window.as_weak());
@@ -1395,24 +1440,17 @@ fn init_secondary_windows(
     theme_broadcaster.apply_cached_to_theme(&ms_auth_window.global::<Theme>(), true);
     theme_broadcaster.apply_cached_to_theme(&ms_auth_progress.global::<Theme>(), true);
     for apply_target in [
-        &add_window.global::<Theme>(),
         &install_java_window.global::<Theme>(),
         &install_loader_window.global::<Theme>(),
         &change_group_window.global::<Theme>(),
         &select_java_window.global::<Theme>(),
         &edit_window.global::<Theme>(),
-        &console_window.global::<Theme>(),
         &launch_summary_window.global::<Theme>(),
         &select_icon_window.global::<Theme>(),
         &task_progress_window.global::<Theme>(),
-        &download_mods_window.global::<Theme>(),
         &change_version_window.global::<Theme>(),
         &remove_account_window.global::<Theme>(),
-        &confirm_dialog_window.global::<Theme>(),
-        &text_input_dialog_window.global::<Theme>(),
-        &server_dialog_window.global::<Theme>(),
         &add_offline_account_window.global::<Theme>(),
-        &copy_instance_window.global::<Theme>(),
         &review_mods_window.global::<Theme>(),
         &check_updates_window.global::<Theme>(),
         &verify_dependencies_window.global::<Theme>(),
@@ -1436,13 +1474,6 @@ fn init_secondary_windows(
     settings_window.set_cache_dir_display(SharedString::from(
         services.paths.cache_dir.to_string_lossy().as_ref(),
     ));
-    let console_config = stage("ui.snapshot_settings_state")
-        .in_scope(|| services.state.lock().ok().map(|state| state.config.clone()));
-    if let Some(config) = console_config {
-        let _settings = stage("ui.initialize_console").entered();
-        apply_console_appearance(&console_window, &config);
-    }
-
     if !services.account_manager.is_token_store_persistent() {
         settings_window.set_accounts_error_message(localization::message(
             "Microsoft accounts require a supported system credential vault.",
@@ -1452,24 +1483,19 @@ fn init_secondary_windows(
     let _callbacks = stage("ui.connect_application_callbacks").entered();
     wire_main_callbacks(
         main_window,
-        &add_window,
         &settings_window,
         &edit_window,
         &change_group_window,
-        &console_window,
         &launch_summary_window,
         &select_icon_window,
-        &copy_instance_window,
         services,
     );
-    accounts::skin_manager_ui::wire(main_window, &settings_window, theme_broadcaster, services);
-    wire_add_window_callbacks(main_window, &add_window, &select_icon_window, services);
+    accounts::skin_manager_ui::wire_settings(&settings_window);
     wire_settings_callbacks(
         main_window,
         &settings_window,
         &install_java_window,
         &select_java_window,
-        &console_window,
         theme_broadcaster,
         services,
     );
@@ -1527,7 +1553,6 @@ fn init_secondary_windows(
         &install_loader_window,
         &change_group_window,
         &select_java_window,
-        &console_window,
         services,
     );
     wire_select_java_callbacks(
@@ -1539,10 +1564,11 @@ fn init_secondary_windows(
     );
     let pre_wizard_config: Rc<std::cell::RefCell<Option<LauncherConfig>>> =
         Rc::new(std::cell::RefCell::new(None));
-    let setup_slot: Rc<std::cell::RefCell<Option<Rc<FirstRunSetupWindow>>>> =
-        Rc::new(std::cell::RefCell::new(setup_window.clone()));
+    let setup_slot = DialogSlot::<FirstRunSetupWindow>::default();
     if let Some(setup_window) = &setup_window {
+        *setup_slot.borrow_mut() = Some(DialogSession(setup_window.clone_strong()));
         setup_ui::wire_setup_callbacks(
+            &setup_slot,
             main_window,
             setup_window,
             &settings_window,
@@ -1555,7 +1581,7 @@ fn init_secondary_windows(
     }
     setup_ui::wire_run_setup_again(
         main_window,
-        setup_slot,
+        Rc::clone(&setup_slot),
         &settings_window,
         &install_java_window,
         &add_offline_account_window,
@@ -1664,7 +1690,6 @@ fn init_secondary_windows(
     {
         let jiw = java_incompatible_window.as_weak();
         let mw = main_window.as_weak();
-        let cw = console_window.as_weak();
         let svc = services.clone();
         java_incompatible_window.on_download_java_clicked(move |inst_id, major| {
             if let Some(w) = jiw.upgrade() {
@@ -1673,7 +1698,6 @@ fn init_secondary_windows(
             let req_major = (major as u32).max(8);
             let iid = inst_id.to_string();
             let mw = mw.clone();
-            let cw = cw.clone();
             let svc = svc.clone();
             let cancel = CancellationToken::new();
             if let Ok(mut g) = svc.state.lock() {
@@ -1734,7 +1758,7 @@ fn init_secondary_windows(
                                     ),
                                 );
                             }
-                            start_launch_flow_with_options(&mw, &cw, &svc, iid, true);
+                            start_launch_flow_with_options(&mw, &svc, iid, true);
                         });
                     }
                     Err(err) => {
@@ -1756,13 +1780,12 @@ fn init_secondary_windows(
     {
         let jiw = java_incompatible_window.as_weak();
         let mw = main_window.as_weak();
-        let cw = console_window.as_weak();
         let svc = services.clone();
         java_incompatible_window.on_launch_anyway_clicked(move |inst_id| {
             if let Some(w) = jiw.upgrade() {
                 window_sizes::hide(w.window());
             }
-            start_launch_flow_with_options(&mw, &cw, &svc, inst_id.to_string(), true);
+            start_launch_flow_with_options(&mw, &svc, inst_id.to_string(), true);
         });
     }
     {
@@ -1781,7 +1804,6 @@ fn init_secondary_windows(
     {
         let imw = insufficient_memory_window.as_weak();
         let mw = main_window.as_weak();
-        let cw = console_window.as_weak();
         let svc = services.clone();
         insufficient_memory_window.on_launch_anyway_clicked(move || {
             if let Some(w) = imw.upgrade() {
@@ -1789,7 +1811,7 @@ fn init_secondary_windows(
             }
             let pending = PENDING_MEM_WARNING_LAUNCH.with(|c| c.borrow_mut().take());
             if let Some((inst_id, skip_java, mode)) = pending {
-                start_launch_flow_internal(&mw, &cw, &svc, inst_id, skip_java, true, mode);
+                start_launch_flow_internal(&mw, &svc, inst_id, skip_java, true, mode);
             }
         });
     }
@@ -2115,9 +2137,10 @@ fn init_secondary_windows(
     // Launch Offline (janela independente com todas as contas offline)
     {
         let main_weak = main_window.as_weak();
-        let lo_win = Rc::clone(&launch_offline_window);
+        let lo_win = Rc::downgrade(&launch_offline_window);
         let svc = services.clone();
         main_window.on_launch_offline_requested(move |id| {
+            let Some(lo_win) = lo_win.upgrade() else { return };
             let id_str = id.to_string();
             let inst_name = svc
                 .state
@@ -2151,7 +2174,6 @@ fn init_secondary_windows(
     }
     {
         let main_weak = main_window.as_weak();
-        let console_weak = console_window.as_weak();
         let lo_weak = launch_offline_window.as_weak();
         let svc = services.clone();
         launch_offline_window.on_launch_with_account(move |inst_id, acc_id| {
@@ -2183,7 +2205,6 @@ fn init_secondary_windows(
             }
             start_launch_flow_with_mode(
                 &main_weak,
-                &console_weak,
                 &svc,
                 inst_id.to_string(),
                 false,
@@ -2192,9 +2213,10 @@ fn init_secondary_windows(
         });
     }
     {
-        let ow = Rc::clone(&add_offline_account_window);
+        let ow = Rc::downgrade(&add_offline_account_window);
         let lo_weak = launch_offline_window.as_weak();
         launch_offline_window.on_add_offline_account_clicked(move || {
+            let Some(ow) = ow.upgrade() else { return };
             ow.set_is_rename_mode(false);
             ow.set_account_id(SharedString::new());
             ow.set_username(SharedString::new());
@@ -2222,10 +2244,11 @@ fn init_secondary_windows(
     }
     wire_change_group_callbacks(main_window, &edit_window, &change_group_window, services);
     {
-        let window = change_group_window.clone();
+        let window = change_group_window.as_weak();
         let main_weak = main_window.as_weak();
         let state = services.state.clone();
         main_window.on_manage_groups_clicked(move || {
+            let Some(window) = window.upgrade() else { return };
             window.set_manage_mode(true);
             window.set_search_query(SharedString::new());
             if populate_change_group_window(&window, &state, "") {
@@ -2246,31 +2269,16 @@ fn init_secondary_windows(
         });
     }
     wire_install_loader_callbacks(main_window, &edit_window, &install_loader_window, services);
-    wire_console_callbacks(main_window, &console_window, services);
     wire_launch_summary_callbacks(&launch_summary_window, services);
-    wire_select_icon_callbacks(main_window, &add_window, &select_icon_window, services);
+    ADD_INSTANCE.with(|slot| wire_select_icon_callbacks(main_window, slot, &select_icon_window, services));
     wire_download_mods_callbacks(
         &edit_window,
-        &download_mods_window,
+        &content_catalog,
         &check_updates_window,
         &verify_dependencies_window,
+        theme_broadcaster,
         services,
     );
-    // AddInstanceWindow -> Group dropdown
-    {
-        let aw = add_window.as_weak();
-        let svc = services.clone();
-        add_window.on_group_selected(move |gid| {
-            if let Some(window) = aw.upgrade() {
-                let label = svc.state.lock().ok().and_then(|state| {
-                    state.groups.iter().find(|group| group.id == gid.as_str()).map(|group| group.name.clone())
-                }).unwrap_or_default();
-                window.set_selected_group_id(gid);
-                window.set_selected_group_label(label.into());
-                window.set_group_name_edited(false);
-            }
-        });
-    }
     // Servers -> Join: inicia a instância diretamente
     {
         let ew = edit_window.as_weak();
@@ -2299,14 +2307,11 @@ fn init_secondary_windows(
         &edit_window,
         &change_group_window,
         &select_icon_window,
-        &download_mods_window,
-        &confirm_dialog_window,
-        &text_input_dialog_window,
-        &server_dialog_window,
+        &content_catalog,
         &add_offline_account_window,
-        &copy_instance_window,
         &review_mods_window,
         services,
+        theme_broadcaster,
     );
 
     info!(
@@ -2317,8 +2322,7 @@ fn init_secondary_windows(
 
     SecondaryWindowSet {
         settings: settings_window,
-        setup: setup_window,
-        add: add_window,
+        setup: setup_slot,
         ms_auth: ms_auth_window,
         ms_auth_progress,
         install_java: install_java_window,
@@ -2326,18 +2330,13 @@ fn init_secondary_windows(
         change_group: change_group_window,
         select_java: select_java_window,
         edit: edit_window,
-        console: console_window,
         launch_summary: launch_summary_window,
         select_icon: select_icon_window,
         task_progress: task_progress_window,
-        download_mods: download_mods_window,
+        download_mods: content_catalog,
         change_version: change_version_window,
         remove_account: remove_account_window,
-        confirm_dialog: confirm_dialog_window,
-        text_input_dialog: text_input_dialog_window,
-        server_dialog: server_dialog_window,
         add_offline_account: add_offline_account_window,
-        copy_instance: copy_instance_window,
         review_mods: review_mods_window,
         rename_folder_confirm: rename_folder_confirm_window,
         java_incompatible: java_incompatible_window,
@@ -2356,6 +2355,52 @@ fn set_desktop_app_id() {
     }
 }
 
+fn request_shutdown() {
+    if let Err(error) = slint::quit_event_loop() {
+        tracing::warn!(%error, "Could not stop the launcher event loop");
+    }
+}
+
+fn run_launcher_event_loop(
+    services: &Services,
+    secondary: &std::cell::RefCell<Option<SecondaryWindowSet>>,
+    main: &std::cell::RefCell<Option<Rc<MainWindow>>>,
+    config_fallback: Option<&LauncherConfig>,
+) -> Result<()> {
+    let event_loop = slint::run_event_loop_until_quit();
+    BENCH_TIMER.with(|slot| slot.borrow_mut().take());
+    let config = {
+        let mut state = services.state.lock().unwrap_or_else(|error| error.into_inner());
+        for (_, cancel) in state.active_installs.drain() {
+            cancel.cancel();
+        }
+        for cancel in [state.active_install_cancel.take(), state.auth_cancel.take()].into_iter().flatten() {
+            cancel.cancel();
+        }
+        state.config.clone()
+    };
+    update_ui::shutdown();
+    accounts::skin_manager_ui::shutdown();
+    CONSOLE.with(|slot| slot.borrow_mut().take());
+    ADD_INSTANCE.with(|slot| {
+        if let Some(session) = slot.borrow_mut().take() {
+            let _ = session.0.hide();
+        }
+    });
+    let windows = secondary.borrow_mut().take();
+    drop(windows);
+    let window = main.borrow_mut().take();
+    if let Some(window) = window {
+        window_sizes::hide(window.window());
+    }
+    crab_launcher::services::storage::flush_config_on_shutdown(
+        &services.paths,
+        &config,
+        config_fallback,
+    )?;
+    event_loop.map_err(|error| LauncherError::Launch(error.to_string()))
+}
+
 /// Inicializa o CrabMC com carregamento rápido da janela inicial, lazy loading
 /// das janelas secundárias pós-primeiro-frame e tarefas de background não bloqueantes.
 pub fn run(rt: Handle, started_at: Instant) -> Result<()> {
@@ -2371,7 +2416,8 @@ pub fn run(rt: Handle, started_at: Instant) -> Result<()> {
     let t = Instant::now();
     let paths = AppPaths::resolve()?;
     let _window_sizes = window_sizes::Session::open(paths.config_dir.join("window-sizes.json"));
-    let (config, config_needs_persist) = load_config_sync(&paths);
+    let (config, config_needs_persist, config_unreadable) = load_config_sync(&paths);
+    let config_fallback = config_unreadable.then(|| config.clone());
     crab_launcher::core::download_servers::apply_from_config(
         config.downloads.metadata_server_url.as_deref(),
         config.downloads.assets_server_url.as_deref(),
@@ -2484,6 +2530,16 @@ pub fn run(rt: Handle, started_at: Instant) -> Result<()> {
         set_desktop_app_id();
         apply_interface_language(&cfg_snapshot.language);
         window_sizes::remember(setup_window.window(), "first-run");
+        let setup_state = Arc::clone(&services.state);
+        setup_window.window().on_close_requested(move || {
+            if setup_state.lock().is_ok_and(|state| !state.config.setup.completed)
+                && !MAIN_WIN.with(|slot| slot.borrow().as_ref().and_then(Weak::upgrade)
+                    .is_some_and(|window| window.window().is_visible()))
+            {
+                request_shutdown();
+            }
+            slint::CloseRequestResponse::HideWindow
+        });
         SETUP_WIN.with(|c| *c.borrow_mut() = Some(setup_window.as_weak()));
         theme_broadcaster.set_setup(setup_window.as_weak());
         theme_broadcaster.apply(&active_theme);
@@ -2504,7 +2560,7 @@ pub fn run(rt: Handle, started_at: Instant) -> Result<()> {
         log_step("FirstRunSetupWindow::new+sync", t_win);
 
         // Registra inicialização lazy da MainWindow + janelas secundárias após o 1º frame do Setup.
-        let setup_for_lazy = setup_window.as_weak();
+        let setup_for_lazy = Rc::clone(&setup_window);
         let main_holder_lazy = Rc::clone(&main_holder);
         let sec_holder_lazy = Rc::clone(&secondary_holder);
         let tb_lazy = theme_broadcaster.clone();
@@ -2519,6 +2575,9 @@ pub fn run(rt: Handle, started_at: Instant) -> Result<()> {
                 let main_win = Rc::new(MainWindow::new().expect("Failed to create MainWindow"));
                 MAIN_WIN.with(|c| *c.borrow_mut() = Some(main_win.as_weak()));
                 configure_main_window(&main_win, &cfg_lazy, &tb_lazy, &svc_lazy, None);
+                accounts::skin_manager_ui::wire(&main_win, &tb_lazy, &svc_lazy);
+                wire_console_entry(&main_win, &tb_lazy, &svc_lazy);
+                wire_copy_instance(&main_win, &tb_lazy, &svc_lazy);
                 export_instance_ui::wire(&main_win, &tb_lazy, &svc_lazy);
                 news_ui::wire(&main_win, &tb_lazy, &svc_lazy);
                 update_ui::wire(&main_win, &tb_lazy, &svc_lazy);
@@ -2526,8 +2585,11 @@ pub fn run(rt: Handle, started_at: Instant) -> Result<()> {
                 main_win.on_copy_error_details(|text| {
                     let _ = copy_text_to_clipboard(&text);
                 });
-                let setup = setup_for_lazy.upgrade().map(Rc::new);
+                let setup = Some(setup_for_lazy);
                 *main_holder_lazy.borrow_mut() = Some(Rc::clone(&main_win));
+                wire_independent_add_entry(
+                    &main_win, &sec_holder_lazy, &tb_lazy, &svc_lazy, started_at,
+                );
                 let secondary =
                     init_secondary_windows(&main_win, setup, &tb_lazy, &svc_lazy, started_at);
                 *sec_holder_lazy.borrow_mut() = Some(secondary);
@@ -2544,8 +2606,7 @@ pub fn run(rt: Handle, started_at: Instant) -> Result<()> {
         );
         log_step("FirstRunSetupWindow::show", t_show);
 
-        // Mantém a janela viva até que o holder assuma a posse no pós-frame.
-        let _keep_setup = setup_window;
+        drop(setup_window);
         spawn_background_startup_tasks(
             &services,
             &main_holder,
@@ -2557,8 +2618,9 @@ pub fn run(rt: Handle, started_at: Instant) -> Result<()> {
             "[startup] +{:>5}ms | entering slint event loop",
             started_at.elapsed().as_millis()
         );
-        slint::run_event_loop_until_quit().expect("Slint event loop exited with error");
-        return Ok(());
+        return run_launcher_event_loop(
+            &services, &secondary_holder, &main_holder, config_fallback.as_ref(),
+        );
     }
 
     let main_window = Rc::new(MainWindow::new().expect("Failed to create MainWindow"));
@@ -2576,6 +2638,9 @@ pub fn run(rt: Handle, started_at: Instant) -> Result<()> {
     log_step("MainWindow::new+sync", t_win);
 
     // Conecta janelas auxiliares 100% lazy por módulo e ações diretas exatamente uma vez por instância da MainWindow.
+    accounts::skin_manager_ui::wire(&main_window, &theme_broadcaster, &services);
+    wire_console_entry(&main_window, &theme_broadcaster, &services);
+    wire_copy_instance(&main_window, &theme_broadcaster, &services);
     export_instance_ui::wire(&main_window, &theme_broadcaster, &services);
     news_ui::wire(&main_window, &theme_broadcaster, &services);
     update_ui::wire(&main_window, &theme_broadcaster, &services);
@@ -2650,8 +2715,9 @@ pub fn run(rt: Handle, started_at: Instant) -> Result<()> {
         "[startup] +{:>5}ms | entering slint event loop",
         started_at.elapsed().as_millis()
     );
-    slint::run_event_loop_until_quit().expect("Slint event loop exited with error");
-    Ok(())
+    run_launcher_event_loop(
+            &services, &secondary_holder, &main_holder, config_fallback.as_ref(),
+        )
 }
 
 fn ensure_secondary_windows_initialized(
@@ -2824,28 +2890,6 @@ fn wire_main_lazy_entry_points(
             });
         }};
     }
-    macro_rules! lazy_cb_6 {
-        ($on:ident, $invoke:ident) => {{
-            let mw = main_window.as_weak();
-            let holder = Rc::clone(secondary_holder);
-            let tb = theme_broadcaster.clone();
-            let svc = services.clone();
-            main_window.$on(move |a, b, c, d, e, f| {
-                let mw = mw.clone();
-                let holder = Rc::clone(&holder);
-                let tb = tb.clone();
-                let svc = svc.clone();
-                slint::Timer::single_shot(std::time::Duration::ZERO, move || {
-                    let Some(main_win) = mw.upgrade() else {
-                        return;
-                    };
-                    let main_rc = Rc::new(main_win);
-                    ensure_secondary_windows_initialized(&main_rc, &holder, &tb, &svc, started_at);
-                    main_rc.$invoke(a, b, c, d, e, f);
-                });
-            });
-        }};
-    }
     macro_rules! lazy_cb_4 {
         ($on:ident, $invoke:ident) => {{
             let mw = main_window.as_weak();
@@ -2871,7 +2915,6 @@ fn wire_main_lazy_entry_points(
 
     lazy_cb_0!(on_settings_clicked, invoke_settings_clicked);
     lazy_cb_0!(on_accounts_clicked, invoke_accounts_clicked);
-    lazy_cb_0!(on_manage_skins_clicked, invoke_manage_skins_clicked);
     lazy_cb_0!(on_manage_groups_clicked, invoke_manage_groups_clicked);
     lazy_cb_0!(
         on_refresh_instances_clicked,
@@ -2882,7 +2925,9 @@ fn wire_main_lazy_entry_points(
         on_request_add_offline_account_dialog,
         invoke_request_add_offline_account_dialog
     );
-    lazy_cb_1!(on_add_instance_clicked, invoke_add_instance_clicked);
+    wire_independent_add_entry(
+        main_window, secondary_holder, theme_broadcaster, services, started_at,
+    );
     lazy_cb_1!(on_open_system_folder, invoke_open_system_folder);
     lazy_cb_1!(on_select_account, invoke_select_account);
     lazy_cb_1!(on_select_account_by_index, invoke_select_account_by_index);
@@ -2904,7 +2949,6 @@ fn wire_main_lazy_entry_points(
     );
     lazy_cb_1!(on_stop_instance_clicked, invoke_stop_instance_clicked);
     lazy_cb_1!(on_confirm_stop_instance, invoke_confirm_stop_instance);
-    lazy_cb_1!(on_open_console_clicked, invoke_open_console_clicked);
     lazy_cb_1!(
         on_view_launch_config_clicked,
         invoke_view_launch_config_clicked
@@ -2938,10 +2982,6 @@ fn wire_main_lazy_entry_points(
         invoke_request_delete_instance_dialog
     );
     lazy_cb_2!(
-        on_request_copy_instance_dialog,
-        invoke_request_copy_instance_dialog
-    );
-    lazy_cb_2!(
         on_request_delete_group_dialog,
         invoke_request_delete_group_dialog
     );
@@ -2949,7 +2989,6 @@ fn wire_main_lazy_entry_points(
     lazy_cb_4!(on_layout_saved, invoke_layout_saved);
     lazy_cb_3!(on_request_group_dialog, invoke_request_group_dialog);
     lazy_cb_4!(on_toolbar_prefs_changed, invoke_toolbar_prefs_changed);
-    lazy_cb_6!(on_copy_instance_confirmed, invoke_copy_instance_confirmed);
 }
 
 /// Controls optional idle eviction of `SecondaryWindowSet`.
@@ -2998,7 +3037,13 @@ fn arm_secondary_idle_eviction(
                         || !g.console_buffers.is_empty()
                 })
                 .unwrap_or(true);
-            if sec.has_any_visible_window() || has_active_bg {
+            let has_visible_dialog = {
+                let themes = tb.inner.borrow();
+                themes.confirm_dialog.as_ref().and_then(Weak::upgrade).is_some_and(|w| w.window().is_visible())
+                    || themes.text_input_dialog.as_ref().and_then(Weak::upgrade).is_some_and(|w| w.window().is_visible())
+                    || themes.server_dialog.as_ref().and_then(Weak::upgrade).is_some_and(|w| w.window().is_visible())
+            };
+            if sec.has_any_visible_window() || has_visible_dialog || has_active_bg {
                 idle_since.set(None);
                 false
             } else {
@@ -3012,7 +3057,11 @@ fn arm_secondary_idle_eviction(
         };
         if should_evict {
             idle_since.set(None);
+            let settings = holder.borrow().as_ref().map(|set| set.settings.as_weak());
             *holder.borrow_mut() = None;
+            if settings.and_then(|weak| weak.upgrade()).is_none() {
+                crate::startup_diagnostics::log_memory_snapshot("settings_component_destroyed");
+            }
             if let Some(main_win) = mw.upgrade() {
                 wire_main_lazy_entry_points(&Rc::new(main_win), &holder, &tb, &svc, started_at);
             }
@@ -3032,7 +3081,7 @@ fn run_window_lifecycle_benchmark(
 ) {
     let step = Rc::new(std::cell::Cell::new(0usize));
     let timer = Rc::new(slint::Timer::default());
-    let timer_ref = Rc::clone(&timer);
+    let timer_ref = Rc::downgrade(&timer);
     let step_ref = Rc::clone(&step);
     let total_steps = total_cycles * 2 + 4;
     crate::startup_diagnostics::log_memory_snapshot("bench_start");
@@ -3051,6 +3100,7 @@ fn run_window_lifecycle_benchmark(
                         1 => main_window.invoke_settings_clicked(),
                         2 => main_window.invoke_add_instance_clicked(SharedString::new()),
                         3 => main_window.invoke_accounts_clicked(),
+                        _ if cycle.is_multiple_of(8) => main_window.invoke_open_console_clicked("benchmark".into()),
                         _ => main_window.invoke_request_add_offline_account_dialog(),
                     }
                 } else {
@@ -3058,12 +3108,20 @@ fn run_window_lifecycle_benchmark(
                         if sec.settings.window().is_visible() {
                             request_global_settings_close(&sec.settings);
                         }
-                        if sec.add.window().is_visible() {
-                            window_sizes::hide(sec.add.window());
-                        }
                         if sec.add_offline_account.window().is_visible() {
                             window_sizes::hide(sec.add_offline_account.window());
                         }
+                    }
+                    if let Some(console) = visible_console() {
+                        console.invoke_close_requested();
+                    }
+                    let add = ADD_INSTANCE.with(|slot| {
+                        slot.borrow().as_ref().map(|session| session.0.as_weak())
+                    });
+                    if let Some(add) = add.and_then(|weak| weak.upgrade())
+                        && add.window().is_visible()
+                    {
+                        add.invoke_cancel_clicked();
                     }
                     if cycle == 1 || cycle == total_cycles / 2 || cycle == total_cycles {
                         crate::startup_diagnostics::log_memory_snapshot(if cycle == 1 {
@@ -3094,13 +3152,12 @@ fn run_window_lifecycle_benchmark(
                 }
                 crate::startup_diagnostics::log_memory_snapshot("bench_after_reopen_post_evict");
             } else if s >= total_steps {
-                timer_ref.stop();
+                if let Some(timer) = timer_ref.upgrade() { timer.stop(); }
                 let _ = slint::quit_event_loop();
             }
         },
     );
-    // Keep benchmark timer alive until it stops itself.
-    std::mem::forget(timer);
+    BENCH_TIMER.with(|slot| *slot.borrow_mut() = Some(timer));
 }
 
 fn schedule_secondary_windows(
@@ -3184,10 +3241,16 @@ fn wire_launcher_about(main: &MainWindow, themes: &ThemeBroadcaster, rt: &Handle
 
     let parent = main.as_weak();
     let themes = themes.clone();
-    let mut dialog = None;
+    let dialog = DialogSlot::<AboutLauncherWindow>::default();
     main.on_open_launcher_about(move || {
         let Some(main) = parent.upgrade() else { return };
-        if dialog.is_none() {
+        let current = dialog.borrow().as_ref().map(|session| session.0.as_weak());
+        if let Some(window) = current.and_then(|weak| weak.upgrade())
+            && window_positioning::present_if_visible(window.window())
+        {
+            return;
+        }
+        {
             let window = match AboutLauncherWindow::new() {
                 Ok(window) => window,
                 Err(error) => {
@@ -3212,17 +3275,20 @@ fn wire_launcher_about(main: &MainWindow, themes: &ThemeBroadcaster, rt: &Handle
                 });
             });
             let weak = window.as_weak();
+            let slot = Rc::downgrade(&dialog);
             window.on_close_clicked(move || {
-                if let Some(window) = weak.upgrade() {
-                    let _ = window.hide();
+                if let (Some(window), Some(slot)) = (weak.upgrade(), slot.upgrade()) {
+                    close_dialog(&window, &slot, "about_component_destroyed");
                 }
             });
-            dialog = Some(window);
-        }
-        if let Some(window) = &dialog
-            && !window_positioning::present_if_visible(window.window())
-        {
-            window.set_show_credits(false);
+            let weak = window.as_weak();
+            window.window().on_close_requested(move || {
+                if let Some(window) = weak.upgrade() {
+                    window.invoke_close_clicked();
+                }
+                slint::CloseRequestResponse::KeepWindowShown
+            });
+            *dialog.borrow_mut() = Some(DialogSession(window.clone_strong()));
             window_positioning::show_centered_over(window.window(), main.window(), 400.0, 438.0);
         }
     });
@@ -3236,6 +3302,11 @@ fn configure_main_window(
     selected_id: Option<&str>,
 ) {
     use slint::private_unstable_api::re_exports::{ChangeTracker, WindowInner};
+
+    main_window.window().on_close_requested(|| {
+        request_shutdown();
+        slint::CloseRequestResponse::HideWindow
+    });
 
     thread_local! {
         static AMBIENT_ACTIVATION: ChangeTracker = ChangeTracker::default();
@@ -3481,123 +3552,193 @@ fn spawn_background_startup_tasks(
     }
 }
 
-#[allow(clippy::too_many_arguments)]
-fn wire_main_callbacks(
+fn wire_independent_add_entry(
+    main_window: &Rc<MainWindow>,
+    secondary_holder: &Rc<std::cell::RefCell<Option<SecondaryWindowSet>>>,
+    themes: &ThemeBroadcaster,
+    svc: &Services,
+    started_at: Instant,
+) {
+    let main_weak = main_window.as_weak();
+    let holder = Rc::downgrade(secondary_holder);
+    let factory_themes = themes.clone();
+    let factory_services = svc.clone();
+    let icon_picker: SelectIconWindowFactory = Rc::new(move || {
+        let main = Rc::new(main_weak.upgrade()?);
+        let holder = holder.upgrade()?;
+        ensure_secondary_windows_initialized(
+            &main,
+            &holder,
+            &factory_themes,
+            &factory_services,
+            started_at,
+        );
+        holder
+            .borrow()
+            .as_ref()
+            .map(|windows| Rc::clone(&windows.select_icon))
+    });
+    ADD_INSTANCE.with(|slot| wire_add_instance_entry(main_window, slot, icon_picker, themes, svc));
+}
+
+fn wire_add_instance_entry(
     main_window: &MainWindow,
-    add_window: &Rc<AddInstanceWindow>,
-    settings_window: &Rc<SettingsWindow>,
-    edit_window: &Rc<EditInstanceWindow>,
-    change_group_window: &Rc<ChangeGroupWindow>,
-    console_window: &Rc<ConsoleWindow>,
-    launch_summary_window: &Rc<LaunchSummaryWindow>,
-    select_icon_window: &Rc<SelectIconWindow>,
-    copy_window: &CopyInstanceWindow,
+    slot: &AddInstanceSlot,
+    select_icon: SelectIconWindowFactory,
+    themes: &ThemeBroadcaster,
     svc: &Services,
 ) {
-    modpack_ui::wire(main_window, add_window, svc);
-    // Add Instance
+    let main_weak = main_window.as_weak();
+    let slot = Rc::downgrade(slot);
+    let themes = themes.clone();
+    let svc = svc.clone();
+    main_window.on_add_instance_clicked(move |group_id| {
+        let _opening = crate::startup_diagnostics::window_open("Add Instance").entered();
+        let (Some(slot), Some(main)) = (slot.upgrade(), main_weak.upgrade()) else {
+            return;
+        };
+        if slot.borrow().is_some() {
+            let existing = slot.borrow().as_ref().map(|session| session.0.as_weak());
+            if let Some(win) = existing.and_then(|weak| weak.upgrade())
+                && !window_positioning::present_if_visible(win.window())
+                && win.get_is_creating()
+            {
+                window_positioning::show_modal_over(win.window(), main.window(), 720.0, 720.0);
+            }
+            // A hidden, closing session can be replaced immediately.
+            if slot
+                .borrow()
+                .as_ref()
+                .is_some_and(|session| session.0.window().is_visible())
+            {
+                return;
+            }
+        }
+        let add_win = match AddInstanceWindow::new() {
+            Ok(win) => win,
+            Err(err) => {
+                tracing::warn!(%err, "Could not create Add Instance");
+                return;
+            }
+        };
+        window_sizes::remember(add_win.window(), "create-instance");
+        themes.apply_cached_to_theme(&add_win.global::<Theme>(), true);
+        themes.inner.borrow_mut().add = Some(add_win.as_weak());
+        wire_add_window_callbacks(&main, &add_win, Rc::clone(&select_icon), &svc);
+        modpack_ui::wire(&main, &add_win, &svc, &slot);
+        wire_add_instance_group(&add_win, &svc);
+        *slot.borrow_mut() = Some(DialogSession(add_win.clone_strong()));
+        let already_loaded = svc.state.lock().map(|g| g.manifest_loaded).unwrap_or(false);
+        if already_loaded {
+            refresh_filtered_versions(&add_win, &svc.state, true);
+        } else {
+            trigger_manifest_fetch(&main_weak, &add_win.as_weak(), &svc);
+        }
+        let icons_dir = svc.paths.icons_dir();
+        let mut group_opts = vec![DropdownOption {
+            id: SharedString::new(),
+            label: localization::message("Ungrouped"),
+            detail: SharedString::new(),
+            icon: Image::default(),
+            has_icon: false,
+            enabled: true,
+        }];
+        if let Ok(g) = svc.state.lock() {
+            for gr in &g.groups {
+                let (icon, has_icon) =
+                    load_instance_icon_image(gr.icon_key.as_deref(), Some(&icons_dir));
+                group_opts.push(DropdownOption {
+                    id: SharedString::from(&gr.id),
+                    label: SharedString::from(&gr.name),
+                    detail: SharedString::new(),
+                    icon,
+                    has_icon,
+                    enabled: true,
+                });
+            }
+        }
+        let selected = group_opts
+            .iter()
+            .find(|option| option.id == group_id)
+            .unwrap_or(&group_opts[0]);
+        add_win.set_selected_group_id(selected.id.clone());
+        add_win.set_selected_group_label(if selected.id.is_empty() {
+            SharedString::new()
+        } else {
+            selected.label.clone()
+        });
+        add_win.set_group_name_edited(false);
+        add_win.set_group_options(ModelRc::from(Rc::new(VecModel::from(group_opts))));
+        window_positioning::show_modal_over(add_win.window(), main.window(), 720.0, 720.0);
+    });
+}
+
+fn wire_add_instance_group(win: &AddInstanceWindow, svc: &Services) {
+    // AddInstanceWindow -> Group dropdown
     {
-        let add_win = Rc::clone(add_window);
-        let main_weak = main_window.as_weak();
+        let aw = win.as_weak();
         let svc = svc.clone();
-
-        main_window.on_add_instance_clicked(move |group_id| {
-            let _opening = crate::startup_diagnostics::window_open("Add Instance").entered();
-            if window_positioning::present_if_visible(add_win.window()) {
-                return;
-            }
-            if add_win.get_is_creating() {
-                match main_weak.upgrade() {
-                    Some(p) => {
-                        window_positioning::show_modal_over(
-                            add_win.window(),
-                            p.window(),
-                            720.0,
-                            720.0,
-                        );
-                    }
-                    _ => {
-                        let _ = add_win.show();
-                    }
-                }
-                return;
-            }
-            add_win.invoke_source_changed(0);
-            add_win.set_instance_name(SharedString::new());
-            add_win.set_user_edited_name(false);
-            add_win.set_selected_icon_key(SharedString::new());
-            add_win.set_has_selected_icon(false);
-            add_win.set_search_query(SharedString::new());
-            add_win.set_show_releases(true);
-            add_win.set_show_snapshots(false);
-            add_win.set_show_betas(false);
-            add_win.set_show_alphas(false);
-            add_win.set_selected_modloader(0);
-            add_win.set_loader_search_query(SharedString::new());
-            add_win.set_selected_loader_version(SharedString::new());
-            add_win.set_loader_loading(false);
-            add_win.set_loader_status_text(SharedString::new());
-            add_win.set_loader_versions(ModelRc::from(Rc::new(VecModel::from(Vec::new()))));
-            add_win.set_error_message(SharedString::new());
-            add_win.set_is_creating(false);
-
-            let already_loaded = svc.state.lock().map(|g| g.manifest_loaded).unwrap_or(false);
-            if already_loaded {
-                refresh_filtered_versions(&add_win, &svc.state, true);
-            } else {
-                trigger_manifest_fetch(&main_weak, &add_win.as_weak(), &svc);
-            }
-            let icons_dir = svc.paths.icons_dir();
-            let mut group_opts = vec![DropdownOption {
-                id: SharedString::new(),
-                label: localization::message("Ungrouped"),
-                detail: SharedString::new(),
-                icon: Image::default(),
-                has_icon: false,
-                enabled: true,
-            }];
-            if let Ok(g) = svc.state.lock() {
-                for gr in &g.groups {
-                    let (icon, has_icon) =
-                        load_instance_icon_image(gr.icon_key.as_deref(), Some(&icons_dir));
-                    group_opts.push(DropdownOption {
-                        id: SharedString::from(&gr.id),
-                        label: SharedString::from(&gr.name),
-                        detail: SharedString::new(),
-                        icon,
-                        has_icon,
-                        enabled: true,
-                    });
-                }
-            }
-            let selected = group_opts
-                .iter()
-                .find(|option| option.id == group_id)
-                .unwrap_or(&group_opts[0]);
-            add_win.set_selected_group_id(selected.id.clone());
-            add_win.set_selected_group_label(if selected.id.is_empty() {
-                SharedString::new()
-            } else {
-                selected.label.clone()
-            });
-            add_win.set_group_name_edited(false);
-            add_win.set_group_options(ModelRc::from(Rc::new(VecModel::from(group_opts))));
-            match main_weak.upgrade() {
-                Some(p) => {
-                    window_positioning::show_modal_over(
-                        add_win.window(),
-                        p.window(),
-                        720.0,
-                        720.0,
-                    );
-                }
-                _ => {
-                    let _ = add_win.show();
-                }
+        win.on_group_selected(move |gid| {
+            if let Some(window) = aw.upgrade() {
+                let label = svc.state.lock().ok().and_then(|state| {
+                    state.groups.iter().find(|group| group.id == gid.as_str()).map(|group| group.name.clone())
+                }).unwrap_or_default();
+                window.set_selected_group_id(gid);
+                window.set_selected_group_label(label.into());
+                window.set_group_name_edited(false);
             }
         });
     }
+}
 
+fn close_dialog<T: ComponentHandle + 'static>(
+    win: &T,
+    slot: &DialogSlot<T>,
+    destroyed_event: &'static str,
+) {
+    window_sizes::hide_for_disposal(win.window());
+    discard_dialog_if_hidden(win, slot, destroyed_event);
+}
+
+fn discard_dialog_if_hidden<T: ComponentHandle + 'static>(
+    win: &T,
+    slot: &DialogSlot<T>,
+    destroyed_event: &'static str,
+) {
+    let window = win.as_weak();
+    let slot = Rc::downgrade(slot);
+    let _ = slint::spawn_local(async move {
+        let (Some(slot), Some(win)) = (slot.upgrade(), window.upgrade()) else {
+            return;
+        };
+        let current = slot
+            .borrow()
+            .as_ref()
+            .is_some_and(|session| std::ptr::eq(session.0.window(), win.window()));
+        if current && !win.window().is_visible() {
+            slint::private_unstable_api::re_exports::WindowInner::from_pub(win.window())
+                .close_all_popups();
+            slot.borrow_mut().take();
+            drop(win);
+            if window.upgrade().is_none() {
+                crate::startup_diagnostics::log_memory_snapshot(destroyed_event);
+            } else {
+                tracing::warn!(destroyed_event, "Dialog component retained after close");
+            }
+        }
+    });
+}
+
+#[allow(clippy::too_many_arguments)]
+fn wire_main_callbacks(
+    main_window: &MainWindow,
+    settings_window: &Rc<SettingsWindow>,
+    edit_window: &Rc<EditInstanceWindow>,
+    change_group_window: &Rc<ChangeGroupWindow>,
+    launch_summary_window: &Rc<LaunchSummaryWindow>,
+    select_icon_window: &Rc<SelectIconWindow>,
+    svc: &Services,
+) {
     // Toolbar Context Menu Preferences (persiste imediatamente em config.json)
     {
         let svc = svc.clone();
@@ -3642,14 +3783,16 @@ fn wire_main_callbacks(
 
     // Settings
     {
-        let settings_win = Rc::clone(settings_window);
+        let settings_win = Rc::downgrade(settings_window);
         let main_weak = main_window.as_weak();
         let svc = svc.clone();
         main_window.on_settings_clicked(move || {
+            let Some(settings_win) = settings_win.upgrade() else { return };
             let _opening = crate::startup_diagnostics::window_open("Settings").entered();
             if window_positioning::present_if_visible(settings_win.window()) {
                 return;
             }
+            settings_win.set_content_mounted(true);
             settings_win.set_active_tab(0);
             populate_settings_window(&settings_win, &svc.state);
             sync_settings_accounts_ui(&settings_win, &svc);
@@ -3672,16 +3815,18 @@ fn wire_main_callbacks(
 
     // Manage Accounts (abre diretamente Settings -> Accounts)
     {
-        let settings_win = Rc::clone(settings_window);
+        let settings_win = Rc::downgrade(settings_window);
         let main_weak = main_window.as_weak();
         let svc = svc.clone();
         main_window.on_accounts_clicked(move || {
+            let Some(settings_win) = settings_win.upgrade() else { return };
             let _opening = crate::startup_diagnostics::window_open("Settings: Accounts").entered();
             if window_positioning::present_if_visible(settings_win.window()) {
                 settings_win.set_active_tab(6);
                 sync_settings_accounts_ui(&settings_win, &svc);
                 return;
             }
+            settings_win.set_content_mounted(true);
             settings_win.set_active_tab(6);
             populate_settings_window(&settings_win, &svc.state);
             sync_settings_accounts_ui(&settings_win, &svc);
@@ -3941,22 +4086,19 @@ fn wire_main_callbacks(
     // Launch Instance
     {
         let main_weak = main_window.as_weak();
-        let console_weak = console_window.as_weak();
         let svc = svc.clone();
         main_window.on_launch_instance_clicked(move |id| {
-            start_launch_flow(&main_weak, &console_weak, &svc, id.to_string());
+            start_launch_flow(&main_weak, &svc, id.to_string());
         });
     }
 
     // Launch Demo (ativa modo Demo oficial do Minecraft com `--demo` / `is_demo_user`)
     {
         let main_weak = main_window.as_weak();
-        let console_weak = console_window.as_weak();
         let svc = svc.clone();
         main_window.on_launch_demo_clicked(move |id| {
             start_launch_flow_with_mode(
                 &main_weak,
-                &console_weak,
                 &svc,
                 id.to_string(),
                 false,
@@ -3966,12 +4108,10 @@ fn wire_main_callbacks(
     }
     {
         let main_weak = main_window.as_weak();
-        let console_weak = console_window.as_weak();
         let svc = svc.clone();
         main_window.on_launch_with_jprofiler_clicked(move |id| {
             start_launch_flow_with_mode(
                 &main_weak,
-                &console_weak,
                 &svc,
                 id.to_string(),
                 false,
@@ -3981,12 +4121,10 @@ fn wire_main_callbacks(
     }
     {
         let main_weak = main_window.as_weak();
-        let console_weak = console_window.as_weak();
         let svc = svc.clone();
         main_window.on_launch_with_visualvm_clicked(move |id| {
             start_launch_flow_with_mode(
                 &main_weak,
-                &console_weak,
                 &svc,
                 id.to_string(),
                 false,
@@ -4041,10 +4179,11 @@ fn wire_main_callbacks(
 
     // View Launch Configuration (usa exatamente os mesmos resolvedores do Launch Engine)
     {
-        let ls_win = Rc::clone(launch_summary_window);
+        let ls_win = Rc::downgrade(launch_summary_window);
         let main_weak = main_window.as_weak();
         let svc = svc.clone();
         main_window.on_view_launch_config_clicked(move |id| {
+            let Some(ls_win) = ls_win.upgrade() else { return };
             if populate_launch_summary_window(&ls_win, &svc, &id) {
                 match main_weak.upgrade() {
                     Some(p) => {
@@ -4063,33 +4202,6 @@ fn wire_main_callbacks(
         });
     }
 
-    // Open Console
-    {
-        let console_win = Rc::clone(console_window);
-        let main_weak = main_window.as_weak();
-        let svc = svc.clone();
-        main_window.on_open_console_clicked(move |id| {
-            let id_str = id.to_string();
-            if let Ok(mut guard) = svc.state.lock() {
-                guard.focused_console_id = Some(id_str.clone());
-            }
-            refresh_console_window(&console_win, &svc.state, &id_str);
-            match main_weak.upgrade() {
-                Some(p) => {
-                    window_positioning::show_centered_over(
-                        console_win.window(),
-                        p.window(),
-                        840.0,
-                        540.0,
-                    );
-                }
-                _ => {
-                    let _ = console_win.show();
-                }
-            }
-        });
-    }
-
     // Install / Repair Instance
     {
         let main_weak = main_window.as_weak();
@@ -4101,10 +4213,11 @@ fn wire_main_callbacks(
 
     // Edit Instance
     {
-        let edit_win = Rc::clone(edit_window);
+        let edit_win = Rc::downgrade(edit_window);
         let main_weak = main_window.as_weak();
         let svc = svc.clone();
         main_window.on_edit_instance_clicked(move |id| {
+            let Some(edit_win) = edit_win.upgrade() else { return };
             let _opening = crate::startup_diagnostics::window_open("Edit Instance").entered();
             if edit_win.get_instance_id() == id
                 && window_positioning::present_if_visible(edit_win.window())
@@ -4115,6 +4228,7 @@ fn wire_main_callbacks(
             notes_ui::flush_instance_notes(&edit_win, &svc);
             edit_win.set_active_page(0);
             if populate_edit_instance_window(&edit_win, &svc, &id_str) {
+                edit_win.set_content_mounted(true);
                 match main_weak.upgrade() {
                     Some(p) => {
                         window_positioning::show_modal_over(
@@ -4134,10 +4248,11 @@ fn wire_main_callbacks(
 
     // Change Icon (abre janela dedicada SelectIconWindow para instância existente)
     {
-        let si_win = Rc::clone(select_icon_window);
+        let si_win = Rc::downgrade(select_icon_window);
         let main_weak = main_window.as_weak();
         let svc = svc.clone();
         main_window.on_change_icon_clicked(move |id| {
+            let Some(si_win) = si_win.upgrade() else { return };
             if let Ok(mut g) = svc.state.lock() {
                 g.select_icon_for_add = false;
                 g.select_icon_group_id = None;
@@ -4162,10 +4277,11 @@ fn wire_main_callbacks(
 
     // Change / Remove Group Icon (reutiliza SelectIconWindow)
     {
-        let si_win = Rc::clone(select_icon_window);
+        let si_win = Rc::downgrade(select_icon_window);
         let main_weak = main_window.as_weak();
         let svc = svc.clone();
         main_window.on_change_group_icon_clicked(move |group_id| {
+            let Some(si_win) = si_win.upgrade() else { return };
             let gid = group_id.to_string();
             let group_info = svc.state.lock().ok().and_then(|mut g| {
                 g.select_icon_for_add = false;
@@ -4252,10 +4368,11 @@ fn wire_main_callbacks(
 
     // Change Group (abre janela dedicada ChangeGroupWindow)
     {
-        let cg_win = Rc::clone(change_group_window);
+        let cg_win = Rc::downgrade(change_group_window);
         let main_weak = main_window.as_weak();
         let svc = svc.clone();
         main_window.on_change_group_clicked(move |id| {
+            let Some(cg_win) = cg_win.upgrade() else { return };
             if populate_change_group_window(&cg_win, &svc.state, &id) {
                 match main_weak.upgrade() {
                     Some(p) => {
@@ -4317,67 +4434,6 @@ fn wire_main_callbacks(
                 }
             });
         });
-    }
-
-    // Copy Instance
-    {
-        let main_weak = main_window.as_weak();
-        let copy_weak = copy_window.as_weak();
-        let svc = svc.clone();
-        main_window.on_copy_instance_confirmed(
-            move |src_id, new_name, saves, config, rpacks, screens| {
-                let src = src_id.to_string();
-                let name = new_name.to_string();
-                let main_weak = main_weak.clone();
-                let copy_weak = copy_weak.clone();
-                let svc = svc.clone();
-                let group_id = svc.state.lock().ok().and_then(|g| {
-                    g.instances
-                        .iter()
-                        .find(|i| i.id == src)
-                        .and_then(|i| i.group_id.clone())
-                });
-                svc.rt.spawn(async move {
-                    match svc
-                        .instance_manager
-                        .copy_instance(&src, &name, group_id, saves, config, rpacks, screens)
-                        .await
-                    {
-                        Ok(created) => {
-                            let created_id = created.id.clone();
-                            let created_name = created.name.clone();
-                            if let Ok(mut guard) = svc.state.lock() {
-                                guard.instances.insert(0, created);
-                                guard.config.last_selected_instance = Some(created_id.clone());
-                            }
-                            let state = svc.state.clone();
-                            let _ = slint::invoke_from_event_loop(move || {
-                                if let Some(dialog) = copy_weak.upgrade() {
-                                    dialog.set_busy(false);
-                                    window_sizes::hide(dialog.window());
-                                }
-                                if let Some(win) = main_weak.upgrade() {
-                                    refresh_main_ui(&win, &state, Some(&created_id));
-                                    apply_main_status(
-                                        &win,
-                                        format!("Copied instance to '{created_name}'."),
-                                    );
-                                }
-                            });
-                        }
-                        Err(err) => {
-                            let msg = err.to_string();
-                            let _ = slint::invoke_from_event_loop(move || {
-                                if let Some(dialog) = copy_weak.upgrade() {
-                                    dialog.set_busy(false);
-                                    dialog.set_error_message(localization::message(&msg));
-                                }
-                            });
-                        }
-                    }
-                });
-            },
-        );
     }
 
     // Delete Instance
@@ -4596,16 +4652,16 @@ impl AddInstanceGroup {
 
 fn wire_add_window_callbacks(
     main_window: &MainWindow,
-    add_window: &Rc<AddInstanceWindow>,
-    select_icon_window: &Rc<SelectIconWindow>,
+    add_window: &AddInstanceWindow,
+    select_icon: SelectIconWindowFactory,
     svc: &Services,
 ) {
     // Change Icon no Add Instance (reutiliza SelectIconWindow)
     {
         let add_weak = add_window.as_weak();
-        let si_win = Rc::clone(select_icon_window);
         let svc = svc.clone();
         add_window.on_change_icon_clicked(move || {
+            let Some(si_win) = select_icon() else { return };
             if let Ok(mut g) = svc.state.lock() {
                 g.select_icon_for_add = true;
                 g.select_icon_group_id = None;
@@ -4730,15 +4786,6 @@ fn wire_add_window_callbacks(
         let svc = svc.clone();
         add_window.on_refresh_versions(move || {
             trigger_manifest_fetch(&main_weak, &add_weak, &svc);
-        });
-    }
-    {
-        let add_weak = add_window.as_weak();
-        add_window.on_cancel_clicked(move || {
-            if let Some(win) = add_weak.upgrade() {
-                modpack_ui::release_browser_resources(&win);
-                window_sizes::hide(win.window());
-            }
         });
     }
     {
@@ -4877,7 +4924,7 @@ fn wire_add_window_callbacks(
                         let _ = slint::invoke_from_event_loop(move || {
                             if let Some(win) = add_weak.upgrade() {
                                 win.set_is_creating(false);
-                                window_sizes::hide(win.window());
+                                win.invoke_cancel_clicked();
                             }
                             if let Some(main) = main_weak_ui.upgrade() {
                                 refresh_main_ui(&main, &state, Some(&created_id));
@@ -4915,7 +4962,6 @@ fn wire_settings_callbacks(
     settings_window: &Rc<SettingsWindow>,
     install_java_window: &Rc<InstallJavaWindow>,
     select_java_window: &Rc<SelectJavaWindow>,
-    console_window: &Rc<ConsoleWindow>,
     theme_broadcaster: &ThemeBroadcaster,
     svc: &Services,
 ) {
@@ -5180,10 +5226,11 @@ fn wire_settings_callbacks(
 
     // Detect Java (abre SelectJavaWindow mirando Global Settings)
     {
-        let sj_win = Rc::clone(select_java_window);
+        let sj_win = Rc::downgrade(select_java_window);
         let sw_weak = settings_window.as_weak();
         let svc = svc.clone();
         settings_window.on_detect_java_selector_clicked(move || {
+            let Some(sj_win) = sj_win.upgrade() else { return };
             prepare_java_picker(&sj_win, &svc, SelectJavaTarget::GlobalSettings, None);
             match sw_weak.upgrade() {
                 Some(p) => {
@@ -5450,10 +5497,11 @@ fn wire_settings_callbacks(
 
     // Open Install Java window
     {
-        let ij_win = Rc::clone(install_java_window);
+        let ij_win = Rc::downgrade(install_java_window);
         let svc = svc.clone();
         let settings = settings_window.as_weak();
         settings_window.on_open_install_java_clicked(move || {
+            let Some(ij_win) = ij_win.upgrade() else { return };
             if let Some(settings) = settings.upgrade() {
                 open_java_catalog(&ij_win, settings.window(), &svc, None);
             }
@@ -6053,7 +6101,6 @@ fn wire_settings_callbacks(
     {
         let main_weak = main_window.as_weak();
         let settings_weak = settings_window.as_weak();
-        let console_weak = console_window.as_weak();
         let svc = svc.clone();
         let persist_global_settings = move |close_on_success: bool| {
             let Some(win) = settings_weak.upgrade() else {
@@ -6330,7 +6377,7 @@ fn wire_settings_callbacks(
                 refresh_main_ui(&main, &svc.state, sel.as_deref());
                 apply_main_status(&main, "Settings saved.");
             }
-            if let Some(cw) = console_weak.upgrade() {
+            if let Some(cw) = visible_console() {
                 apply_console_appearance(&cw, &updated);
             }
             if close_on_success {
@@ -6657,7 +6704,6 @@ fn wire_edit_instance_callbacks(
     install_loader_window: &Rc<InstallLoaderWindow>,
     change_group_window: &Rc<ChangeGroupWindow>,
     select_java_window: &Rc<SelectJavaWindow>,
-    console_window: &Rc<ConsoleWindow>,
     svc: &Services,
 ) {
     // Callbacks das abas estendidas (Texture Packs, Shader Packs, Worlds, Servers)
@@ -6873,10 +6919,11 @@ fn wire_edit_instance_callbacks(
     }
     // Detect Java (abre SelectJavaWindow mirando EditInstance)
     {
-        let sj_win = Rc::clone(select_java_window);
+        let sj_win = Rc::downgrade(select_java_window);
         let ew_weak = edit_window.as_weak();
         let svc = svc.clone();
         edit_window.on_detect_java_clicked(move || {
+            let Some(sj_win) = sj_win.upgrade() else { return };
             if let Some(p) = ew_weak.upgrade() {
                 prepare_java_picker(
                     &sj_win,
@@ -7151,11 +7198,13 @@ fn wire_edit_instance_callbacks(
 
     // Open Global Settings
     {
-        let sw = Rc::clone(settings_window);
+        let sw = Rc::downgrade(settings_window);
         let ew_weak = edit_window.as_weak();
         let svc = svc.clone();
         edit_window.on_open_global_settings_clicked(move || {
+            let Some(sw) = sw.upgrade() else { return };
             let _opening = crate::startup_diagnostics::window_open("Settings").entered();
+            sw.set_content_mounted(true);
             populate_settings_window(&sw, &svc.state);
             sync_settings_accounts_ui(&sw, &svc);
             sync_settings_icon_packs_ui_async(&sw, &svc);
@@ -7173,9 +7222,10 @@ fn wire_edit_instance_callbacks(
     // Change Group
     {
         let edit_weak = edit_window.as_weak();
-        let cg_win = Rc::clone(change_group_window);
+        let cg_win = Rc::downgrade(change_group_window);
         let svc = svc.clone();
         edit_window.on_change_group_clicked(move || {
+            let Some(cg_win) = cg_win.upgrade() else { return };
             if let Some(ew) = edit_weak.upgrade()
                 && populate_change_group_window(&cg_win, &svc.state, &ew.get_instance_id())
             {
@@ -7188,10 +7238,11 @@ fn wire_edit_instance_callbacks(
 
     // Open Java Downloader
     {
-        let ij_win = Rc::clone(install_java_window);
+        let ij_win = Rc::downgrade(install_java_window);
         let edit_weak = edit_window.as_weak();
         let svc = svc.clone();
         edit_window.on_open_java_downloader_clicked(move || {
+            let Some(ij_win) = ij_win.upgrade() else { return };
             let Some(edit) = edit_weak.upgrade() else {
                 return;
             };
@@ -7237,9 +7288,10 @@ fn wire_edit_instance_callbacks(
     // Install Loader...
     {
         let edit_weak = edit_window.as_weak();
-        let il_win = Rc::clone(install_loader_window);
+        let il_win = Rc::downgrade(install_loader_window);
         let svc = svc.clone();
         edit_window.on_install_loader_clicked(move || {
+            let Some(il_win) = il_win.upgrade() else { return };
             let Some(ew) = edit_weak.upgrade() else {
                 return;
             };
@@ -7543,7 +7595,6 @@ fn wire_edit_instance_callbacks(
     {
         let main_weak = main_window.as_weak();
         let edit_weak = edit_window.as_weak();
-        let console_weak = console_window.as_weak();
         let launch_svc = svc.clone();
         let svc = svc.clone();
         let persist_edit_settings = move |close_on_success: bool| -> bool {
@@ -7720,7 +7771,6 @@ fn wire_edit_instance_callbacks(
 
         let launch_edit_weak = edit_window.as_weak();
         let launch_main_weak = main_window.as_weak();
-        let launch_console_weak = console_weak.clone();
         let launch_persist = persist_edit_settings.clone();
         let launch_svc_normal = launch_svc.clone();
         edit_window.on_launch_clicked(move || {
@@ -7741,7 +7791,6 @@ fn wire_edit_instance_callbacks(
             }
             start_launch_flow(
                 &launch_main_weak,
-                &launch_console_weak,
                 &launch_svc_normal,
                 inst_id,
             );
@@ -7773,7 +7822,6 @@ fn wire_edit_instance_callbacks(
 
         let demo_edit_weak = edit_window.as_weak();
         let demo_main_weak = main_window.as_weak();
-        let demo_console_weak = console_weak;
         let demo_persist = persist_edit_settings;
         edit_window.on_launch_demo_clicked(move || {
             let Some(win) = demo_edit_weak.upgrade() else {
@@ -7793,7 +7841,6 @@ fn wire_edit_instance_callbacks(
             }
             start_launch_flow_with_mode(
                 &demo_main_weak,
-                &demo_console_weak,
                 &launch_svc,
                 inst_id,
                 false,
@@ -7804,7 +7851,6 @@ fn wire_edit_instance_callbacks(
     {
         let ew = edit_window.as_weak();
         let main_weak = main_window.as_weak();
-        let console_weak = console_window.as_weak();
         let svc = svc.clone();
         edit_window.on_launch_with_jprofiler_clicked(move || {
             let Some(win) = ew.upgrade() else { return };
@@ -7816,7 +7862,6 @@ fn wire_edit_instance_callbacks(
             release_edit_instance_transient_resources(&win);
             start_launch_flow_with_mode(
                 &main_weak,
-                &console_weak,
                 &svc,
                 inst_id,
                 false,
@@ -7827,7 +7872,6 @@ fn wire_edit_instance_callbacks(
     {
         let ew = edit_window.as_weak();
         let main_weak = main_window.as_weak();
-        let console_weak = console_window.as_weak();
         let svc = svc.clone();
         edit_window.on_launch_with_visualvm_clicked(move || {
             let Some(win) = ew.upgrade() else { return };
@@ -7839,7 +7883,6 @@ fn wire_edit_instance_callbacks(
             release_edit_instance_transient_resources(&win);
             start_launch_flow_with_mode(
                 &main_weak,
-                &console_weak,
                 &svc,
                 inst_id,
                 false,
@@ -7849,9 +7892,74 @@ fn wire_edit_instance_callbacks(
     }
 }
 
+fn visible_console() -> Option<ConsoleWindow> {
+    CONSOLE.with(|slot| {
+        let slot = slot.borrow();
+        let window = &slot.as_ref()?.0;
+        window.window().is_visible().then(|| window.clone_strong())
+    })
+}
+
+fn wire_console_entry(main: &MainWindow, themes: &ThemeBroadcaster, svc: &Services) {
+    let parent = main.as_weak();
+    let themes = themes.clone();
+    let svc = svc.clone();
+    main.on_open_console_clicked(move |id| {
+        let Some(main) = parent.upgrade() else { return };
+        let window = if let Some(window) = visible_console() {
+            window
+        } else {
+            let window = match ConsoleWindow::new() {
+                Ok(window) => window,
+                Err(err) => {
+                    apply_main_status(&main, err.to_string());
+                    return;
+                }
+            };
+            themes.apply_cached_to_theme(&window.global::<Theme>(), false);
+            themes.inner.borrow_mut().console = Some(window.as_weak());
+            if let Ok(state) = svc.state.lock() {
+                apply_console_appearance(&window, &state.config);
+            }
+            window_sizes::remember(window.window(), "console");
+            wire_console_callbacks(&main, &window, &svc);
+            let weak = window.as_weak();
+            let state = svc.state.clone();
+            window.on_close_requested(move || {
+                if let Some(window) = weak.upgrade() {
+                    CONSOLE.with(|slot| close_dialog(&window, slot, "console_component_destroyed"));
+                    if let Ok(mut state) = state.lock() {
+                        state.console_open = window.window().is_visible();
+                    }
+                }
+                quit_when_console_done(&state);
+            });
+            let weak = window.as_weak();
+            window.window().on_close_requested(move || {
+                if let Some(window) = weak.upgrade() {
+                    window.invoke_close_requested();
+                }
+                slint::CloseRequestResponse::KeepWindowShown
+            });
+            CONSOLE.with(|slot| *slot.borrow_mut() = Some(DialogSession(window.clone_strong())));
+            window
+        };
+        if let Ok(mut state) = svc.state.lock() {
+            state.focused_console_id = Some(id.to_string());
+            state.console_open = true;
+        }
+        refresh_console_window(&window, &svc.state, id.as_str());
+        if main.window().is_visible() {
+            window_positioning::show_centered_over(window.window(), main.window(), 840.0, 540.0);
+        } else {
+            window_positioning::show_centered_on_screen(window.window(), "console", 840.0, 540.0, None);
+        }
+    });
+}
+
 fn wire_console_callbacks(
     main_window: &MainWindow,
-    console_window: &Rc<ConsoleWindow>,
+    console_window: &ConsoleWindow,
     svc: &Services,
 ) {
     {
@@ -7988,13 +8096,11 @@ fn wire_launch_summary_callbacks(summary_window: &Rc<LaunchSummaryWindow>, svc: 
 
 fn start_launch_flow(
     main_weak: &Weak<MainWindow>,
-    console_weak: &Weak<ConsoleWindow>,
     svc: &Services,
     instance_id: String,
 ) {
     start_launch_flow_with_mode(
         main_weak,
-        console_weak,
         svc,
         instance_id,
         false,
@@ -8004,14 +8110,12 @@ fn start_launch_flow(
 
 fn start_launch_flow_with_options(
     main_weak: &Weak<MainWindow>,
-    console_weak: &Weak<ConsoleWindow>,
     svc: &Services,
     instance_id: String,
     skip_java_compat_check: bool,
 ) {
     start_launch_flow_with_mode(
         main_weak,
-        console_weak,
         svc,
         instance_id,
         skip_java_compat_check,
@@ -8021,7 +8125,6 @@ fn start_launch_flow_with_options(
 
 fn start_launch_flow_with_mode(
     main_weak: &Weak<MainWindow>,
-    console_weak: &Weak<ConsoleWindow>,
     svc: &Services,
     instance_id: String,
     skip_java_compat_check: bool,
@@ -8029,7 +8132,6 @@ fn start_launch_flow_with_mode(
 ) {
     start_launch_flow_internal(
         main_weak,
-        console_weak,
         svc,
         instance_id,
         skip_java_compat_check,
@@ -8040,7 +8142,6 @@ fn start_launch_flow_with_mode(
 
 fn start_launch_flow_internal(
     main_weak: &Weak<MainWindow>,
-    console_weak: &Weak<ConsoleWindow>,
     svc: &Services,
     instance_id: String,
     skip_java_compat_check: bool,
@@ -8066,7 +8167,6 @@ fn start_launch_flow_internal(
     }
 
     let main_weak = main_weak.clone();
-    let console_weak = console_weak.clone();
     let account_id = svc.state.lock().ok().and_then(|state| {
         state
             .accounts
@@ -8804,9 +8904,7 @@ fn start_launch_flow_internal(
                         let _ = crab_launcher::core::tools::attach_visualvm(&vvm_path, pid);
                     }
                     // Supervisor confirmou que o Minecraft iniciou com sucesso; encerra a GUI.
-                    let _ = slint::invoke_from_event_loop(|| {
-                        let _ = slint::quit_event_loop();
-                    });
+                    let _ = slint::invoke_from_event_loop(request_shutdown);
                 }
                 Err(err) => {
                     // Se o lançamento falhar, mantém a interface gráfica aberta com o erro.
@@ -8829,13 +8927,14 @@ fn start_launch_flow_internal(
             guard
                 .console_buffers
                 .insert(instance_id.clone(), ConsoleBuffer::new(max_lines));
-            guard.focused_console_id = Some(instance_id.clone());
+            if !guard.console_open {
+                guard.focused_console_id = Some(instance_id.clone());
+            }
         }
 
         let show_console = effective.show_console_on_launch;
         let launch_behavior = effective.on_launch_behavior;
         let main_weak_ev = main_weak.clone();
-        let console_weak_ev = console_weak.clone();
         let state_ev = svc.state.clone();
         let im_ev = svc.instance_manager.clone();
         let rt_ev = svc.rt.clone();
@@ -8858,7 +8957,6 @@ fn start_launch_flow_internal(
                     ProcessEvent::Started { instance_id } => {
                         task_progress_ui::finish_session(launch_op_id, Ok(()));
                         let main = main_weak_ev.clone();
-                        let console = console_weak_ev.clone();
                         let state = state_ev.clone();
                         let pin_warning = pin_warning.clone();
                         let _ = slint::invoke_from_event_loop(move || {
@@ -8867,18 +8965,14 @@ fn start_launch_flow_internal(
                                 refresh_main_ui(main, &state, Some(&instance_id));
                                 apply_main_status(main, pin_warning.as_deref().unwrap_or("Running."));
                             }
-                            if show_console
-                                && let Some(console) = console.upgrade() {
-                                    refresh_console_window(&console, &state, &instance_id);
-                                    if let Some(main) = main.as_ref().filter(|main| main.window().is_visible()) {
-                                        window_positioning::show_centered_over(console.window(), main.window(), 840.0, 540.0);
-                                        if matches!(launch_behavior, LaunchBehavior::Hide | LaunchBehavior::Close) {
-                                            window_positioning::set_owner(console.window(), None);
-                                        }
-                                    } else {
-                                        window_positioning::show_centered_on_screen(console.window(), "console", 840.0, 540.0, None);
-                                    }
+                            if show_console && let Some(main) = &main {
+                                main.invoke_open_console_clicked(instance_id.as_str().into());
+                                if matches!(launch_behavior, LaunchBehavior::Hide | LaunchBehavior::Close)
+                                    && let Some(console) = visible_console()
+                                {
+                                    window_positioning::set_owner(console.window(), None);
                                 }
+                            }
                             if let Some(main) = main {
                                 match launch_behavior {
                                     LaunchBehavior::KeepOpen => {}
@@ -8909,12 +9003,23 @@ fn start_launch_flow_internal(
                                 .entry(instance_id.clone())
                                 .or_insert_with(|| ConsoleBuffer::new(max_lines));
                             buf.push(level, line);
+                            // Keep process history independent of the visual model. A single
+                            // pending refresh consumes all lines received before dispatch.
+                            if !guard.console_open || guard.console_refresh_pending
+                                || guard.focused_console_id.as_deref() != Some(instance_id.as_str())
+                            {
+                                return;
+                            }
+                            guard.console_refresh_pending = true;
                         }
-                        let cw = console_weak_ev.clone();
                         let st = state_ev.clone();
                         let _ = slint::invoke_from_event_loop(move || {
-                            if let Some(win) = cw.upgrade() {
-                                refresh_console_window(&win, &st, &instance_id);
+                            let id = st.lock().ok().and_then(|mut state| {
+                                state.console_refresh_pending = false;
+                                state.focused_console_id.clone()
+                            });
+                            if let (Some(win), Some(id)) = (visible_console(), id) {
+                                refresh_console_window(&win, &st, &id);
                             }
                         });
                     }
@@ -8965,7 +9070,6 @@ fn start_launch_flow_internal(
                         let should_restore =
                             exit_kind.should_reopen(reopen_exit, reopen_crash, reopen_kill);
                         let mw = main_weak_ev.clone();
-                        let cw = console_weak_ev.clone();
                         let st = state_ev.clone();
                         let _ = slint::invoke_from_event_loop(move || {
                             if launch_behavior == LaunchBehavior::Close
@@ -8997,25 +9101,24 @@ fn start_launch_flow_internal(
                                         .map(|g| !g.running_instances.is_empty())
                                         .unwrap_or(false);
                                     if !any_left {
-                                        let _ = slint::quit_event_loop();
+                                        request_shutdown();
                                     }
                                 }
                             }
-                            let console = cw.upgrade();
-                            if let Some(win) = &console {
-                                refresh_console_window(win, &st, &instance_id);
-                                if exit_kind.is_crash() && show_console_crash {
-                                    if let Some(main) = mw.upgrade().filter(|main| main.window().is_visible()) {
-                                        window_positioning::show_centered_over(win.window(), main.window(), 840.0, 540.0);
-                                    } else {
-                                        window_positioning::show_centered_on_screen(win.window(), "console", 840.0, 540.0, None);
-                                    }
-                                } else if exit_kind == ProcessExitKind::Normal && close_console_exit
-                                {
-                                    window_sizes::hide(win.window());
+                            if exit_kind.is_crash() && show_console_crash {
+                                if let Some(main) = mw.upgrade() {
+                                    main.invoke_open_console_clicked(instance_id.as_str().into());
+                                }
+                            } else if let Some(win) = visible_console()
+                                && st.lock().is_ok_and(|state| state.focused_console_id.as_deref() == Some(instance_id.as_str()))
+                            {
+                                if exit_kind == ProcessExitKind::Normal && close_console_exit {
+                                    win.invoke_close_requested();
+                                } else {
+                                    refresh_console_window(&win, &st, &instance_id);
                                 }
                             }
-                            if !console.is_some_and(|win| win.window().is_visible()) {
+                            if visible_console().is_none() {
                                 quit_when_console_done(&st);
                             }
                         });
@@ -9092,7 +9195,7 @@ fn quit_when_console_done(state: &Arc<Mutex<AppState>>) {
         state.close_console_state == CloseConsoleState::GameFinished
             && state.running_instances.is_empty()
     }) {
-        let _ = slint::quit_event_loop();
+        request_shutdown();
     }
 }
 
@@ -10812,6 +10915,7 @@ fn populate_edit_instance_window(
         win.set_has_shader_mod(false);
         win.set_mods(ModelRc::default());
         win.set_selected_mod_file(SharedString::new());
+        win.set_selected_log_file(SharedString::new());
     }
     win.set_instance_id(SharedString::from(&inst.id));
 
@@ -13120,7 +13224,7 @@ fn apply_add_loader_versions(
 
 fn wire_select_icon_callbacks(
     main_window: &MainWindow,
-    add_window: &Rc<AddInstanceWindow>,
+    add: &AddInstanceSlot,
     si_window: &Rc<SelectIconWindow>,
     svc: &Services,
 ) {
@@ -13260,7 +13364,7 @@ fn wire_select_icon_callbacks(
     }
     {
         let main_weak = main_window.as_weak();
-        let add_weak = add_window.as_weak();
+        let add = Rc::downgrade(add);
         let si_weak = si_window.as_weak();
         let svc = svc.clone();
         si_window.on_apply_clicked(move |key| {
@@ -13271,7 +13375,10 @@ fn wire_select_icon_callbacks(
                 .map(|g| (g.select_icon_for_add, g.select_icon_group_id.clone()))
                 .unwrap_or((false, None));
             if for_add {
-                if let Some(aw) = add_weak.upgrade() {
+                if let Some(slot) = add.upgrade()
+                    && let Some(session) = slot.borrow().as_ref()
+                {
+                    let aw = &session.0;
                     let k = key.to_string();
                     let (img, has) = load_instance_icon_image(
                         if k.is_empty() { None } else { Some(k.as_str()) },
@@ -13384,7 +13491,7 @@ fn wire_select_icon_callbacks(
     {
         let main_weak = main_window.as_weak();
         let si_weak = si_window.as_weak();
-        let add_weak = add_window.as_weak();
+        let add = Rc::downgrade(add);
         let svc = svc.clone();
         si_window.on_confirm_delete_icon(move |key| {
             let k = key.to_string();
@@ -13392,7 +13499,9 @@ fn wire_select_icon_callbacks(
             let inst_id = w.get_instance_id().to_string();
             let main_weak = main_weak.clone();
             let si_weak = si_weak.clone();
-            let add_weak = add_weak.clone();
+            let add_weak = add.upgrade().and_then(|slot| {
+                slot.borrow().as_ref().map(|session| session.0.as_weak())
+            });
             let svc = svc.clone();
             let rt = svc.rt.clone();
             rt.spawn(async move {
@@ -13406,7 +13515,7 @@ fn wire_select_icon_callbacks(
                             }
                         }
                         let _ = slint::invoke_from_event_loop(move || {
-                            if let Some(add) = add_weak.upgrade()
+                            if let Some(add) = add_weak.and_then(|weak| weak.upgrade())
                                 && add.get_selected_icon_key().as_str() == k
                             {
                                 add.set_selected_icon_key("".into());
@@ -14658,6 +14767,14 @@ fn wire_edit_resources_callbacks(edit_window: &Rc<EditInstanceWindow>, svc: &Ser
     }
 }
 
+struct CatalogTask(tokio::task::JoinHandle<()>);
+
+impl Drop for CatalogTask {
+    fn drop(&mut self) {
+        self.0.abort();
+    }
+}
+
 #[derive(Default)]
 struct DownloadModsSession {
     results: Vec<ModSearchResult>,
@@ -14666,6 +14783,34 @@ struct DownloadModsSession {
     queue: Vec<(ModSearchResult, ModRemoteVersion)>,
     resolved_plan: Vec<(String, ModRemoteVersion, String, bool)>, // (title, version, homepage, is_dep)
     filters: SearchFilters,
+    search_task: Option<CatalogTask>,
+    details_task: Option<CatalogTask>,
+    icon_task: Option<CatalogTask>,
+    viewport: (usize, usize),
+    icon_rows: std::ops::Range<usize>,
+    icon_request: u64,
+}
+
+fn release_content_catalog(win: &DownloadModsWindow, session: &Mutex<DownloadModsSession>) {
+    CONTENT_SESSION_GEN.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+    CONTENT_SEARCH_GEN.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+    if let Ok(mut session) = session.lock() {
+        *session = DownloadModsSession::default();
+    }
+    win.set_selected_project_id(SharedString::new());
+    win.set_results(ModelRc::default());
+    win.set_detail_title(SharedString::new());
+    win.set_detail_description(SharedString::new());
+    win.set_detail_body(SharedString::new());
+    win.set_detail_blocks(ModelRc::default());
+    win.set_version_options(ModelRc::default());
+    win.set_review_items(ModelRc::default());
+    win.set_queued_count(0);
+    win.set_show_review_modal(false);
+    win.set_is_searching(false);
+    win.set_is_loading_more(false);
+    win.set_can_load_more(false);
+    crab_launcher::core::mods::curseforge::clear_memory_caches();
 }
 
 fn default_filters_for_instance(inst: &InstanceMetadata, kind: ContentKind) -> SearchFilters {
@@ -14745,6 +14890,7 @@ fn content_target_dir(svc: &Services, inst: &InstanceMetadata, kind: ContentKind
 
 static TASK_PAUSED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 static CONTENT_SEARCH_GEN: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+static CONTENT_SESSION_GEN: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
 fn sync_downloader_filter_panel(
     dm_win: &DownloadModsWindow,
@@ -14785,7 +14931,7 @@ fn sync_downloader_filter_panel(
 }
 
 fn open_content_downloader(
-    dm_win: &Rc<DownloadModsWindow>,
+    dm_win: &DownloadModsWindow,
     owner: &slint::Window,
     session: &Arc<Mutex<DownloadModsSession>>,
     svc: &Services,
@@ -14794,13 +14940,6 @@ fn open_content_downloader(
     initial_query: &str,
 ) {
     window_positioning::set_dialog_owner(dm_win.window(), Some(owner));
-    if dm_win.get_instance_id().as_str() == inst.id
-        && dm_win.get_content_kind().as_str() == kind.as_id()
-        && initial_query.is_empty()
-        && window_positioning::present_if_visible(dm_win.window())
-    {
-        return;
-    }
     let default_filters = default_filters_for_instance(inst, kind);
     let summary = format_filter_summary(&default_filters, kind);
     sync_downloader_filter_panel(dm_win, &default_filters, kind);
@@ -14823,6 +14962,7 @@ fn open_content_downloader(
     dm_win.set_show_review_modal(false);
     dm_win.set_status_message(SharedString::new());
     dm_win.set_error_message(SharedString::new());
+    dm_win.set_content_mounted(true);
     window_positioning::show_modal_over(dm_win.window(), owner, 1020.0, 680.0);
     trigger_mod_platform_search(&dm_win.as_weak(), session, svc);
 }
@@ -14834,6 +14974,9 @@ fn trigger_mod_platform_search_page(
     append: bool,
 ) {
     let Some(w) = dm_weak.upgrade() else { return };
+    if append && (w.get_is_loading_more() || w.get_is_searching() || !w.get_can_load_more()) {
+        return;
+    }
     let inst_id = w.get_instance_id().to_string();
     let Some((inst, _)) = find_instance_by_id(svc, &inst_id) else {
         return;
@@ -14851,8 +14994,6 @@ fn trigger_mod_platform_search_page(
         .map(|g| g.filters.clone())
         .unwrap_or_else(|_| default_filters_for_instance(&inst, kind));
     let target_dir = content_target_dir(svc, &inst, kind);
-    let installed_ids =
-        ModIndex::load(&target_dir).installed_project_ids_verified(&target_dir, provider);
     let offset = if append {
         session.lock().map(|g| g.results.len()).unwrap_or(0)
     } else {
@@ -14862,17 +15003,32 @@ fn trigger_mod_platform_search_page(
     if append {
         w.set_is_loading_more(true);
     } else {
+        if let Ok(mut state) = session.lock() {
+            state.search_task.take();
+            state.details_task.take();
+            state.icon_task.take();
+            state.results = Vec::new();
+            state.icon_rows = 0..0;
+            state.viewport = (0, 10);
+        }
+        w.set_results(ModelRc::default());
+        w.set_selected_project_id(SharedString::new());
+        w.set_detail_blocks(ModelRc::default());
+        w.set_version_options(ModelRc::default());
         w.set_is_searching(true);
         w.set_error_message(SharedString::new());
     }
 
     let req_gen = CONTENT_SEARCH_GEN.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1;
     let dm_weak = dm_weak.clone();
-    let session = session.clone();
+    let session_weak = Arc::downgrade(session);
     let client = svc.http_client.clone();
-    let cache_dir = svc.paths.cache_dir.clone();
-    let rt = svc.rt.clone();
-    rt.spawn(async move {
+    let worker = svc.rt.spawn(async move {
+        let Ok(installed_ids) = tokio::task::spawn_blocking(move || {
+            ModIndex::load(&target_dir).installed_project_ids_verified(&target_dir, provider)
+        }).await else {
+            return;
+        };
         let res = search_content_filtered_paged(
             &client,
             provider,
@@ -14885,51 +15041,28 @@ fn trigger_mod_platform_search_page(
         )
         .await;
 
-        // Baixa e decodifica todos os ícones reais concorrentemente em `.png` no cache local
-        let hits_with_icons = match res {
-            Ok((hits, total_hits)) => {
-                let futs = hits.iter().map(|h| {
-                    let c = client.clone();
-                    let cd = cache_dir.clone();
-                    let prov = h.provider;
-                    let pid = h.project_id.clone();
-                    let url = h.icon_url.clone();
-                    async move {
-                        if let Some(u) = url.as_deref() {
-                            fetch_and_cache_mod_icon(&c, &cd, prov, &pid, u).await
-                        } else {
-                            None
-                        }
-                    }
-                });
-                let icon_paths = futures_util::future::join_all(futs).await;
-                Ok((hits, total_hits, icon_paths))
-            }
-            Err(e) => Err(e),
-        };
-
         let _ = slint::invoke_from_event_loop(move || {
             // Descarta resultados de requisições obsoletas
             if CONTENT_SEARCH_GEN.load(std::sync::atomic::Ordering::SeqCst) != req_gen {
                 return;
             }
-            let Some(w) = dm_weak.upgrade() else { return };
+            let (Some(w), Some(session)) = (dm_weak.upgrade(), session_weak.upgrade()) else {
+                return;
+            };
+            if !w.window().is_visible() {
+                return;
+            }
             w.set_is_searching(false);
             w.set_is_loading_more(false);
-            match hits_with_icons {
-                Ok((hits, total_hits, icon_paths)) => {
+            match res {
+                Ok((hits, total_hits)) => {
                     let queued_ids: std::collections::HashSet<String> = session
                         .lock()
                         .map(|g| g.queue.iter().map(|(m, _)| m.project_id.clone()).collect())
                         .unwrap_or_default();
                     let new_items: Vec<RemoteModListItem> = hits
                         .iter()
-                        .zip(icon_paths)
-                        .map(|(h, ipath)| {
-                            let (icon, has_icon) = ipath
-                                .and_then(|p| Image::load_from_path(&p).ok())
-                                .map(|img| (img, true))
-                                .unwrap_or_else(|| (Image::default(), false));
+                        .map(|h| {
                             RemoteModListItem {
                                 project_id: SharedString::from(&h.project_id),
                                 title: SharedString::from(&h.title),
@@ -14939,8 +15072,7 @@ fn trigger_mod_platform_search_page(
                                     h.downloads,
                                 )),
                                 homepage_url: SharedString::from(&h.homepage_url),
-                                icon,
-                                has_icon,
+                                icon: Image::default(),
                                 installed: h.installed,
                                 selected_for_download: queued_ids.contains(&h.project_id),
                             }
@@ -14960,17 +15092,19 @@ fn trigger_mod_platform_search_page(
                         _ => new_items.len(),
                     };
 
-                    if append {
-                        let existing_rc = w.get_results();
-                        let mut combined: Vec<RemoteModListItem> = (0..existing_rc.row_count())
-                            .filter_map(|i| existing_rc.row_data(i))
-                            .collect();
-                        combined.extend(new_items);
-                        w.set_results(ModelRc::from(Rc::new(VecModel::from(combined))));
+                    let existing = w.get_results();
+                    if append
+                        && let Some(rows) = existing.as_any().downcast_ref::<VecModel<RemoteModListItem>>()
+                    {
+                        for row in new_items {
+                            rows.push(row);
+                        }
                     } else {
                         w.set_results(ModelRc::from(Rc::new(VecModel::from(new_items))));
                     }
                     w.set_can_load_more(total_loaded < total_hits);
+                    let (first, count) = session.lock().map(|g| g.viewport).unwrap_or((0, 10));
+                    w.invoke_result_viewport_changed(first as i32, count as i32);
                 }
                 Err(err) => {
                     if !append {
@@ -14982,6 +15116,83 @@ fn trigger_mod_platform_search_page(
             }
         });
     });
+    if let Ok(mut state) = session.lock() {
+        state.search_task = Some(CatalogTask(worker));
+    } else {
+        worker.abort();
+    }
+}
+
+fn request_content_catalog_icons(
+    win: &DownloadModsWindow,
+    session: &Arc<Mutex<DownloadModsSession>>,
+    svc: &Services,
+    first: usize,
+    count: usize,
+) {
+    let model = win.get_results();
+    let Some(rows) = model.as_any().downcast_ref::<VecModel<RemoteModListItem>>() else { return };
+    let Ok(mut state) = session.lock() else { return };
+    state.viewport = (first, count);
+    let wanted = modpack_ui::pack_icon_rows(first, count, rows.row_count());
+    let visible_end = first.saturating_add(count).min(rows.row_count());
+    if state.icon_rows == wanted
+        || (state.icon_rows.start <= first && state.icon_rows.end >= visible_end)
+    {
+        return;
+    }
+    state.icon_task.take();
+    for index in std::mem::replace(&mut state.icon_rows, wanted.clone()) {
+        if !wanted.contains(&index)
+            && let Some(mut row) = rows.row_data(index)
+            && row.icon.size().width > 0
+        {
+            row.icon = Image::default();
+            rows.set_row_data(index, row);
+        }
+    }
+    let jobs = modpack_ui::visible_icon_jobs(wanted, first, count, |index| {
+        let row = rows.row_data(index)?;
+        (row.icon.size().width == 0).then_some(())?;
+        let hit = state.results.get(index)?;
+        let url = hit.icon_url.as_ref().filter(|url| !url.is_empty())?;
+        Some((index, hit.provider, hit.project_id.clone(), url.clone()))
+    });
+    state.icon_request = state.icon_request.wrapping_add(1);
+    let icon_request = state.icon_request;
+    let generation = CONTENT_SEARCH_GEN.load(std::sync::atomic::Ordering::SeqCst);
+    if jobs.is_empty() {
+        return;
+    }
+    let weak = win.as_weak();
+    let session = Arc::downgrade(session);
+    let client = svc.http_client.clone();
+    let cache = svc.paths.cache_dir.clone();
+    state.icon_task = Some(CatalogTask(svc.rt.spawn(async move {
+        modpack_ui::load_visible_icons(jobs, &client, &cache, move |index, pixels| {
+            let weak = weak.clone();
+            let session = session.clone();
+            let _ = slint::invoke_from_event_loop(move || {
+                if CONTENT_SEARCH_GEN.load(std::sync::atomic::Ordering::SeqCst) != generation {
+                    return;
+                }
+                let current = session.upgrade().is_some_and(|session| {
+                    session.lock().ok().is_some_and(|state| state.icon_request == icon_request)
+                });
+                if !current {
+                    return;
+                }
+                let Some(win) = weak.upgrade() else { return };
+                let model = win.get_results();
+                if let Some(rows) = model.as_any().downcast_ref::<VecModel<RemoteModListItem>>()
+                    && let Some(mut row) = rows.row_data(index)
+                {
+                    row.icon = Image::from_rgba8(pixels);
+                    rows.set_row_data(index, row);
+                }
+            });
+        }).await;
+    })));
 }
 
 struct PendingUpdateItem {
@@ -15194,108 +15405,25 @@ fn open_check_updates_window(
 
 fn wire_download_mods_callbacks(
     edit_window: &Rc<EditInstanceWindow>,
-    dm_window: &Rc<DownloadModsWindow>,
+    slot: &ContentCatalogSlot,
     check_updates_window: &Rc<CheckUpdatesWindow>,
     verify_deps_window: &Rc<VerifyDependenciesWindow>,
+    themes: &ThemeBroadcaster,
     svc: &Services,
 ) {
-    let session = Arc::new(Mutex::new(DownloadModsSession::default()));
+    let catalog = Rc::downgrade(slot);
+    edit_window.on_close_content_catalog(move || {
+        let current = catalog.upgrade().and_then(|slot| {
+            slot.borrow().as_ref().map(|session| session.0.as_weak())
+        });
+        if let Some(win) = current.and_then(|weak| weak.upgrade()) {
+            win.invoke_close_clicked();
+        }
+    });
     let pending_updates: Arc<Mutex<(String, ContentKind, Vec<PendingUpdateItem>)>> =
         Arc::new(Mutex::new((String::new(), ContentKind::Mod, Vec::new())));
     let pending_deps: Arc<Mutex<(String, Vec<PendingDependencyItem>)>> =
         Arc::new(Mutex::new((String::new(), Vec::new())));
-
-    // Painel lateral retrátil de filtros integrado ao DownloadModsWindow (aplicação imediata)
-    {
-        let dm_weak = dm_window.as_weak();
-        let session = session.clone();
-        let svc = svc.clone();
-        dm_window.on_toggle_filter_category(move |cid| {
-            let cid_s = cid.to_string();
-            if let Ok(mut g) = session.lock() {
-                if let Some(pos) = g.filters.categories.iter().position(|c| c == &cid_s) {
-                    g.filters.categories.remove(pos);
-                } else {
-                    g.filters.categories.push(cid_s);
-                }
-            }
-            if let Some(dm) = dm_weak.upgrade() {
-                let model = dm.get_filter_categories();
-                for i in 0..model.row_count() {
-                    if let Some(mut item) = model.row_data(i)
-                        && item.id == cid
-                    {
-                        item.checked = !item.checked;
-                        model.set_row_data(i, item);
-                        break;
-                    }
-                }
-            }
-            trigger_mod_platform_search(&dm_weak, &session, &svc);
-        });
-    }
-    {
-        let dm_weak = dm_window.as_weak();
-        let session = session.clone();
-        let svc = svc.clone();
-        dm_window.on_toggle_filter_modloader(move |lid| {
-            let lid_s = lid.to_string();
-            if let Ok(mut g) = session.lock() {
-                if let Some(pos) = g.filters.loaders.iter().position(|l| l == &lid_s) {
-                    g.filters.loaders.remove(pos);
-                } else {
-                    g.filters.loaders.push(lid_s);
-                }
-            }
-            if let Some(dm) = dm_weak.upgrade() {
-                let model = dm.get_filter_modloaders();
-                for i in 0..model.row_count() {
-                    if let Some(mut item) = model.row_data(i)
-                        && item.id == lid
-                    {
-                        item.checked = !item.checked;
-                        model.set_row_data(i, item);
-                        break;
-                    }
-                }
-            }
-            trigger_mod_platform_search(&dm_weak, &session, &svc);
-        });
-    }
-    {
-        let dm_weak = dm_window.as_weak();
-        let session = session.clone();
-        let svc = svc.clone();
-        dm_window.on_filters_changed(move || {
-            let Some(dm) = dm_weak.upgrade() else { return };
-            let ver = dm.get_mc_version_filter().trim().to_string();
-            if let Ok(mut g) = session.lock() {
-                g.filters.game_version = if ver.is_empty() { None } else { Some(ver) };
-                g.filters.client_side = dm.get_filter_client_side();
-                g.filters.server_side = dm.get_filter_server_side();
-                g.filters.hide_installed = dm.get_hide_installed();
-            }
-            trigger_mod_platform_search(&dm_weak, &session, &svc);
-        });
-    }
-    {
-        let dm_weak = dm_window.as_weak();
-        let session = session.clone();
-        let svc = svc.clone();
-        dm_window.on_reset_filters_clicked(move || {
-            let Some(dm) = dm_weak.upgrade() else { return };
-            let inst_id = dm.get_instance_id().to_string();
-            let kind = ContentKind::from_id(dm.get_content_kind().as_str());
-            let defaults = find_instance_by_id(&svc, &inst_id)
-                .map(|(inst, _)| default_filters_for_instance(&inst, kind))
-                .unwrap_or_default();
-            sync_downloader_filter_panel(&dm, &defaults, kind);
-            if let Ok(mut g) = session.lock() {
-                g.filters = defaults;
-            }
-            trigger_mod_platform_search(&dm_weak, &session, &svc);
-        });
-    }
 
     // CheckUpdatesWindow wiring
     {
@@ -15466,10 +15594,11 @@ fn wire_download_mods_callbacks(
     // VerifyDependenciesWindow wiring (Mods)
     {
         let ew = edit_window.as_weak();
-        let vd_win = Rc::clone(verify_deps_window);
+        let vd_win = Rc::downgrade(verify_deps_window);
         let pending_deps = pending_deps.clone();
         let svc = svc.clone();
         edit_window.on_verify_dependencies_clicked(move || {
+            let Some(vd_win) = vd_win.upgrade() else { return };
             let Some(w) = ew.upgrade() else { return };
             let id = w.get_instance_id().to_string();
             let Some((inst, _)) = find_instance_by_id(&svc, &id) else {
@@ -15817,8 +15946,8 @@ fn wire_download_mods_callbacks(
         ContentKind::ShaderPack,
     ] {
         let ew = edit_window.as_weak();
-        let dm_win = Rc::clone(dm_window);
-        let session = session.clone();
+        let slot = Rc::downgrade(slot);
+        let themes = themes.clone();
         let svc = svc.clone();
         let handler = move || {
             let Some(w) = ew.upgrade() else { return };
@@ -15826,7 +15955,9 @@ fn wire_download_mods_callbacks(
             let Some((inst, _)) = find_instance_by_id(&svc, &inst_id) else {
                 return;
             };
-            open_content_downloader(&dm_win, w.window(), &session, &svc, &inst, kind, "");
+            if let Some(slot) = slot.upgrade() {
+                present_content_catalog(&slot, &w, &themes, &svc, &inst, kind, "");
+            }
         };
         match kind {
             ContentKind::Mod => edit_window.on_download_mods_clicked(handler),
@@ -15860,8 +15991,8 @@ fn wire_download_mods_callbacks(
         ContentKind::ShaderPack,
     ] {
         let ew = edit_window.as_weak();
-        let dm_win = Rc::clone(dm_window);
-        let session = session.clone();
+        let slot = Rc::downgrade(slot);
+        let themes = themes.clone();
         let svc = svc.clone();
         let handler = move |fname: SharedString| {
             let Some(w) = ew.upgrade() else { return };
@@ -15881,7 +16012,9 @@ fn wire_download_mods_callbacks(
                         .trim_end_matches(".zip")
                         .to_string()
                 });
-            open_content_downloader(&dm_win, w.window(), &session, &svc, &inst, kind, &search_term);
+            if let Some(slot) = slot.upgrade() {
+                present_content_catalog(&slot, &w, &themes, &svc, &inst, kind, &search_term);
+            }
         };
         match kind {
             ContentKind::Mod => edit_window.on_change_mod_version_clicked(handler),
@@ -16031,6 +16164,153 @@ fn wire_download_mods_callbacks(
         });
     }
 
+}
+
+fn present_content_catalog(
+    slot: &ContentCatalogSlot,
+    edit: &EditInstanceWindow,
+    themes: &ThemeBroadcaster,
+    svc: &Services,
+    inst: &InstanceMetadata,
+    kind: ContentKind,
+    query: &str,
+) {
+    let current = slot.borrow().as_ref().map(|session| session.0.as_weak());
+    if let Some(win) = current.and_then(|weak| weak.upgrade()) {
+        if win.get_instance_id().as_str() == inst.id
+            && win.get_content_kind().as_str() == kind.as_id()
+            && query.is_empty()
+            && window_positioning::present_if_visible(win.window())
+        {
+            return;
+        }
+        win.invoke_close_clicked();
+    }
+    let win = match DownloadModsWindow::new() {
+        Ok(win) => win,
+        Err(err) => {
+            tracing::warn!(%err, "Could not create content catalog");
+            return;
+        }
+    };
+    window_sizes::remember(win.window(), "download-content");
+    themes.apply_cached_to_theme(&win.global::<Theme>(), true);
+    themes.inner.borrow_mut().download_mods = Some(win.as_weak());
+    let session = Arc::new(Mutex::new(DownloadModsSession::default()));
+    wire_content_catalog(edit, &win, slot, &session, svc);
+    *slot.borrow_mut() = Some(DialogSession(win.clone_strong()));
+    open_content_downloader(&win, edit.window(), &session, svc, inst, kind, query);
+}
+
+fn wire_content_catalog(
+    edit_window: &EditInstanceWindow,
+    dm_window: &DownloadModsWindow,
+    slot: &ContentCatalogSlot,
+    session: &Arc<Mutex<DownloadModsSession>>,
+    svc: &Services,
+) {
+    {
+        let weak = dm_window.as_weak();
+        let svc = svc.clone();
+        let session = session.clone();
+        dm_window.on_result_viewport_changed(move |first, count| {
+            if let Some(w) = weak.upgrade() {
+                request_content_catalog_icons(&w, &session, &svc, first.max(0) as usize, count.max(1) as usize);
+            }
+        });
+    }
+    // Painel lateral retrátil de filtros integrado ao DownloadModsWindow (aplicação imediata)
+    {
+        let dm_weak = dm_window.as_weak();
+        let session = session.clone();
+        let svc = svc.clone();
+        dm_window.on_toggle_filter_category(move |cid| {
+            let cid_s = cid.to_string();
+            if let Ok(mut g) = session.lock() {
+                if let Some(pos) = g.filters.categories.iter().position(|c| c == &cid_s) {
+                    g.filters.categories.remove(pos);
+                } else {
+                    g.filters.categories.push(cid_s);
+                }
+            }
+            if let Some(dm) = dm_weak.upgrade() {
+                let model = dm.get_filter_categories();
+                for i in 0..model.row_count() {
+                    if let Some(mut item) = model.row_data(i)
+                        && item.id == cid
+                    {
+                        item.checked = !item.checked;
+                        model.set_row_data(i, item);
+                        break;
+                    }
+                }
+            }
+            trigger_mod_platform_search(&dm_weak, &session, &svc);
+        });
+    }
+    {
+        let dm_weak = dm_window.as_weak();
+        let session = session.clone();
+        let svc = svc.clone();
+        dm_window.on_toggle_filter_modloader(move |lid| {
+            let lid_s = lid.to_string();
+            if let Ok(mut g) = session.lock() {
+                if let Some(pos) = g.filters.loaders.iter().position(|l| l == &lid_s) {
+                    g.filters.loaders.remove(pos);
+                } else {
+                    g.filters.loaders.push(lid_s);
+                }
+            }
+            if let Some(dm) = dm_weak.upgrade() {
+                let model = dm.get_filter_modloaders();
+                for i in 0..model.row_count() {
+                    if let Some(mut item) = model.row_data(i)
+                        && item.id == lid
+                    {
+                        item.checked = !item.checked;
+                        model.set_row_data(i, item);
+                        break;
+                    }
+                }
+            }
+            trigger_mod_platform_search(&dm_weak, &session, &svc);
+        });
+    }
+    {
+        let dm_weak = dm_window.as_weak();
+        let session = session.clone();
+        let svc = svc.clone();
+        dm_window.on_filters_changed(move || {
+            let Some(dm) = dm_weak.upgrade() else { return };
+            let ver = dm.get_mc_version_filter().trim().to_string();
+            if let Ok(mut g) = session.lock() {
+                g.filters.game_version = if ver.is_empty() { None } else { Some(ver) };
+                g.filters.client_side = dm.get_filter_client_side();
+                g.filters.server_side = dm.get_filter_server_side();
+                g.filters.hide_installed = dm.get_hide_installed();
+            }
+            trigger_mod_platform_search(&dm_weak, &session, &svc);
+        });
+    }
+    {
+        let dm_weak = dm_window.as_weak();
+        let session = session.clone();
+        let svc = svc.clone();
+        dm_window.on_reset_filters_clicked(move || {
+            let Some(dm) = dm_weak.upgrade() else { return };
+            let inst_id = dm.get_instance_id().to_string();
+            let kind = ContentKind::from_id(dm.get_content_kind().as_str());
+            let defaults = find_instance_by_id(&svc, &inst_id)
+                .map(|(inst, _)| default_filters_for_instance(&inst, kind))
+                .unwrap_or_default();
+            sync_downloader_filter_panel(&dm, &defaults, kind);
+            if let Ok(mut g) = session.lock() {
+                g.filters = defaults;
+            }
+            trigger_mod_platform_search(&dm_weak, &session, &svc);
+        });
+    }
+
     // DownloadModsWindow callbacks
     {
         let dm_weak = dm_window.as_weak();
@@ -16142,7 +16422,9 @@ fn wire_download_mods_callbacks(
             let dm_weak = dm_weak.clone();
             let session = session.clone();
             let rt = svc.rt.clone();
-            rt.spawn(async move {
+            let generation = CONTENT_SESSION_GEN.load(std::sync::atomic::Ordering::SeqCst);
+            let owner = session.clone();
+            let worker = rt.spawn(async move {
                 let details_opt = fetch_project_details(&client, hit.provider, &hit.project_id)
                     .await
                     .ok();
@@ -16178,6 +16460,13 @@ fn wire_download_mods_callbacks(
                 .await;
                 let _ = slint::invoke_from_event_loop(move || {
                     let Some(w) = dm_weak.upgrade() else { return };
+                    if !w.window().is_visible()
+                        || w.get_selected_project_id().as_str() != hit.project_id
+                        || CONTENT_SESSION_GEN.load(std::sync::atomic::Ordering::SeqCst)
+                            != generation
+                    {
+                        return;
+                    }
                     if let Some(d) = details_opt {
                         w.set_detail_body(SharedString::from(render_markdown_plain(
                             &d.body_markdown,
@@ -16288,6 +16577,11 @@ fn wire_download_mods_callbacks(
                     }
                 });
             });
+            if let Ok(mut state) = owner.lock() {
+                state.details_task = Some(CatalogTask(worker));
+            } else {
+                worker.abort();
+            }
         });
     }
     {
@@ -16385,6 +16679,7 @@ fn wire_download_mods_callbacks(
             let dm_weak = dm_weak.clone();
             let session = session.clone();
             let rt = svc.rt.clone();
+            let generation = CONTENT_SESSION_GEN.load(std::sync::atomic::Ordering::SeqCst);
             rt.spawn(async move {
                 let versions = fetch_content_versions(
                     &client,
@@ -16398,17 +16693,19 @@ fn wire_download_mods_callbacks(
                 .ok();
                 if let Some(best) = versions.and_then(|v| v.into_iter().next()) {
                     let pid_clone = hit.project_id.clone();
-                    let new_len = match session.lock() {
-                        Ok(mut g) => {
-                            if !g.queue.iter().any(|(m, _)| m.project_id == pid_clone) {
-                                g.queue.push((hit, best));
-                            }
-                            g.queue.len()
-                        }
-                        _ => 0,
-                    };
                     let _ = slint::invoke_from_event_loop(move || {
-                        if let Some(w) = dm_weak.upgrade() {
+                        if let Some(w) = dm_weak.upgrade()
+                            && w.window().is_visible()
+                            && CONTENT_SESSION_GEN.load(std::sync::atomic::Ordering::SeqCst)
+                                == generation
+                        {
+                            let new_len = {
+                                let Ok(mut session) = session.lock() else { return };
+                                if !session.queue.iter().any(|(m, _)| m.project_id == pid_clone) {
+                                    session.queue.push((hit, best));
+                                }
+                                session.queue.len()
+                            };
                             w.set_queued_count(new_len as i32);
                             if w.get_selected_project_id().as_str() == pid_clone {
                                 w.set_detail_queued(true);
@@ -16465,6 +16762,7 @@ fn wire_download_mods_callbacks(
             let dm_weak = dm_weak.clone();
             let session = session.clone();
             let rt = svc.rt.clone();
+            let generation = CONTENT_SESSION_GEN.load(std::sync::atomic::Ordering::SeqCst);
             rt.spawn(async move {
                 let selected_versions: Vec<ModRemoteVersion> =
                     queue_snapshot.iter().map(|(_, v)| v.clone()).collect();
@@ -16509,11 +16807,15 @@ fn wire_download_mods_callbacks(
                         )
                     })
                     .collect();
-                if let Ok(mut g) = session.lock() {
-                    g.resolved_plan = plan;
-                }
                 let _ = slint::invoke_from_event_loop(move || {
-                    if let Some(w) = dm_weak.upgrade() {
+                    if let Some(w) = dm_weak.upgrade()
+                        && w.window().is_visible()
+                        && CONTENT_SESSION_GEN.load(std::sync::atomic::Ordering::SeqCst)
+                            == generation
+                    {
+                        if let Ok(mut g) = session.lock() {
+                            g.resolved_plan = plan;
+                        }
                         w.set_review_items(ModelRc::from(Rc::new(VecModel::from(ui_items))));
                         w.set_show_review_modal(true);
                         REVIEW_MODS_WIN.with(|cell| {
@@ -16655,6 +16957,7 @@ fn wire_download_mods_callbacks(
             let session = session.clone();
             let svc = svc.clone();
             let rt = svc.rt.clone();
+            let generation = CONTENT_SESSION_GEN.load(std::sync::atomic::Ordering::SeqCst);
             rt.spawn(async move {
                 let mut ok_count = 0usize;
                 let mut last_err = None;
@@ -16776,10 +17079,6 @@ fn wire_download_mods_callbacks(
                         }
                     }
                 }
-                if let Ok(mut g) = session.lock() {
-                    g.queue.clear();
-                    g.resolved_plan.clear();
-                }
                 let _ = slint::invoke_from_event_loop(move || {
                     TASK_PROGRESS_WIN.with(|cell| {
                         if let Some(tp) = cell.borrow().as_ref().and_then(|tw| tw.upgrade()) {
@@ -16800,19 +17099,31 @@ fn wire_download_mods_callbacks(
                     });
                     if let Some(w) = dm_weak.upgrade() {
                         w.set_is_downloading(false);
-                        w.set_show_review_modal(false);
-                        w.set_queued_count(0);
-                        if let Some(err) = last_err {
-                            w.set_error_message(localization::message(&err));
-                        } else {
-                            w.set_status_message(localization::template(
-                                "Downloaded {0} item(s) successfully.",
-                                &[&ok_count],
-                            ));
-                            window_sizes::hide(w.window());
+                        if w.window().is_visible()
+                            && CONTENT_SESSION_GEN.load(std::sync::atomic::Ordering::SeqCst)
+                                == generation
+                        {
+                            if let Ok(mut g) = session.lock() {
+                                g.queue.clear();
+                                g.resolved_plan.clear();
+                            }
+                            w.set_show_review_modal(false);
+                            w.set_queued_count(0);
+                            if let Some(err) = last_err {
+                                w.set_error_message(localization::message(&err));
+                            } else {
+                                w.set_status_message(localization::template(
+                                    "Downloaded {0} item(s) successfully.",
+                                    &[&ok_count],
+                                ));
+                                w.invoke_close_clicked();
+                            }
                         }
                     }
-                    if let Some(e) = ew.upgrade() {
+                    if let Some(e) = ew.upgrade()
+                        && e.window().is_visible()
+                        && e.get_instance_id().as_str() == inst_id
+                    {
                         populate_edit_instance_window(&e, &svc, &inst_id);
                     }
                 });
@@ -16821,10 +17132,32 @@ fn wire_download_mods_callbacks(
     }
     {
         let dm_weak = dm_window.as_weak();
+        let session = session.clone();
+        let slot = Rc::downgrade(slot);
         dm_window.on_close_clicked(move || {
-            if let Some(w) = dm_weak.upgrade() {
-                window_sizes::hide(w.window());
+            if let (Some(w), Some(slot)) = (dm_weak.upgrade(), slot.upgrade()) {
+                REVIEW_MODS_WIN.with(|cell| {
+                    if let Some(review) = cell.borrow().as_ref().and_then(Weak::upgrade)
+                        && review.window().is_visible()
+                    {
+                        review.invoke_cancelled();
+                    }
+                });
+                if let Ok(mut state) = session.lock() {
+                    state.search_task.take();
+                    state.details_task.take();
+                    state.icon_task.take();
+                }
+                release_content_catalog(&w, &session);
+                close_dialog(&w, &slot, "content_catalog_component_destroyed");
             }
+        });
+        let dm_weak = dm_window.as_weak();
+        dm_window.window().on_close_requested(move || {
+            if let Some(w) = dm_weak.upgrade() {
+                w.invoke_close_clicked();
+            }
+            slint::CloseRequestResponse::KeepWindowShown
         });
     }
 }
@@ -17022,6 +17355,19 @@ fn wire_edit_components_callbacks(
 
     // Screenshots callbacks (grid assíncrono, duplo clique, Copy Image, Copy File, Rename, Delete, Open Folder)
     {
+        let weak = edit_window.as_weak();
+        edit_window.on_release_inactive_tab_models(move |page| {
+            let Some(w) = weak.upgrade() else { return };
+            if page != 6 {
+                w.set_screenshots(ModelRc::default());
+            }
+            if page != 7 {
+                w.set_session_logs(ModelRc::default());
+                w.set_session_log_lines(ModelRc::default());
+            }
+        });
+    }
+    {
         let ew = edit_window.as_weak();
         let svc = svc.clone();
         edit_window.on_refresh_screenshots_clicked(move || {
@@ -17034,23 +17380,32 @@ fn wire_edit_components_callbacks(
             let ew = ew.clone();
             let rt = svc.rt.clone();
             rt.spawn(async move {
-                let list = tokio::task::spawn_blocking(move || list_screenshots(&mc_dir))
-                    .await
-                    .unwrap_or_default();
+                let list = tokio::task::spawn_blocking(move || {
+                    list_screenshots(&mc_dir)
+                        .into_iter()
+                        .map(|info| {
+                            let thumbnail = image::open(&info.path)
+                                .ok()
+                                .map(|image| rgba_pixels(image.thumbnail(768, 432).into_rgba8()));
+                            (info, thumbnail)
+                        })
+                        .collect::<Vec<_>>()
+                })
+                .await
+                .unwrap_or_default();
                 let _ = slint::invoke_from_event_loop(move || {
-                    if let Some(w) = ew.upgrade() {
+                    if let Some(w) = ew.upgrade()
+                        && w.window().is_visible()
+                        && w.get_instance_id().as_str() == id
+                        && w.get_active_page() == 6
+                    {
                         let items: Vec<ScreenshotItem> = list
                             .into_iter()
-                            .map(|s| {
-                                let (thumb, has) = Image::load_from_path(&s.path)
-                                    .map(|i| (i, true))
-                                    .unwrap_or_else(|_| (Image::default(), false));
-                                ScreenshotItem {
-                                    file_name: SharedString::from(s.file_name),
-                                    display_name: SharedString::from(s.display_name),
-                                    thumbnail: thumb,
-                                    has_thumbnail: has,
-                                }
+                            .map(|(s, thumbnail)| ScreenshotItem {
+                                file_name: SharedString::from(s.file_name),
+                                display_name: SharedString::from(s.display_name),
+                                has_thumbnail: thumbnail.is_some(),
+                                thumbnail: thumbnail.map(Image::from_rgba8).unwrap_or_default(),
                             })
                             .collect();
                         w.set_screenshots(ModelRc::from(Rc::new(VecModel::from(items))));
@@ -17357,8 +17712,11 @@ fn wire_edit_components_callbacks(
             };
             let mc_dir = svc.paths.instance_game_dir(&inst.dir_name);
             let sessions = list_session_logs(&mc_dir);
-            let first_name = sessions
-                .first()
+            let selected = w.get_selected_log_file();
+            let selected_name = sessions
+                .iter()
+                .find(|session| session.file_name == selected.as_str())
+                .or_else(|| sessions.first())
                 .map(|s| s.file_name.clone())
                 .unwrap_or_default();
             let items: Vec<SessionLogItem> = sessions
@@ -17370,9 +17728,9 @@ fn wire_edit_components_callbacks(
                 })
                 .collect();
             w.set_session_logs(ModelRc::from(Rc::new(VecModel::from(items))));
-            if !first_name.is_empty() {
-                w.set_selected_log_file(SharedString::from(&first_name));
-                w.invoke_select_log_file(SharedString::from(&first_name));
+            if !selected_name.is_empty() {
+                w.set_selected_log_file(SharedString::from(&selected_name));
+                w.invoke_select_log_file(SharedString::from(&selected_name));
             } else {
                 w.set_selected_log_file(SharedString::new());
                 w.set_session_log_lines(ModelRc::from(Rc::new(VecModel::from(Vec::new()))));
@@ -17554,6 +17912,9 @@ fn sync_settings_icon_packs_ui_async(win: &SettingsWindow, svc: &Services) {
         let packs = discover_icon_packs(&dir);
         let _ = slint::invoke_from_event_loop(move || {
             let Some(win) = weak.upgrade() else { return };
+            if !win.get_content_mounted() {
+                return;
+            }
             let active_label = packs
                 .iter()
                 .find(|p| p.id == active_id)
@@ -17896,10 +18257,11 @@ fn wire_rename_change_version_and_settings_accounts(
 
     // 0B. RemoveAccountWindow (confirmação unificada para AccountsWindow e Settings -> Accounts)
     {
-        let raw_open = Rc::clone(remove_account_window);
+        let raw_open = Rc::downgrade(remove_account_window);
         let sw_open = settings_window.as_weak();
         let svc_open = svc.clone();
         let open_remove_dialog = move |account_id: SharedString| {
+            let Some(raw_open) = raw_open.upgrade() else { return };
             let aid = account_id.to_string();
             let info = svc_open.state.lock().ok().and_then(|g| {
                 g.accounts.iter().find(|a| a.id == aid).map(|a| {
@@ -17936,17 +18298,19 @@ fn wire_rename_change_version_and_settings_accounts(
         });
     }
     {
-        let raw = Rc::clone(remove_account_window);
+        let raw = Rc::downgrade(remove_account_window);
         remove_account_window.on_cancel_clicked(move || {
+            let Some(raw) = raw.upgrade() else { return };
             window_sizes::hide(raw.window());
         });
     }
     {
-        let raw = Rc::clone(remove_account_window);
+        let raw = Rc::downgrade(remove_account_window);
         let main_weak = main_window.as_weak();
         let sw_weak = settings_window.as_weak();
         let svc = svc.clone();
         remove_account_window.on_confirm_remove(move |account_id| {
+            let Some(raw) = raw.upgrade() else { return };
             window_sizes::hide(raw.window());
             let aid = account_id.to_string();
             let main_weak = main_weak.clone();
@@ -18413,10 +18777,11 @@ fn wire_rename_change_version_and_settings_accounts(
     let cv_loader_cache: Arc<Mutex<Vec<ChangeVersionRow>>> = Arc::new(Mutex::new(Vec::new()));
     {
         let ew = edit_window.as_weak();
-        let cv = Rc::clone(cv_window);
+        let cv = Rc::downgrade(cv_window);
         let cache = cv_loader_cache.clone();
         let svc = svc.clone();
         edit_window.on_change_component_version_clicked(move |uid| {
+            let Some(cv) = cv.upgrade() else { return };
             let Some(w) = ew.upgrade() else { return };
             let id = w.get_instance_id().to_string();
             let Some((inst, _)) = find_instance_by_id(&svc, &id) else {
@@ -18615,6 +18980,307 @@ fn wire_rename_change_version_and_settings_accounts(
     }
 }
 
+fn wire_copy_instance(main_window: &MainWindow, themes: &ThemeBroadcaster, svc: &Services) {
+    // Copy Instance
+    {
+        let main_weak = main_window.as_weak();
+        let themes = themes.clone();
+        let svc = svc.clone();
+        main_window.on_copy_instance_confirmed(
+            move |src_id, new_name, saves, config, rpacks, screens| {
+                let src = src_id.to_string();
+                let name = new_name.to_string();
+                let main_weak = main_weak.clone();
+                let copy_weak = themes.inner.borrow().copy_instance.clone().unwrap_or_default();
+                let svc = svc.clone();
+                let group_id = svc.state.lock().ok().and_then(|g| {
+                    g.instances
+                        .iter()
+                        .find(|i| i.id == src)
+                        .and_then(|i| i.group_id.clone())
+                });
+                svc.rt.spawn(async move {
+                    match svc
+                        .instance_manager
+                        .copy_instance(&src, &name, group_id, saves, config, rpacks, screens)
+                        .await
+                    {
+                        Ok(created) => {
+                            let created_id = created.id.clone();
+                            let created_name = created.name.clone();
+                            if let Ok(mut guard) = svc.state.lock() {
+                                guard.instances.insert(0, created);
+                                guard.config.last_selected_instance = Some(created_id.clone());
+                            }
+                            let state = svc.state.clone();
+                            let _ = slint::invoke_from_event_loop(move || {
+                                if let Some(dialog) = copy_weak.upgrade() {
+                                    dialog.set_busy(false);
+                                    dialog.invoke_cancel_clicked();
+                                }
+                                if let Some(win) = main_weak.upgrade() {
+                                    refresh_main_ui(&win, &state, Some(&created_id));
+                                    apply_main_status(
+                                        &win,
+                                        format!("Copied instance to '{created_name}'."),
+                                    );
+                                }
+                            });
+                        }
+                        Err(err) => {
+                            let msg = err.to_string();
+                            let _ = slint::invoke_from_event_loop(move || {
+                                if let Some(dialog) = copy_weak.upgrade() {
+                                    dialog.set_busy(false);
+                                    dialog.set_error_message(localization::message(&msg));
+                                }
+                            });
+                        }
+                    }
+                });
+            },
+        );
+    }
+
+    let themes = themes.clone();
+    let parent = main_window.as_weak();
+    let services = svc.clone();
+    let create = dialog_factory("copy-instance", CopyInstanceWindow::new, move |win, slot| {
+        themes.apply_cached_to_theme(&win.global::<Theme>(), false);
+        themes.inner.borrow_mut().copy_instance = Some(win.as_weak());
+        let weak = win.as_weak();
+        win.window().on_close_requested(move || {
+            if let Some(win) = weak.upgrade() {
+                win.invoke_cancel_clicked();
+            }
+            slint::CloseRequestResponse::KeepWindowShown
+        });
+        if let Some(main) = parent.upgrade() {
+            wire_copy_actions(win, slot, &main, &services);
+        }
+    });
+    {
+        let main_weak = main_window.as_weak();
+        let svc_copy_open = svc.clone();
+        main_window.on_request_copy_instance_dialog(move |id, name| {
+            let Some(cw) = create() else { return };
+            if cw.get_busy() {
+                return;
+            }
+            let icons_dir = svc_copy_open.paths.icons_dir();
+            let (src_icon_key, src_group_id, groups_list) = match svc_copy_open.state.lock() {
+                Ok(g) => {
+                    let inst = g.instances.iter().find(|i| i.id == id.as_str());
+                    (
+                        inst.and_then(|i| i.icon_key.clone()),
+                        inst.and_then(|i| i.group_id.clone()),
+                        g.groups.clone(),
+                    )
+                }
+                Err(_) => (None, None, Vec::new()),
+            };
+            let (src_icon, has_src_icon) =
+                load_instance_icon_image(src_icon_key.as_deref(), Some(&icons_dir));
+            let mut group_opts = vec![DropdownOption {
+                id: SharedString::new(),
+                label: localization::message("Ungrouped"),
+                detail: SharedString::new(),
+                icon: Image::default(),
+                has_icon: false,
+                enabled: true,
+            }];
+            for gr in &groups_list {
+                let (g_icon, g_has_icon) =
+                    load_instance_icon_image(gr.icon_key.as_deref(), Some(&icons_dir));
+                group_opts.push(DropdownOption {
+                    id: SharedString::from(&gr.id),
+                    label: SharedString::from(&gr.name),
+                    detail: SharedString::new(),
+                    icon: g_icon,
+                    has_icon: g_has_icon,
+                    enabled: true,
+                });
+            }
+            let target_gid = src_group_id.as_deref().unwrap_or("");
+            let selected_grp = group_opts
+                .iter()
+                .find(|o| o.id.as_str() == target_gid)
+                .unwrap_or(&group_opts[0]);
+
+            cw.set_source_instance_id(id);
+            cw.set_source_icon(src_icon);
+            cw.set_has_source_icon(has_src_icon);
+            cw.set_new_name(localization::template("{0} Copy", &[&name]));
+            cw.set_selected_group_id(selected_grp.id.clone());
+            cw.set_selected_group_label(selected_grp.label.clone());
+            cw.set_selected_group_icon(selected_grp.icon.clone());
+            cw.set_has_selected_group_icon(selected_grp.has_icon);
+            cw.set_group_options(ModelRc::from(Rc::new(VecModel::from(group_opts))));
+            cw.set_keep_playtime(false);
+            cw.set_copy_saves(true);
+            cw.set_copy_game_options(true);
+            cw.set_copy_texture_packs(true);
+            cw.set_copy_screenshots(false);
+            cw.set_copy_shader_packs(true);
+            cw.set_copy_servers(true);
+            cw.set_copy_mods(true);
+            cw.set_error_message(SharedString::new());
+            if let Some(p) = main_weak.upgrade() {
+                window_positioning::show_modal_over(cw.window(), p.window(), 460.0, 360.0);
+            }
+            cw.invoke_focus_name();
+        });
+    }
+}
+
+fn wire_copy_actions(
+    copy_win: &CopyInstanceWindow,
+    slot: WeakDialogSlot<CopyInstanceWindow>,
+    main_window: &MainWindow,
+    svc: &Services,
+) {
+    {
+        let cw = copy_win.as_weak();
+        let svc_grp = svc.clone();
+        copy_win.on_group_selected(move |gid| {
+            if let Some(cw) = cw.upgrade() {
+                cw.set_selected_group_id(gid.clone());
+                let icons_dir = svc_grp.paths.icons_dir();
+                let (label, icon, has_icon) = if gid.is_empty() {
+                    (localization::message("Ungrouped"), Image::default(), false)
+                } else {
+                    svc_grp
+                        .state
+                        .lock()
+                        .ok()
+                        .and_then(|g| {
+                            g.groups.iter().find(|gr| gr.id == gid.as_str()).map(|gr| {
+                                let (ic, has_ic) = load_instance_icon_image(
+                                    gr.icon_key.as_deref(),
+                                    Some(&icons_dir),
+                                );
+                                (SharedString::from(&gr.name), ic, has_ic)
+                            })
+                        })
+                        .unwrap_or_else(|| {
+                            (localization::message("Ungrouped"), Image::default(), false)
+                        })
+                };
+                cw.set_selected_group_label(label);
+                cw.set_selected_group_icon(icon);
+                cw.set_has_selected_group_icon(has_icon);
+            }
+        });
+    }
+    {
+        let cw = copy_win.as_weak();
+        copy_win.on_cancel_clicked(move || {
+            if let (Some(cw), Some(slot)) = (cw.upgrade(), slot.upgrade())
+                && !cw.get_busy()
+            {
+                close_dialog(&cw, &slot, "copy_component_destroyed");
+            }
+        });
+    }
+    {
+        let cw = copy_win.as_weak();
+        let main_weak = main_window.as_weak();
+        let svc_copy = svc.clone();
+        copy_win.on_confirm_copy(move || {
+            let Some(cw_win) = cw.upgrade() else {
+                return;
+            };
+            if cw_win.get_busy() {
+                return;
+            }
+            let src_id = cw_win.get_source_instance_id().to_string();
+            let new_name = cw_win.get_new_name().trim().to_string();
+            if new_name.is_empty() {
+                cw_win.set_error_message(localization::message("Instance name cannot be empty."));
+                return;
+            }
+            let gid_raw = cw_win.get_selected_group_id().trim().to_string();
+            let group_id = (!gid_raw.is_empty()).then_some(gid_raw);
+            let opts = crab_launcher::services::instance_manager::CopyInstanceOptions {
+                keep_playtime: cw_win.get_keep_playtime(),
+                copy_saves: cw_win.get_copy_saves(),
+                copy_game_options: cw_win.get_copy_game_options(),
+                copy_texture_packs: cw_win.get_copy_texture_packs(),
+                copy_screenshots: cw_win.get_copy_screenshots(),
+                copy_shader_packs: cw_win.get_copy_shader_packs(),
+                copy_servers: cw_win.get_copy_servers(),
+                copy_mods: cw_win.get_copy_mods(),
+            };
+            cw_win.set_busy(true);
+            cw_win.set_error_message(SharedString::new());
+
+            let cw_weak = cw.clone();
+            let mw_weak = main_weak.clone();
+            let svc_c = svc_copy.clone();
+            svc_copy.rt.spawn(async move {
+                let res = svc_c
+                    .instance_manager
+                    .copy_instance_with_options(&src_id, &new_name, group_id, &opts)
+                    .await;
+                let _ = slint::invoke_from_event_loop(move || {
+                    if let Some(cw_u) = cw_weak.upgrade() {
+                        cw_u.set_busy(false);
+                        match res {
+                            Ok(created) => {
+                                let new_id = created.id.clone();
+                                if let Ok(mut g) = svc_c.state.lock() {
+                                    g.instances.push(created);
+                                }
+                                cw_u.invoke_cancel_clicked();
+                                if let Some(main) = mw_weak.upgrade() {
+                                    refresh_main_ui(&main, &svc_c.state, Some(&new_id));
+                                    apply_main_status(
+                                        &main,
+                                        format!("Copied instance '{new_name}'."),
+                                    );
+                                }
+                            }
+                            Err(err) => {
+                                cw_u.set_error_message(SharedString::from(err.to_string()));
+                            }
+                        }
+                    }
+                });
+            });
+        });
+    }
+}
+
+fn dialog_factory<T: ComponentHandle + 'static>(
+    size_key: &'static str,
+    create: impl Fn() -> std::result::Result<T, slint::PlatformError> + 'static,
+    wire: impl Fn(&T, WeakDialogSlot<T>) + 'static,
+) -> Rc<dyn Fn() -> Option<T>> {
+    let slot = DialogSlot::<T>::default();
+    Rc::new(move || {
+        let current = slot.borrow().as_ref().map(|session| session.0.as_weak());
+        if let Some(window) = current.and_then(|weak| weak.upgrade())
+            && window.window().is_visible()
+        {
+            return Some(window);
+        }
+        let window = match create() {
+            Ok(window) => window,
+            Err(err) => {
+                tracing::warn!(%err, size_key, "Could not create dialog");
+                return None;
+            }
+        };
+        window_sizes::remember(window.window(), size_key);
+        wire(&window, Rc::downgrade(&slot));
+        // The caller may reject the action before showing the dialog. Drop an
+        // unused session on the next dispatch, just as on explicit close.
+        *slot.borrow_mut() = Some(DialogSession(window.clone_strong()));
+        discard_dialog_if_hidden(&window, &slot, "unused_dialog_component_destroyed");
+        Some(window)
+    })
+}
+
 #[allow(clippy::too_many_arguments)]
 fn wire_native_dialog_windows(
     main_window: &MainWindow,
@@ -18622,14 +19288,11 @@ fn wire_native_dialog_windows(
     edit_window: &Rc<EditInstanceWindow>,
     change_group_window: &Rc<ChangeGroupWindow>,
     select_icon_window: &Rc<SelectIconWindow>,
-    download_mods_window: &Rc<DownloadModsWindow>,
-    confirm_win: &Rc<ConfirmDialogWindow>,
-    input_win: &Rc<TextInputDialogWindow>,
-    server_win: &Rc<ServerDialogWindow>,
+    content_catalog: &ContentCatalogSlot,
     offline_win: &Rc<AddOfflineAccountWindow>,
-    copy_win: &Rc<CopyInstanceWindow>,
     review_win: &Rc<ReviewModsWindow>,
     svc: &Services,
+    themes: &ThemeBroadcaster,
 ) {
     type ConfirmAction = Rc<std::cell::RefCell<Option<Box<dyn FnOnce()>>>>;
     type InputAction = Rc<std::cell::RefCell<Option<Box<dyn FnOnce(String)>>>>;
@@ -18639,35 +19302,160 @@ fn wire_native_dialog_windows(
     let input_action: InputAction = Rc::new(std::cell::RefCell::new(None));
     let server_action: ServerAction = Rc::new(std::cell::RefCell::new(None));
 
-    // ConfirmDialogWindow handlers
-    {
-        let cw = Rc::clone(confirm_win);
-        let act = Rc::clone(&confirm_action);
-        confirm_win.on_confirmed(move || {
-            cw.set_confirm_icon(SharedString::new());
-            window_sizes::hide(cw.window());
-            if let Some(f) = act.borrow_mut().take() {
-                f();
-            }
-        });
-    }
-    {
-        let cw = Rc::clone(confirm_win);
-        let act = Rc::clone(&confirm_action);
-        confirm_win.on_cancelled(move || {
-            *act.borrow_mut() = None;
-            cw.set_confirm_icon(SharedString::new());
-            window_sizes::hide(cw.window());
-        });
-    }
+    let confirm_win = {
+        let action = Rc::clone(&confirm_action);
+        let themes = themes.clone();
+        dialog_factory(
+            "confirm-dialog",
+            ConfirmDialogWindow::new,
+            move |confirm_win, slot| {
+                themes.apply_cached_to_theme(&confirm_win.global::<Theme>(), true);
+                themes.inner.borrow_mut().confirm_dialog = Some(confirm_win.as_weak());
+                {
+                    let cw = confirm_win.as_weak();
+                    let slot = slot.clone();
+                    let act = Rc::clone(&action);
+                    confirm_win.on_confirmed(move || {
+                        let Some(cw) = cw.upgrade() else { return };
+                        cw.set_confirm_icon(SharedString::new());
+                        if let Some(slot) = slot.upgrade() {
+                            close_dialog(&cw, &slot, "confirm_dialog_component_destroyed");
+                        }
+                        let action = act.borrow_mut().take();
+                        if let Some(f) = action {
+                            f();
+                        }
+                    });
+                }
+                {
+                    let cw = confirm_win.as_weak();
+                    let slot = slot.clone();
+                    let act = Rc::clone(&action);
+                    confirm_win.on_cancelled(move || {
+                        let Some(cw) = cw.upgrade() else { return };
+                        *act.borrow_mut() = None;
+                        cw.set_confirm_icon(SharedString::new());
+                        if let Some(slot) = slot.upgrade() {
+                            close_dialog(&cw, &slot, "confirm_dialog_component_destroyed");
+                        }
+                    });
+                }
+
+                let weak = confirm_win.as_weak();
+                confirm_win.window().on_close_requested(move || {
+                    if let Some(window) = weak.upgrade() {
+                        window.invoke_cancelled();
+                    }
+                    slint::CloseRequestResponse::KeepWindowShown
+                });
+            },
+        )
+    };
+
+    let input_win = {
+        let action = Rc::clone(&input_action);
+        let themes = themes.clone();
+        dialog_factory(
+            "text-input-dialog",
+            TextInputDialogWindow::new,
+            move |input_win, slot| {
+                themes.apply_cached_to_theme(&input_win.global::<Theme>(), true);
+                themes.inner.borrow_mut().text_input_dialog = Some(input_win.as_weak());
+                {
+                    let iw = input_win.as_weak();
+                    let slot = slot.clone();
+                    let act = Rc::clone(&action);
+                    input_win.on_confirmed(move |val| {
+                        let Some(iw) = iw.upgrade() else { return };
+                        if let Some(slot) = slot.upgrade() {
+                            close_dialog(&iw, &slot, "text_input_dialog_component_destroyed");
+                        }
+                        let action = act.borrow_mut().take();
+                        if let Some(f) = action {
+                            f(val.to_string());
+                        }
+                    });
+                }
+                {
+                    let iw = input_win.as_weak();
+                    let slot = slot.clone();
+                    let act = Rc::clone(&action);
+                    input_win.on_cancelled(move || {
+                        let Some(iw) = iw.upgrade() else { return };
+                        *act.borrow_mut() = None;
+                        if let Some(slot) = slot.upgrade() {
+                            close_dialog(&iw, &slot, "text_input_dialog_component_destroyed");
+                        }
+                    });
+                }
+
+                let weak = input_win.as_weak();
+                input_win.window().on_close_requested(move || {
+                    if let Some(window) = weak.upgrade() {
+                        window.invoke_cancelled();
+                    }
+                    slint::CloseRequestResponse::KeepWindowShown
+                });
+            },
+        )
+    };
+
+    let server_win = {
+        let action = Rc::clone(&server_action);
+        let themes = themes.clone();
+        dialog_factory(
+            "server-dialog",
+            ServerDialogWindow::new,
+            move |server_win, slot| {
+                themes.apply_cached_to_theme(&server_win.global::<Theme>(), true);
+                themes.inner.borrow_mut().server_dialog = Some(server_win.as_weak());
+                {
+                    let sw = server_win.as_weak();
+                    let slot = slot.clone();
+                    let act = Rc::clone(&action);
+                    server_win.on_confirmed(move |name, addr| {
+                        let Some(sw) = sw.upgrade() else { return };
+                        if let Some(slot) = slot.upgrade() {
+                            close_dialog(&sw, &slot, "server_dialog_component_destroyed");
+                        }
+                        let action = act.borrow_mut().take();
+                        if let Some(f) = action {
+                            f(name.to_string(), addr.to_string());
+                        }
+                    });
+                }
+                {
+                    let sw = server_win.as_weak();
+                    let slot = slot.clone();
+                    let act = Rc::clone(&action);
+                    server_win.on_cancelled(move || {
+                        let Some(sw) = sw.upgrade() else { return };
+                        *act.borrow_mut() = None;
+                        if let Some(slot) = slot.upgrade() {
+                            close_dialog(&sw, &slot, "server_dialog_component_destroyed");
+                        }
+                    });
+                }
+
+                let weak = server_win.as_weak();
+                server_win.window().on_close_requested(move || {
+                    if let Some(window) = weak.upgrade() {
+                        window.invoke_cancelled();
+                    }
+                    slint::CloseRequestResponse::KeepWindowShown
+                });
+            },
+        )
+    };
 
     // Repair Instance -> ConfirmDialogWindow
     {
-        let cw = Rc::clone(confirm_win);
+        let cw = Rc::clone(&confirm_win);
         let act = Rc::clone(&confirm_action);
         let main_weak = main_window.as_weak();
         let svc = svc.clone();
         main_window.on_repair_instance_clicked(move |id| {
+            let Some(cw) = cw() else { return };
             let id_str = id.to_string();
             let instance_name = svc
                 .state
@@ -18707,12 +19495,13 @@ fn wire_native_dialog_windows(
 
     // Worlds -> Open with MCEdit (warning about modern Minecraft versions + backup recommendation)
     {
-        let cw = Rc::clone(confirm_win);
+        let cw = Rc::clone(&confirm_win);
         let act = Rc::clone(&confirm_action);
         let ew = edit_window.as_weak();
         let main_weak = main_window.as_weak();
         let svc = svc.clone();
         edit_window.on_open_world_in_mcedit_clicked(move |folder_name| {
+            let Some(cw) = cw() else { return };
             let Some(w) = ew.upgrade() else { return };
             let id = w.get_instance_id().to_string();
             let Some((inst, is_running)) = find_instance_by_id(&svc, &id) else {
@@ -18787,50 +19576,11 @@ fn wire_native_dialog_windows(
         });
     }
 
-    // TextInputDialogWindow handlers
-    {
-        let iw = Rc::clone(input_win);
-        let act = Rc::clone(&input_action);
-        input_win.on_confirmed(move |val| {
-            window_sizes::hide(iw.window());
-            if let Some(f) = act.borrow_mut().take() {
-                f(val.to_string());
-            }
-        });
-    }
-    {
-        let iw = Rc::clone(input_win);
-        let act = Rc::clone(&input_action);
-        input_win.on_cancelled(move || {
-            *act.borrow_mut() = None;
-            window_sizes::hide(iw.window());
-        });
-    }
-
-    // ServerDialogWindow handlers
-    {
-        let sw = Rc::clone(server_win);
-        let act = Rc::clone(&server_action);
-        server_win.on_confirmed(move |name, addr| {
-            window_sizes::hide(sw.window());
-            if let Some(f) = act.borrow_mut().take() {
-                f(name.to_string(), addr.to_string());
-            }
-        });
-    }
-    {
-        let sw = Rc::clone(server_win);
-        let act = Rc::clone(&server_action);
-        server_win.on_cancelled(move || {
-            *act.borrow_mut() = None;
-            window_sizes::hide(sw.window());
-        });
-    }
-
     // AddOfflineAccountWindow (criação e renomeação de contas offline)
     {
-        let ow = Rc::clone(offline_win);
+        let ow = offline_win.as_weak();
         offline_win.on_input_changed(move |raw, allow_invalid| {
+            let Some(ow) = ow.upgrade() else { return };
             let input = raw.to_string();
             let effective = if allow_invalid {
                 input
@@ -18865,11 +19615,12 @@ fn wire_native_dialog_windows(
         });
     }
     {
-        let ow = Rc::clone(offline_win);
+        let ow = offline_win.as_weak();
         let main_weak = main_window.as_weak();
         let sw_weak = settings_window.as_weak();
         let svc = svc.clone();
         offline_win.on_create_clicked(move |username, allow_invalid| {
+            let Some(ow) = ow.upgrade() else { return };
             let uname = username.to_string();
             let is_rename = ow.get_is_rename_mode();
             let rename_id = ow.get_account_id().to_string();
@@ -18935,15 +19686,17 @@ fn wire_native_dialog_windows(
         });
     }
     {
-        let ow = Rc::clone(offline_win);
+        let ow = offline_win.as_weak();
         offline_win.on_cancel_clicked(move || {
+            let Some(ow) = ow.upgrade() else { return };
             window_sizes::hide(ow.window());
         });
     }
     {
-        let ow = Rc::clone(offline_win);
+        let ow = Rc::downgrade(offline_win);
         let main_weak = main_window.as_weak();
         main_window.on_request_add_offline_account_dialog(move || {
+            let Some(ow) = ow.upgrade() else { return };
             ow.set_is_rename_mode(false);
             ow.set_account_id(SharedString::new());
             ow.set_username(SharedString::new());
@@ -18962,9 +19715,10 @@ fn wire_native_dialog_windows(
         });
     }
     {
-        let ow = Rc::clone(offline_win);
+        let ow = Rc::downgrade(offline_win);
         let sw_weak = settings_window.as_weak();
         settings_window.on_request_add_offline_account_dialog(move || {
+            let Some(ow) = ow.upgrade() else { return };
             ow.set_is_rename_mode(false);
             ow.set_account_id(SharedString::new());
             ow.set_username(SharedString::new());
@@ -18983,10 +19737,11 @@ fn wire_native_dialog_windows(
         });
     }
     {
-        let ow = Rc::clone(offline_win);
+        let ow = Rc::downgrade(offline_win);
         let sw_weak = settings_window.as_weak();
         let svc = svc.clone();
         settings_window.on_request_rename_offline_account_dialog(move |account_id| {
+            let Some(ow) = ow.upgrade() else { return };
             let id = account_id.to_string();
             let current_name = svc.state.lock().ok().and_then(|g| {
                 g.accounts
@@ -19015,204 +19770,13 @@ fn wire_native_dialog_windows(
         });
     }
 
-    // CopyInstanceWindow
-    {
-        let cw = copy_win.as_weak();
-        copy_win.window().on_close_requested(move || {
-            if cw.upgrade().is_some_and(|window| window.get_busy()) {
-                slint::CloseRequestResponse::KeepWindowShown
-            } else {
-                slint::CloseRequestResponse::HideWindow
-            }
-        });
-    }
-    {
-        let cw = Rc::clone(copy_win);
-        let main_weak = main_window.as_weak();
-        let svc_copy_open = svc.clone();
-        main_window.on_request_copy_instance_dialog(move |id, name| {
-            if cw.get_busy() {
-                return;
-            }
-            let icons_dir = svc_copy_open.paths.icons_dir();
-            let (src_icon_key, src_group_id, groups_list) = match svc_copy_open.state.lock() {
-                Ok(g) => {
-                    let inst = g.instances.iter().find(|i| i.id == id.as_str());
-                    (
-                        inst.and_then(|i| i.icon_key.clone()),
-                        inst.and_then(|i| i.group_id.clone()),
-                        g.groups.clone(),
-                    )
-                }
-                Err(_) => (None, None, Vec::new()),
-            };
-            let (src_icon, has_src_icon) =
-                load_instance_icon_image(src_icon_key.as_deref(), Some(&icons_dir));
-            let mut group_opts = vec![DropdownOption {
-                id: SharedString::new(),
-                label: localization::message("Ungrouped"),
-                detail: SharedString::new(),
-                icon: Image::default(),
-                has_icon: false,
-                enabled: true,
-            }];
-            for gr in &groups_list {
-                let (g_icon, g_has_icon) =
-                    load_instance_icon_image(gr.icon_key.as_deref(), Some(&icons_dir));
-                group_opts.push(DropdownOption {
-                    id: SharedString::from(&gr.id),
-                    label: SharedString::from(&gr.name),
-                    detail: SharedString::new(),
-                    icon: g_icon,
-                    has_icon: g_has_icon,
-                    enabled: true,
-                });
-            }
-            let target_gid = src_group_id.as_deref().unwrap_or("");
-            let selected_grp = group_opts
-                .iter()
-                .find(|o| o.id.as_str() == target_gid)
-                .unwrap_or(&group_opts[0]);
-
-            cw.set_source_instance_id(id);
-            cw.set_source_icon(src_icon);
-            cw.set_has_source_icon(has_src_icon);
-            cw.set_new_name(localization::template("{0} Copy", &[&name]));
-            cw.set_selected_group_id(selected_grp.id.clone());
-            cw.set_selected_group_label(selected_grp.label.clone());
-            cw.set_selected_group_icon(selected_grp.icon.clone());
-            cw.set_has_selected_group_icon(selected_grp.has_icon);
-            cw.set_group_options(ModelRc::from(Rc::new(VecModel::from(group_opts))));
-            cw.set_keep_playtime(false);
-            cw.set_copy_saves(true);
-            cw.set_copy_game_options(true);
-            cw.set_copy_texture_packs(true);
-            cw.set_copy_screenshots(false);
-            cw.set_copy_shader_packs(true);
-            cw.set_copy_servers(true);
-            cw.set_copy_mods(true);
-            cw.set_error_message(SharedString::new());
-            if let Some(p) = main_weak.upgrade() {
-                window_positioning::show_modal_over(cw.window(), p.window(), 460.0, 360.0);
-            }
-            cw.invoke_focus_name();
-        });
-    }
-    {
-        let cw = copy_win.as_weak();
-        let svc_grp = svc.clone();
-        copy_win.on_group_selected(move |gid| {
-            if let Some(cw) = cw.upgrade() {
-                cw.set_selected_group_id(gid.clone());
-                let icons_dir = svc_grp.paths.icons_dir();
-                let (label, icon, has_icon) = if gid.is_empty() {
-                    (localization::message("Ungrouped"), Image::default(), false)
-                } else {
-                    svc_grp
-                        .state
-                        .lock()
-                        .ok()
-                        .and_then(|g| {
-                            g.groups.iter().find(|gr| gr.id == gid.as_str()).map(|gr| {
-                                let (ic, has_ic) = load_instance_icon_image(
-                                    gr.icon_key.as_deref(),
-                                    Some(&icons_dir),
-                                );
-                                (SharedString::from(&gr.name), ic, has_ic)
-                            })
-                        })
-                        .unwrap_or_else(|| {
-                            (localization::message("Ungrouped"), Image::default(), false)
-                        })
-                };
-                cw.set_selected_group_label(label);
-                cw.set_selected_group_icon(icon);
-                cw.set_has_selected_group_icon(has_icon);
-            }
-        });
-    }
-    {
-        let cw = copy_win.as_weak();
-        copy_win.on_cancel_clicked(move || {
-            if let Some(cw) = cw.upgrade() {
-                window_sizes::hide(cw.window());
-            }
-        });
-    }
-    {
-        let cw = copy_win.as_weak();
-        let main_weak = main_window.as_weak();
-        let svc_copy = svc.clone();
-        copy_win.on_confirm_copy(move || {
-            let Some(cw_win) = cw.upgrade() else {
-                return;
-            };
-            if cw_win.get_busy() {
-                return;
-            }
-            let src_id = cw_win.get_source_instance_id().to_string();
-            let new_name = cw_win.get_new_name().trim().to_string();
-            if new_name.is_empty() {
-                cw_win.set_error_message(localization::message("Instance name cannot be empty."));
-                return;
-            }
-            let gid_raw = cw_win.get_selected_group_id().trim().to_string();
-            let group_id = (!gid_raw.is_empty()).then_some(gid_raw);
-            let opts = crab_launcher::services::instance_manager::CopyInstanceOptions {
-                keep_playtime: cw_win.get_keep_playtime(),
-                copy_saves: cw_win.get_copy_saves(),
-                copy_game_options: cw_win.get_copy_game_options(),
-                copy_texture_packs: cw_win.get_copy_texture_packs(),
-                copy_screenshots: cw_win.get_copy_screenshots(),
-                copy_shader_packs: cw_win.get_copy_shader_packs(),
-                copy_servers: cw_win.get_copy_servers(),
-                copy_mods: cw_win.get_copy_mods(),
-            };
-            cw_win.set_busy(true);
-            cw_win.set_error_message(SharedString::new());
-
-            let cw_weak = cw.clone();
-            let mw_weak = main_weak.clone();
-            let svc_c = svc_copy.clone();
-            svc_copy.rt.spawn(async move {
-                let res = svc_c
-                    .instance_manager
-                    .copy_instance_with_options(&src_id, &new_name, group_id, &opts)
-                    .await;
-                let _ = slint::invoke_from_event_loop(move || {
-                    if let Some(cw_u) = cw_weak.upgrade() {
-                        cw_u.set_busy(false);
-                        match res {
-                            Ok(created) => {
-                                let new_id = created.id.clone();
-                                if let Ok(mut g) = svc_c.state.lock() {
-                                    g.instances.push(created);
-                                }
-                                window_sizes::hide(cw_u.window());
-                                if let Some(main) = mw_weak.upgrade() {
-                                    refresh_main_ui(&main, &svc_c.state, Some(&new_id));
-                                    apply_main_status(
-                                        &main,
-                                        format!("Copied instance '{new_name}'."),
-                                    );
-                                }
-                            }
-                            Err(err) => {
-                                cw_u.set_error_message(SharedString::from(err.to_string()));
-                            }
-                        }
-                    }
-                });
-            });
-        });
-    }
-
     // MainWindow native dialogs: Delete Instance, Create/Rename Group, Delete Group, Stop Game
     {
-        let cw = Rc::clone(confirm_win);
+        let cw = Rc::clone(&confirm_win);
         let act = Rc::clone(&confirm_action);
         let main_weak = main_window.as_weak();
         main_window.on_request_delete_instance_dialog(move |id, name| {
+            let Some(cw) = cw() else { return };
             cw.set_window_title(localization::message("Delete Instance — CrabMC"));
             cw.set_heading(localization::template("Delete '{0}'?", &[&name]));
             cw.set_message(localization::message("This permanently deletes the instance directory, worlds, mods, and configs. Shared versions and libraries are preserved."));
@@ -19231,10 +19795,11 @@ fn wire_native_dialog_windows(
         });
     }
     {
-        let iw = Rc::clone(input_win);
+        let iw = Rc::clone(&input_win);
         let act = Rc::clone(&input_action);
         let main_weak = main_window.as_weak();
         main_window.on_request_group_dialog(move |title, target_id, initial| {
+            let Some(iw) = iw() else { return };
             let title = localization::message(&title);
             iw.set_window_title(format!("{title} — CrabMC").into());
             iw.set_heading(title);
@@ -19263,10 +19828,11 @@ fn wire_native_dialog_windows(
         });
     }
     {
-        let cw = Rc::clone(confirm_win);
+        let cw = Rc::clone(&confirm_win);
         let act = Rc::clone(&confirm_action);
         let main_weak = main_window.as_weak();
         main_window.on_request_delete_group_dialog(move |gid, gname| {
+            let Some(cw) = cw() else { return };
             cw.set_window_title(localization::message("Delete Group — CrabMC"));
             cw.set_heading(localization::template("Delete Group '{0}'?", &[&gname]));
             cw.set_message(localization::message("All instances in this group will be moved to Ungrouped. No instance files will be deleted."));
@@ -19285,11 +19851,12 @@ fn wire_native_dialog_windows(
         });
     }
     {
-        let cw = Rc::clone(confirm_win);
+        let cw = Rc::clone(&confirm_win);
         let act = Rc::clone(&confirm_action);
         let main_weak = main_window.as_weak();
         let svc = svc.clone();
         main_window.on_stop_instance_clicked(move |id| {
+            let Some(cw) = cw() else { return };
             let id_str = id.to_string();
             let (confirm, name) = svc
                 .state
@@ -19338,10 +19905,11 @@ fn wire_native_dialog_windows(
         });
     }
     {
-        let iw = Rc::clone(input_win);
+        let iw = Rc::clone(&input_win);
         let act = Rc::clone(&input_action);
         let ew_weak = edit_window.as_weak();
         edit_window.on_request_rename_world_dialog(move |folder| {
+            let Some(iw) = iw() else { return };
             iw.set_window_title(localization::message("Rename World — CrabMC"));
             iw.set_heading(localization::message("Rename World"));
             iw.set_subtitle(localization::message("Enter a new name for this world."));
@@ -19363,10 +19931,11 @@ fn wire_native_dialog_windows(
         });
     }
     {
-        let cw = Rc::clone(confirm_win);
+        let cw = Rc::clone(&confirm_win);
         let act = Rc::clone(&confirm_action);
         let ew_weak = edit_window.as_weak();
         edit_window.on_request_delete_world_dialog(move |folder| {
+            let Some(cw) = cw() else { return };
             cw.set_window_title(localization::message("Delete World — CrabMC"));
             cw.set_heading(localization::template("Delete World '{0}'?", &[&folder]));
             cw.set_message(localization::message(
@@ -19387,10 +19956,11 @@ fn wire_native_dialog_windows(
         });
     }
     {
-        let cw = Rc::clone(confirm_win);
+        let cw = Rc::clone(&confirm_win);
         let act = Rc::clone(&confirm_action);
         let ew_weak = edit_window.as_weak();
         edit_window.on_request_delete_screenshot_dialog(move |file, display| {
+            let Some(cw) = cw() else { return };
             let label = if display.is_empty() {
                 file.as_str()
             } else {
@@ -19417,10 +19987,11 @@ fn wire_native_dialog_windows(
         });
     }
     {
-        let iw = Rc::clone(input_win);
+        let iw = Rc::clone(&input_win);
         let act = Rc::clone(&input_action);
         let ew_weak = edit_window.as_weak();
         edit_window.on_request_rename_screenshot_dialog(move |file| {
+            let Some(iw) = iw() else { return };
             iw.set_window_title(localization::message("Rename Screenshot — CrabMC"));
             iw.set_heading(localization::message("Rename Screenshot"));
             iw.set_subtitle(localization::message(
@@ -19448,10 +20019,11 @@ fn wire_native_dialog_windows(
         });
     }
     {
-        let sw = Rc::clone(server_win);
+        let sw = Rc::clone(&server_win);
         let act = Rc::clone(&server_action);
         let ew_weak = edit_window.as_weak();
         edit_window.on_request_server_dialog(move |is_edit, idx, name, addr| {
+            let Some(sw) = sw() else { return };
             sw.set_server_name(name);
             sw.set_server_address(addr);
             sw.set_error_message(SharedString::new());
@@ -19479,10 +20051,11 @@ fn wire_native_dialog_windows(
 
     // ChangeGroupWindow Rename Group -> TextInputDialogWindow
     {
-        let iw = Rc::clone(input_win);
+        let iw = Rc::clone(&input_win);
         let act = Rc::clone(&input_action);
         let cgw_weak = change_group_window.as_weak();
         change_group_window.on_request_rename_group_dialog(move |gid, gname| {
+            let Some(iw) = iw() else { return };
             iw.set_window_title(localization::message("Rename Group — CrabMC"));
             iw.set_heading(localization::message("Rename Group"));
             iw.set_subtitle(localization::message(
@@ -19508,10 +20081,11 @@ fn wire_native_dialog_windows(
 
     // SelectIconWindow Delete Icon -> ConfirmDialogWindow (Rename Icon agora é inline)
     {
-        let cw = Rc::clone(confirm_win);
+        let cw = Rc::clone(&confirm_win);
         let act = Rc::clone(&confirm_action);
         let siw_weak = select_icon_window.as_weak();
         select_icon_window.on_request_delete_icon_dialog(move |icon_id, icon_name, usage| {
+            let Some(cw) = cw() else { return };
             cw.set_window_title(localization::message("Delete Icon — CrabMC"));
             cw.set_heading(localization::template("Delete Icon '{0}'?", &[&icon_name]));
             cw.set_message(if usage > 0 {
@@ -19539,10 +20113,11 @@ fn wire_native_dialog_windows(
 
     // Servers -> Delete com confirmação nativa
     {
-        let cw = Rc::clone(confirm_win);
+        let cw = Rc::clone(&confirm_win);
         let act = Rc::clone(&confirm_action);
         let ew = edit_window.as_weak();
         edit_window.on_request_delete_server_dialog(move |idx, name| {
+            let Some(cw) = cw() else { return };
             let label = if name.trim().is_empty() {
                 "this server".to_string()
             } else {
@@ -19794,11 +20369,12 @@ fn wire_native_dialog_windows(
         });
     }
     {
-        let cw = Rc::clone(confirm_win);
+        let cw = Rc::clone(&confirm_win);
         let act = Rc::clone(&confirm_action);
         let ew = edit_window.as_weak();
         let state = Rc::clone(&sel_state);
         edit_window.on_content_delete_selected(move |kind| {
+            let Some(cw) = cw() else { return };
             let Some(e) = ew.upgrade() else { return };
             let k = kind.to_string();
             let files: Vec<SharedString> = {
@@ -19930,10 +20506,11 @@ fn wire_native_dialog_windows(
         });
     }
     {
-        let iw = Rc::clone(input_win);
+        let iw = Rc::clone(&input_win);
         let act = Rc::clone(&input_action);
         let ew_weak = edit_window.as_weak();
         edit_window.on_request_rename_content_dialog(move |kind, file_name| {
+            let Some(iw) = iw() else { return };
             let k = kind.to_string();
             let raw = file_name.to_string();
             let stem = raw.strip_suffix(".zip").unwrap_or(&raw).to_string();
@@ -20065,17 +20642,24 @@ fn wire_native_dialog_windows(
         *cell.borrow_mut() = Some(review_win.as_weak());
     });
     {
-        let rw = Rc::clone(review_win);
+        let rw = review_win.as_weak();
         review_win.on_cancelled(move || {
+            let Some(rw) = rw.upgrade() else { return };
             window_sizes::hide(rw.window());
+            rw.set_review_items(ModelRc::default());
         });
     }
     {
-        let rw = Rc::clone(review_win);
-        let dm_weak = download_mods_window.as_weak();
+        let rw = review_win.as_weak();
+        let catalog = Rc::downgrade(content_catalog);
         review_win.on_confirm_install(move || {
+            let Some(rw) = rw.upgrade() else { return };
             window_sizes::hide(rw.window());
-            if let Some(dm) = dm_weak.upgrade() {
+            rw.set_review_items(ModelRc::default());
+            let current = catalog.upgrade().and_then(|slot| {
+                slot.borrow().as_ref().map(|session| session.0.as_weak())
+            });
+            if let Some(dm) = current.and_then(|weak| weak.upgrade()) {
                 dm.invoke_confirm_download_clicked();
             }
         });
