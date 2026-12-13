@@ -6106,6 +6106,11 @@ fn wire_settings_callbacks(
             let Some(win) = settings_weak.upgrade() else {
                 return;
             };
+            if close_on_success && !win.get_has_unsaved_changes() {
+                window_sizes::hide(win.window());
+                release_global_settings_transient_resources(&win);
+                return;
+            }
             if win.get_pinned_java_busy() {
                 win.set_error_message(localization::message(
                     "Wait for pinned Java validation to finish.",
@@ -6185,6 +6190,7 @@ fn wire_settings_callbacks(
                 .lock()
                 .map(|g| g.config.clone())
                 .unwrap_or_default();
+            let previous_language = updated.language.clone();
             updated.language = win.get_language().to_string();
             updated.general.confirm_instance_delete = win.get_confirm_instance_delete();
             updated.general.automatically_check_for_updates =
@@ -6370,7 +6376,9 @@ fn wire_settings_callbacks(
             if let Ok(mut guard) = svc.state.lock() {
                 guard.config = updated.clone();
             }
-            apply_interface_language(&updated.language);
+            if updated.language != previous_language {
+                apply_interface_language(&updated.language);
+            }
             if let Some(main) = main_weak.upgrade() {
                 apply_grid_appearance(&main, &updated);
                 let sel = updated.last_selected_instance.clone();
@@ -7567,7 +7575,9 @@ fn wire_edit_instance_callbacks(
         edit_window.on_refresh_mods_clicked(move || {
             if let Some(ew) = edit_weak.upgrade() {
                 let id = ew.get_instance_id().to_string();
-                populate_edit_instance_window(&ew, &svc, &id);
+                if let Some((inst, _)) = find_instance_by_id(&svc, &id) {
+                    refresh_edit_mods_ui(&ew, &svc, &inst);
+                }
             }
         });
     }
@@ -7601,6 +7611,11 @@ fn wire_edit_instance_callbacks(
             let Some(win) = edit_weak.upgrade() else {
                 return false;
             };
+            if close_on_success && !win.get_has_unsaved_changes() {
+                window_sizes::hide(win.window());
+                release_edit_instance_transient_resources(&win);
+                return true;
+            }
             let id = win.get_instance_id().to_string();
             let min_mem: Option<u32> = win.get_min_memory_mb().trim().parse().ok();
             let max_mem: Option<u32> = win.get_max_memory_mb().trim().parse().ok();
@@ -10924,7 +10939,6 @@ fn populate_edit_instance_window(
         load_instance_icon_image(inst.icon_key.as_deref(), Some(&svc.paths.icons_dir()));
     win.set_instance_icon(inst_icon_img);
     win.set_has_instance_icon(has_inst_icon);
-    refresh_edit_resources_ui(win, svc, &inst);
     modpack_ui::populate_edit_modpack_tab(win, &inst);
 
     // Popula componentes persistidos em `<instance_dir>/components.json` (respeitando ordem e customizações)
@@ -11022,8 +11036,6 @@ fn populate_edit_instance_window(
     }
     win.set_has_modloader(inst.modloader_spec.is_some());
     win.set_is_running(is_running);
-
-    refresh_edit_mods_ui(win, svc, &inst);
 
     let total_mib = detect_system_memory_mib();
     let avail_mib = detect_available_memory_mib();
@@ -12703,25 +12715,74 @@ type BuiltinIcon = (&'static str, &'static str, &'static str, &'static [u8]);
 const BUILTIN_INSTANCE_ICONS: &[BuiltinIcon] =
     include!(concat!(env!("OUT_DIR"), "/instance_icons.rs"));
 
-fn builtin_instance_icon(key: &str) -> Option<Image> {
-    thread_local! {
-        static IMAGES: std::cell::RefCell<HashMap<&'static str, Option<Image>>> =
-            std::cell::RefCell::new(HashMap::new());
+thread_local! {
+    static BUILTIN_ICON_CACHE: std::cell::RefCell<HashMap<&'static str, Option<Image>>> =
+        std::cell::RefCell::new(HashMap::new());
+}
+
+fn clear_builtin_icon_cache() {
+    BUILTIN_ICON_CACHE.with(|images| {
+        let mut guard = images.borrow_mut();
+        guard.clear();
+        guard.shrink_to_fit();
+    });
+}
+
+fn decode_bounded_icon_bytes(data: &[u8], format: &str, max_dim: u32) -> Option<Image> {
+    if format.eq_ignore_ascii_case("svg") {
+        return Image::load_from_data(data, Some(format)).ok();
     }
+    if let Ok(img) = image::load_from_memory(data) {
+        let resized = if img.width() > max_dim || img.height() > max_dim {
+            img.thumbnail(max_dim, max_dim)
+        } else {
+            img
+        };
+        let rgba = resized.to_rgba8();
+        let buf = slint::SharedPixelBuffer::<slint::Rgba8Pixel>::clone_from_slice(
+            rgba.as_raw(),
+            rgba.width(),
+            rgba.height(),
+        );
+        return Some(Image::from_rgba8(buf));
+    }
+    Image::load_from_data(data, Some(format)).ok()
+}
+
+fn load_icon_thumbnail_from_path(path: &std::path::Path, max_dim: u32) -> Option<Image> {
+    let ext = path
+        .extension()
+        .and_then(|e| e.to_str())
+        .unwrap_or("")
+        .to_ascii_lowercase();
+    if ext == "svg" {
+        return Image::load_from_path(path).ok();
+    }
+    let bytes = std::fs::read(path).ok()?;
+    decode_bounded_icon_bytes(&bytes, &ext, max_dim)
+}
+
+fn builtin_instance_icon(key: &str) -> Option<Image> {
     let &(key, _, format, data) = BUILTIN_INSTANCE_ICONS.iter().find(|entry| entry.0 == key)?;
-    IMAGES.with(|images| {
+    BUILTIN_ICON_CACHE.with(|images| {
         images
             .borrow_mut()
             .entry(key)
             .or_insert_with(|| {
-                Image::load_from_data(data, Some(format))
-                    .map_err(|err| {
-                        tracing::warn!(%err, %key, "Could not decode the built-in instance icon");
-                    })
-                    .ok()
+                decode_bounded_icon_bytes(data, format, 96).or_else(|| {
+                    tracing::warn!(%key, "Could not decode the built-in instance icon");
+                    None
+                })
             })
             .clone()
     })
+}
+
+fn release_select_icon_transient_resources(win: &SelectIconWindow) {
+    win.set_icons(ModelRc::default());
+    win.set_search_query(SharedString::new());
+    win.set_error_message(SharedString::new());
+    clear_builtin_icon_cache();
 }
 fn build_language_options() -> Vec<DropdownOption> {
     const SUPPORTED_LANGUAGES: &[(&str, &str)] =
@@ -13065,7 +13126,7 @@ fn populate_select_icon_window_for_key(
         {
             continue;
         }
-        if let Ok(img) = Image::load_from_path(&path) {
+        if let Some(img) = load_icon_thumbnail_from_path(&path, 96) {
             items.push(SelectableIconItem {
                 key: SharedString::from(&fname),
                 label: SharedString::from(&display_name),
@@ -13352,6 +13413,7 @@ fn wire_select_icon_callbacks(
                         let _ = slint::invoke_from_event_loop(move || {
                             if let Some(sw) = si_weak.upgrade() {
                                 window_sizes::hide(sw.window());
+                                release_select_icon_transient_resources(&sw);
                             }
                             if let Some(main) = main_weak.upgrade() {
                                 refresh_main_ui(&main, &svc.state, Some(&id));
@@ -13389,6 +13451,7 @@ fn wire_select_icon_callbacks(
                     aw.set_has_selected_icon(has);
                 }
                 window_sizes::hide(w.window());
+                release_select_icon_transient_resources(&w);
                 return;
             }
 
@@ -13412,6 +13475,7 @@ fn wire_select_icon_callbacks(
                         let _ = slint::invoke_from_event_loop(move || {
                             if let Some(sw) = si_weak.upgrade() {
                                 window_sizes::hide(sw.window());
+                                release_select_icon_transient_resources(&sw);
                             }
                             if let Some(main) = main_weak.upgrade() {
                                 refresh_main_ui(&main, &svc.state, None);
@@ -13446,6 +13510,7 @@ fn wire_select_icon_callbacks(
                     let _ = slint::invoke_from_event_loop(move || {
                         if let Some(sw) = si_weak.upgrade() {
                             window_sizes::hide(sw.window());
+                            release_select_icon_transient_resources(&sw);
                         }
                         if let Some(main) = main_weak.upgrade() {
                             refresh_main_ui(&main, &svc.state, Some(&id));
@@ -13576,7 +13641,18 @@ fn wire_select_icon_callbacks(
         si_window.on_cancel_clicked(move || {
             if let Some(w) = si_weak.upgrade() {
                 window_sizes::hide(w.window());
+                release_select_icon_transient_resources(&w);
             }
+        });
+    }
+    {
+        let si_weak = si_window.as_weak();
+        si_window.window().on_close_requested(move || {
+            if let Some(w) = si_weak.upgrade() {
+                window_sizes::hide(w.window());
+                release_select_icon_transient_resources(&w);
+            }
+            slint::CloseRequestResponse::KeepWindowShown
         });
     }
 }
@@ -17356,6 +17432,7 @@ fn wire_edit_components_callbacks(
     // Screenshots callbacks (grid assíncrono, duplo clique, Copy Image, Copy File, Rename, Delete, Open Folder)
     {
         let weak = edit_window.as_weak();
+        let svc_tabs = svc.clone();
         edit_window.on_release_inactive_tab_models(move |page| {
             let Some(w) = weak.upgrade() else { return };
             if page != 6 {
@@ -17364,6 +17441,21 @@ fn wire_edit_components_callbacks(
             if page != 7 {
                 w.set_session_logs(ModelRc::default());
                 w.set_session_log_lines(ModelRc::default());
+            }
+            let id = w.get_instance_id().to_string();
+            if id.is_empty() {
+                return;
+            }
+            if page == 1 {
+                let needs_load = EDIT_MOD_CACHE.with(|cache| cache.borrow().is_none());
+                if needs_load && let Some((inst, _)) = find_instance_by_id(&svc_tabs, &id) {
+                    refresh_edit_mods_ui(&w, &svc_tabs, &inst);
+                }
+            } else if matches!(page, 2 | 3 | 4 | 5) {
+                let needs_load = EDIT_RESOURCE_CACHE.with(|cache| cache.borrow().is_none());
+                if needs_load && let Some((inst, _)) = find_instance_by_id(&svc_tabs, &id) {
+                    refresh_edit_resources_ui(&w, &svc_tabs, &inst);
+                }
             }
         });
     }

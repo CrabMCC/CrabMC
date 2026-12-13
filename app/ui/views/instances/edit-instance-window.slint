@@ -588,10 +588,7 @@ export component EditInstanceWindow inherits Window {
                                 : root.active-page == 4 ? 10
                                 : root.active-page - 1;
                             if (root.active-page == 9) { root.modpack-tab-opened(); }
-                            if (root.active-page == 2) { root.refresh-texture-packs-clicked(); }
-                            if (root.active-page == 3) { root.refresh-shader-packs-clicked(); }
                             if (root.active-page == 10) { root.notes-tab-opened(); }
-                            if (root.active-page == 4) { root.refresh-worlds-clicked(); }
                             if (root.active-page == 5) { root.refresh-servers-clicked(); }
                             if (root.active-page == 6) { root.refresh-screenshots-clicked(); }
                             if (root.active-page == 7) { root.refresh-logs-clicked(); }
@@ -604,10 +601,7 @@ export component EditInstanceWindow inherits Window {
                                 : root.active-page == 10 ? 4
                                 : min(8, root.active-page + 1);
                             if (root.active-page == 9) { root.modpack-tab-opened(); }
-                            if (root.active-page == 2) { root.refresh-texture-packs-clicked(); }
-                            if (root.active-page == 3) { root.refresh-shader-packs-clicked(); }
                             if (root.active-page == 10) { root.notes-tab-opened(); }
-                            if (root.active-page == 4) { root.refresh-worlds-clicked(); }
                             if (root.active-page == 5) { root.refresh-servers-clicked(); }
                             if (root.active-page == 6) { root.refresh-screenshots-clicked(); }
                             if (root.active-page == 7) { root.refresh-logs-clicked(); }
@@ -651,20 +645,14 @@ export component EditInstanceWindow inherits Window {
                         label: @tr("Texture Packs");
                         icon: Theme.icon-images;
                         selected: root.active-page == 2;
-                        clicked => {
-                            root.active-page = 2;
-                            root.refresh-texture-packs-clicked();
-                        }
+                        clicked => { root.active-page = 2; }
                     }
 
                     NavigationItem {
                         label: @tr("Shader Packs");
                         icon: Theme.icon-layers;
                         selected: root.active-page == 3;
-                        clicked => {
-                            root.active-page = 3;
-                            root.refresh-shader-packs-clicked();
-                        }
+                        clicked => { root.active-page = 3; }
                     }
 
                     NavigationItem {
@@ -681,10 +669,7 @@ export component EditInstanceWindow inherits Window {
                         label: @tr("Worlds");
                         icon: Theme.icon-globe;
                         selected: root.active-page == 4;
-                        clicked => {
-                            root.active-page = 4;
-                            root.refresh-worlds-clicked();
-                        }
+                        clicked => { root.active-page = 4; }
                     }
 
                     NavigationItem {

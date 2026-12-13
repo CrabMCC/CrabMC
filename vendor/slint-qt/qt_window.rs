@@ -227,7 +227,9 @@ cpp! {{
 
         void positionOverOwner(QWidget *owner) {
             const QRect area = owner->screen()->availableGeometry();
-            const QMargins margins = windowHandle() ? windowHandle()->frameMargins() : QMargins();
+            QMargins margins = windowHandle() ? windowHandle()->frameMargins() : QMargins();
+            if (margins.isNull() && owner->windowHandle())
+                margins = owner->windowHandle()->frameMargins();
             const QSize available(qMax(1, area.width() - margins.left() - margins.right()),
                                   qMax(1, area.height() - margins.top() - margins.bottom()));
             resize(size().boundedTo(available));
@@ -460,11 +462,25 @@ cpp! {{
                 return;
             int phase = event->phase();
             QPointF pos = event->position();
-            QPoint delta = event->pixelDelta();
-            if (delta.isNull()) {
-                delta = event->angleDelta();
+            QPointF delta;
+            const QPoint pixelDelta = event->pixelDelta();
+            const QPoint angleDelta = event->angleDelta();
+            if (phase == Qt::NoScrollPhase && !angleDelta.isNull()) {
+                // Discrete mouse wheel: normalize 120-unit notches to logical pixels
+                // using QApplication::wheelScrollLines() (default 3 lines * 20px = 60px/notch,
+                // matching Winit's LineDelta * 60.0 and avoiding tiny Wayland pixelDelta values).
+                const qreal pxPerNotch = qMax(1, QApplication::wheelScrollLines()) * 20.0;
+                delta = QPointF(angleDelta.x() * pxPerNotch / 120.0,
+                                angleDelta.y() * pxPerNotch / 120.0);
+            } else if (!pixelDelta.isNull()) {
+                // High-precision touchpad / pixel scroll: preserve 1:1 logical pixel deltas.
+                delta = QPointF(pixelDelta);
+            } else {
+                const qreal pxPerNotch = qMax(1, QApplication::wheelScrollLines()) * 20.0;
+                delta = QPointF(angleDelta.x() * pxPerNotch / 120.0,
+                                angleDelta.y() * pxPerNotch / 120.0);
             }
-            rust!(Slint_mouseWheelEvent [rust_window: *const QtWindow as "void*", pos: qttypes::QPointF as "QPointF", delta: qttypes::QPoint as "QPoint", phase: usize as "int"] {
+            rust!(Slint_mouseWheelEvent [rust_window: *const QtWindow as "void*", pos: qttypes::QPointF as "QPointF", delta: qttypes::QPointF as "QPointF", phase: usize as "int"] {
                 let rust_window = unsafe { QtWindow::from_widget(rust_window) };
                 let position = LogicalPoint::new(pos.x as _, pos.y as _);
                 let phase = match phase as _ {
@@ -474,7 +490,7 @@ cpp! {{
                     key_generated::Qt_ScrollPhase_ScrollBegin => TouchPhase::Started,
                     key_generated::Qt_ScrollPhase_ScrollUpdate => TouchPhase::Moved,
                     key_generated::Qt_ScrollPhase_ScrollEnd => TouchPhase::Ended,
-                    key_generated::Qt_ScrollPhase_ScrollMomentum => return,
+                    key_generated::Qt_ScrollPhase_ScrollMomentum => TouchPhase::Moved,
                     _ => {
                         println!("Unhandled phase: {}", phase);
                         TouchPhase::Cancelled
@@ -2896,7 +2912,9 @@ pub(crate) fn set_window_owner(
     }
 
     *window.owner.borrow_mut() = owner.as_ref().map_or_else(Weak::new, Rc::downgrade);
-    window.apply_window_owner();
+    if window.widget_is_visible() {
+        window.apply_window_owner();
+    }
     true
 }
 
@@ -2986,24 +3004,29 @@ impl QtWindow {
         let owner_ptr = owner.as_ref().map_or(std::ptr::null_mut(), |owner| owner.widget_ptr().as_ptr());
         cpp! {unsafe [widget_ptr as "SlintWidget*", owner_ptr as "SlintWidget*"] {
             const bool x11 = QGuiApplication::platformName() == QStringLiteral("xcb");
+            const auto desiredType = owner_ptr ? Qt::Dialog : Qt::Window;
             auto *handle = widget_ptr->windowHandle();
             if ((!owner_ptr && (!handle || !handle->transientParent())
-                    && !(x11 && widget_ptr->windowType() == Qt::Dialog))
+                    && widget_ptr->windowType() == Qt::Window)
                 || (owner_ptr && handle && owner_ptr->windowHandle()
-                    && handle->transientParent() == owner_ptr->windowHandle()))
+                    && handle->transientParent() == owner_ptr->windowHandle()
+                    && widget_ptr->windowType() == Qt::Dialog))
                 return;
 
             // Some platform plugins apply the native owner when the surface is mapped.
             const bool wasVisible = widget_ptr->isVisible();
             if (wasVisible)
                 widget_ptr->hide();
-            if (x11) {
-                // Qt's XCB plugin publishes WM_TRANSIENT_FOR only for transient
-                // window types. Keep the existing decoration hints and modality.
+            if (widget_ptr->windowType() != desiredType) {
+                // Publish Dialog semantics on both X11 (WM_TRANSIENT_FOR) and Wayland
+                // (xdg_toplevel modal/dialog placement) while preserving geometry and hints.
                 const auto pos = widget_ptr->pos();
-                const auto type = owner_ptr ? Qt::Dialog : Qt::Window;
-                widget_ptr->setWindowFlags((widget_ptr->windowFlags() & ~Qt::WindowType_Mask) | type);
-                widget_ptr->move(pos);
+                const auto sz = widget_ptr->size();
+                widget_ptr->setWindowFlags((widget_ptr->windowFlags() & ~Qt::WindowType_Mask) | desiredType);
+                if (sz.isValid() && !sz.isEmpty())
+                    widget_ptr->resize(sz);
+                if (x11)
+                    widget_ptr->move(pos);
             }
             if (owner_ptr) {
                 owner_ptr->winId();
@@ -3074,12 +3097,22 @@ impl WindowAdapter for QtWindow {
             if let Some(item) = WindowInner::from_pub(&self.window).window_item() {
                 self.update_window_icon(item.as_pin_ref().icon());
             }
+            let widget_ptr = self.widget_ptr();
+            cpp! {unsafe [widget_ptr as "SlintWidget*"] {
+                // Workaround QWidget::show() bounding the size hint to 2/3 of the screen.
+                // Apply initial size before creating/binding the native owner surface so
+                // Wayland compositors center transients using their final geometry.
+                if (widget_ptr->isWindow() && !widget_ptr->testAttribute(Qt::WA_Resized)) {
+                    if (auto size = widget_ptr->sizeHint(); size.isValid()) {
+                        widget_ptr->resize(size.boundedTo(widget_ptr->screen()->availableSize()));
+                    }
+                }
+            }};
             if self.owner.borrow().strong_count() != 0 {
                 self.apply_window_owner();
             }
             let owner = self.owner.borrow().upgrade();
             let owner_ptr = owner.as_ref().map_or(std::ptr::null_mut(), |owner| owner.widget_ptr().as_ptr());
-            let widget_ptr = self.widget_ptr();
             cpp! {unsafe [widget_ptr as "SlintWidget*", owner_ptr as "QWidget*"] {
                 if (auto *owner = widget_ptr->parentWidget()) {
                     // Bind the native popup to its immediate owner, including a parent popup.
@@ -3098,12 +3131,6 @@ impl WindowAdapter for QtWindow {
                     if (widget_ptr->tooltipAnchored)
                         widget_ptr->tooltipPointer = slintOwner->pointerPosition;
                     widget_ptr->positionPopup();
-                }
-                // Workaround QWidget::show() bounding the size hint to 2/3 of the screen.
-                if (widget_ptr->isWindow() && !widget_ptr->testAttribute(Qt::WA_Resized)) {
-                    if (auto size = widget_ptr->sizeHint(); size.isValid()) {
-                        widget_ptr->resize(size.boundedTo(widget_ptr->screen()->availableSize()));
-                    }
                 }
                 if (!widget_ptr->parentWidget()) {
                     auto *active = dynamic_cast<SlintWidget *>(QApplication::activeWindow());
@@ -3275,8 +3302,13 @@ impl WindowAdapter for QtWindow {
                 widget_ptr->resize(size.expandedTo({1, 1}));
             }
 
-            widget_ptr->setWindowFlag(Qt::FramelessWindowHint, no_frame || widget_ptr->windowType() == Qt::Popup || widget_ptr->windowType() == Qt::ToolTip);
-            widget_ptr->setWindowFlag(Qt::WindowStaysOnTopHint, always_on_top);
+            const bool wantFrameless = no_frame || widget_ptr->windowType() == Qt::Popup || widget_ptr->windowType() == Qt::ToolTip;
+            if (bool(widget_ptr->windowFlags() & Qt::FramelessWindowHint) != wantFrameless) {
+                widget_ptr->setWindowFlag(Qt::FramelessWindowHint, wantFrameless);
+            }
+            if (bool(widget_ptr->windowFlags() & Qt::WindowStaysOnTopHint) != always_on_top) {
+                widget_ptr->setWindowFlag(Qt::WindowStaysOnTopHint, always_on_top);
+            }
 
                         {
                 // Depending on the request, we either set or clear the bits.
@@ -3329,8 +3361,12 @@ impl WindowAdapter for QtWindow {
         );
 
         cpp! {unsafe [widget_ptr as "QWidget*",  min_size as "QSize", max_size as "QSize"] {
-            widget_ptr->setMinimumSize(min_size);
-            widget_ptr->setMaximumSize(max_size);
+            if (widget_ptr->minimumSize() != min_size) {
+                widget_ptr->setMinimumSize(min_size);
+            }
+            if (widget_ptr->maximumSize() != max_size) {
+                widget_ptr->setMaximumSize(max_size);
+            }
         }};
     }
 
