@@ -423,7 +423,7 @@ impl InstanceManager {
                 .map(|e| {
                     matches!(
                         e.to_ascii_lowercase().as_str(),
-                        "png" | "jpg" | "jpeg" | "webp"
+                        "png" | "svg" | "ico" | "jpg" | "jpeg" | "webp"
                     )
                 })
                 .unwrap_or(false);
@@ -623,7 +623,7 @@ impl InstanceManager {
         Ok(metadata)
     }
 
-    /// Importa um ícone personalizado (PNG, JPEG, WebP, até 4 MiB) para `icons/` e associa à instância.
+    /// Importa um ícone personalizado (PNG, SVG, ICO, até 4 MiB) para `icons/` e associa à instância.
     pub async fn import_instance_icon(
         &self,
         id: &str,
@@ -634,16 +634,17 @@ impl InstanceManager {
     }
 
     /// Adiciona um ícone ao catálogo mesmo antes de a instância existir.
+    /// Aceita exclusivamente PNG, SVG e ICO (case-insensitive) e valida o conteúdo básico.
     pub async fn import_managed_icon(&self, source_path: &Path) -> Result<String> {
         const MAX_ICON_BYTES: u64 = 4 * 1024 * 1024;
         let ext = source_path
             .extension()
             .and_then(|e| e.to_str())
             .map(|e| e.to_ascii_lowercase())
-            .filter(|e| matches!(e.as_str(), "png" | "jpg" | "jpeg" | "webp"))
+            .filter(|e| matches!(e.as_str(), "png" | "svg" | "ico"))
             .ok_or_else(|| {
                 LauncherError::UnsafePath(
-                    "Unsupported icon format. Use PNG, JPEG, or WebP.".to_string(),
+                    "Unsupported icon format. Use PNG, SVG, or ICO.".to_string(),
                 )
             })?;
 
@@ -657,6 +658,47 @@ impl InstanceManager {
             return Err(LauncherError::UnsafePath(
                 "Icon file exceeds maximum allowed size (4 MiB).".to_string(),
             ));
+        }
+        if meta.len() == 0 {
+            return Err(LauncherError::UnsafePath("Icon file is empty.".to_string()));
+        }
+
+        let raw_bytes = fs::read(source_path)
+            .await
+            .map_err(|source| LauncherError::Io {
+                path: source_path.to_path_buf(),
+                source,
+            })?;
+        match ext.as_str() {
+            "svg" => {
+                let text = std::str::from_utf8(&raw_bytes).map_err(|_| {
+                    LauncherError::UnsafePath(
+                        "Invalid SVG icon file. Use a valid PNG, SVG, or ICO file.".to_string(),
+                    )
+                })?;
+                if !text.to_ascii_lowercase().contains("<svg") {
+                    return Err(LauncherError::UnsafePath(
+                        "Invalid SVG icon file. Use a valid PNG, SVG, or ICO file.".to_string(),
+                    ));
+                }
+            }
+            "png" => {
+                if image::load_from_memory_with_format(&raw_bytes, image::ImageFormat::Png).is_err()
+                {
+                    return Err(LauncherError::UnsafePath(
+                        "Invalid PNG icon file. Use a valid PNG, SVG, or ICO file.".to_string(),
+                    ));
+                }
+            }
+            "ico" => {
+                if image::load_from_memory_with_format(&raw_bytes, image::ImageFormat::Ico).is_err()
+                {
+                    return Err(LauncherError::UnsafePath(
+                        "Invalid ICO icon file. Use a valid PNG, SVG, or ICO file.".to_string(),
+                    ));
+                }
+            }
+            _ => unreachable!(),
         }
 
         let icons_dir = self.paths.icons_dir();

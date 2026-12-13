@@ -154,7 +154,9 @@ impl ProcessManager {
         }
 
         let mut cmd = command.to_tokio_command();
-        cmd.stdout(Stdio::piped()).stderr(Stdio::piped()).kill_on_drop(false);
+        cmd.stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .kill_on_drop(false);
 
         let mut child = match cmd.spawn() {
             Ok(c) => c,

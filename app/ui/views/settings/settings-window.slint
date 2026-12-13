@@ -462,6 +462,9 @@ export component SettingsWindow inherits Window {
     in-out property <bool> enable-hover-outlines: true;
     in-out property <bool> enable-hover-gradients: true;
     in-out property <bool> enable-tooltips: true;
+    in-out property <bool> show-context-menu-icons: true;
+    in-out property <bool> show-context-menu-shortcuts: true;
+    in-out property <bool> context-menu-rounded-corners: true;
     in-out property <bool> enable-theme-wallpapers: true;
     in-out property <bool> use-custom-mc-window-title: false;
     in-out property <bool> use-instance-icon-as-window-icon: false;
@@ -470,6 +473,7 @@ export component SettingsWindow inherits Window {
     private property <string> preview-pack-id: root.hovered-icon-pack-id != "" ? root.hovered-icon-pack-id : root.active-icon-pack-id;
     callback visual-effects-changed(bool, bool, bool, bool, bool, bool, string);
     callback tooltips-enabled-changed(bool);
+    callback context-menu-prefs-changed(bool, bool, bool);
     callback window-customization-changed(bool, bool);
     callback icon-pack-selected(string);
     callback icon-pack-preview-requested(string);
@@ -972,6 +976,11 @@ export component SettingsWindow inherits Window {
                                 clicked => { root.java-subtab = 1; }
                             }
                         }
+                    }
+
+                    Rectangle {
+                        height: 1px;
+                        background: Theme.border;
                     }
 
                     CrabScrollView {
@@ -1655,6 +1664,11 @@ export component SettingsWindow inherits Window {
                         }
                     }
 
+                    Rectangle {
+                        height: 1px;
+                        background: Theme.border;
+                    }
+
                     CrabScrollView {
                         vertical-stretch: 1;
                         horizontal-stretch: 1;
@@ -1943,7 +1957,7 @@ export component SettingsWindow inherits Window {
                                 max-width: 99999px;
                                 spacing: 12px;
 
-                                SettingsSection {
+                                if root.is-linux: SettingsSection {
                                     title: @tr("Performance");
 
                                     if !root.is-linux: Text {
@@ -3004,6 +3018,46 @@ export component SettingsWindow inherits Window {
                                     checked <=> root.enable-tooltips;
                                     toggled(v) => {
                                         root.tooltips-enabled-changed(v);
+                                    }
+                                }
+                            }
+
+                            SettingsSection {
+                                title: @tr("Context Menus");
+
+                                CrabCheckbox {
+                                    label: @tr("Show Icons");
+                                    checked <=> root.show-context-menu-icons;
+                                    toggled => {
+                                        root.context-menu-prefs-changed(
+                                            root.show-context-menu-icons,
+                                            root.show-context-menu-shortcuts,
+                                            root.context-menu-rounded-corners,
+                                        );
+                                    }
+                                }
+
+                                CrabCheckbox {
+                                    label: @tr("Show Shortcuts");
+                                    checked <=> root.show-context-menu-shortcuts;
+                                    toggled => {
+                                        root.context-menu-prefs-changed(
+                                            root.show-context-menu-icons,
+                                            root.show-context-menu-shortcuts,
+                                            root.context-menu-rounded-corners,
+                                        );
+                                    }
+                                }
+
+                                CrabCheckbox {
+                                    label: @tr("Rounded Corners");
+                                    checked <=> root.context-menu-rounded-corners;
+                                    toggled => {
+                                        root.context-menu-prefs-changed(
+                                            root.show-context-menu-icons,
+                                            root.show-context-menu-shortcuts,
+                                            root.context-menu-rounded-corners,
+                                        );
                                     }
                                 }
                             }

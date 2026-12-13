@@ -428,6 +428,12 @@ pub struct AppearanceSettings {
     #[serde(default = "default_true")]
     pub enable_tooltips: bool,
     #[serde(default = "default_true")]
+    pub show_context_menu_icons: bool,
+    #[serde(default = "default_true")]
+    pub show_context_menu_shortcuts: bool,
+    #[serde(default = "default_true")]
+    pub context_menu_rounded_corners: bool,
+    #[serde(default = "default_true")]
     pub enable_theme_wallpapers: bool,
     #[serde(default)]
     pub use_custom_mc_window_title: bool,
@@ -483,6 +489,9 @@ impl Default for AppearanceSettings {
             enable_hover_outlines: true,
             enable_hover_gradients: true,
             enable_tooltips: true,
+            show_context_menu_icons: true,
+            show_context_menu_shortcuts: true,
+            context_menu_rounded_corners: true,
             enable_theme_wallpapers: true,
             use_custom_mc_window_title: false,
             use_instance_icon_as_window_icon: false,

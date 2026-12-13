@@ -45,10 +45,11 @@ export component InsufficientMemoryWindow inherits Window {
                 VerticalLayout {
                     alignment: center;
                     Image {
-                        source: Theme.icon-info;
+                        source: Theme.has-native-dialog-icons ? Theme.dialog-icon-warning : Theme.icon-info;
                         width: 36px;
                         height: 36px;
-                        colorize: Theme.warning-text;
+                        image-fit: contain;
+                        colorize: Theme.has-native-dialog-icons ? transparent : Theme.warning-text;
                     }
                 }
 

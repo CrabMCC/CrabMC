@@ -2918,6 +2918,39 @@ pub(crate) fn set_window_owner(
     true
 }
 
+pub(crate) fn standard_dialog_icon(
+    kind: crate::StandardDialogIcon,
+    size_px: u32,
+) -> Option<i_slint_core::graphics::Image> {
+    let sp_id: i32 = match kind {
+        crate::StandardDialogIcon::Warning => 0,
+        crate::StandardDialogIcon::Information => 1,
+        crate::StandardDialogIcon::Critical => 2,
+        crate::StandardDialogIcon::Question => 3,
+    };
+    let size = size_px.clamp(16, 256) as i32;
+    let image = cpp! {unsafe [sp_id as "int", size as "int"] -> qttypes::QImage as "QImage" {
+        if (!qApp || !qApp->style())
+            return QImage();
+        QStyle::StandardPixmap sp = QStyle::SP_MessageBoxInformation;
+        switch (sp_id) {
+            case 0: sp = QStyle::SP_MessageBoxWarning; break;
+            case 1: sp = QStyle::SP_MessageBoxInformation; break;
+            case 2: sp = QStyle::SP_MessageBoxCritical; break;
+            case 3: sp = QStyle::SP_MessageBoxQuestion; break;
+            default: break;
+        }
+        const QIcon icon = qApp->style()->standardIcon(sp);
+        if (icon.isNull())
+            return QImage();
+        const QPixmap pm = icon.pixmap(QSize(size, size));
+        if (pm.isNull())
+            return QImage();
+        return pm.toImage().convertToFormat(QImage::Format_RGBA8888);
+    }};
+    qimage_to_shared_pixel_buffer(image).map(i_slint_core::graphics::Image::from_rgba8)
+}
+
 pub(crate) fn snapshot_transparent(
     window: &i_slint_core::api::Window,
 ) -> Option<i_slint_core::graphics::Image> {

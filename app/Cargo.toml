@@ -31,7 +31,7 @@ keyring = { version = "3", features = ["sync-secret-service", "crypto-rust", "ap
 md-5 = "0.10"
 open = "5"
 qrcode = "0.14"
-image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp", "gif"] }
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp", "gif", "ico"] }
 regex = "1"
 reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls", "stream", "socks"] }
 serde = { version = "1", features = ["derive"] }

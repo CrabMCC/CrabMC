@@ -1,6 +1,7 @@
 import { Theme } from "../../theme.slint";
 import { CrabHoverOutline } from "../controls/hover-outline.slint";
 import { CrabHoverGradient } from "../controls/hover-gradient.slint";
+import { AccountAvatar } from "../accounts/account-avatar.slint";
 
 /// Item de navegação lateral com ícone 18x18 e texto alinhados verticalmente.
 export component NavigationItem inherits Rectangle {
@@ -52,12 +53,25 @@ export component NavigationItem inherits Rectangle {
                 colorize: root.selected ? Theme.accent : Theme.icon-secondary;
             }
 
-            if root.preserve-icon-colors: Image {
+            if root.preserve-icon-colors && root.pixelated-icon: Rectangle {
+                width: 18px;
+                height: 18px;
+                background: transparent;
+                AccountAvatar {
+                    avatar: root.icon;
+                    x: 1px;
+                    y: 1px;
+                    width: 16px;
+                    height: 16px;
+                }
+            }
+
+            if root.preserve-icon-colors && !root.pixelated-icon: Image {
                 source: root.icon;
                 width: 18px;
                 height: 18px;
                 image-fit: contain;
-                image-rendering: root.pixelated-icon ? pixelated : smooth;
+                image-rendering: smooth;
             }
         }
 

@@ -26,6 +26,10 @@ const BUILTIN_ICON_PACKS: &[(&str, &str)] = &[
         "fluent-system",
         include_str!("../../../resources/icons/interface/fluent-system/manifest.json"),
     ),
+    (
+        "bootstrap-filled",
+        include_str!("../../../resources/icons/interface/bootstrap-filled/manifest.json"),
+    ),
 ];
 
 /// Lista canônica de chaves de ícones temáticos suportados pelos Icon Packs.
@@ -358,6 +362,7 @@ pub fn builtin_icon_svg_bytes(pack_id: &str, icon_key: &str) -> Option<&'static 
         "phosphor-fill" => match_pack_icons!("phosphor-fill", icon_key),
         "tabler" => match_pack_icons!("tabler", icon_key),
         "fluent-system" => match_pack_icons!("fluent-system", icon_key),
+        "bootstrap-filled" => match_pack_icons!("bootstrap-filled", icon_key),
         "lucide" | "lucide-dark" => match_pack_icons!("lucide", icon_key),
         _ => None,
     }

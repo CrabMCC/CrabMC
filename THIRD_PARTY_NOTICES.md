@@ -16,7 +16,8 @@ Crab Launcher incorporates or references the following third-party software, fon
 - **Lucide Icons** (`assets/icons/ui/lucide/`, `assets/icons/ui/lucide-dark/`) — Licensed under the **ISC License**. Copyright © Lucide Contributors. <https://lucide.dev/>
 - **Phosphor Icons** (`assets/icons/ui/phosphor-fill/`) — Licensed under the **MIT License**. Copyright © Phosphor Icons. <https://phosphoricons.com/>
 - **Tabler Icons** (`assets/icons/ui/tabler/`) — Licensed under the **MIT License**. Copyright © Paweł Kuna / Tabler. <https://tabler.io/icons>
-- **Fluent System Icons** (`assets/icons/ui/fluent-system/`) — Licensed under the **MIT License**. Copyright © Microsoft Corporation. <https://github.com/microsoft/fluentui-system-icons>
+- **Fluent System Icons** (`app/resources/icons/interface/fluent-system/`) — Licensed under the **MIT License**. Copyright © Microsoft Corporation. <https://github.com/microsoft/fluentui-system-icons>
+- **Bootstrap Icons** (`app/resources/icons/interface/bootstrap-filled/`) — Licensed under the **MIT License**. Copyright © The Bootstrap Authors. <https://github.com/twbs/icons>
 
 ---
 

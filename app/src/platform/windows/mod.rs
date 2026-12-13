@@ -119,8 +119,8 @@ pub fn pick_java_executable_native() -> Result<Option<PathBuf>> {
 pub fn pick_icon_file_native() -> Result<Option<PathBuf>> {
     pick_open_file_native(
         "Import Instance Icon",
-        "Images (PNG, JPEG, WebP)",
-        &["png", "jpg", "jpeg", "webp"],
+        "Icons (PNG, SVG, ICO)",
+        &["png", "svg", "ico"],
     )
 }
 

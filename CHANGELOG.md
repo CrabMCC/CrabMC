@@ -5,6 +5,23 @@ All notable changes to CrabMC are documented in this file.
 ## [0.1.12] — Unreleased
 
 ### Launcher
+- **Icon Pack & UI Refinements**:
+  - Added **Bootstrap Icons (Filled)** (`bootstrap-filled`) as a built-in selectable icon pack under Global Settings → Appearance → Icon Packs (official `twbs/icons` MIT-licensed filled SVGs, bundled with only the 52 used icons and attribution in `THIRD_PARTY_NOTICES.md`).
+  - Updated **Compact Toolbar** to hide only button text labels while preserving normal toolbar height, icon sizes, dropdown indicators, and tooltips.
+  - Restricted new custom instance and group icon imports to **PNG, SVG, and ICO** (case-insensitive) in native file pickers and backend validation while preserving previously imported legacy icons and adding `.ico` decoding support.
+  - Changed group expand/collapse interaction from mouse press to complete left-click release inside the group header to prevent accidental toggling during dragging or right-clicking.
+  - Replaced icon-pack-dependent semantic dialog icons with native Qt standard message box icons (`QStyle::SP_MessageBoxWarning`, `SP_MessageBoxInformation`, `SP_MessageBoxCritical`, `SP_MessageBoxQuestion`) via `vendor/slint-qt`, independent of the active icon pack and preserving Winit fallbacks and `-platformtheme generic`.
+  - Renamed main window context menu actions from **Create Instance** / **Create Group** to **Add Instance** / **Add Group** with updated Portuguese translations.
+  - Added subtle `1px` horizontal separators below the fixed sub-tab headers in Global Settings (Java, Minecraft) and Instance Settings (Settings) so scrollable content clips cleanly underneath.
+- **UI & Quality of Life Improvements**:
+  - Added **Context Menus** customization in Global Settings → Appearance (**Show Icons**, **Show Shortcuts**, **Rounded Corners**) with immediate Click & Apply updates across all context menus.
+  - Moved Instance Logs actions (**Copy**, **Export**, **Open Folder**, **Refresh**, **Delete**) from top buttons into native right-click context menus on the log file list and content viewer while keeping the log filter field.
+  - Hid the Linux-only **Performance** section (GameMode, MangoHud, Discrete GPU, Zink) completely on Windows in both Global Settings and Instance Settings while keeping cross-platform patches.
+  - Fixed pixel-art alignment for account avatars in the main header button (`16px`/`24px`) and Global Settings → Accounts navigation item (`16px` via `AccountAvatar`), ensuring exact integer scaling of Minecraft's 8×8 head grid.
+  - Added native `CrabTooltip` overlays to instance name labels in the main window to display full instance names when truncated.
+  - Removed the instance count indicator and separator from the main Status Bar, moved the status indicator into that slot, and added generation-guarded 10-second auto-dismissal for transient status messages without shifting layout.
+- **Windows Qt Build & Deployment**: Added automatic MSVC 64-bit Qt 6 discovery (`tools/windows-qt-env.ps1`) that exports `QMAKE` (invalidating stale `qttypes` cached detection without `cargo clean`) and `CRAB_REQUIRE_QT=1`, fail-fast diagnostics in `vendor/slint-qt/build.rs`, shared `windeployqt` bundling (`package/windows/deploy-qt.ps1`) integrated into both the Windows Inno Setup installer and portable ZIP packagers, and automated Qt 6 MSVC installation + verification in `.github/workflows/release.yml`.
+- **Qt Backend Fixes & Memory Lifecycle**: Normalized discrete mouse-wheel scrolling on Qt 6 Wayland to match Winit (`60px`/notch via `wheelScrollLines()`), fixed `AddInstanceWindow` Wayland modal positioning by removing stray `max-width: 99999px` constraints that leaked `set_max_size(100149, 0)` to Mutter, bounded `SelectIconWindow` previews to `96×96` and released its transient models/cache on close, skipped no-op Settings/EditInstance OK persistence and redundant `apply_interface_language`, and evicted in-memory FTB/Technic/CurseForge/server-ping caches when catalog/instance windows close.
 - Break the reference cycle that kept previous Settings windows alive after the secondary window set was recreated.
 - Release Copy Instance, Export Instance, News, Skin Manager, the setup wizard, update dialogs and the console after closing. Keep the game log available independently of the console view.
 - Build small Quilt and NeoForge badges for the instance list and loader controls. Opening Add Instance no longer decodes their full-resolution PNGs.

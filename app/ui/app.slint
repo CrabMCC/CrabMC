@@ -1262,10 +1262,12 @@ export component MainWindow inherits Window {
 
                                 grp-hdr-touch := TouchArea {
                                     mouse-cursor: pointer;
-                                    pointer-event(ev) => {
-                                        if (ev.kind == PointerEventKind.down && ev.button == PointerEventButton.left) {
+                                    clicked => {
+                                        if (abs(self.mouse-x - self.pressed-x) < 8px && abs(self.mouse-y - self.pressed-y) < 8px) {
                                             root.toggle-group-collapsed(section.id);
                                         }
+                                    }
+                                    pointer-event(ev) => {
                                         if (!section.is-ungrouped
                                             && ev.kind == PointerEventKind.down
                                             && ev.button == PointerEventButton.right) {
@@ -2005,7 +2007,7 @@ export component MainWindow inherits Window {
             anchor-y: self.open-above ? root.groups-btn-y - 6px : root.groups-btn-y + root.groups-btn-h + 6px;
 
             ContextMenuItem {
-                text: @tr("Create Group");
+                text: @tr("Add Group");
                 icon: Theme.icon-folder-plus;
                 clicked => {
                     root.show-groups-menu = false;
@@ -2299,7 +2301,7 @@ export component MainWindow inherits Window {
             ContextMenuDivider { }
 
             ContextMenuItem {
-                text: @tr("Create Instance");
+                text: @tr("Add Instance");
                 shortcut: "Ctrl+N";
                 icon: Theme.icon-plus;
                 clicked => {
@@ -2309,7 +2311,7 @@ export component MainWindow inherits Window {
             }
 
             ContextMenuItem {
-                text: @tr("Create Group");
+                text: @tr("Add Group");
                 shortcut: "Ctrl+Shift+N";
                 icon: Theme.icon-folder-plus;
                 clicked => {

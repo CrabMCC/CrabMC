@@ -50,7 +50,10 @@ pub struct GroupManager {
 
 impl GroupManager {
     pub fn new(paths: AppPaths) -> Self {
-        Self { paths, writes: Default::default() }
+        Self {
+            paths,
+            writes: Default::default(),
+        }
     }
 
     pub async fn load(&self) -> Vec<InstanceGroup> {
@@ -93,7 +96,11 @@ impl GroupManager {
         self.create_named_group(raw_name, true).await
     }
 
-    async fn create_named_group(&self, raw_name: &str, reuse_existing: bool) -> Result<InstanceGroup> {
+    async fn create_named_group(
+        &self,
+        raw_name: &str,
+        reuse_existing: bool,
+    ) -> Result<InstanceGroup> {
         let name = validate_group_name(raw_name)?;
         let _write = self.writes.lock().await;
         let mut groups = self.load().await;

@@ -4194,3 +4194,33 @@ msgstr "Tempo total jogado: {0}"
 
 msgid "Last session: {0}"
 msgstr "Última sessão: {0}"
+
+msgid "Context Menus"
+msgstr "Menus de Contexto"
+
+msgid "Show Icons"
+msgstr "Exibir Ícones"
+
+msgid "Show Shortcuts"
+msgstr "Exibir Atalhos"
+
+msgid "Rounded Corners"
+msgstr "Cantos Arredondados"
+
+msgid "Add Group"
+msgstr "Adicionar Grupo"
+
+msgid "Unsupported icon format. Use PNG, SVG, or ICO."
+msgstr "Formato de ícone não suportado. Use PNG, SVG ou ICO."
+
+msgid "Icon file is empty."
+msgstr "O arquivo de ícone está vazio."
+
+msgid "Invalid PNG icon file. Use a valid PNG, SVG, or ICO file."
+msgstr "Arquivo PNG inválido. Use um arquivo PNG, SVG ou ICO válido."
+
+msgid "Invalid SVG icon file. Use a valid PNG, SVG, or ICO file."
+msgstr "Arquivo SVG inválido. Use um arquivo PNG, SVG ou ICO válido."
+
+msgid "Invalid ICO icon file. Use a valid PNG, SVG, or ICO file."
+msgstr "Arquivo ICO inválido. Use um arquivo PNG, SVG ou ICO válido."

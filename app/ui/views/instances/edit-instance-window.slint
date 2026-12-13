@@ -2870,60 +2870,12 @@ export component EditInstanceWindow inherits Window {
                     padding: Theme.space-md;
                     spacing: Theme.space-sm;
 
-                    HorizontalLayout {
-                        spacing: Theme.space-xs;
-                        Text {
-                            text: "Logs";
-                            font-size: Theme.font-lg;
-                            font-weight: 600;
-                            color: Theme.text-primary;
-                            horizontal-stretch: 1;
-                            vertical-alignment: center;
-                        }
-                        CrabButton {
-                            text: @tr("Copy");
-                            icon: Theme.icon-copy;
-                            has-icon: true;
-                            variant: "secondary";
-                            enabled: root.selected-log-file != "";
-                            tooltip: @tr("Copy log content");
-                            clicked => { root.copy-log-clicked(root.selected-log-file); }
-                        }
-                        CrabButton {
-                            text: @tr("Export");
-                            icon: Theme.icon-download;
-                            has-icon: true;
-                            variant: "secondary";
-                            enabled: root.selected-log-file != "";
-                            tooltip: @tr("Export log file");
-                            clicked => { root.export-log-clicked(root.selected-log-file); }
-                        }
-                        Rectangle { width: 1px; height: 18px; y: 6px; background: Theme.border-subtle; }
-                        CrabButton {
-                            text: @tr("Open Folder");
-                            icon: Theme.icon-folder;
-                            has-icon: true;
-                            variant: "secondary";
-                            tooltip: @tr("Open logs folder");
-                            clicked => { root.open-logs-folder-clicked(); }
-                        }
-                        CrabButton {
-                            text: "";
-                            icon: Theme.icon-refresh;
-                            has-icon: true;
-                            variant: "secondary";
-                            tooltip: @tr("Refresh");
-                            clicked => { root.refresh-logs-clicked(); }
-                        }
-                        CrabButton {
-                            text: @tr("Delete");
-                            icon: Theme.icon-trash;
-                            has-icon: true;
-                            variant: "flat-danger";
-                            enabled: root.selected-log-file != "";
-                            tooltip: @tr("Delete selected log file");
-                            clicked => { root.delete-log-clicked(root.selected-log-file); }
-                        }
+                    Text {
+                        text: "Logs";
+                        font-size: Theme.font-lg;
+                        font-weight: 600;
+                        color: Theme.text-primary;
+                        vertical-alignment: center;
                     }
 
                     HorizontalLayout {
@@ -2938,6 +2890,17 @@ export component EditInstanceWindow inherits Window {
                             border-width: 1px;
                             border-color: Theme.border;
                             clip: true;
+
+                            TouchArea {
+                                pointer-event(ev) => {
+                                    if (ev.kind == PointerEventKind.down && ev.button == PointerEventButton.right) {
+                                        root.item-ctx-kind = "logs";
+                                        root.item-ctx-x = self.absolute-position.x + self.mouse-x;
+                                        root.item-ctx-y = self.absolute-position.y + self.mouse-y;
+                                        root.show-item-context-menu = true;
+                                    }
+                                }
+                            }
 
                             if root.session-logs.length == 0: CrabPanelState {
                                 kind: "empty";
@@ -2964,6 +2927,16 @@ export component EditInstanceWindow inherits Window {
                                         clicked => {
                                             root.selected-log-file = lg.file-name;
                                             root.select-log-file(lg.file-name);
+                                        }
+                                        pointer-event(ev) => {
+                                            if (ev.kind == PointerEventKind.down && ev.button == PointerEventButton.right) {
+                                                root.selected-log-file = lg.file-name;
+                                                root.select-log-file(lg.file-name);
+                                                root.item-ctx-kind = "logs";
+                                                root.item-ctx-x = self.absolute-position.x + self.mouse-x;
+                                                root.item-ctx-y = self.absolute-position.y + self.mouse-y;
+                                                root.show-item-context-menu = true;
+                                            }
                                         }
                                     }
 
@@ -3039,6 +3012,17 @@ export component EditInstanceWindow inherits Window {
                                 border-width: 1px;
                                 border-color: Theme.border;
                                 clip: true;
+
+                                TouchArea {
+                                    pointer-event(ev) => {
+                                        if (ev.kind == PointerEventKind.down && ev.button == PointerEventButton.right) {
+                                            root.item-ctx-kind = "logs-viewer";
+                                            root.item-ctx-x = self.absolute-position.x + self.mouse-x;
+                                            root.item-ctx-y = self.absolute-position.y + self.mouse-y;
+                                            root.show-item-context-menu = true;
+                                        }
+                                    }
+                                }
 
                                 if root.session-log-lines.length == 0: CrabPanelState {
                                     kind: "empty";
@@ -3224,6 +3208,11 @@ export component EditInstanceWindow inherits Window {
                                 clicked => { root.settings-subtab = 3; }
                             }
                         }
+                    }
+
+                    Rectangle {
+                        height: 1px;
+                        background: Theme.border;
                     }
 
                     // Conteúdo rolável (sem drag-to-scroll)
@@ -3803,7 +3792,7 @@ export component EditInstanceWindow inherits Window {
                                 max-width: 99999px;
                                 spacing: 12px;
 
-                                SettingsSection {
+                                if root.is-linux: SettingsSection {
                                     title: @tr("Performance");
 
                                     CrabCheckbox {
@@ -5488,6 +5477,54 @@ export component EditInstanceWindow inherits Window {
             clicked => {
                 root.show-item-context-menu = false;
                 root.request-delete-server-dialog(root.item-ctx-index, root.item-ctx-name);
+            }
+        }
+
+        // Logs (lista de arquivos e visualizador de conteúdo)
+        if root.item-ctx-kind == "logs" || root.item-ctx-kind == "logs-viewer": ContextMenuItem {
+            text: @tr("Copy");
+            icon: Theme.icon-copy;
+            enabled: root.selected-log-file != "";
+            clicked => {
+                root.show-item-context-menu = false;
+                root.copy-log-clicked(root.selected-log-file);
+            }
+        }
+        if root.item-ctx-kind == "logs" || root.item-ctx-kind == "logs-viewer": ContextMenuItem {
+            text: @tr("Export");
+            icon: Theme.icon-download;
+            enabled: root.selected-log-file != "";
+            clicked => {
+                root.show-item-context-menu = false;
+                root.export-log-clicked(root.selected-log-file);
+            }
+        }
+        if root.item-ctx-kind == "logs" || root.item-ctx-kind == "logs-viewer": ContextMenuDivider {}
+        if root.item-ctx-kind == "logs" || root.item-ctx-kind == "logs-viewer": ContextMenuItem {
+            text: @tr("Open Folder");
+            icon: Theme.icon-folder;
+            clicked => {
+                root.show-item-context-menu = false;
+                root.open-logs-folder-clicked();
+            }
+        }
+        if root.item-ctx-kind == "logs" || root.item-ctx-kind == "logs-viewer": ContextMenuItem {
+            text: @tr("Refresh");
+            icon: Theme.icon-refresh;
+            clicked => {
+                root.show-item-context-menu = false;
+                root.refresh-logs-clicked();
+            }
+        }
+        if root.item-ctx-kind == "logs": ContextMenuDivider {}
+        if root.item-ctx-kind == "logs": ContextMenuItem {
+            text: @tr("Delete");
+            icon: Theme.icon-trash;
+            danger: true;
+            enabled: root.selected-log-file != "";
+            clicked => {
+                root.show-item-context-menu = false;
+                root.delete-log-clicked(root.selected-log-file);
             }
         }
     }

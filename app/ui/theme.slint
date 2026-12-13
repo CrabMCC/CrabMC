@@ -111,6 +111,9 @@ export global Theme {
     out property <length> context-menu-row-gap: 1px;
     out property <length> context-menu-item-padding: 8px;
     out property <length> context-menu-min-width: 148px;
+    in-out property <bool> context-menu-show-icons: true;
+    in-out property <bool> context-menu-show-shortcuts: true;
+    in-out property <bool> context-menu-rounded-corners: true;
     out property <length> menu-max-width: 440px;
     out property <length> java-versions-width: 156px;
     out property <length> dropdown-extra-width: 0px;
@@ -124,6 +127,13 @@ export global Theme {
     out property <length> font-md: 14px;
     out property <length> font-lg: 16px;
     out property <length> font-xl: 18px;
+
+    // Ícones semânticos nativos de diálogo (Qt QStyle::SP_MessageBox*, independentes do Icon Pack)
+    in-out property <bool> has-native-dialog-icons: false;
+    in-out property <image> dialog-icon-warning;
+    in-out property <image> dialog-icon-info;
+    in-out property <image> dialog-icon-critical;
+    in-out property <image> dialog-icon-question;
 
     // Ícones dinâmicos controlados pelo Icon Pack ativo (atualizados em tempo real via ThemeBroadcaster)
     in-out property <image> icon-arrow-down: @image-url("../resources/icons/interface/lucide/icons/arrow-down.svg");

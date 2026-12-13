@@ -172,7 +172,10 @@ fn write_config_bytes(path: &Path, bytes: &[u8]) -> Result<()> {
         temporary.persist(path)?;
         Ok(())
     };
-    write().map_err(|source| LauncherError::Io { path: path.to_path_buf(), source })
+    write().map_err(|source| LauncherError::Io {
+        path: path.to_path_buf(),
+        source,
+    })
 }
 
 /// Persiste `config.json`.
@@ -181,7 +184,9 @@ pub async fn save_config(paths: &AppPaths, config: &LauncherConfig) -> Result<()
     let path = paths.config_file();
     let bytes = serde_json::to_vec_pretty(config)?;
     tokio::task::spawn_blocking(move || {
-        let closed = CONFIG_WRITE.lock().unwrap_or_else(|error| error.into_inner());
+        let closed = CONFIG_WRITE
+            .lock()
+            .unwrap_or_else(|error| error.into_inner());
         if *closed {
             return Ok(());
         }
@@ -197,7 +202,9 @@ pub fn flush_config_on_shutdown(
     config: &LauncherConfig,
     fallback: Option<&LauncherConfig>,
 ) -> Result<()> {
-    let mut closed = CONFIG_WRITE.lock().unwrap_or_else(|error| error.into_inner());
+    let mut closed = CONFIG_WRITE
+        .lock()
+        .unwrap_or_else(|error| error.into_inner());
     *closed = true;
     if let Some(fallback) = fallback
         && serde_json::to_vec(fallback)? == serde_json::to_vec(config)?

@@ -119,43 +119,8 @@ export component CrabStatusBar inherits Rectangle {
             }
         }
 
-        // Contagem de instâncias com ícone
-        StatusSegment {
-            tooltip: @tr("Total instances: {0}", root.instance-count);
-            tooltip-above: root.position == "bottom";
-            gap: 5px;
-
-            VerticalLayout {
-                alignment: center;
-                Image {
-                    source: Theme.icon-layers;
-                    width: 12px;
-                    height: 12px;
-                    colorize: Theme.icon-secondary;
-                }
-            }
-
-            Text {
-                text: root.instance-count == 1
-                    ? @tr("1 instance")
-                    : root.instance-count + @tr(" instances");
-                font-size: Theme.font-xs;
-                font-weight: Theme.font-weight;
-                color: Theme.text-secondary;
-                vertical-alignment: center;
-            }
-        }
-
-        // Separador vertical
-        Rectangle {
-            width: 1px;
-            height: 12px;
-            y: (parent.height - self.height) / 2;
-            background: Theme.border;
-        }
-
-        // Status atual com ícone e cor dinâmicos conforme a situação
-        StatusSegment {
+        // Status atual com ícone e cor dinâmicos (no espaço antes ocupado pela contagem de instâncias)
+        if root.status-text != "": StatusSegment {
             tooltip: @tr("Launcher status: {0}", root.status-text);
             tooltip-above: root.position == "bottom";
             horizontal-stretch: 1;
@@ -207,6 +172,12 @@ export component CrabStatusBar inherits Rectangle {
                 vertical-alignment: center;
                 overflow: elide;
             }
+        }
+
+        // Espaçador estável quando não há mensagem de status ativa
+        if root.status-text == "": Rectangle {
+            horizontal-stretch: 1;
+            background: transparent;
         }
 
         // Tempo jogado da instância selecionada

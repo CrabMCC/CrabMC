@@ -241,6 +241,23 @@ jobs:
       - name: Install Rust stable toolchain
         uses: dtolnay/rust-toolchain@stable
 
+      - name: Install Qt 6 (MSVC 64-bit)
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: '6.8.3'
+          host: 'windows'
+          target: 'desktop'
+          arch: 'win64_msvc2022_64'
+          cache: true
+
+      - name: Configure Qt environment for Cargo
+        shell: pwsh
+        run: |
+          . .\tools\windows-qt-env.ps1
+          "QMAKE=$env:QMAKE" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          "CRAB_REQUIRE_QT=1" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          (Split-Path -Parent $env:QMAKE) | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
+
       - name: Cache Cargo artifacts
         uses: Swatinem/rust-cache@v2
         with:
@@ -313,6 +330,12 @@ jobs:
           Expand-Archive -Path $zipPath -DestinationPath $portableTest
           $portableDir = Join-Path $portableTest "Crab-$ver-windows-x64-portable"
           $portableExe = Join-Path $portableDir "crabmc.exe"
+          foreach ($qtReq in @("Qt6Core.dll", "Qt6Gui.dll", "Qt6Widgets.dll", "platforms\qwindows.dll")) {
+            $reqPath = Join-Path $portableDir $qtReq
+            if (-not (Test-Path -LiteralPath $reqPath)) {
+              throw "Missing bundled Qt runtime asset in portable archive: $reqPath"
+            }
+          }
 
           foreach ($req in @("crabmc.exe", "portable.txt", "README-PORTABLE.txt", "LICENSE", "TERMS.md", "PRIVACY.md", "THIRD_PARTY_NOTICES.md")) {
             if (-not (Test-Path (Join-Path $portableDir $req))) {

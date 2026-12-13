@@ -54,24 +54,33 @@ export component ConfirmDialogWindow inherits Window {
                     VerticalLayout {
                         alignment: center;
                         Image {
-                            source: root.confirm-icon == "wrench"
-                                ? Theme.icon-wrench
-                                : (root.confirm-icon == "flask" || root.confirm-variant == "experimental")
-                                    ? Theme.icon-flask-conical
-                                    : root.confirm-variant == "danger"
-                                        ? Theme.icon-trash
-                                        : root.confirm-variant == "success"
-                                            ? Theme.icon-check
-                                            : Theme.icon-info;
+                            source: Theme.has-native-dialog-icons
+                                ? ((root.confirm-variant == "danger" || root.confirm-variant == "warning" || root.confirm-variant == "experimental")
+                                    ? Theme.dialog-icon-warning
+                                    : root.confirm-variant == "error"
+                                        ? Theme.dialog-icon-critical
+                                        : Theme.dialog-icon-info)
+                                : (root.confirm-icon == "wrench"
+                                    ? Theme.icon-wrench
+                                    : (root.confirm-icon == "flask" || root.confirm-variant == "experimental")
+                                        ? Theme.icon-flask-conical
+                                        : root.confirm-variant == "danger"
+                                            ? Theme.icon-trash
+                                            : root.confirm-variant == "success"
+                                                ? Theme.icon-check
+                                                : Theme.icon-info);
                             width: 44px;
                             height: 44px;
-                            colorize: root.confirm-variant == "danger"
-                                ? Theme.danger
-                                : (root.confirm-variant == "warning" || root.confirm-variant == "experimental")
-                                    ? Theme.warning-text
-                                    : root.confirm-variant == "success"
-                                        ? Theme.success
-                                        : Theme.accent;
+                            image-fit: contain;
+                            colorize: Theme.has-native-dialog-icons
+                                ? transparent
+                                : (root.confirm-variant == "danger"
+                                    ? Theme.danger
+                                    : (root.confirm-variant == "warning" || root.confirm-variant == "experimental")
+                                        ? Theme.warning-text
+                                        : root.confirm-variant == "success"
+                                            ? Theme.success
+                                            : Theme.accent);
                         }
                     }
 

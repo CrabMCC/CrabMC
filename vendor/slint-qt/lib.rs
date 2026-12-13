@@ -81,6 +81,32 @@ pub fn set_window_modality(
     }
 }
 
+/// Standard semantic dialog icons queried from Qt's active `QStyle`.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum StandardDialogIcon {
+    Warning,
+    Information,
+    Critical,
+    Question,
+}
+
+/// Returns a HiDPI-ready transparent RGBA image for a Qt standard message box icon
+/// (`QStyle::SP_MessageBox*`), or `None` when Qt is unavailable.
+pub fn standard_dialog_icon(
+    kind: StandardDialogIcon,
+    size_px: u32,
+) -> Option<i_slint_core::graphics::Image> {
+    #[cfg(not(no_qt))]
+    {
+        qt_window::standard_dialog_icon(kind, size_px)
+    }
+    #[cfg(no_qt)]
+    {
+        let _ = (kind, size_px);
+        None
+    }
+}
+
 /// Renders a Slint widget into a transparent image without showing it.
 pub fn snapshot_transparent(
     window: &i_slint_core::api::Window,

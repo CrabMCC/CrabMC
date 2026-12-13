@@ -1,5 +1,6 @@
 import { CrabInlineRenameInput } from "../controls/inline-rename-input.slint";
 import { Theme } from "../../theme.slint";
+import { CrabTooltip } from "../feedback/tooltip.slint";
 
 /// Bloco compacto de instância com destaque aplicado somente ao nome.
 export component InstanceCard inherits Rectangle {
@@ -213,7 +214,7 @@ export component InstanceCard inherits Rectangle {
             }
         }
 
-        if root.show-name || root.is-renaming: Rectangle {
+        if root.show-name || root.is-renaming: label-box := Rectangle {
             height: root.is-renaming
                 ? max(Theme.instance-label-height, rename-input.preferred-height + 8px)
                 : Theme.instance-label-height;
@@ -239,6 +240,16 @@ export component InstanceCard inherits Rectangle {
                 wrap: word-wrap;
                 max-lines: 2;
                 overflow: elide;
+            }
+
+            if !root.is-renaming && !root.drag-preview: CrabTooltip {
+                text: root.name;
+                hovered: touch.has-hover
+                    && touch.mouse-y >= label-box.y
+                    && touch.mouse-y <= label-box.y + label-box.height;
+                pressed: touch.pressed;
+                target-width: label-box.width;
+                target-height: label-box.height;
             }
 
             rename-input := CrabInlineRenameInput {

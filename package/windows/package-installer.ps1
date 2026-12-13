@@ -114,6 +114,8 @@ function Copy-VcRuntimeDlls {
 
 Copy-Item -Path $ResolvedBinary -Destination (Join-Path $StageDir "crabmc.exe") -Force
 Copy-VcRuntimeDlls -ExePath $ResolvedBinary -DestDir $StageDir
+. (Join-Path $PSScriptRoot "deploy-qt.ps1")
+Deploy-QtRuntime -ExePath (Join-Path $StageDir "crabmc.exe") -DestDir $StageDir
 
 $LegacyFixJar = Join-Path $RepoRoot "app\resources\legacy-fix\crab-legacy-fix.jar"
 if (Test-Path $LegacyFixJar) {

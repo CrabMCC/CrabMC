@@ -13,7 +13,7 @@ export component CrabContextMenu inherits Rectangle {
     width: root.menu-width;
     height: min(root.menu-max-height, menu-layout.preferred-height);
     vertical-stretch: 0;
-    border-radius: Theme.radius-sm;
+    border-radius: Theme.context-menu-rounded-corners ? Theme.radius-sm : 0px;
     background: Theme.bg-secondary;
     border-width: 1px;
     border-color: Theme.border;
@@ -200,7 +200,7 @@ export component ContextMenuItem inherits Rectangle {
 
     height: Theme.context-menu-row-height;
     preferred-width: item-layout.preferred-width;
-    border-radius: Theme.radius-sm;
+    border-radius: Theme.context-menu-rounded-corners ? Theme.radius-sm : 0px;
     background: !root.enabled
         ? transparent
         : item-touch.pressed
@@ -246,7 +246,7 @@ export component ContextMenuItem inherits Rectangle {
         padding-right: Theme.context-menu-item-padding;
         spacing: Theme.context-menu-item-padding;
 
-        if root.has-icon: VerticalLayout {
+        if Theme.context-menu-show-icons && root.has-icon: VerticalLayout {
             alignment: center;
             Image {
                 source: root.icon;
@@ -276,7 +276,7 @@ export component ContextMenuItem inherits Rectangle {
             overflow: elide;
         }
 
-        if root.shortcut != "": Text {
+        if Theme.context-menu-show-shortcuts && root.shortcut != "": Text {
             text: root.shortcut;
             font-family: Theme.font-family;
             font-size: Theme.font-sm;
@@ -306,7 +306,7 @@ export component ContextMenuCheckItem inherits Rectangle {
 
     height: Theme.context-menu-row-height;
     preferred-width: check-layout.preferred-width;
-    border-radius: Theme.radius-sm;
+    border-radius: Theme.context-menu-rounded-corners ? Theme.radius-sm : 0px;
     background: !root.enabled
         ? transparent
         : item-touch.pressed

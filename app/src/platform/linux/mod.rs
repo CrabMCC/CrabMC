@@ -153,12 +153,12 @@ pub fn pick_java_executable_native() -> Result<Option<PathBuf>> {
     ))
 }
 
-/// Abre seletor nativo para importar um arquivo de imagem (PNG, JPEG, WebP).
+/// Abre seletor nativo para importar um arquivo de ícone (PNG, SVG, ICO).
 pub fn pick_icon_file_native() -> Result<Option<PathBuf>> {
     pick_file_generic(
         "Import Instance Icon",
-        "*.png *.jpg *.jpeg *.webp",
-        "Images (PNG, JPEG, WebP)",
+        "*.png *.PNG *.svg *.SVG *.ico *.ICO",
+        "Icons (PNG, SVG, ICO)",
     )
 }
 
