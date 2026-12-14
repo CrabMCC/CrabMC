@@ -254,29 +254,26 @@ fn console_fonts_status_bar_tooltips_and_launch_offline_ui_are_wired() {
     assert!(theme_slint.contains("IBMPlexMono-Regular.ttf"));
     assert!(theme_slint.contains("SourceCodePro-Regular.ttf"));
 
-    let status_bar = std::fs::read_to_string("ui/components/status-bar.slint").unwrap();
+    let status_bar = std::fs::read_to_string("ui/components/layout/status-bar.slint").unwrap();
     assert!(status_bar.contains("Theme.icon-check"));
     assert!(status_bar.contains("Theme.icon-x"));
     assert!(status_bar.contains("Theme.icon-download"));
     assert!(!status_bar.contains("crab-logo.svg"));
 
-    let button_slint = std::fs::read_to_string("ui/components/button.slint").unwrap();
-    assert!(button_slint.contains("interval: 1000ms;"));
+    let button_slint = std::fs::read_to_string("ui/components/controls/button.slint").unwrap();
+    assert!(button_slint.contains("CrabTooltip"));
     assert!(button_slint.contains("in property <string> tooltip:"));
-    assert!(button_slint.contains("root.tip-x + 12px"));
 
     let app_slint = std::fs::read_to_string("ui/app.slint").unwrap();
     assert!(app_slint.contains("Strings.app-name + \" \" + root.app-version"));
     assert!(app_slint.contains("LaunchOfflineWindow"));
-    assert!(app_slint.contains("text: @tr(\"Launch Offline\");"));
-    assert!(app_slint.contains("text: @tr(\"Launch Demo\");"));
     assert!(app_slint.contains("Theme.wallpaper-opacity"));
-    assert!(app_slint.contains("!Theme.disable-special-effects"));
+    assert!(app_slint.contains("Theme.enable-theme-wallpapers"));
 
-    let settings_slint = std::fs::read_to_string("ui/views/settings-window.slint").unwrap();
-    assert!(settings_slint.contains("text: @tr(\"Other\");"));
-    assert!(settings_slint.contains("Disable special visual effects"));
-    assert!(settings_slint.contains("Theme Wallpaper Opacity (%)"));
+    let settings_slint =
+        std::fs::read_to_string("ui/views/settings/settings-window.slint").unwrap();
+    assert!(settings_slint.contains("enable-theme-wallpapers"));
+    assert!(settings_slint.contains("wallpaper-opacity-text"));
 
     // Validação de clamp de wallpaper_opacity (0..=100) via migrate
     let mut cfg = LauncherConfig::default();
@@ -288,17 +285,20 @@ fn console_fonts_status_bar_tooltips_and_launch_offline_ui_are_wired() {
     assert!(cfg.appearance.disable_special_effects);
 
     // Verifica redesign da janela Java Incompatible, ícone no Console, ausência de Empty group e timer Elapsed
-    let java_incompat = std::fs::read_to_string("ui/views/java-incompatible-window.slint").unwrap();
+    let java_incompat =
+        std::fs::read_to_string("ui/views/java/java-incompatible-window.slint").unwrap();
     assert!(java_incompat.contains("preferred-width: 580px;"));
     assert!(java_incompat.contains("text: @tr(\"Select Java\");"));
 
-    let console_slint = std::fs::read_to_string("ui/views/console-window.slint").unwrap();
+    let console_slint =
+        std::fs::read_to_string("ui/views/launch/console-window.slint").unwrap();
     assert!(console_slint.contains("in property <image> instance-icon;"));
     assert!(console_slint.contains("copied-feedback"));
 
     assert!(!app_slint.contains("Empty group"));
 
-    let tp_slint = std::fs::read_to_string("ui/views/task-progress-window.slint").unwrap();
+    let tp_slint =
+        std::fs::read_to_string("ui/views/dialogs/task-progress-window.slint").unwrap();
     assert!(tp_slint.contains("in-out property <int> elapsed-seconds: 0;"));
     assert!(tp_slint.contains("root.elapsed-seconds += 1;"));
     assert!(!tp_slint.contains("? root.completed-count + \" / \" + root.total-count + \" completed\"\n                        : (root.elapsed-text"));

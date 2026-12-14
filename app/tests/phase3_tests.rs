@@ -411,7 +411,10 @@ fn legacy_minecraft_1_0_and_1_12_arguments_resolve_auth_session_and_game_assets(
     assert_eq!(offline_plan.required_java_major, 8);
     assert_eq!(offline_plan.game_args[0], "Steve");
     assert_eq!(offline_plan.game_args[1], "0");
-    assert!(offline_plan.game_args[5].ends_with("assets/virtual/legacy"));
+    assert!(
+        std::path::Path::new(&offline_plan.game_args[5])
+            .ends_with(std::path::Path::new("assets/virtual/legacy"))
+    );
 
     // 2. Sessão online: auth_session = "token:<access_token>:<uuid>"
     let online_creds = LaunchCredentials {
@@ -504,8 +507,8 @@ async fn copy_instance_and_import_custom_icon() {
     assert!(im.import_instance_icon(&src.id, &bad_icon).await.is_err());
 
     let good_icon = tmp.path().join("custom.png");
-    tokio::fs::write(&good_icon, b"\x89PNG\r\n\x1a\n")
-        .await
+    image::RgbaImage::from_pixel(1, 1, image::Rgba([255, 128, 0, 255]))
+        .save(&good_icon)
         .expect("good");
     let updated = im
         .import_instance_icon(&src.id, &good_icon)
@@ -701,6 +704,7 @@ fn theme_engine_loads_5_official_themes_and_rejects_path_traversal() {
             "crab-light",
             "crab-dark",
             "amoled",
+            "cosmos",
             "evergreen",
             "warm-paper",
             "nord",

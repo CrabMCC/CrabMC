@@ -188,7 +188,9 @@ async fn custom_icon_rename_usage_count_and_delete_preserves_original_and_revert
 
     // Arquivo externo simulado pelo usuário
     let external_png = tmp.path().join("my-creeper.png");
-    std::fs::write(&external_png, b"\x89PNG\r\n\x1a\nfake-png-data").unwrap();
+    image::RgbaImage::from_pixel(1, 1, image::Rgba([0, 200, 255, 255]))
+        .save(&external_png)
+        .unwrap();
 
     let updated1 = im
         .import_instance_icon(&inst1.id, &external_png)
