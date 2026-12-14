@@ -23,6 +23,7 @@ export component CrabCheckbox inherits Rectangle {
     background: root.label == ""
         ? transparent
         : (touch.has-hover && root.enabled ? Theme.bg-interactive : transparent);
+    animate background { duration: Theme.enable-ui-animations ? 100ms : 0ms; easing: ease-out; }
 
     focus-scope := FocusScope {
         enabled: root.enabled;
@@ -72,14 +73,17 @@ export component CrabCheckbox inherits Rectangle {
                 : root.checked || root.mixed
                     ? Theme.accent
                     : Theme.border;
+            animate background, border-color { duration: Theme.enable-ui-animations ? 120ms : 0ms; easing: ease-out; }
 
-            if root.checked || root.mixed: Text {
+            Text {
                 text: root.mixed ? "−" : "✓";
                 color: Theme.text-on-accent;
                 font-size: 11px;
                 font-weight: 700;
                 horizontal-alignment: center;
                 vertical-alignment: center;
+                opacity: (root.checked || root.mixed) ? 1.0 : 0.0;
+                animate opacity { duration: Theme.enable-ui-animations ? 110ms : 0ms; easing: ease-out; }
             }
         }
 

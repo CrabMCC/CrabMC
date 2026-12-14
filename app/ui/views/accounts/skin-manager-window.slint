@@ -22,6 +22,7 @@ export component SkinManagerWindow inherits Window {
     icon: @image-url("../../../resources/branding/app-icons/logo-icon.svg");
     default-font-family: Theme.font-family;
     default-font-weight: Theme.font-weight;
+    forward-focus: root-focus;
     preferred-width: 880px;
     preferred-height: 600px;
     min-width: 680px;
@@ -54,6 +55,7 @@ export component SkinManagerWindow inherits Window {
     // Skin library state
     in property <[SkinLibraryItem]> skins: [];
     in-out property <string> selected-skin-id: "";
+    in-out property <string> selected-skin-name: "";
     in-out property <string> library-view-mode: "list"; // "list" | "grid"
     in property <bool> can-apply-skin: false;
     in property <bool> busy: false;
@@ -104,7 +106,7 @@ export component SkinManagerWindow inherits Window {
     private property <length> drag-last-x: 0px;
     private property <length> drag-last-y: 0px;
 
-    FocusScope {
+    root-focus := FocusScope {
         width: parent.width;
         height: parent.height;
         key-pressed(ev) => {
@@ -123,6 +125,25 @@ export component SkinManagerWindow inherits Window {
                     return accept;
                 }
                 root.close-clicked();
+                return accept;
+            }
+            if (ev.text == Key.F2
+                && !root.busy
+                && root.selected-skin-id != ""
+                && root.editing-skin-id == ""
+                && !root.show-import-bar
+                && !root.ctx-menu-open) {
+                root.editing-skin-id = root.selected-skin-id;
+                root.editing-skin-name = root.selected-skin-name;
+                return accept;
+            }
+            if (ev.text == Key.Delete
+                && !root.busy
+                && root.selected-skin-id != ""
+                && root.editing-skin-id == ""
+                && !root.show-import-bar
+                && !root.ctx-menu-open) {
+                root.remove-skin-clicked(root.selected-skin-id);
                 return accept;
             }
             if (ev.text == Key.Return
@@ -161,6 +182,7 @@ export component SkinManagerWindow inherits Window {
 
                 left-panel-col := VerticalLayout {
                     width: parent.visible-width;
+                    height: self.preferred-height;
                     spacing: Theme.space-sm;
                     alignment: start;
 
@@ -251,6 +273,7 @@ export component SkinManagerWindow inherits Window {
 
                 // Model selection (Classic / Slim)
                 Rectangle {
+                    vertical-stretch: 0;
                     border-radius: Theme.radius-sm;
                     background: Theme.bg-secondary;
                     border-width: 1px;
@@ -297,6 +320,7 @@ export component SkinManagerWindow inherits Window {
 
                 // Capes section
                 Rectangle {
+                    vertical-stretch: 0;
                     border-radius: Theme.radius-sm;
                     background: Theme.bg-secondary;
                     border-width: 1px;
@@ -305,6 +329,7 @@ export component SkinManagerWindow inherits Window {
                     VerticalLayout {
                         padding: Theme.space-md;
                         spacing: Theme.space-sm;
+                        alignment: start;
 
                         HorizontalLayout {
                             height: 24px;
@@ -646,16 +671,34 @@ export component SkinManagerWindow inherits Window {
                                 enabled: !skin-row.is-editing;
                                 mouse-cursor: pointer;
                                 clicked => {
+                                    root.ctx-menu-open = false;
                                     root.editing-skin-id = "";
                                     root.selected-skin-id = skin.id;
+                                    root.selected-skin-name = skin.name;
                                     root.select-skin-clicked(skin.id);
+                                    root-focus.focus();
                                 }
                                 double-clicked => {
                                     if (!root.busy) {
+                                        root.ctx-menu-open = false;
                                         root.editing-skin-id = "";
                                         root.selected-skin-id = skin.id;
+                                        root.selected-skin-name = skin.name;
                                         root.select-skin-clicked(skin.id);
                                         root.apply-skin-clicked();
+                                    }
+                                }
+                                pointer-event(ev) => {
+                                    if (ev.kind == PointerEventKind.down && ev.button == PointerEventButton.right) {
+                                        root.editing-skin-id = "";
+                                        root.selected-skin-id = skin.id;
+                                        root.selected-skin-name = skin.name;
+                                        root.select-skin-clicked(skin.id);
+                                        root.ctx-skin-id = skin.id;
+                                        root.ctx-skin-name = skin.name;
+                                        root.ctx-menu-x = self.absolute-position.x + self.mouse-x;
+                                        root.ctx-menu-y = self.absolute-position.y + self.mouse-y;
+                                        root.ctx-menu-open = true;
                                     }
                                 }
                             }
@@ -706,26 +749,14 @@ export component SkinManagerWindow inherits Window {
                                             overflow: elide;
                                         }
 
-                                        if skin.is-equipped: Rectangle {
+                                        if skin.is-equipped: VerticalLayout {
                                             horizontal-stretch: 0;
-                                            width: eq-badge-layout.preferred-width;
-                                            height: 18px;
-                                            y: (parent.height - self.height) / 2;
-                                            border-radius: Theme.radius-sm;
-                                            background: Theme.accent-muted;
-                                            border-width: 1px;
-                                            border-color: Theme.accent;
-
-                                            eq-badge-layout := HorizontalLayout {
-                                                padding-left: 6px;
-                                                padding-right: 6px;
-                                                Text {
-                                                    text: @tr("Equipped");
-                                                    font-size: 10px;
-                                                    font-weight: 600;
-                                                    color: Theme.accent;
-                                                    vertical-alignment: center;
-                                                }
+                                            alignment: center;
+                                            Image {
+                                                source: Theme.icon-check;
+                                                width: 14px;
+                                                height: 14px;
+                                                colorize: Theme.accent;
                                             }
                                         }
 
@@ -770,12 +801,14 @@ export component SkinManagerWindow inherits Window {
                                                     if (root.editing-skin-name != "") {
                                                         root.rename-skin-submitted(skin.id, root.editing-skin-name);
                                                     }
+                                                    root-focus.focus();
                                                 }
 
                                                 key-pressed(ev) => {
                                                     if (ev.text == Key.Escape) {
                                                         root.editing-skin-id = "";
                                                         root.editing-skin-name = "";
+                                                        root-focus.focus();
                                                         return accept;
                                                     }
                                                     reject
@@ -927,13 +960,16 @@ export component SkinManagerWindow inherits Window {
                                     root.ctx-menu-open = false;
                                     root.editing-skin-id = "";
                                     root.selected-skin-id = skin.id;
+                                    root.selected-skin-name = skin.name;
                                     root.select-skin-clicked(skin.id);
+                                    root-focus.focus();
                                 }
                                 double-clicked => {
                                     if (!root.busy) {
                                         root.ctx-menu-open = false;
                                         root.editing-skin-id = "";
                                         root.selected-skin-id = skin.id;
+                                        root.selected-skin-name = skin.name;
                                         root.select-skin-clicked(skin.id);
                                         root.apply-skin-clicked();
                                     }
@@ -942,6 +978,7 @@ export component SkinManagerWindow inherits Window {
                                     if (ev.kind == PointerEventKind.down && ev.button == PointerEventButton.right) {
                                         root.editing-skin-id = "";
                                         root.selected-skin-id = skin.id;
+                                        root.selected-skin-name = skin.name;
                                         root.select-skin-clicked(skin.id);
                                         root.ctx-skin-id = skin.id;
                                         root.ctx-skin-name = skin.name;
@@ -1018,12 +1055,14 @@ export component SkinManagerWindow inherits Window {
                                                 if (root.editing-skin-name != "") {
                                                     root.rename-skin-submitted(skin.id, root.editing-skin-name);
                                                 }
+                                                root-focus.focus();
                                             }
 
                                             key-pressed(ev) => {
                                                 if (ev.text == Key.Escape) {
                                                     root.editing-skin-id = "";
                                                     root.editing-skin-name = "";
+                                                    root-focus.focus();
                                                     return accept;
                                                 }
                                                 reject
@@ -1033,25 +1072,22 @@ export component SkinManagerWindow inherits Window {
                                 }
                             }
 
-                            // Compact Equipped badge in top-right corner of grid card
+                            // Simple equipped checkmark indicator in top-right corner of grid card
                             if skin.is-equipped: Rectangle {
                                 x: parent.width - self.width - 5px;
                                 y: 5px;
-                                width: grid-eq-layout.preferred-width;
-                                height: 16px;
+                                width: 20px;
+                                height: 20px;
                                 border-radius: Theme.radius-sm;
                                 background: Theme.accent;
 
-                                grid-eq-layout := HorizontalLayout {
-                                    padding-left: 5px;
-                                    padding-right: 5px;
-                                    Text {
-                                        text: @tr("Equipped");
-                                        font-size: 9px;
-                                        font-weight: 700;
-                                        color: Theme.text-on-accent;
-                                        vertical-alignment: center;
-                                    }
+                                Image {
+                                    source: Theme.icon-check;
+                                    width: 12px;
+                                    height: 12px;
+                                    x: (parent.width - self.width) / 2;
+                                    y: (parent.height - self.height) / 2;
+                                    colorize: Theme.text-on-accent;
                                 }
                             }
                         }
@@ -1105,7 +1141,7 @@ export component SkinManagerWindow inherits Window {
         }
     }
 
-    // Shared context menu overlay for Grid View skin cards
+    // Shared context menu overlay for skin items (List & Grid views)
     CrabMenuOverlay {
         width: root.width;
         height: root.height;
@@ -1113,10 +1149,14 @@ export component SkinManagerWindow inherits Window {
         anchor-y: root.ctx-menu-y;
         opened: root.ctx-menu-open;
         focus-on-open: true;
-        dismissed => { root.ctx-menu-open = false; }
+        dismissed => {
+            root.ctx-menu-open = false;
+            root-focus.focus();
+        }
 
         ContextMenuItem {
             text: @tr("Rename");
+            shortcut: "F2";
             icon: Theme.icon-edit;
             enabled: !root.busy;
             clicked => {
@@ -1130,13 +1170,15 @@ export component SkinManagerWindow inherits Window {
         ContextMenuDivider {}
 
         ContextMenuItem {
-            text: @tr("Remove");
+            text: @tr("Delete");
+            shortcut: "Del";
             icon: Theme.icon-trash;
             danger: true;
             enabled: !root.busy;
             clicked => {
                 root.ctx-menu-open = false;
                 root.remove-skin-clicked(root.ctx-skin-id);
+                root-focus.focus();
             }
         }
     }

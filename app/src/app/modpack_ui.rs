@@ -188,13 +188,25 @@ async fn load_pack_pixels(
     edge: u32,
 ) -> Option<SharedPixelBuffer<slint::Rgba8Pixel>> {
     tokio::task::spawn_blocking(move || {
-        let mut reader = image::ImageReader::open(path).ok()?;
+        let mut reader = image::ImageReader::open(&path).ok()?;
         let mut limits = image::Limits::default();
-        limits.max_image_width = Some(edge);
-        limits.max_image_height = Some(edge);
-        limits.max_alloc = Some(u64::from(edge) * u64::from(edge) * 8);
+        limits.max_image_width = Some(4096);
+        limits.max_image_height = Some(4096);
+        limits.max_alloc = Some(32 * 1024 * 1024);
         reader.limits(limits);
-        let rgba = reader.decode().ok()?.into_rgba8();
+        let decoded = match reader.decode() {
+            Ok(img) => img,
+            Err(_) => {
+                let _ = std::fs::remove_file(&path);
+                return None;
+            }
+        };
+        let bounded = if decoded.width() > edge || decoded.height() > edge {
+            decoded.resize(edge, edge, image::imageops::FilterType::Lanczos3)
+        } else {
+            decoded
+        };
+        let rgba = bounded.into_rgba8();
         Some(SharedPixelBuffer::clone_from_slice(
             rgba.as_raw(),
             rgba.width(),

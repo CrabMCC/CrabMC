@@ -161,8 +161,16 @@ cpp! {{
                         placed.setX(anchor.x() - tooltipGap - width());
                     if (placed.y() > maxY)
                         placed.setY(anchor.y() - tooltipGap - height());
-                } else if (placed.y() > maxY && placed.y() - height() >= bounds.top()) {
-                    placed.ry() -= height();
+                } else {
+                    // Cascading submenu: flip to the left of the parent popup only when
+                    // there is insufficient screen space on the right.
+                    if (owner->windowType() == Qt::Popup && placed.x() > maxX) {
+                        const int leftX = owner->mapToGlobal(QPoint(0, 0)).x() - width();
+                        if (leftX >= bounds.left())
+                            placed.setX(leftX);
+                    }
+                    if (placed.y() > maxY && placed.y() - height() >= bounds.top())
+                        placed.ry() -= height();
                 }
                 placed.setX(qBound(bounds.left(), placed.x(), maxX));
                 placed.setY(qBound(bounds.top(), placed.y(), maxY));
@@ -502,6 +510,16 @@ cpp! {{
         void leaveEvent(QEvent *) override {
             if (!rust_window)
                 return;
+            // When a cascading child Qt::Popup opens, Qt transfers its implicit mouse grab
+            // to the child and delivers a synthetic Leave event to the parent popup even
+            // though the pointer is still physically inside the parent item. Ignore that
+            // synthetic leave so parent submenu items do not drop hover and flicker.
+            if (windowType() == Qt::Popup && rect().contains(mapFromGlobal(QCursor::pos()))) {
+                for (const auto *child : findChildren<QWidget *>(QString(), Qt::FindDirectChildrenOnly)) {
+                    if (child->isVisible() && child->windowType() == Qt::Popup)
+                        return;
+                }
+            }
             rust!(Slint_mouseLeaveEvent [rust_window: *const QtWindow as "void*"] {
                 let rust_window = unsafe { QtWindow::from_widget(rust_window) };
                 rust_window.mouse_event(BackendMouseEvent::Exit)

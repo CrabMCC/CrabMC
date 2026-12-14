@@ -45,7 +45,9 @@ if [[ -f "${LOCAL_SKINS_JAR}" ]]; then
 fi
 install -m 0644 "${SCRIPT_DIR}/org.crablauncher.Crab.desktop" "${PKG_DIR}/share/applications/org.crablauncher.Crab.desktop"
 install -m 0644 "${SCRIPT_DIR}/org.crablauncher.Crab.png" "${PKG_DIR}/share/icons/hicolor/256x256/apps/org.crablauncher.Crab.png"
+install -m 0644 "${SCRIPT_DIR}/org.crablauncher.Crab.png" "${PKG_DIR}/share/icons/hicolor/256x256/apps/crabmc.png"
 install -m 0644 "${REPO_ROOT}/app/resources/branding/app-icons/logo-icon.svg" "${PKG_DIR}/share/icons/hicolor/scalable/apps/org.crablauncher.Crab.svg"
+install -m 0644 "${REPO_ROOT}/app/resources/branding/app-icons/logo-icon.svg" "${PKG_DIR}/share/icons/hicolor/scalable/apps/crabmc.svg"
 install -m 0644 "${SCRIPT_DIR}/org.crablauncher.Crab.metainfo.xml" "${PKG_DIR}/share/metainfo/org.crablauncher.Crab.metainfo.xml"
 install -m 0644 "${SCRIPT_DIR}/README-LINUX.txt" "${PKG_DIR}/README-LINUX.txt"
 
@@ -67,15 +69,22 @@ mkdir -p \
 
 cp "${HERE}/share/icons/hicolor/256x256/apps/org.crablauncher.Crab.png" \
    "${DATA_HOME}/icons/hicolor/256x256/apps/org.crablauncher.Crab.png"
+cp "${HERE}/share/icons/hicolor/256x256/apps/crabmc.png" \
+   "${DATA_HOME}/icons/hicolor/256x256/apps/crabmc.png"
 cp "${HERE}/share/icons/hicolor/scalable/apps/org.crablauncher.Crab.svg" \
    "${DATA_HOME}/icons/hicolor/scalable/apps/org.crablauncher.Crab.svg"
+cp "${HERE}/share/icons/hicolor/scalable/apps/crabmc.svg" \
+   "${DATA_HOME}/icons/hicolor/scalable/apps/crabmc.svg"
 cp "${HERE}/share/metainfo/org.crablauncher.Crab.metainfo.xml" \
    "${DATA_HOME}/metainfo/org.crablauncher.Crab.metainfo.xml"
 
-sed "s|^Exec=crabmc$|Exec=\"${HERE}/crabmc\"|" \
+sed "s|^Exec=crabmc$|TryExec=${HERE}/crabmc\nExec=\"${HERE}/crabmc\"|" \
     "${HERE}/share/applications/org.crablauncher.Crab.desktop" \
     > "${DATA_HOME}/applications/org.crablauncher.Crab.desktop"
 
+if command -v gtk-update-icon-cache >/dev/null 2>&1; then
+    gtk-update-icon-cache -q -f -t "${DATA_HOME}/icons/hicolor" >/dev/null 2>&1 || true
+fi
 if command -v update-desktop-database >/dev/null 2>&1; then
     update-desktop-database "${DATA_HOME}/applications" >/dev/null 2>&1 || true
 fi

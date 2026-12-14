@@ -1068,7 +1068,7 @@ fn decode_remote_thumbnail(bytes: &[u8], max_dim: u32) -> Option<image::DynamicI
     reader.limits(limits);
     let image = reader.decode().ok()?;
     Some(if image.width() > max_dim || image.height() > max_dim {
-        image.thumbnail(max_dim, max_dim)
+        image.resize(max_dim, max_dim, image::imageops::FilterType::Lanczos3)
     } else {
         image
     })

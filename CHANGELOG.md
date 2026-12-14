@@ -5,6 +5,28 @@ All notable changes to CrabMC are documented in this file.
 ## [0.1.12] — Unreleased
 
 ### Launcher
+- **Final Desktop Integration & Quality of Life**:
+  - Improved Linux desktop and GNOME System Monitor icon integration by installing both `org.crablauncher.Crab` and `crabmc` hicolor icons (`256x256` PNG and scalable SVG), adding `TryExec` to the `.desktop` entry, and refreshing `gtk-update-icon-cache` and `update-desktop-database` on change (for both local/portable runs and packaged Linux releases).
+  - Replaced inline test result text for **Test Settings** and **Test Arguments** (in Global Settings and Edit Instance) with dedicated native modal result dialogs (`ConfirmDialogWindow` single-button `OK` mode) using native Qt semantic dialog icons, `Enter`, and `Escape`.
+  - Replaced the inline PermGen Java 7 warning text with a hover tooltip on the disabled PermGen input field in both Global Settings and Edit Instance.
+  - Added Qt-style tooltip hover sequence behavior (`TooltipState`) so moving between tooltip-enabled controls shows subsequent tooltips immediately while restoring the normal initial delay after leaving the interaction sequence, preventing overlapping tooltips.
+  - Reordered main toolbar buttons to `Add Instance | Folders · Settings · Help` in both normal and compact modes.
+  - Added native Qt drag-and-drop manual instance reordering when **Sort By** is set to **Manual Order**, with a vertical accent insertion indicator, persistent `manual_order` saved to `config.json`, cross-group drop support, and click/toggle guards during drag.
+  - Added lightweight `100–120ms` color/opacity animations on `CrabCheckbox`, `CrabRadioButton`, and `CrabButton` strictly gated by `Theme.enable-ui-animations` (`0ms` when disabled).
+- **Minor Bug Fixes & Icon Rendering Quality**:
+  - Fixed **Launch As** cascading submenu positioning and hover flicker by ignoring synthetic Qt `leaveEvent`s delivered to a parent `Qt::Popup` when its child submenu grabs the pointer, opening immediately to the right aligned with the parent item (flipping left only when screen space on the right is insufficient), and removing the 2px pointer gap between parent item and submenu.
+  - Extended sub-tab header separators in Global Settings (Java, Minecraft) and Instance Settings (Settings) across the full content width edge-to-edge with zero empty gap below the separator and independent internal scroll padding.
+  - Fixed missing mod, texture pack, and shader pack thumbnails in Modrinth and CurseForge download catalogs caused by overly strict `load_pack_pixels` decode limits (`96×96` / `73 KiB` `max_alloc`) rejecting cached PNGs, while preserving bounded `96×96` decoded thumbnails, disk caching, and lazy viewport loading.
+  - Upgraded instance, group, and catalog icon downscaling from fast box filtering (`thumbnail`) to high-quality `FilterType::Lanczos3`, added multi-resolution `.ico` frame selection (`decode_best_ico_entry`) to avoid upscaling low-res 16×16 ICO frames, bumped built-in instance icon decode cap to `128px` for crisp HiDPI rendering, and preserved pure-vector SVG loading and pixel-art `Nearest` filtering for account avatars.
+- **Final UI Refinements & Quality of Life**:
+  - Restored the bottom toolbar separator in Compact Toolbar mode (fixing `DockedSlot` height clipping in `app.slint`) and added a subtle top `1px` `Theme.border` separator in both normal and compact toolbar modes.
+  - Added **Launch As** with a native cascading account submenu (`ContextMenuSubmenuItem`) to the Launch dropdown in both the main window and Edit Instance, launching one-shot with any Microsoft or Offline account without modifying global or instance account preferences.
+  - Added a native `CrabTooltip` to the main toolbar account button showing the active account username and type (`Microsoft` or `Offline`) in both normal and compact toolbar modes.
+  - Fixed extra vertical space below **Preview Elytra** inside the Skin Manager Capes card by preventing vertical stretch on the left-panel cards.
+  - Fixed missing Elytra textures on the rear and sides of the 3D skin preview for official Mojang cape PNGs whose `(36..46, 2..22)` outer face or side strips are transparent, mirroring painted wing UVs cleanly while preserving backface culling.
+  - Added `F2` (inline rename) and `Del` (delete with confirmation) keyboard shortcuts and context menu labels to the Skin Manager (List and Grid views) and replaced the `Equipped` text badge on skin cards with a checkmark icon from the active icon pack.
+  - Upgraded Linux Qt dialog icons to prefer modern system Freedesktop 64px vector SVGs (`breeze-dark`, `breeze`, `Papirus`) while preserving `-platformtheme generic` (no GTK3) and falling back to `QStyle::standardIcon()` (native Windows 10/11 icons on Windows).
+  - Extended instance name tooltips to display full instance name, `Minecraft <version>`, and modloader name (omitted for vanilla instances).
 - **Icon Pack & UI Refinements**:
   - Added **Bootstrap Icons (Filled)** (`bootstrap-filled`) as a built-in selectable icon pack under Global Settings → Appearance → Icon Packs (official `twbs/icons` MIT-licensed filled SVGs, bundled with only the 52 used icons and attribution in `THIRD_PARTY_NOTICES.md`).
   - Updated **Compact Toolbar** to hide only button text labels while preserving normal toolbar height, icon sizes, dropdown indicators, and tooltips.

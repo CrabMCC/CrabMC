@@ -10,7 +10,7 @@ import { CrabStatusBar } from "components/layout/status-bar.slint";
 import { CrabNewsToolbar } from "components/layout/news-toolbar.slint";
 import { CrabTextInput } from "components/controls/input.slint";
 import { ChevronIcon } from "components/icons/chevron.slint";
-import { CrabMenuOverlay, ContextMenuHeader, ContextMenuDivider, ContextMenuItem, ContextMenuCheckItem } from "components/navigation/context-menu.slint";
+import { CrabMenuOverlay, ContextMenuHeader, ContextMenuDivider, ContextMenuItem, ContextMenuCheckItem, ContextMenuSubmenuItem } from "components/navigation/context-menu.slint";
 import { DropdownState } from "components/controls/dropdown.slint";
 import { InstanceCard } from "components/instances/instance-card.slint";
 import { InstanceSidebar } from "components/navigation/sidebar.slint";
@@ -242,9 +242,10 @@ export component MainWindow inherits Window {
     in property <bool> grid-show-name: true;
     in property <bool> grid-show-version: false;
     in property <bool> grid-show-modloader: false;
+    in property <bool> manual-sort-enabled: false;
 
-    private property <length> active-toolbar-height: root.compact-toolbar ? 36px : Theme.toolbar-height;
-    private property <length> active-toolbar-btn-height: root.compact-toolbar ? 26px : Theme.toolbar-button-height;
+    private property <length> active-toolbar-height: Theme.toolbar-height;
+    private property <length> active-toolbar-btn-height: Theme.toolbar-button-height;
 
     in-out property <string> selected-instance-id: "";
     in property <string> selected-instance-name: "";
@@ -309,6 +310,7 @@ export component MainWindow inherits Window {
     pure callback render-instance-drag-preview(string, image, bool, length) -> image;
 
     callback move-instance-to-group(string, string); // (instance_id, group_id)
+    callback reorder-instance-manual(string, string, string, bool); // (source_id, target_id, target_group_id, insert_after)
     callback select-adjacent-instance(int);
     callback navigate-instance-grid(string, int); // (direction, columns)
     callback refresh-instances-clicked();
@@ -460,6 +462,7 @@ export component MainWindow inherits Window {
     in property <bool> resize-grip-supported: true;
 
     callback launch-instance-clicked(string);
+    callback launch-as-clicked(string, string); // (instance_id, account_id)
     callback launch-offline-requested(string);
     callback launch-demo-clicked(string);
     callback launch-with-jprofiler-clicked(string);
@@ -782,7 +785,7 @@ export component MainWindow inherits Window {
 
         // Toolbar unificada na parte superior (mesmo componente CrabToolbar usado na parte inferior)
         if root.toolbar-position == "top": DockedSlot {
-          height: root.compact-toolbar ? 34px : Theme.toolbar-height;
+          height: Theme.toolbar-height;
           slide-y: root.toolbar-slide;
           CrabToolbar {
             toolbar-position: "top";
@@ -1263,7 +1266,9 @@ export component MainWindow inherits Window {
                                 grp-hdr-touch := TouchArea {
                                     mouse-cursor: pointer;
                                     clicked => {
-                                        if (abs(self.mouse-x - self.pressed-x) < 8px && abs(self.mouse-y - self.pressed-y) < 8px) {
+                                        if (root.native-drag-instance == ""
+                                            && abs(self.mouse-x - self.pressed-x) < 8px
+                                            && abs(self.mouse-y - self.pressed-y) < 8px) {
                                             root.toggle-group-collapsed(section.id);
                                         }
                                     }
@@ -1368,131 +1373,177 @@ export component MainWindow inherits Window {
                             if !section.collapsed && section.instances.length > 0: Rectangle {
                                 height: ceil(section.instances.length / groups-flick.columns) * (groups-flick.card-h + groups-flick.gap);
 
-                                for inst[idx] in section.instances: InstanceCard {
+                                for inst[idx] in section.instances: card-slot := Rectangle {
                                     x: mod(idx, groups-flick.columns) * (groups-flick.card-w + groups-flick.gap);
                                     y: floor(idx / groups-flick.columns) * (groups-flick.card-h + groups-flick.gap);
+                                    width: groups-flick.card-w;
+                                    height: groups-flick.card-h;
+                                    background: transparent;
                                     animate x, y {
                                         duration: Theme.disable-special-effects ? 0ms : 160ms;
                                         easing: ease-out;
                                     }
-                                    name: inst.name;
-                                    version: inst.minecraft-version;
-                                    modloader: inst.modloader;
-                                    modloader-kind: inst.modloader-kind;
-                                    custom-icon: inst.custom-icon;
-                                    has-custom-icon: inst.has-custom-icon;
-                                    install-status: inst.install-status-code;
-                                    is-running: inst.is-running;
-                                    selected: inst.id == root.selected-instance-id;
-                                    draggable: !root.customize-layout-mode;
-                                    native-drag-data: Theme.native-popups ? root.make-instance-drag-data(inst.id) : root.make-instance-drag-data("");
-                                    native-drag-image(active) => {
-                                        return root.render-instance-drag-preview(inst.name, inst.custom-icon, inst.has-custom-icon, root.grid-icon-px);
-                                    }
-                                    native-drag-state(active) => {
-                                        if (active) {
-                                            root.native-drag-instance = inst.id;
-                                            root.native-drag-group = section.id;
-                                        } else if (root.native-drag-instance == inst.id) {
-                                            root.native-drag-instance = "";
-                                            root.native-drag-group = "";
+                                    private property <bool> drop-after: false;
+
+                                    InstanceCard {
+                                        x: 0px;
+                                        y: 0px;
+                                        name: inst.name;
+                                        version: inst.minecraft-version;
+                                        modloader: inst.modloader;
+                                        modloader-kind: inst.modloader-kind;
+                                        custom-icon: inst.custom-icon;
+                                        has-custom-icon: inst.has-custom-icon;
+                                        install-status: inst.install-status-code;
+                                        is-running: inst.is-running;
+                                        selected: inst.id == root.selected-instance-id;
+                                        draggable: !root.customize-layout-mode;
+                                        native-drag-data: Theme.native-popups ? root.make-instance-drag-data(inst.id) : root.make-instance-drag-data("");
+                                        native-drag-image(active) => {
+                                            return root.render-instance-drag-preview(inst.name, inst.custom-icon, inst.has-custom-icon, root.grid-icon-px);
                                         }
-                                    }
-                                    opacity: ((root.instance-dragging && root.dragging-instance-id == inst.id) || root.native-drag-instance == inst.id) ? 0.38
-                                        : (root.instance-snapping && root.snap-instance-id == inst.id) ? 0.0
-                                        : 1.0;
-                                    animate opacity { duration: Theme.disable-special-effects ? 0ms : 110ms; easing: ease-out; }
-                                    reveal-selection => {
-                                        groups-flick.content-y = root.reveal-card(groups-flick.content-y,
-                                            self.absolute-position.y - groups-flick.absolute-position.y,
-                                            self.height, groups-flick.height, groups-flick.content-height);
-                                    }
-                                    icon-px: root.grid-icon-px;
-                                    show-name: root.grid-show-name;
-                                    show-version: root.grid-show-version;
-                                    show-modloader: root.grid-show-modloader;
-                                    is-renaming: root.renaming-instance-id == inst.id && root.renaming-source == "grid";
-                                    rename-draft <=> root.renaming-draft;
-                                    rename-committed(new-name) => {
-                                        root.rename-instance-committed(inst.id, new-name);
-                                        root.renaming-instance-id = "";
-                                        root.renaming-source = "";
-                                        key-scope.focus();
-                                    }
-                                    rename-cancelled => {
-                                        root.renaming-instance-id = "";
-                                        root.renaming-source = "";
-                                        key-scope.focus();
-                                    }
-                                    clicked => {
-                                        root.renaming-instance-id = "";
-                                        root.renaming-source = "";
-                                        key-scope.focus();
-                                        root.dismiss-context-menu();
-                                        root.select-instance(inst.id);
-                                    }
-                                    double-clicked => {
-                                        if (!inst.is-running && inst.install-status-code != "installing") {
-                                            root.launch-instance-clicked(inst.id);
-                                        }
-                                    }
-                                    middle-clicked => {
-                                        key-scope.focus();
-                                        root.select-instance(inst.id);
-                                        root.edit-instance-clicked(inst.id);
-                                    }
-                                    right-clicked(mx, my) => {
-                                        key-scope.focus();
-                                        root.select-instance(inst.id);
-                                        root.show-folders-menu = false;
-                                        root.show-groups-menu = false;
-                                        root.show-accounts-menu = false;
-                                        root.show-group-context-menu = false;
-                                        root.show-empty-context-menu = false;
-                                        root.instance-context-x = mx;
-                                        root.instance-context-y = my;
-                                        root.show-instance-context-menu = true;
-                                    }
-                                    drag-started(dname, ax, ay) => {
-                                        root.instance-snapping = false;
-                                        root.snap-instance-id = "";
-                                        root.drag-has-valid-target = false;
-                                        root.instance-dragging = true;
-                                        root.dragging-instance-id = inst.id;
-                                        root.dragging-instance-name = dname;
-                                        root.dragging-instance-icon = inst.custom-icon;
-                                        root.dragging-instance-has-icon = inst.has-custom-icon;
-                                        root.drag-cursor-x = ax;
-                                        root.drag-cursor-y = ay;
-                                    }
-                                    drag-moved(ax, ay) => {
-                                        root.drag-cursor-x = ax;
-                                        root.drag-cursor-y = ay;
-                                    }
-                                    drag-ended(ax, ay) => {
-                                        root.drag-cursor-x = ax;
-                                        root.drag-cursor-y = ay;
-                                        if (root.instance-dragging && root.drag-has-valid-target && root.dragging-instance-id != ""
-                                            && root.drag-target-group-id != section.id) {
-                                            let moved-id = root.dragging-instance-id;
-                                            let target-group = root.drag-target-group-id;
-                                            if (!Theme.disable-special-effects) {
-                                                root.snap-instance-id = moved-id;
-                                                root.instance-snapping = true;
+                                        native-drag-state(active) => {
+                                            if (active) {
+                                                root.native-drag-instance = inst.id;
+                                                root.native-drag-group = section.id;
+                                            } else if (root.native-drag-instance == inst.id) {
+                                                root.native-drag-instance = "";
+                                                root.native-drag-group = "";
                                             }
-                                            root.instance-dragging = false;
+                                        }
+                                        opacity: ((root.instance-dragging && root.dragging-instance-id == inst.id) || root.native-drag-instance == inst.id) ? 0.38
+                                            : (root.instance-snapping && root.snap-instance-id == inst.id) ? 0.0
+                                            : 1.0;
+                                        animate opacity { duration: Theme.disable-special-effects ? 0ms : 110ms; easing: ease-out; }
+                                        reveal-selection => {
+                                            groups-flick.content-y = root.reveal-card(groups-flick.content-y,
+                                                card-slot.absolute-position.y - groups-flick.absolute-position.y,
+                                                self.height, groups-flick.height, groups-flick.content-height);
+                                        }
+                                        icon-px: root.grid-icon-px;
+                                        show-name: root.grid-show-name;
+                                        show-version: root.grid-show-version;
+                                        show-modloader: root.grid-show-modloader;
+                                        is-renaming: root.renaming-instance-id == inst.id && root.renaming-source == "grid";
+                                        rename-draft <=> root.renaming-draft;
+                                        rename-committed(new-name) => {
+                                            root.rename-instance-committed(inst.id, new-name);
+                                            root.renaming-instance-id = "";
+                                            root.renaming-source = "";
+                                            key-scope.focus();
+                                        }
+                                        rename-cancelled => {
+                                            root.renaming-instance-id = "";
+                                            root.renaming-source = "";
+                                            key-scope.focus();
+                                        }
+                                        clicked => {
+                                            if (root.native-drag-instance != "") { return; }
+                                            root.renaming-instance-id = "";
+                                            root.renaming-source = "";
+                                            key-scope.focus();
+                                            root.dismiss-context-menu();
+                                            root.select-instance(inst.id);
+                                        }
+                                        double-clicked => {
+                                            if (root.native-drag-instance != "") { return; }
+                                            if (!inst.is-running && inst.install-status-code != "installing") {
+                                                root.launch-instance-clicked(inst.id);
+                                            }
+                                        }
+                                        middle-clicked => {
+                                            if (root.native-drag-instance != "") { return; }
+                                            key-scope.focus();
+                                            root.select-instance(inst.id);
+                                            root.edit-instance-clicked(inst.id);
+                                        }
+                                        right-clicked(mx, my) => {
+                                            key-scope.focus();
+                                            root.select-instance(inst.id);
+                                            root.show-folders-menu = false;
+                                            root.show-groups-menu = false;
+                                            root.show-accounts-menu = false;
+                                            root.show-group-context-menu = false;
+                                            root.show-empty-context-menu = false;
+                                            root.instance-context-x = mx;
+                                            root.instance-context-y = my;
+                                            root.show-instance-context-menu = true;
+                                        }
+                                        drag-started(dname, ax, ay) => {
+                                            root.instance-snapping = false;
+                                            root.snap-instance-id = "";
                                             root.drag-has-valid-target = false;
-                                            root.move-instance-to-group(moved-id, target-group);
-                                        } else {
+                                            root.instance-dragging = true;
+                                            root.dragging-instance-id = inst.id;
+                                            root.dragging-instance-name = dname;
+                                            root.dragging-instance-icon = inst.custom-icon;
+                                            root.dragging-instance-has-icon = inst.has-custom-icon;
+                                            root.drag-cursor-x = ax;
+                                            root.drag-cursor-y = ay;
+                                        }
+                                        drag-moved(ax, ay) => {
+                                            root.drag-cursor-x = ax;
+                                            root.drag-cursor-y = ay;
+                                        }
+                                        drag-ended(ax, ay) => {
+                                            root.drag-cursor-x = ax;
+                                            root.drag-cursor-y = ay;
+                                            if (root.instance-dragging && root.drag-has-valid-target && root.dragging-instance-id != ""
+                                                && root.drag-target-group-id != section.id) {
+                                                let moved-id = root.dragging-instance-id;
+                                                let target-group = root.drag-target-group-id;
+                                                if (!Theme.disable-special-effects) {
+                                                    root.snap-instance-id = moved-id;
+                                                    root.instance-snapping = true;
+                                                }
+                                                root.instance-dragging = false;
+                                                root.drag-has-valid-target = false;
+                                                root.move-instance-to-group(moved-id, target-group);
+                                            } else {
+                                                root.instance-dragging = false;
+                                                root.drag-has-valid-target = false;
+                                            }
+                                        }
+                                        drag-cancelled => {
                                             root.instance-dragging = false;
+                                            root.instance-snapping = false;
+                                            root.snap-instance-id = "";
                                             root.drag-has-valid-target = false;
                                         }
                                     }
-                                    drag-cancelled => {
-                                        root.instance-dragging = false;
-                                        root.instance-snapping = false;
-                                        root.snap-instance-id = "";
-                                        root.drag-has-valid-target = false;
+
+                                    card-drop := DropArea {
+                                        enabled: Theme.native-popups
+                                            && root.manual-sort-enabled
+                                            && root.native-drag-instance != ""
+                                            && root.native-drag-instance != inst.id;
+                                        can-drop(event) => {
+                                            let global-y = self.absolute-position.y + event.position.y;
+                                            if (global-y < groups-flick.absolute-position.y
+                                                || global-y >= groups-flick.absolute-position.y + groups-flick.height
+                                                || root.instance-drag-id(event.data) != root.native-drag-instance) {
+                                                return DragAction.none;
+                                            }
+                                            card-slot.drop-after = event.position.x > self.width / 2;
+                                            return DragAction.move;
+                                        }
+                                        dropped(event) => {
+                                            let id = root.instance-drag-id(event.data);
+                                            if (id == "" || id != root.native-drag-instance || id == inst.id) {
+                                                return DragAction.none;
+                                            }
+                                            root.reorder-instance-manual(id, inst.id, section.id, card-slot.drop-after);
+                                            return DragAction.move;
+                                        }
+                                    }
+
+                                    if card-drop.has-drag: Rectangle {
+                                        x: card-slot.drop-after ? parent.width + 2px : -4px;
+                                        y: 4px;
+                                        width: 3px;
+                                        height: parent.height - 8px;
+                                        border-radius: 2px;
+                                        background: Theme.accent;
                                     }
                                 }
                             }
@@ -1624,7 +1675,7 @@ export component MainWindow inherits Window {
 
         // Toolbar unificada na parte inferior (mesmo componente CrabToolbar usado na parte superior)
         if root.toolbar-position == "bottom": DockedSlot {
-          height: root.compact-toolbar ? 34px : Theme.toolbar-height;
+          height: Theme.toolbar-height;
           slide-y: root.toolbar-slide - root.dock-travel;
           CrabToolbar {
             toolbar-position: "bottom";
@@ -1881,6 +1932,26 @@ export component MainWindow inherits Window {
                 clicked => {
                     root.show-launch-menu = false;
                     root.launch-instance-clicked(root.selected-instance-id);
+                }
+            }
+            if root.accounts.length > 0: launch-as-submenu := ContextMenuSubmenuItem {
+                text: @tr("Launch As");
+                icon: Theme.icon-user;
+                enabled: !root.selected-instance-running && root.selected-instance-status-code != "installing";
+                open-left: false;
+                parent-opened: root.show-launch-menu;
+                for acc in root.accounts: ContextMenuItem {
+                    text: acc.username;
+                    icon: acc.avatar.width > 0 ? acc.avatar
+                        : acc.kind == "Offline" ? Theme.offline-account-avatar : Theme.icon-user;
+                    preserve-icon-colors: acc.avatar.width > 0 || acc.kind == "Offline";
+                    pixelated-icon: self.preserve-icon-colors;
+                    enabled: !root.selected-instance-running && root.selected-instance-status-code != "installing";
+                    clicked => {
+                        launch-as-submenu.close-submenu();
+                        root.show-launch-menu = false;
+                        root.launch-as-clicked(root.selected-instance-id, acc.id);
+                    }
                 }
             }
             ContextMenuItem {

@@ -438,6 +438,7 @@ fn copy_image_to_clipboard(path: &std::path::Path) -> bool {
 #[derive(Clone)]
 enum LaunchMode {
     Normal,
+    AsAccount(String),
     Offline(LaunchCredentials),
     Demo,
     WithProfiler(crab_launcher::core::tools::ProfilerKind),
@@ -751,6 +752,7 @@ fn release_edit_instance_transient_resources(win: &EditInstanceWindow) {
     win.set_modpack_version_options(ModelRc::default());
     win.set_modpack_changelog_blocks(ModelRc::default());
     win.set_account_override_options(ModelRc::default());
+    win.set_accounts(ModelRc::default());
 }
 
 fn request_global_settings_close(win: &SettingsWindow) {
@@ -834,14 +836,116 @@ struct BroadcasterInner {
     launch_offline: Option<Weak<LaunchOfflineWindow>>,
 }
 
+#[cfg(all(feature = "backend-qt", target_os = "linux"))]
+fn load_modern_linux_dialog_icon(freedesktop_name: &str) -> Option<Image> {
+    let mut base_dirs: Vec<PathBuf> = Vec::with_capacity(3);
+    if let Ok(xdg) = std::env::var("XDG_DATA_HOME")
+        && !xdg.trim().is_empty()
+    {
+        base_dirs.push(PathBuf::from(xdg).join("icons"));
+    } else if let Ok(home) = std::env::var("HOME")
+        && !home.trim().is_empty()
+    {
+        base_dirs.push(PathBuf::from(home).join(".local/share/icons"));
+    }
+    base_dirs.push(PathBuf::from("/usr/local/share/icons"));
+    base_dirs.push(PathBuf::from("/usr/share/icons"));
+
+    const REL_DIRS: &[&str] = &[
+        "breeze-dark/status/64",
+        "breeze/status/64",
+        "Papirus-Dark/64x64/status",
+        "Papirus/64x64/status",
+    ];
+    let file_name = format!("{freedesktop_name}.svg");
+    for base in &base_dirs {
+        for rel in REL_DIRS {
+            let candidate = base.join(rel).join(&file_name);
+            if candidate.is_file()
+                && let Ok(img) = Image::load_from_path(&candidate)
+            {
+                return Some(img);
+            }
+        }
+    }
+    None
+}
+
+thread_local! {
+    static ACTIVE_THEMES: std::cell::RefCell<Option<ThemeBroadcaster>> =
+        const { std::cell::RefCell::new(None) };
+    static RESULT_DIALOG: std::cell::RefCell<Option<ConfirmDialogWindow>> =
+        const { std::cell::RefCell::new(None) };
+}
+
+fn show_result_dialog(owner: &slint::Window, title: &str, message: &str, variant: &str) {
+    let Ok(dlg) = ConfirmDialogWindow::new() else {
+        return;
+    };
+    ACTIVE_THEMES.with(|slot| {
+        if let Some(themes) = slot.borrow().as_ref() {
+            themes.apply_cached_to_theme(&dlg.global::<Theme>(), true);
+        }
+    });
+    dlg.set_window_title(SharedString::from(format!("{title} — CrabMC")));
+    dlg.set_message(SharedString::from(message));
+    dlg.set_confirm_label(localization::message("OK"));
+    dlg.set_confirm_variant(SharedString::from(variant));
+    dlg.set_confirm_icon(SharedString::new());
+    dlg.set_show_cancel(false);
+
+    let dismiss = |w: &Weak<ConfirmDialogWindow>| {
+        if let Some(win) = w.upgrade() {
+            window_sizes::hide(win.window());
+        }
+        RESULT_DIALOG.with(|slot| {
+            slot.borrow_mut().take();
+        });
+    };
+    {
+        let w = dlg.as_weak();
+        dlg.on_confirmed(move || dismiss(&w));
+    }
+    {
+        let w = dlg.as_weak();
+        dlg.on_cancelled(move || dismiss(&w));
+    }
+    {
+        let w = dlg.as_weak();
+        dlg.window().on_close_requested(move || {
+            dismiss(&w);
+            slint::CloseRequestResponse::KeepWindowShown
+        });
+    }
+
+    let modal_h = if message.len() > 200 || message.lines().count() > 4 {
+        280.0
+    } else {
+        210.0
+    };
+    window_positioning::show_modal_over(dlg.window(), owner, 460.0, modal_h);
+    RESULT_DIALOG.with(|slot| {
+        *slot.borrow_mut() = Some(dlg);
+    });
+}
+
 fn load_native_qt_dialog_icons() -> Option<[Image; 4]> {
     #[cfg(feature = "backend-qt")]
     {
         use i_slint_backend_qt::{StandardDialogIcon, standard_dialog_icon};
-        let warn = standard_dialog_icon(StandardDialogIcon::Warning, 96)?;
-        let info = standard_dialog_icon(StandardDialogIcon::Information, 96)?;
-        let crit = standard_dialog_icon(StandardDialogIcon::Critical, 96)?;
-        let quest = standard_dialog_icon(StandardDialogIcon::Question, 96)?;
+        let load = |kind: StandardDialogIcon, freedesktop_name: &str| -> Option<Image> {
+            #[cfg(target_os = "linux")]
+            if let Some(img) = load_modern_linux_dialog_icon(freedesktop_name) {
+                return Some(img);
+            }
+            #[cfg(not(target_os = "linux"))]
+            let _ = freedesktop_name;
+            standard_dialog_icon(kind, 96)
+        };
+        let warn = load(StandardDialogIcon::Warning, "dialog-warning")?;
+        let info = load(StandardDialogIcon::Information, "dialog-information")?;
+        let crit = load(StandardDialogIcon::Critical, "dialog-error")?;
+        let quest = load(StandardDialogIcon::Question, "dialog-question")?;
         Some([warn, info, crit, quest])
     }
     #[cfg(not(feature = "backend-qt"))]
@@ -2622,6 +2726,7 @@ pub fn run(rt: Handle, started_at: Instant) -> Result<()> {
 
     // 5. Cria apenas a janela inicial visível (1 janela em vez de 31) e a centraliza ANTES de exibir
     let theme_broadcaster = ThemeBroadcaster::new(paths.icon_packs_dir());
+    ACTIVE_THEMES.with(|slot| *slot.borrow_mut() = Some(theme_broadcaster.clone()));
     let secondary_holder: Rc<std::cell::RefCell<Option<SecondaryWindowSet>>> =
         Rc::new(std::cell::RefCell::new(None));
     let main_holder: Rc<std::cell::RefCell<Option<Rc<MainWindow>>>> =
@@ -4256,6 +4361,21 @@ fn wire_main_callbacks(
         });
     }
 
+    // Launch As (one-shot com conta escolhida sem alterar conta global nem override da instância)
+    {
+        let main_weak = main_window.as_weak();
+        let svc = svc.clone();
+        main_window.on_launch_as_clicked(move |id, account_id| {
+            start_launch_flow_with_mode(
+                &main_weak,
+                &svc,
+                id.to_string(),
+                false,
+                LaunchMode::AsAccount(account_id.to_string()),
+            );
+        });
+    }
+
     // Launch Demo (ativa modo Demo oficial do Minecraft com `--demo` / `is_demo_user`)
     {
         let main_weak = main_window.as_weak();
@@ -4525,6 +4645,84 @@ fn wire_main_callbacks(
                 }
             });
         });
+    }
+
+    // Native DnD: reordenar instância manualmente dentro do grupo (ou movendo entre grupos)
+    {
+        let main_weak = main_window.as_weak();
+        let svc = svc.clone();
+        main_window.on_reorder_instance_manual(
+            move |source_id, target_id, target_group_id, insert_after| {
+                let src = source_id.to_string();
+                let dst = target_id.to_string();
+                if src.is_empty() || dst.is_empty() || src == dst {
+                    return;
+                }
+                let gid = {
+                    let s = target_group_id.to_string();
+                    if s.is_empty() { None } else { Some(s) }
+                };
+                let main_weak = main_weak.clone();
+                let svc = svc.clone();
+                let rt = svc.rt.clone();
+                rt.spawn(async move {
+                    let needs_group_change = svc
+                        .state
+                        .lock()
+                        .ok()
+                        .and_then(|g| {
+                            g.instances
+                                .iter()
+                                .find(|i| i.id == src)
+                                .map(|i| i.group_id != gid)
+                        })
+                        .unwrap_or(false);
+                    if needs_group_change
+                        && let Ok(updated) =
+                            svc.instance_manager.set_instance_group(&src, gid).await
+                        && let Ok(mut guard) = svc.state.lock()
+                        && let Some(item) = guard.instances.iter_mut().find(|i| i.id == src)
+                    {
+                        *item = updated;
+                    }
+
+                    let cfg_to_save = svc.state.lock().ok().and_then(|mut guard| {
+                        if guard.config.general.sort_by != InstanceSortBy::Manual {
+                            return None;
+                        }
+                        let all_ids: Vec<String> =
+                            guard.instances.iter().map(|i| i.id.clone()).collect();
+                        for id in &all_ids {
+                            if !guard.config.general.manual_order.contains(id) {
+                                guard.config.general.manual_order.push(id.clone());
+                            }
+                        }
+                        let order = &mut guard.config.general.manual_order;
+                        if let Some(src_pos) = order.iter().position(|id| id == &src) {
+                            let item = order.remove(src_pos);
+                            if let Some(dst_pos) = order.iter().position(|id| id == &dst) {
+                                let insert_idx = if insert_after { dst_pos + 1 } else { dst_pos };
+                                order.insert(insert_idx.min(order.len()), item);
+                            } else {
+                                order.push(item);
+                            }
+                        }
+                        Some(guard.config.clone())
+                    });
+
+                    if let Some(cfg) = cfg_to_save {
+                        let _ = save_config(&svc.paths, &cfg).await;
+                    }
+
+                    let state = svc.state.clone();
+                    let _ = slint::invoke_from_event_loop(move || {
+                        if let Some(main) = main_weak.upgrade() {
+                            refresh_main_ui(&main, &state, Some(&src));
+                        }
+                    });
+                });
+            },
+        );
     }
 
     // Change Group (abre janela dedicada ChangeGroupWindow)
@@ -5509,7 +5707,7 @@ fn wire_settings_callbacks(
                         conflicts.join(", ")
                     )));
                 }
-                w.set_jvm_test_result(localization::message("Testing JVM arguments..."));
+                w.set_status_message(localization::message("Testing JVM arguments..."));
             }
 
             let target_java = if !manual.is_empty() {
@@ -5523,22 +5721,33 @@ fn wire_settings_callbacks(
 
             let Some(exec) = target_java else {
                 if let Some(w) = settings_weak.upgrade() {
-                    w.set_jvm_test_result(localization::message(
-                        "No Java runtime available to test arguments.",
-                    ));
+                    w.set_status_message(SharedString::new());
+                    let msg = localization::message("No Java runtime available to test arguments.");
+                    show_result_dialog(
+                        w.window(),
+                        &localization::message("Test Arguments"),
+                        &msg,
+                        "warning",
+                    );
                 }
                 return;
             };
 
             let settings_weak = settings_weak.clone();
             svc.rt.spawn(async move {
-                let msg = match test_jvm_arguments(&exec, min_mb, max_mb, &raw).await {
-                    Ok(ok) => ok,
-                    Err(err) => err.to_string(),
+                let (ok, msg) = match test_jvm_arguments(&exec, min_mb, max_mb, &raw).await {
+                    Ok(ok_msg) => (true, ok_msg),
+                    Err(err) => (false, err.to_string()),
                 };
                 let _ = slint::invoke_from_event_loop(move || {
                     if let Some(w) = settings_weak.upgrade() {
-                        w.set_jvm_test_result(SharedString::from(msg));
+                        w.set_status_message(SharedString::new());
+                        show_result_dialog(
+                            w.window(),
+                            &localization::message("Test Arguments"),
+                            &msg,
+                            if ok { "success" } else { "error" },
+                        );
                     }
                 });
             });
@@ -5553,7 +5762,7 @@ fn wire_settings_callbacks(
                 let _ = cb.set_text(args.trim().to_string());
             }
             if let Some(w) = settings_weak.upgrade() {
-                w.set_jvm_test_result(localization::message("Copied JVM arguments to clipboard."));
+                w.set_status_message(localization::message("Copied JVM arguments to clipboard."));
             }
         });
     }
@@ -6193,13 +6402,18 @@ fn wire_settings_callbacks(
             let p = PathBuf::from(path_str.to_string().trim());
             let settings_weak = settings_weak.clone();
             svc.rt.spawn(async move {
-                let msg = match probe_java_executable(&p, false).await {
-                    Ok(rt) => format!("Java OK: {}", rt.display_label()),
-                    Err(err) => format!("Java test failed: {err}"),
+                let (ok, msg) = match probe_java_executable(&p, false).await {
+                    Ok(rt) => (true, format!("Java OK: {}", rt.display_label())),
+                    Err(err) => (false, format!("Java test failed: {err}")),
                 };
                 let _ = slint::invoke_from_event_loop(move || {
                     if let Some(win) = settings_weak.upgrade() {
-                        win.set_java_status_message(localization::message(&msg));
+                        show_result_dialog(
+                            win.window(),
+                            &localization::message("Test Settings"),
+                            &msg,
+                            if ok { "success" } else { "error" },
+                        );
                     }
                 });
             });
@@ -7160,24 +7374,34 @@ fn wire_edit_instance_callbacks(
             };
             let Some(exec) = target_java else {
                 if let Some(w) = edit_weak.upgrade() {
-                    w.set_jvm_test_result(localization::message(
-                        "No Java runtime available to test arguments.",
-                    ));
+                    let msg = localization::message("No Java runtime available to test arguments.");
+                    show_result_dialog(
+                        w.window(),
+                        &localization::message("Test Arguments"),
+                        &msg,
+                        "warning",
+                    );
                 }
                 return;
             };
             if let Some(w) = edit_weak.upgrade() {
-                w.set_jvm_test_result(localization::message("Testing JVM arguments..."));
+                w.set_status_message(localization::message("Testing JVM arguments..."));
             }
             let edit_weak = edit_weak.clone();
             svc.rt.spawn(async move {
-                let msg = match test_jvm_arguments(&exec, min_mb, max_mb, &raw).await {
-                    Ok(ok) => ok,
-                    Err(err) => err.to_string(),
+                let (ok, msg) = match test_jvm_arguments(&exec, min_mb, max_mb, &raw).await {
+                    Ok(ok_msg) => (true, ok_msg),
+                    Err(err) => (false, err.to_string()),
                 };
                 let _ = slint::invoke_from_event_loop(move || {
                     if let Some(w) = edit_weak.upgrade() {
-                        w.set_jvm_test_result(SharedString::from(msg));
+                        w.set_status_message(SharedString::new());
+                        show_result_dialog(
+                            w.window(),
+                            &localization::message("Test Arguments"),
+                            &msg,
+                            if ok { "success" } else { "error" },
+                        );
                     }
                 });
             });
@@ -7192,7 +7416,7 @@ fn wire_edit_instance_callbacks(
                 let _ = cb.set_text(args.trim().to_string());
             }
             if let Some(w) = edit_weak.upgrade() {
-                w.set_jvm_test_result(localization::message("Copied JVM arguments to clipboard."));
+                w.set_status_message(localization::message("Copied JVM arguments to clipboard."));
             }
         });
     }
@@ -7453,13 +7677,18 @@ fn wire_edit_instance_callbacks(
             let p = PathBuf::from(path_str.to_string().trim());
             let edit_weak = edit_weak.clone();
             svc.rt.spawn(async move {
-                let msg = match probe_java_executable(&p, false).await {
-                    Ok(rt) => format!("Java OK: {}", rt.display_label()),
-                    Err(err) => format!("Java test failed: {err}"),
+                let (ok, msg) = match probe_java_executable(&p, false).await {
+                    Ok(rt) => (true, format!("Java OK: {}", rt.display_label())),
+                    Err(err) => (false, format!("Java test failed: {err}")),
                 };
                 let _ = slint::invoke_from_event_loop(move || {
                     if let Some(w) = edit_weak.upgrade() {
-                        w.set_java_test_result(SharedString::from(msg));
+                        show_result_dialog(
+                            w.window(),
+                            &localization::message("Test Settings"),
+                            &msg,
+                            if ok { "success" } else { "error" },
+                        );
                     }
                 });
             });
@@ -8033,6 +8262,27 @@ fn wire_edit_instance_callbacks(
         let ew = edit_window.as_weak();
         let main_weak = main_window.as_weak();
         let svc = svc.clone();
+        edit_window.on_launch_as_clicked(move |account_id| {
+            let Some(win) = ew.upgrade() else { return };
+            let inst_id = win.get_instance_id().to_string();
+            if inst_id.is_empty() {
+                return;
+            }
+            window_sizes::hide(win.window());
+            release_edit_instance_transient_resources(&win);
+            start_launch_flow_with_mode(
+                &main_weak,
+                &svc,
+                inst_id,
+                false,
+                LaunchMode::AsAccount(account_id.to_string()),
+            );
+        });
+    }
+    {
+        let ew = edit_window.as_weak();
+        let main_weak = main_window.as_weak();
+        let svc = svc.clone();
         edit_window.on_launch_with_jprofiler_clicked(move || {
             let Some(win) = ew.upgrade() else { return };
             let inst_id = win.get_instance_id().to_string();
@@ -8344,14 +8594,17 @@ fn start_launch_flow_internal(
     }
 
     let main_weak = main_weak.clone();
-    let account_id = svc.state.lock().ok().and_then(|state| {
-        state
-            .accounts
-            .iter()
-            .find(|a| a.is_default)
-            .or_else(|| state.accounts.first())
-            .map(|a| a.id.clone())
-    });
+    let account_id = match &launch_mode {
+        LaunchMode::AsAccount(explicit_id) => Some(explicit_id.clone()),
+        _ => svc.state.lock().ok().and_then(|state| {
+            state
+                .accounts
+                .iter()
+                .find(|a| a.is_default)
+                .or_else(|| state.accounts.first())
+                .map(|a| a.id.clone())
+        }),
+    };
     let svc = svc.clone();
     let rt = svc.rt.clone();
 
@@ -8453,17 +8706,21 @@ fn start_launch_flow_internal(
             });
 
         let effective = EffectiveInstanceSettings::resolve(&config, &instance.overrides);
-        let account_id = effective
-            .account_id
-            .as_ref()
-            .filter(|id| {
-                svc.state
-                    .lock()
-                    .ok()
-                    .is_some_and(|g| g.accounts.iter().any(|a| a.id == **id))
-            })
-            .cloned()
-            .or(account_id);
+        let account_id = if let LaunchMode::AsAccount(explicit_id) = &launch_mode {
+            Some(explicit_id.clone())
+        } else {
+            effective
+                .account_id
+                .as_ref()
+                .filter(|id| {
+                    svc.state
+                        .lock()
+                        .ok()
+                        .is_some_and(|g| g.accounts.iter().any(|a| a.id == **id))
+                })
+                .cloned()
+                .or(account_id)
+        };
         if !caps_ready && effective.tweaks.any_enabled()
             && let Ok(detected) = tokio::task::spawn_blocking(detect_system_capabilities).await {
                 caps = detected.clone();
@@ -8848,7 +9105,7 @@ fn start_launch_flow_internal(
             _ => None,
         };
         let creds = match launch_mode {
-            LaunchMode::Normal | LaunchMode::WithProfiler(_) => {
+            LaunchMode::Normal | LaunchMode::AsAccount(_) | LaunchMode::WithProfiler(_) => {
                 set_status(&main_weak, "Authenticating...");
                 update_launch_step(
                     3,
@@ -11405,6 +11662,26 @@ fn sync_edit_account_override_dropdown(
     let offline_fallback = theme.get_offline_account_avatar();
     let user_fallback = theme.get_icon_user();
 
+    let account_items: Vec<AccountItem> = state
+        .accounts
+        .iter()
+        .map(|acc| AccountItem {
+            id: SharedString::from(&acc.id),
+            username: SharedString::from(&acc.username),
+            kind: SharedString::from(
+                if acc.kind == crab_launcher::core::auth::account::AccountKind::Offline {
+                    "Offline"
+                } else {
+                    "Microsoft"
+                },
+            ),
+            status: SharedString::new(),
+            is_default: acc.is_default,
+            avatar: account_avatar(state, acc),
+        })
+        .collect();
+    win.set_accounts(ModelRc::from(Rc::new(VecModel::from(account_items))));
+
     let options: Vec<DropdownOption> = state
         .accounts
         .iter()
@@ -12818,6 +13095,7 @@ fn apply_grid_appearance(win: &MainWindow, cfg: &LauncherConfig) {
     win.set_grid_show_name(cfg.appearance.show_instance_name);
     win.set_grid_show_version(cfg.appearance.show_mc_version);
     win.set_grid_show_modloader(cfg.appearance.show_modloader_badge);
+    win.set_manual_sort_enabled(cfg.general.sort_by == InstanceSortBy::Manual);
     win.set_hide_sidebar_version_and_modloader(cfg.appearance.hide_sidebar_version_and_modloader);
     let t = win.global::<Theme>();
     t.set_enable_ui_animations(cfg.appearance.enable_ui_animations);
@@ -12903,13 +13181,96 @@ fn clear_builtin_icon_cache() {
     });
 }
 
+/// Selects and decodes the highest-quality resolution frame from a multi-size `.ico` file
+/// for the requested `target_dim` (preferring the smallest frame `>= target_dim`, or the largest
+/// available frame, breaking ties by highest bits-per-pixel).
+fn decode_best_ico_entry(data: &[u8], target_dim: u32) -> Option<image::DynamicImage> {
+    if data.len() < 6 {
+        return None;
+    }
+    let reserved = u16::from_le_bytes([data[0], data[1]]);
+    let ico_type = u16::from_le_bytes([data[2], data[3]]);
+    let count = u16::from_le_bytes([data[4], data[5]]) as usize;
+    if reserved != 0 || ico_type != 1 || count == 0 || data.len() < 6 + count * 16 {
+        return None;
+    }
+
+    let mut best: Option<(usize, u32, u16, usize, usize)> = None;
+    for i in 0..count {
+        let off = 6 + i * 16;
+        let w = if data[off] == 0 {
+            256
+        } else {
+            u32::from(data[off])
+        };
+        let h = if data[off + 1] == 0 {
+            256
+        } else {
+            u32::from(data[off + 1])
+        };
+        let dim = w.max(h);
+        let bpp = u16::from_le_bytes([data[off + 6], data[off + 7]]);
+        let size =
+            u32::from_le_bytes([data[off + 8], data[off + 9], data[off + 10], data[off + 11]])
+                as usize;
+        let img_offset = u32::from_le_bytes([
+            data[off + 12],
+            data[off + 13],
+            data[off + 14],
+            data[off + 15],
+        ]) as usize;
+        if size == 0
+            || img_offset
+                .checked_add(size)
+                .is_none_or(|end| end > data.len())
+        {
+            continue;
+        }
+        let is_better = match best {
+            None => true,
+            Some((_, best_dim, best_bpp, _, _)) => {
+                let cur_ge = dim >= target_dim;
+                let best_ge = best_dim >= target_dim;
+                match (cur_ge, best_ge) {
+                    (true, false) => true,
+                    (false, true) => false,
+                    (true, true) => dim < best_dim || (dim == best_dim && bpp > best_bpp),
+                    (false, false) => dim > best_dim || (dim == best_dim && bpp > best_bpp),
+                }
+            }
+        };
+        if is_better {
+            best = Some((off, dim, bpp, img_offset, size));
+        }
+    }
+
+    let (entry_off, _, _, img_offset, size) = best?;
+    let payload = &data[img_offset..img_offset + size];
+    // Modern ICO frames are frequently PNG-encoded directly.
+    if payload.starts_with(b"\x89PNG\r\n\x1a\n") {
+        return image::load_from_memory_with_format(payload, image::ImageFormat::Png).ok();
+    }
+    // Re-wrap the selected BMP/DIB frame as a single-entry ICO so `image`'s ICO decoder uses it.
+    let mut single_ico = Vec::with_capacity(22 + size);
+    single_ico.extend_from_slice(&[0, 0, 1, 0, 1, 0]);
+    single_ico.extend_from_slice(&data[entry_off..entry_off + 12]);
+    single_ico.extend_from_slice(&22u32.to_le_bytes());
+    single_ico.extend_from_slice(payload);
+    image::load_from_memory_with_format(&single_ico, image::ImageFormat::Ico).ok()
+}
+
 fn decode_bounded_icon_bytes(data: &[u8], format: &str, max_dim: u32) -> Option<Image> {
     if format.eq_ignore_ascii_case("svg") {
         return Image::load_from_data(data, Some(format)).ok();
     }
-    if let Ok(img) = image::load_from_memory(data) {
+    let decoded = if format.eq_ignore_ascii_case("ico") {
+        decode_best_ico_entry(data, max_dim).or_else(|| image::load_from_memory(data).ok())
+    } else {
+        image::load_from_memory(data).ok()
+    };
+    if let Some(img) = decoded {
         let resized = if img.width() > max_dim || img.height() > max_dim {
-            img.thumbnail(max_dim, max_dim)
+            img.resize(max_dim, max_dim, image::imageops::FilterType::Lanczos3)
         } else {
             img
         };
@@ -12944,7 +13305,7 @@ fn builtin_instance_icon(key: &str) -> Option<Image> {
             .borrow_mut()
             .entry(key)
             .or_insert_with(|| {
-                decode_bounded_icon_bytes(data, format, 96).or_else(|| {
+                decode_bounded_icon_bytes(data, format, 128).or_else(|| {
                     tracing::warn!(%key, "Could not decode the built-in instance icon");
                     None
                 })

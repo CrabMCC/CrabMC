@@ -319,7 +319,7 @@ impl SkinPreviewRenderer {
 
         let mut elytra_tris: Vec<Triangle> = Vec::new();
         if preview_elytra {
-            push_elytra_wings(&mut elytra_tris);
+            push_elytra_wings(&mut elytra_tris, cape_tex);
         } else if cape_tex.is_some() {
             // Cape (10x16x1) hanging from upper back, tilted slightly backward
             push_cape_box(&mut opaque_tris);
@@ -863,30 +863,31 @@ fn push_cape_box(out: &mut Vec<Triangle>) {
     );
 }
 
-/// Returns true if a cape texture (64x32 or HD multiple) contains painted Elytra pixels
-/// in the official Minecraft Elytra UV region `(22..46, 0..22)` (checking both outer `(36..46, 2..22)`
-/// and inner `(24..34, 2..22)` wing faces).
-fn cape_has_elytra_pixels(cape: &RgbaImage) -> bool {
+fn cape_region_has_pixels(cape: &RgbaImage, u0: u32, u1: u32, v0: u32, v1: u32) -> bool {
     let w = cape.width();
     let h = cape.height();
     if w < 64 || h < 32 {
         return false;
     }
-    let regions = [(24u32, 34u32, 2u32, 22u32), (36u32, 46u32, 2u32, 22u32)];
-    for (u0, u1, v0, v1) in regions {
-        let x0 = (u0 * w) / 64;
-        let x1 = (u1 * w) / 64;
-        let y0 = (v0 * h) / 32;
-        let y1 = (v1 * h) / 32;
-        for y in y0..y1.min(h) {
-            for x in x0..x1.min(w) {
-                if cape.get_pixel(x, y).0[3] >= 128 {
-                    return true;
-                }
+    let x0 = (u0 * w) / 64;
+    let x1 = (u1 * w) / 64;
+    let y0 = (v0 * h) / 32;
+    let y1 = (v1 * h) / 32;
+    for y in y0..y1.min(h) {
+        for x in x0..x1.min(w) {
+            if cape.get_pixel(x, y).0[3] >= 128 {
+                return true;
             }
         }
     }
     false
+}
+
+/// Returns true if a cape texture (64x32 or HD multiple) contains painted Elytra pixels
+/// in the official Minecraft Elytra UV region `(22..46, 0..22)` (checking both outer `(36..46, 2..22)`
+/// and inner `(24..34, 2..22)` wing faces).
+fn cape_has_elytra_pixels(cape: &RgbaImage) -> bool {
+    cape_region_has_pixels(cape, 24, 34, 2, 22) || cape_region_has_pixels(cape, 36, 46, 2, 22)
 }
 
 /// Official Minecraft Elytra wing pixel mask (10 wide x 20 tall) in `(24..34, 2..22)`:
@@ -980,10 +981,24 @@ fn default_elytra_texture() -> RgbaImage {
 ///   - `CubeDeformation(1.0F)` inflates the physical cuboid by 1px on every axis (`12x22x4`) while
 ///     preserving the `10x20x2` UV layout at `(22, 0)` on the `64x32` cape/elytra texture sheet.
 ///   - Resting standing pose: `rot_x = +15°` (tilts backward), `rot_z = +15°` (left) / `-15°` (right).
-fn push_elytra_wings(out: &mut Vec<Triangle>) {
+fn push_elytra_wings(out: &mut Vec<Triangle>, cape_tex: Option<&RgbaImage>) {
     const X_ROT: f32 = 0.261_799_4; // +15 deg (PI / 12)
     const Z_FAN: f32 = 0.261_799_4; // ±15 deg (PI / 12)
     const INFLATE: f32 = 1.0; // CubeDeformation(1.0F)
+
+    // Inspect which Elytra UV sub-regions are actually painted on the active cape texture.
+    // Official Mojang cape PNGs and vanilla `elytra.png` paint `(24..34, 2..22)` (Minecraft's
+    // north face) and leave `(36..46, 2..22)` (south face) completely transparent because
+    // Minecraft's `ElytraLayer` renders with `RenderType.armorCutoutNoCull`. Mirroring the
+    // painted face onto the unpainted opposite face (and falling back on unpainted side/bottom
+    // strips) ensures every viewing angle (rear, front, sides, top, bottom) renders solidly
+    // while keeping backface culling enabled.
+    let has_inner_face = cape_tex.is_none_or(|c| cape_region_has_pixels(c, 24, 34, 2, 22));
+    let has_outer_face = cape_tex.is_none_or(|c| cape_region_has_pixels(c, 36, 46, 2, 22));
+    let has_left_strip = cape_tex.is_none_or(|c| cape_region_has_pixels(c, 22, 24, 2, 22));
+    let has_right_strip = cape_tex.is_none_or(|c| cape_region_has_pixels(c, 34, 36, 2, 22));
+    let has_top_strip = cape_tex.is_none_or(|c| cape_region_has_pixels(c, 24, 34, 0, 2));
+    let has_bottom_strip = cape_tex.is_none_or(|c| cape_region_has_pixels(c, 34, 44, 0, 2));
 
     let uv_rect = |u0: f32, v0: f32, uw: f32, vh: f32, flip_u: bool| -> [(f32, f32); 4] {
         let a = u0 / 64.0;
@@ -1026,54 +1041,66 @@ fn push_elytra_wings(out: &mut Vec<Triangle>) {
         // - right_wing: mirror = true  (is_right == true)
         let m = is_right;
 
-        // Front (+Z, inner face facing player's back) -> (tx+dz, ty+dz) = (24, 2), size 10x20
-        push_quad(
-            out,
-            [p011, p111, p101, p001],
-            uv_rect(24.0, 2.0, 10.0, 20.0, m),
-            TexId::Cape,
-            false,
-        );
-        // Back (-Z, outer visible face from behind) -> (tx+dz+dx+dz, ty+dz) = (36, 2), size 10x20
-        push_quad(
-            out,
-            [p110, p010, p000, p100],
-            uv_rect(36.0, 2.0, 10.0, 20.0, m),
-            TexId::Cape,
-            false,
-        );
-        // Right (-X) & Left (+X) thickness strips -> (22, 2) and (34, 2), size 2x20 (swapped when mirrored)
-        let (r_u, l_u) = if m { (34.0, 22.0) } else { (22.0, 34.0) };
-        push_quad(
-            out,
-            [p010, p011, p001, p000],
-            uv_rect(r_u, 2.0, 2.0, 20.0, m),
-            TexId::Cape,
-            false,
-        );
-        push_quad(
-            out,
-            [p111, p110, p100, p101],
-            uv_rect(l_u, 2.0, 2.0, 20.0, m),
-            TexId::Cape,
-            false,
-        );
-        // Top (+Y) -> (24, 0), size 10x2
-        push_quad(
-            out,
-            [p010, p110, p111, p011],
-            uv_rect(24.0, 0.0, 10.0, 2.0, m),
-            TexId::Cape,
-            false,
-        );
-        // Bottom (-Y) -> (34, 0), size 10x2
-        push_quad(
-            out,
-            [p001, p101, p100, p000],
-            uv_rect(34.0, 0.0, 10.0, 2.0, m),
-            TexId::Cape,
-            false,
-        );
+        // Front (+Z, inner face facing player's back) -> (24, 2, 10x20), fallback to mirrored (36, 2)
+        let front_uv = if has_inner_face {
+            uv_rect(24.0, 2.0, 10.0, 20.0, m)
+        } else {
+            uv_rect(36.0, 2.0, 10.0, 20.0, !m)
+        };
+        push_quad(out, [p011, p111, p101, p001], front_uv, TexId::Cape, false);
+
+        // Back (-Z, outer visible face from behind) -> (36, 2, 10x20) when painted,
+        // otherwise mirrored (24, 2, 10x20) so official Mojang capes render cleanly from the rear.
+        let back_uv = if has_outer_face {
+            uv_rect(36.0, 2.0, 10.0, 20.0, m)
+        } else {
+            uv_rect(24.0, 2.0, 10.0, 20.0, !m)
+        };
+        push_quad(out, [p110, p010, p000, p100], back_uv, TexId::Cape, false);
+
+        // Right (-X) & Left (+X) thickness strips -> (22, 2) and (34, 2), size 2x20 (swapped when mirrored).
+        // Fall back to the painted strip or adjacent wing-edge column if a strip is transparent.
+        let resolve_strip =
+            |primary_u: f32, primary_ok: bool, alt_u: f32, alt_ok: bool, edge_u: f32| {
+                if primary_ok {
+                    uv_rect(primary_u, 2.0, 2.0, 20.0, m)
+                } else if alt_ok {
+                    uv_rect(alt_u, 2.0, 2.0, 20.0, m)
+                } else {
+                    uv_rect(edge_u, 2.0, 1.0, 20.0, false)
+                }
+            };
+        let (r_uv, l_uv) = if m {
+            (
+                resolve_strip(34.0, has_right_strip, 22.0, has_left_strip, 33.0),
+                resolve_strip(22.0, has_left_strip, 34.0, has_right_strip, 24.0),
+            )
+        } else {
+            (
+                resolve_strip(22.0, has_left_strip, 34.0, has_right_strip, 24.0),
+                resolve_strip(34.0, has_right_strip, 22.0, has_left_strip, 33.0),
+            )
+        };
+        push_quad(out, [p010, p011, p001, p000], r_uv, TexId::Cape, false);
+        push_quad(out, [p111, p110, p100, p101], l_uv, TexId::Cape, false);
+
+        // Top (+Y) -> (24, 0, 10x2), fallback to top edge of painted wing face
+        let top_uv = if has_top_strip {
+            uv_rect(24.0, 0.0, 10.0, 2.0, m)
+        } else if has_inner_face {
+            uv_rect(24.0, 2.0, 10.0, 2.0, m)
+        } else {
+            uv_rect(36.0, 2.0, 10.0, 2.0, !m)
+        };
+        push_quad(out, [p010, p110, p111, p011], top_uv, TexId::Cape, false);
+
+        // Bottom (-Y) -> (34, 0, 10x2), fallback to top strip if unpainted
+        let bottom_uv = if has_bottom_strip {
+            uv_rect(34.0, 0.0, 10.0, 2.0, m)
+        } else {
+            top_uv
+        };
+        push_quad(out, [p001, p101, p100, p000], bottom_uv, TexId::Cape, false);
     }
 }
 
@@ -1343,5 +1370,45 @@ mod tests {
             red_fallback, 0,
             "cape-only texture must fall back to default Elytra instead of duplicating cape front"
         );
+    }
+
+    #[test]
+    fn single_sided_mojang_cape_elytra_renders_from_rear_sides_and_front() {
+        let skin = RgbaImage::from_pixel(64, 64, Rgba([120, 120, 120, 255]));
+        // Official Mojang cape style: ONLY (24..34, 2..22) painted bright magenta; (36..46, 2..22) transparent.
+        let mut mojang_cape = RgbaImage::from_pixel(64, 32, Rgba([0, 0, 0, 0]));
+        for y in 2..22 {
+            for x in 24..34 {
+                mojang_cape.put_pixel(x, y, Rgba([230, 30, 220, 255]));
+            }
+        }
+
+        for (label, yaw) in [("rear", 180.0), ("left", 90.0), ("right", -90.0)] {
+            let cam = PreviewCamera {
+                yaw_deg: yaw,
+                pitch_deg: 8.0,
+                zoom: 1.0,
+            };
+            let frame = SkinPreviewRenderer::render(
+                120,
+                150,
+                &skin,
+                SkinVariant::Classic,
+                Some(&mojang_cape),
+                true,
+                cam,
+            );
+            let magenta_pixels = frame
+                .rgba
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .filter(|c| c[3] > 200 && c[0] > 140 && c[1] < 80 && c[2] > 130)
+                .count();
+            assert!(
+                magenta_pixels > 20,
+                "expected visible Elytra pixels from {label} view (yaw={yaw}), got {magenta_pixels}"
+            );
+        }
     }
 }

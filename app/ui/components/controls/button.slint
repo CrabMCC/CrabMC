@@ -62,6 +62,7 @@ export component CrabButton inherits Rectangle {
                 : root.is-danger ? Theme.danger
                 : (root.is-ghost || root.is-flat-danger) ? transparent
                 : Theme.border);
+    animate background, border-color { duration: Theme.enable-ui-animations ? 100ms : 0ms; easing: ease-out; }
 
     // Gradiente vertical sutil de hover derivado da paleta do tema ativo
     CrabHoverGradient {

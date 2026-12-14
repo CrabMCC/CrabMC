@@ -54,6 +54,13 @@ export component InstanceCard inherits Rectangle {
         root.modloader-kind == "fabric" || root.modloader-kind == "forge"
         || root.modloader-kind == "neoforge" || root.modloader-kind == "quilt"
         || root.modloader-kind == "liteloader");
+    private property <string> modloader-display-name:
+        root.modloader-kind == "fabric" ? "Fabric"
+        : root.modloader-kind == "forge" ? "Forge"
+        : root.modloader-kind == "neoforge" ? "NeoForge"
+        : root.modloader-kind == "quilt" ? "Quilt"
+        : root.modloader-kind == "liteloader" ? "LiteLoader"
+        : "";
     width: Theme.instance-card-width;
     height: Theme.instance-card-height(root.icon-px, root.show-name, root.show-version);
     background: transparent;
@@ -243,7 +250,9 @@ export component InstanceCard inherits Rectangle {
             }
 
             if !root.is-renaming && !root.drag-preview: CrabTooltip {
-                text: root.name;
+                text: root.name
+                    + (root.version != "" ? "\nMinecraft " + root.version : "")
+                    + (root.modloader-display-name != "" ? "\n" + root.modloader-display-name : "");
                 hovered: touch.has-hover
                     && touch.mouse-y >= label-box.y
                     && touch.mouse-y <= label-box.y + label-box.height;

@@ -16,6 +16,7 @@ import { NavigationItem } from "../../components/navigation/navigation-item.slin
 import { CrabMenuOverlay, ContextMenuHeader, ContextMenuDivider, ContextMenuItem } from "../../components/navigation/context-menu.slint";
 import { SettingsSection } from "../../components/settings/settings-section.slint";
 import { CrabStatusBanner } from "../../components/feedback/status-banner.slint";
+import { CrabTooltip } from "../../components/feedback/tooltip.slint";
 import { CrabLanguageRow } from "../../components/settings/language-row.slint";
 import { AccountItem } from "../accounts/accounts-window.slint";
 
@@ -929,51 +930,58 @@ export component SettingsWindow inherits Window {
                 if root.active-tab == 1: VerticalLayout {
                     width: parent.width;
                     height: parent.height;
-                    padding: Theme.space-lg;
-                    padding-bottom: Theme.space-sm;
-                    spacing: Theme.space-md;
+                    padding: 0px;
+                    spacing: 0px;
 
-                    Text {
-                        text: "Java";
-                        font-size: Theme.font-xl;
-                        font-weight: 600;
-                        color: Theme.text-primary;
-                    }
+                    VerticalLayout {
+                        padding-left: Theme.space-lg;
+                        padding-right: Theme.space-lg;
+                        padding-top: Theme.space-lg;
+                        padding-bottom: Theme.space-md;
+                        spacing: Theme.space-md;
 
-                    Rectangle {
-                        height: Theme.button-height;
-                        background: transparent;
-
-                        TouchArea {
-                            scroll-event(ev) => {
-                                if (ev.delta-y > 0px) {
-                                    root.java-subtab = max(0, root.java-subtab - 1);
-                                    return accept;
-                                } else if (ev.delta-y < 0px) {
-                                    root.java-subtab = min(1, root.java-subtab + 1);
-                                    return accept;
-                                }
-                                reject
-                            }
+                        Text {
+                            text: "Java";
+                            font-size: Theme.font-xl;
+                            font-weight: 600;
+                            color: Theme.text-primary;
                         }
 
-                        HorizontalLayout {
-                            spacing: 4px;
-                            alignment: start;
+                        Rectangle {
+                            height: Theme.button-height;
+                            background: transparent;
 
-                            CrabButton {
-                                text: @tr("General");
-                                icon: Theme.icon-settings;
-                                has-icon: true;
-                                variant: root.java-subtab == 0 ? "primary" : "secondary";
-                                clicked => { root.java-subtab = 0; }
+                            TouchArea {
+                                scroll-event(ev) => {
+                                    if (ev.delta-y > 0px) {
+                                        root.java-subtab = max(0, root.java-subtab - 1);
+                                        return accept;
+                                    } else if (ev.delta-y < 0px) {
+                                        root.java-subtab = min(1, root.java-subtab + 1);
+                                        return accept;
+                                    }
+                                    reject
+                                }
                             }
-                            CrabButton {
-                                text: @tr("Installations");
-                                icon: Theme.icon-coffee;
-                                has-icon: true;
-                                variant: root.java-subtab == 1 ? "primary" : "secondary";
-                                clicked => { root.java-subtab = 1; }
+
+                            HorizontalLayout {
+                                spacing: 4px;
+                                alignment: start;
+
+                                CrabButton {
+                                    text: @tr("General");
+                                    icon: Theme.icon-settings;
+                                    has-icon: true;
+                                    variant: root.java-subtab == 0 ? "primary" : "secondary";
+                                    clicked => { root.java-subtab = 0; }
+                                }
+                                CrabButton {
+                                    text: @tr("Installations");
+                                    icon: Theme.icon-coffee;
+                                    has-icon: true;
+                                    variant: root.java-subtab == 1 ? "primary" : "secondary";
+                                    clicked => { root.java-subtab = 1; }
+                                }
                             }
                         }
                     }
@@ -991,6 +999,10 @@ export component SettingsWindow inherits Window {
 
                         java-inner := VerticalLayout {
                             width: parent.visible-width;
+                            padding-left: Theme.space-lg;
+                            padding-right: Theme.space-lg;
+                            padding-top: Theme.space-md;
+                            padding-bottom: Theme.space-lg;
                             spacing: Theme.space-md;
                             alignment: start;
 
@@ -1393,26 +1405,34 @@ export component SettingsWindow inherits Window {
                                     font-size: Theme.font-xs;
                                     color: root.permgen-supported ? Theme.text-secondary : Theme.text-disabled;
                                 }
-                                CrabNumberInput {
-                                    text <=> root.permgen-mb;
-                                    enabled: root.permgen-supported;
-                                    placeholder: "128";
-                                    min-value: 32;
-                                    max-value: 1024;
-                                    step: 32;
-                                    edited(_) => {
-                                        root.has-unsaved-changes = true;
-                                        root.memory-fields-edited();
+                                Rectangle {
+                                    height: permgen-input.preferred-height;
+                                    permgen-input := CrabNumberInput {
+                                        width: parent.width;
+                                        text <=> root.permgen-mb;
+                                        enabled: root.permgen-supported;
+                                        placeholder: "128";
+                                        min-value: 32;
+                                        max-value: 1024;
+                                        step: 32;
+                                        edited(_) => {
+                                            root.has-unsaved-changes = true;
+                                            root.memory-fields-edited();
+                                        }
+                                    }
+                                    permgen-tip-touch := TouchArea {
+                                        enabled: !root.permgen-supported;
+                                    }
+                                    CrabTooltip {
+                                        text: !root.permgen-supported ? @tr("PermGen is only supported on Java 7 and earlier.") : "";
+                                        hovered: permgen-tip-touch.has-hover;
+                                        pressed: permgen-tip-touch.pressed;
+                                        enabled: !root.permgen-supported;
+                                        target-width: parent.width;
+                                        target-height: parent.height;
                                     }
                                 }
                             }
-                        }
-
-                        if !root.permgen-supported: Text {
-                            text: @tr("PermGen is only supported on Java 7 and earlier.");
-                            font-size: Theme.font-xs;
-                            color: Theme.text-disabled;
-                            wrap: word-wrap;
                         }
 
                         Text {
@@ -1591,13 +1611,6 @@ export component SettingsWindow inherits Window {
                                 }
                             }
                         }
-
-                        if root.jvm-test-result != "": Text {
-                            text: root.jvm-test-result;
-                            font-size: Theme.font-xs;
-                            color: Theme.text-secondary;
-                            wrap: word-wrap;
-                        }
                     }
                             }
                         }
@@ -1608,58 +1621,65 @@ export component SettingsWindow inherits Window {
                 if root.active-tab == 2: VerticalLayout {
                     width: parent.width;
                     height: parent.height;
-                    padding: Theme.space-lg;
-                    padding-bottom: Theme.space-sm;
-                    spacing: Theme.space-md;
+                    padding: 0px;
+                    spacing: 0px;
 
-                    Text {
-                        text: "Minecraft";
-                        font-size: Theme.font-xl;
-                        font-weight: 600;
-                        color: Theme.text-primary;
-                    }
+                    VerticalLayout {
+                        padding-left: Theme.space-lg;
+                        padding-right: Theme.space-lg;
+                        padding-top: Theme.space-lg;
+                        padding-bottom: Theme.space-md;
+                        spacing: Theme.space-md;
 
-                    Rectangle {
-                        height: Theme.button-height;
-                        background: transparent;
-
-                        TouchArea {
-                            scroll-event(ev) => {
-                                if (ev.delta-y > 0px) {
-                                    root.mc-subtab = max(0, root.mc-subtab - 1);
-                                    return accept;
-                                } else if (ev.delta-y < 0px) {
-                                    root.mc-subtab = min(2, root.mc-subtab + 1);
-                                    return accept;
-                                }
-                                reject
-                            }
+                        Text {
+                            text: "Minecraft";
+                            font-size: Theme.font-xl;
+                            font-weight: 600;
+                            color: Theme.text-primary;
                         }
 
-                        HorizontalLayout {
-                            spacing: 4px;
-                            alignment: start;
+                        Rectangle {
+                            height: Theme.button-height;
+                            background: transparent;
 
-                            CrabButton {
-                                text: @tr("General");
-                                icon: Theme.icon-settings;
-                                has-icon: true;
-                                variant: root.mc-subtab == 0 ? "primary" : "secondary";
-                                clicked => { root.mc-subtab = 0; }
+                            TouchArea {
+                                scroll-event(ev) => {
+                                    if (ev.delta-y > 0px) {
+                                        root.mc-subtab = max(0, root.mc-subtab - 1);
+                                        return accept;
+                                    } else if (ev.delta-y < 0px) {
+                                        root.mc-subtab = min(2, root.mc-subtab + 1);
+                                        return accept;
+                                    }
+                                    reject
+                                }
                             }
-                            CrabButton {
-                                text: "Console";
-                                icon: Theme.icon-terminal;
-                                has-icon: true;
-                                variant: root.mc-subtab == 1 ? "primary" : "secondary";
-                                clicked => { root.mc-subtab = 1; }
-                            }
-                            CrabButton {
-                                text: @tr("Patches");
-                                icon: Theme.icon-sliders-horizontal;
-                                has-icon: true;
-                                variant: root.mc-subtab == 2 ? "primary" : "secondary";
-                                clicked => { root.mc-subtab = 2; }
+
+                            HorizontalLayout {
+                                spacing: 4px;
+                                alignment: start;
+
+                                CrabButton {
+                                    text: @tr("General");
+                                    icon: Theme.icon-settings;
+                                    has-icon: true;
+                                    variant: root.mc-subtab == 0 ? "primary" : "secondary";
+                                    clicked => { root.mc-subtab = 0; }
+                                }
+                                CrabButton {
+                                    text: "Console";
+                                    icon: Theme.icon-terminal;
+                                    has-icon: true;
+                                    variant: root.mc-subtab == 1 ? "primary" : "secondary";
+                                    clicked => { root.mc-subtab = 1; }
+                                }
+                                CrabButton {
+                                    text: @tr("Patches");
+                                    icon: Theme.icon-sliders-horizontal;
+                                    has-icon: true;
+                                    variant: root.mc-subtab == 2 ? "primary" : "secondary";
+                                    clicked => { root.mc-subtab = 2; }
+                                }
                             }
                         }
                     }
@@ -1677,6 +1697,10 @@ export component SettingsWindow inherits Window {
 
                         mc-inner := VerticalLayout {
                             width: parent.visible-width;
+                            padding-left: Theme.space-lg;
+                            padding-right: Theme.space-lg;
+                            padding-top: Theme.space-md;
+                            padding-bottom: Theme.space-lg;
                             spacing: 12px;
                             alignment: start;
 

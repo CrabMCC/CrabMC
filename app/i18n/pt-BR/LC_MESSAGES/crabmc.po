@@ -4224,3 +4224,6 @@ msgstr "Arquivo SVG inválido. Use um arquivo PNG, SVG ou ICO válido."
 
 msgid "Invalid ICO icon file. Use a valid PNG, SVG, or ICO file."
 msgstr "Arquivo ICO inválido. Use um arquivo PNG, SVG ou ICO válido."
+
+msgid "Launch As"
+msgstr "Iniciar Como"

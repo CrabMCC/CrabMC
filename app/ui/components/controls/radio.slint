@@ -12,6 +12,7 @@ export component CrabRadioButton inherits Rectangle {
     min-height: root.description == "" ? 26px : 38px;
     border-radius: Theme.radius-sm;
     background: touch.has-hover && root.enabled ? Theme.bg-interactive : transparent;
+    animate background { duration: Theme.enable-ui-animations ? 100ms : 0ms; easing: ease-out; }
 
     focus-scope := FocusScope {
         enabled: root.enabled;
@@ -51,14 +52,17 @@ export component CrabRadioButton inherits Rectangle {
                     : root.selected || focus-scope.has-focus
                         ? Theme.accent
                         : Theme.border;
+                animate border-color { duration: Theme.enable-ui-animations ? 120ms : 0ms; easing: ease-out; }
 
-                if root.selected: Rectangle {
+                Rectangle {
                     x: (parent.width - self.width) / 2;
                     y: (parent.height - self.height) / 2;
                     width: 8px;
                     height: 8px;
                     border-radius: 4px;
                     background: root.enabled ? Theme.accent : Theme.text-disabled;
+                    opacity: root.selected ? 1.0 : 0.0;
+                    animate opacity { duration: Theme.enable-ui-animations ? 110ms : 0ms; easing: ease-out; }
                 }
             }
         }

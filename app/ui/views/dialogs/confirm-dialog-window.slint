@@ -10,6 +10,7 @@ export component ConfirmDialogWindow inherits Window {
     icon: @image-url("../../../resources/branding/app-icons/logo-icon.svg");
     default-font-family: Theme.font-family;
     default-font-weight: Theme.font-weight;
+    forward-focus: key-scope;
     preferred-width: 440px;
     preferred-height: 204px;
     min-width: 380px;
@@ -20,13 +21,14 @@ export component ConfirmDialogWindow inherits Window {
     in-out property <string> heading: "";
     in-out property <string> message: "";
     in-out property <string> confirm-label: @tr("Confirm");
-    in-out property <string> confirm-variant: "danger"; // "danger" | "primary" | "warning" | "success" | "info" | "experimental"
+    in-out property <string> confirm-variant: "danger"; // "danger" | "primary" | "warning" | "success" | "info" | "error" | "experimental"
     in-out property <string> confirm-icon: ""; // "" (auto) | "wrench" | "flask"
+    in-out property <bool> show-cancel: true;
 
     callback confirmed();
     callback cancelled();
 
-    FocusScope {
+    key-scope := FocusScope {
         width: parent.width;
         height: parent.height;
         key-pressed(ev) => {
@@ -98,7 +100,7 @@ export component ConfirmDialogWindow inherits Window {
             DialogFooter {
                 Rectangle { horizontal-stretch: 1; }
 
-                CrabButton {
+                if root.show-cancel: CrabButton {
                     text: @tr("Cancel");
                     icon: Theme.icon-x;
                     has-icon: true;

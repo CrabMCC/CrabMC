@@ -2,6 +2,7 @@ import { CrabPopupSurface } from "popup-surface.slint";
 import { Theme } from "../../theme.slint";
 import { CrabHoverOutline } from "../controls/hover-outline.slint";
 import { CrabHoverGradient } from "../controls/hover-gradient.slint";
+import { ChevronIcon } from "../icons/chevron.slint";
 
 /// Container centralizado de menu de contexto com dimensionamento intrínseco pelo conteúdo.
 /// Evita herdar a altura da janela pai e elimina overflow ou espaço vazio excessivo.
@@ -378,6 +379,185 @@ export component ContextMenuCheckItem inherits Rectangle {
             horizontal-stretch: 1;
             vertical-alignment: center;
             overflow: elide;
+        }
+    }
+}
+
+/// Item de menu de contexto que abre um submenu nativo em cascata ao passar o cursor ou via teclado.
+export component ContextMenuSubmenuItem inherits Rectangle {
+    in property <string> text;
+    in property <image> icon;
+    in property <bool> has-icon: true;
+    in property <bool> enabled: true;
+    in property <bool> open-left: false;
+    in property <bool> parent-opened: true;
+
+    private property <bool> submenu-open: false;
+    private property <bool> item-hovered: item-touch.has-hover;
+    private property <bool> panel-hovered: false;
+
+    public function open-submenu() {
+        if (root.enabled && root.parent-opened && !root.submenu-open) {
+            root.submenu-open = true;
+            sub-popup.show();
+        }
+    }
+
+    public function close-submenu() {
+        if (root.submenu-open) {
+            root.submenu-open = false;
+            root.panel-hovered = false;
+            sub-popup.close();
+        }
+    }
+
+    changed parent-opened => {
+        if (!root.parent-opened) {
+            root.close-submenu();
+        }
+    }
+
+    changed enabled => {
+        if (!root.enabled) {
+            root.close-submenu();
+        }
+    }
+
+    changed item-hovered => {
+        if (root.item-hovered) {
+            root.open-submenu();
+        }
+    }
+
+    close-timer := Timer {
+        interval: 60ms;
+        running: root.submenu-open && !root.item-hovered && !root.panel-hovered;
+        triggered => {
+            if (root.submenu-open && !root.item-hovered && !root.panel-hovered) {
+                root.close-submenu();
+            }
+        }
+    }
+
+    height: Theme.context-menu-row-height;
+    preferred-width: item-layout.preferred-width;
+    border-radius: Theme.context-menu-rounded-corners ? Theme.radius-sm : 0px;
+    background: !root.enabled
+        ? transparent
+        : item-touch.has-hover || root.submenu-open || focus-scope.has-focus
+            ? Theme.bg-interactive-hover
+            : transparent;
+
+    focus-scope := FocusScope {
+        enabled: root.enabled;
+        focus-on-click: false;
+        key-pressed(ev) => {
+            if (ev.text == Key.RightArrow || ev.text == Key.Return || ev.text == " ") {
+                if (!root.submenu-open) {
+                    root.submenu-open = true;
+                    sub-popup.show();
+                }
+                return accept;
+            }
+            if (ev.text == Key.LeftArrow && root.submenu-open) {
+                root.close-submenu();
+                return accept;
+            }
+            reject
+        }
+    }
+
+    item-touch := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: root.enabled ? pointer : default;
+        clicked => {
+            if (root.enabled && root.parent-opened) {
+                if (!root.submenu-open) {
+                    root.submenu-open = true;
+                    sub-popup.show();
+                }
+            }
+        }
+    }
+
+    CrabHoverGradient {
+        active: root.enabled && (item-touch.has-hover || root.submenu-open);
+        radius: parent.border-radius;
+    }
+
+    CrabHoverOutline {
+        active: root.enabled && (item-touch.has-hover || root.submenu-open || focus-scope.has-focus);
+        radius: parent.border-radius;
+    }
+
+    item-layout := HorizontalLayout {
+        padding-left: Theme.context-menu-item-padding;
+        padding-right: Theme.context-menu-item-padding;
+        spacing: Theme.context-menu-item-padding;
+
+        if Theme.context-menu-show-icons && root.has-icon: VerticalLayout {
+            alignment: center;
+            Image {
+                source: root.icon;
+                width: Theme.menu-icon-size;
+                height: Theme.menu-icon-size;
+                colorize: !root.enabled ? Theme.text-disabled : Theme.icon-primary;
+            }
+        }
+
+        Text {
+            text: root.text;
+            font-family: Theme.font-family;
+            font-size: Theme.font-md;
+            font-weight: Theme.font-weight;
+            color: !root.enabled ? Theme.text-disabled : Theme.text-primary;
+            horizontal-stretch: 1;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+
+        VerticalLayout {
+            alignment: center;
+            ChevronIcon {
+                direction: "right";
+                icon-size: 13px;
+                icon-color: !root.enabled ? Theme.text-disabled : Theme.text-secondary;
+            }
+        }
+    }
+
+    sub-popup := PopupWindow {
+        close-policy: no-auto-close;
+        forward-focus: sub-focus;
+        x: root.open-left ? -sub-menu.width : root.width;
+        y: -Theme.context-menu-padding;
+        width: sub-menu.width;
+        height: sub-menu.height;
+
+        sub-hover := TouchArea {
+            enabled: true;
+            changed has-hover => {
+                root.panel-hovered = self.has-hover;
+            }
+        }
+
+        sub-focus := FocusScope {
+            focus-on-click: false;
+            focus-on-tab-navigation: false;
+            key-pressed(ev) => {
+                if (ev.text == Key.LeftArrow || ev.text == Key.Escape) {
+                    root.close-submenu();
+                    focus-scope.focus();
+                    return accept;
+                }
+                reject
+            }
+        }
+
+        sub-menu := CrabContextMenu {
+            x: 0px;
+            y: 0px;
+            @children
         }
     }
 }

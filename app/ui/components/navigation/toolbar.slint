@@ -4,6 +4,7 @@ import { Strings } from "../../strings.slint";
 import { CrabButton } from "../controls/button.slint";
 import { CrabHoverOutline } from "../controls/hover-outline.slint";
 import { CrabHoverGradient } from "../controls/hover-gradient.slint";
+import { CrabTooltip } from "../feedback/tooltip.slint";
 import { ChevronIcon } from "../icons/chevron.slint";
 
 /// Toolbar unificada do CrabMC (utilizada identicamente na posição superior e inferior).
@@ -54,14 +55,6 @@ export component CrabToolbar inherits Rectangle {
         height: parent.height;
         background: #30253894;
         opacity: Theme.wallpaper-opacity;
-    }
-
-    // Divisor sutil na borda voltada para o conteúdo
-    Rectangle {
-        y: root.toolbar-position == "bottom" ? 0px : parent.height - 1px;
-        height: 1px;
-        width: parent.width;
-        background: Theme.border;
     }
 
     // Área de clique direito no fundo da toolbar
@@ -162,6 +155,24 @@ export component CrabToolbar inherits Rectangle {
         }
 
         CrabButton {
+            text: root.labels-visible ? Strings.settings : "";
+            icon-size: 21px;
+            icon: Theme.icon-settings;
+            has-icon: true;
+            variant: "ghost";
+            height: root.btn-height;
+            y: (parent.height - self.height) / 2;
+            tooltip: @tr("Open launcher settings (Ctrl+,)");
+            tooltip-above: root.toolbar-position == "bottom";
+            clicked => {
+                if (!root.customize-layout-mode) {
+                    root.settings-clicked();
+                }
+            }
+            right-clicked(mx, my) => { root.toolbar-right-clicked(mx, my); }
+        }
+
+        CrabButton {
             text: root.labels-visible ? @tr("Help") : "";
             icon: Theme.icon-info;
             has-icon: true;
@@ -175,24 +186,6 @@ export component CrabToolbar inherits Rectangle {
             clicked => {
                 if (!root.customize-layout-mode) {
                     root.help-toggled(self.absolute-position.x, root.absolute-position.y, root.height);
-                }
-            }
-            right-clicked(mx, my) => { root.toolbar-right-clicked(mx, my); }
-        }
-
-        CrabButton {
-            text: root.labels-visible ? Strings.settings : "";
-            icon-size: 21px;
-            icon: Theme.icon-settings;
-            has-icon: true;
-            variant: "ghost";
-            height: root.btn-height;
-            y: (parent.height - self.height) / 2;
-            tooltip: @tr("Open launcher settings (Ctrl+,)");
-            tooltip-above: root.toolbar-position == "bottom";
-            clicked => {
-                if (!root.customize-layout-mode) {
-                    root.settings-clicked();
                 }
             }
             right-clicked(mx, my) => { root.toolbar-right-clicked(mx, my); }
@@ -283,6 +276,16 @@ export component CrabToolbar inherits Rectangle {
                 radius: parent.border-radius;
             }
 
+            CrabTooltip {
+                text: root.active-account-name + "\n" + (root.active-account-offline ? @tr("Offline") : "Microsoft");
+                hovered: acc-touch.has-hover;
+                pressed: acc-touch.pressed;
+                target-width: acc-btn.width;
+                target-height: acc-btn.height;
+                align: "end";
+                above: root.toolbar-position == "bottom";
+            }
+
             acc-layout := HorizontalLayout {
                 padding-left: Theme.space-sm;
                 padding-right: Theme.space-sm;
@@ -318,5 +321,19 @@ export component CrabToolbar inherits Rectangle {
                 }
             }
         }
+    }
+
+    // Divisores sutis acima e abaixo da toolbar em ambos os modos (normal e compacto)
+    Rectangle {
+        y: 0px;
+        height: 1px;
+        width: parent.width;
+        background: Theme.border;
+    }
+    Rectangle {
+        y: parent.height - 1px;
+        height: 1px;
+        width: parent.width;
+        background: Theme.border;
     }
 }

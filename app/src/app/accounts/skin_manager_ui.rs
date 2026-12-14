@@ -422,6 +422,7 @@ impl SkinManagerUi {
             win.set_selected_cape_label(localization::message("No Cape"));
             win.set_selected_cape_icon(win.global::<Theme>().get_icon_x());
             win.set_selected_skin_id(SharedString::new());
+            win.set_selected_skin_name(SharedString::new());
 
             self.show_from_origin(win.window(), from_settings, 880.0, 600.0);
         }
@@ -1621,7 +1622,14 @@ impl SkinManagerUi {
             return;
         };
         let sel_id = self.selected_skin_id.as_deref().unwrap_or("");
+        let sel_name = self
+            .local_skins
+            .iter()
+            .find(|e| e.id == sel_id)
+            .map(|e| e.name.as_str())
+            .unwrap_or("");
         win.set_selected_skin_id(SharedString::from(sel_id));
+        win.set_selected_skin_name(SharedString::from(sel_name));
         win.set_selected_variant(SharedString::from(self.selected_variant.label()));
         win.set_can_apply_skin(self.has_pending_changes());
         win.set_can_equip_cape(self.can_equip_cape());
