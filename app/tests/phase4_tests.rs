@@ -565,6 +565,9 @@ async fn headless_supervisor_captures_redacted_logs_and_classifies_exit_codes() 
             working_dir: tmp.path().to_path_buf(),
             applied_tweaks: vec!["Feral GameMode (gamemoderun)".into()],
             warnings: Vec::new(),
+            windows_high_performance_mode: false,
+            windows_process_priority: Default::default(),
+            windows_use_discrete_gpu: false,
         },
         log_file_path: log_path.clone(),
         sensitive_values: vec!["TOKEN_XYZ_999".into()],
@@ -592,6 +595,9 @@ async fn headless_supervisor_captures_redacted_logs_and_classifies_exit_codes() 
             working_dir: tmp.path().to_path_buf(),
             applied_tweaks: Vec::new(),
             warnings: Vec::new(),
+            windows_high_performance_mode: false,
+            windows_process_priority: Default::default(),
+            windows_use_discrete_gpu: false,
         },
         ..ok_spec
     };
