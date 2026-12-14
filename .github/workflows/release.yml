@@ -94,6 +94,11 @@ jobs:
 
       - name: Run unit and integration tests
         shell: bash
+        env:
+          CARGO_INCREMENTAL: '0'
+          CARGO_PROFILE_TEST_OPT_LEVEL: '0'
+          CARGO_PROFILE_TEST_DEBUG: '0'
+          CARGO_PROFILE_TEST_CODEGEN_UNITS: '16'
         run: cargo test --locked
 
       - name: Build release binary
@@ -322,6 +327,11 @@ jobs:
 
       - name: Run unit and integration tests
         shell: pwsh
+        env:
+          CARGO_INCREMENTAL: '0'
+          CARGO_PROFILE_TEST_OPT_LEVEL: '0'
+          CARGO_PROFILE_TEST_DEBUG: '0'
+          CARGO_PROFILE_TEST_CODEGEN_UNITS: '16'
         run: cargo test --locked
 
       - name: Build release binary
