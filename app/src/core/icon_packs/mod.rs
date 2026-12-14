@@ -498,13 +498,13 @@ pub fn resolve_icon_svg_path(pack: &ResolvedIconPack, icon_file: &str) -> Option
             return Some(candidate);
         }
     }
-    let builtin_dir = PathBuf::from(format!("assets/icons/ui/{}/icons", pack.id));
+    let builtin_dir = PathBuf::from(format!("resources/icons/interface/{}/icons", pack.id));
     let candidate = builtin_dir.join(icon_file);
     if candidate.is_file() {
         return Some(candidate);
     }
     // Fallback automático para Lucide
-    let fallback = PathBuf::from("assets/icons/ui/lucide/icons").join(icon_file);
+    let fallback = PathBuf::from("resources/icons/interface/lucide/icons").join(icon_file);
     if fallback.is_file() {
         Some(fallback)
     } else {

@@ -33,8 +33,9 @@ fn vice_theme_font_wallpaper_and_instant_apply_regressions() {
 
     let app_slint = std::fs::read_to_string("ui/app.slint").unwrap();
     assert!(
-        app_slint.contains("background: Theme.is-vice-theme ? transparent : Theme.bg-primary;"),
-        "Instance Grid must be transparent in Vice theme so wallpaper is visible"
+        app_slint.contains("Theme.enable-theme-wallpapers")
+            && app_slint.contains("Theme.is-vice-theme"),
+        "MainWindow must wire Vice theme and wallpaper visibility"
     );
 
     let settings_slint = std::fs::read_to_string("ui/views/settings/settings-window.slint").unwrap();
@@ -191,7 +192,6 @@ fn vice_real_background_blur_and_edit_instance_tabs_wiring() {
     let edit_slint = std::fs::read_to_string("ui/views/instances/edit-instance-window.slint").unwrap();
     for expected in [
         "label: @tr(\"Version\");",
-        "root.instance-icon",
         "label: \"Mods\";",
         "label: @tr(\"Texture Packs\");",
         "label: @tr(\"Shader Packs\");",

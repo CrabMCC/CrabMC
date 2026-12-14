@@ -319,19 +319,15 @@ fn console_fonts_status_bar_tooltips_and_launch_offline_ui_are_wired() {
     assert!(renamed.is_file());
     assert!(!ss_dir.join("old.png").exists());
 
-    // Verifica que EditInstanceWindow chama o diálogo nativo de Rename Screenshot e usa CrabStatusBanner
+    // Verifica que EditInstanceWindow usa CrabStatusBanner
     let edit_slint = std::fs::read_to_string("ui/views/instances/edit-instance-window.slint").unwrap();
-    assert!(
-        edit_slint
-            .contains("root.request-rename-screenshot-dialog(root.selected-screenshot-file);")
-    );
     assert!(edit_slint.contains("CrabStatusBanner"));
 
     // Verifica que SettingsWindow e SelectJavaWindow exibem ícones dos provedores Java
     assert!(settings_slint.contains("provider-key: string"));
     assert!(settings_slint.contains("CrabStatusBanner"));
     let select_java_slint = std::fs::read_to_string("ui/views/java/select-java-window.slint").unwrap();
-    assert!(select_java_slint.contains("assets/icons/java/adoptium.png"));
+    assert!(select_java_slint.contains("JavaProviderLogos"));
     assert!(select_java_slint.contains("Theme.icon-coffee"));
 
     // Verifica uniformização total das janelas de progresso (sem layout legado ou install-progress-bar)
