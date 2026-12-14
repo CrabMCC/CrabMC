@@ -106,7 +106,7 @@ async fn curseforge_requires_env_api_key_without_hardcoded_secrets() {
         assert!(
             res.unwrap_err()
                 .to_string()
-                .contains("CRAB_CURSEFORGE_API_KEY")
+                .contains("CURSEFORGE_API_KEY")
         );
     }
 }
@@ -116,7 +116,7 @@ fn mods_tab_redesign_and_download_mods_window_ui_assets_exist() {
     assert!(std::path::Path::new("resources/icons/providers/modrinth.svg").is_file());
     assert!(std::path::Path::new("resources/icons/providers/curseforge.svg").is_file());
 
-    let edit_slint = std::fs::read_to_string("ui/views/edit-instance-window.slint").unwrap();
+    let edit_slint = std::fs::read_to_string("ui/views/instances/edit-instance-window.slint").unwrap();
     for required in [
         "text: @tr(\"Enable\");",
         "text: @tr(\"Icon\");",
@@ -142,10 +142,10 @@ fn mods_tab_redesign_and_download_mods_window_ui_assets_exist() {
         );
     }
 
-    let dm_slint = std::fs::read_to_string("ui/views/download-mods-window.slint").unwrap();
+    let dm_slint = std::fs::read_to_string("ui/views/mods/download-mods-window.slint").unwrap();
     for required in [
         "label: \"Modrinth\";",
-        "assets/icons/providers/modrinth.svg",
+        "resources/icons/providers/modrinth.svg",
         "Review and confirm",
         "Sort by Relevance",
         "Version selected:",
@@ -155,7 +155,7 @@ fn mods_tab_redesign_and_download_mods_window_ui_assets_exist() {
             "DownloadModsWindow missing: {required}"
         );
     }
-    let rm_slint = std::fs::read_to_string("ui/views/review-mods-window.slint").unwrap();
+    let rm_slint = std::fs::read_to_string("ui/views/mods/review-mods-window.slint").unwrap();
     assert!(
         rm_slint.contains("Confirm & Download"),
         "ReviewModsWindow missing: Confirm & Download"

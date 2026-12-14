@@ -27,7 +27,7 @@ fn vice_theme_font_wallpaper_and_instant_apply_regressions() {
 
     let theme_slint = std::fs::read_to_string("ui/theme.slint").unwrap();
     assert!(
-        theme_slint.contains("assets/themes/vice/fonts/pricedown.otf"),
+        theme_slint.contains("resources/themes/vice/fonts/pricedown.otf"),
         "ui/theme.slint must import pricedown.otf"
     );
 
@@ -37,7 +37,7 @@ fn vice_theme_font_wallpaper_and_instant_apply_regressions() {
         "Instance Grid must be transparent in Vice theme so wallpaper is visible"
     );
 
-    let settings_slint = std::fs::read_to_string("ui/views/settings-window.slint").unwrap();
+    let settings_slint = std::fs::read_to_string("ui/views/settings/settings-window.slint").unwrap();
     assert!(
         settings_slint.contains("root.grid-icon-size = id == \"0\" ? 0 : id == \"2\" ? 2 : 1;"),
         "Selecting Icon Size must update grid-icon-size immediately"
@@ -174,21 +174,21 @@ fn vice_real_background_blur_and_edit_instance_tabs_wiring() {
         "Pre-blurred Vice wallpaper asset must exist"
     );
 
-    let toolbar_slint = std::fs::read_to_string("ui/components/toolbar.slint").unwrap();
-    let status_bar_slint = std::fs::read_to_string("ui/components/status-bar.slint").unwrap();
+    let toolbar_slint = std::fs::read_to_string("ui/components/navigation/toolbar.slint").unwrap();
+    let status_bar_slint = std::fs::read_to_string("ui/components/layout/status-bar.slint").unwrap();
     assert!(
-        toolbar_slint.contains("assets/themes/vice/wallpaper-blurred.png")
-            && status_bar_slint.contains("assets/themes/vice/wallpaper-blurred.png"),
+        toolbar_slint.contains("resources/themes/vice/wallpaper-blurred.png")
+            && status_bar_slint.contains("resources/themes/vice/wallpaper-blurred.png"),
         "Toolbar and Status Bar must use wallpaper-blurred.png for real Vice backdrop blur"
     );
 
-    let sidebar_slint = std::fs::read_to_string("ui/views/sidebar.slint").unwrap();
+    let sidebar_slint = std::fs::read_to_string("ui/components/navigation/sidebar.slint").unwrap();
     assert!(
-        sidebar_slint.contains("assets/themes/vice/wallpaper-blurred.png"),
+        sidebar_slint.contains("resources/themes/vice/wallpaper-blurred.png"),
         "Instance Sidebar must use wallpaper-blurred.png for real Vice backdrop blur"
     );
 
-    let edit_slint = std::fs::read_to_string("ui/views/edit-instance-window.slint").unwrap();
+    let edit_slint = std::fs::read_to_string("ui/views/instances/edit-instance-window.slint").unwrap();
     for expected in [
         "label: @tr(\"Version\");",
         "root.instance-icon",

@@ -275,14 +275,15 @@ fn console_fonts_status_bar_tooltips_and_launch_offline_ui_are_wired() {
     assert!(settings_slint.contains("enable-theme-wallpapers"));
     assert!(settings_slint.contains("wallpaper-opacity-text"));
 
-    // Validação de clamp de wallpaper_opacity (0..=100) via migrate
+    // Validação de clamp de wallpaper_opacity (0..=100) e migração de disable_special_effects via migrate
     let mut cfg = LauncherConfig::default();
     cfg.appearance.disable_special_effects = true;
     cfg.appearance.wallpaper_opacity = 150;
     cfg.migrate();
     cfg.validate().unwrap();
     assert_eq!(cfg.appearance.wallpaper_opacity, 100);
-    assert!(cfg.appearance.disable_special_effects);
+    assert!(!cfg.appearance.enable_ui_animations);
+    assert!(!cfg.appearance.enable_theme_wallpapers);
 
     // Verifica redesign da janela Java Incompatible, ícone no Console, ausência de Empty group e timer Elapsed
     let java_incompat =
@@ -319,7 +320,7 @@ fn console_fonts_status_bar_tooltips_and_launch_offline_ui_are_wired() {
     assert!(!ss_dir.join("old.png").exists());
 
     // Verifica que EditInstanceWindow chama o diálogo nativo de Rename Screenshot e usa CrabStatusBanner
-    let edit_slint = std::fs::read_to_string("ui/views/edit-instance-window.slint").unwrap();
+    let edit_slint = std::fs::read_to_string("ui/views/instances/edit-instance-window.slint").unwrap();
     assert!(
         edit_slint
             .contains("root.request-rename-screenshot-dialog(root.selected-screenshot-file);")
@@ -329,7 +330,7 @@ fn console_fonts_status_bar_tooltips_and_launch_offline_ui_are_wired() {
     // Verifica que SettingsWindow e SelectJavaWindow exibem ícones dos provedores Java
     assert!(settings_slint.contains("provider-key: string"));
     assert!(settings_slint.contains("CrabStatusBanner"));
-    let select_java_slint = std::fs::read_to_string("ui/views/select-java-window.slint").unwrap();
+    let select_java_slint = std::fs::read_to_string("ui/views/java/select-java-window.slint").unwrap();
     assert!(select_java_slint.contains("assets/icons/java/adoptium.png"));
     assert!(select_java_slint.contains("Theme.icon-coffee"));
 

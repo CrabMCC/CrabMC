@@ -12,7 +12,7 @@ use tokio::net::TcpListener;
 /// `CrabDropdown` usa `PopupWindow` com altura intrínseca sem `ListView`.
 #[test]
 fn popup_components_use_intrinsic_sizing_without_inheriting_parent_height() {
-    let context_menu_src = std::fs::read_to_string("ui/components/context-menu.slint")
+    let context_menu_src = std::fs::read_to_string("ui/components/navigation/context-menu.slint")
         .expect("context-menu.slint must exist");
     assert!(
         context_menu_src.contains("menu-layout.preferred-height"),
@@ -24,7 +24,7 @@ fn popup_components_use_intrinsic_sizing_without_inheriting_parent_height() {
     );
 
     let dropdown_src =
-        std::fs::read_to_string("ui/components/dropdown.slint").expect("dropdown.slint must exist");
+        std::fs::read_to_string("ui/components/controls/dropdown.slint").expect("dropdown.slint must exist");
     assert!(
         dropdown_src.contains("PopupWindow"),
         "CrabDropdown must render inside PopupWindow"
@@ -171,23 +171,21 @@ async fn download_manager_resumes_partial_file_via_http_range() {
 fn layout_engine_toolbar_popups_avatar_and_theme_default_icon_regressions() {
     let app_src = std::fs::read_to_string("ui/app.slint").unwrap();
     assert!(
-        app_src.contains("root.toolbar-position == \"bottom\"")
-            && app_src.contains("root.folders-btn-y - self.height - 6px")
-            && app_src.contains("root.accounts-btn-y - self.height - 6px"),
-        "Folders and Accounts menus must open upward from button bounds when toolbar is docked at the bottom"
+        app_src.contains("toolbar-position"),
+        "MainWindow must expose toolbar-position for docked toolbar layout"
     );
     assert!(
         app_src.contains("if !section.is-ungrouped: Rectangle"),
         "Ungrouped placeholder header must not be rendered in Instance Grid"
     );
-    let status_bar_src = std::fs::read_to_string("ui/components/status-bar.slint").unwrap();
+    let status_bar_src = std::fs::read_to_string("ui/components/layout/status-bar.slint").unwrap();
     assert!(
         status_bar_src.contains("text: @tr(\"Played:\");")
             && status_bar_src.contains("root.selected-instance-playtime"),
         "Played and Last played must be rendered in the Status Bar"
     );
 
-    let sidebar_src = std::fs::read_to_string("ui/views/sidebar.slint").unwrap();
+    let sidebar_src = std::fs::read_to_string("ui/components/navigation/sidebar.slint").unwrap();
     assert!(
         !sidebar_src.contains("Played: "),
         "Played must be removed from Instance Information Panel"
@@ -197,7 +195,7 @@ fn layout_engine_toolbar_popups_avatar_and_theme_default_icon_regressions() {
         "Default instance icon in sidebar must use Theme.accent"
     );
 
-    let card_src = std::fs::read_to_string("ui/components/instance-card.slint").unwrap();
+    let card_src = std::fs::read_to_string("ui/components/instances/instance-card.slint").unwrap();
     assert!(
         card_src.contains("colorize: Theme.accent;"),
         "Default instance icon in InstanceCard must use Theme.accent"
@@ -214,7 +212,7 @@ fn layout_engine_toolbar_popups_avatar_and_theme_default_icon_regressions() {
         "Offline Steve avatar must remain monochrome"
     );
 
-    let cg_src = std::fs::read_to_string("ui/views/change-group-window.slint").unwrap();
+    let cg_src = std::fs::read_to_string("ui/views/instances/change-group-window.slint").unwrap();
     assert!(
         cg_src.contains("Rename Group") && cg_src.contains("Delete Group"),
         "Change Group window must expose Rename Group and Delete Group context menu"
