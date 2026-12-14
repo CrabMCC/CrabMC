@@ -92,6 +92,15 @@ jobs:
           gradle -p app/patches/legacy-fix clean build
           gradle -p app/patches/local-skins clean build
 
+      - name: Configure swap space for Rust compilation
+        shell: bash
+        run: |
+          sudo fallocate -l 8G /mnt/swapfile
+          sudo chmod 600 /mnt/swapfile
+          sudo mkswap /mnt/swapfile
+          sudo swapon /mnt/swapfile
+          free -h
+
       - name: Run unit and integration tests
         shell: bash
         env:
@@ -99,12 +108,9 @@ jobs:
           CARGO_PROFILE_DEV_OPT_LEVEL: '0'
           CARGO_PROFILE_DEV_DEBUG: '0'
           CARGO_PROFILE_DEV_CODEGEN_UNITS: '16'
-          CARGO_PROFILE_TEST_OPT_LEVEL: '0'
-          CARGO_PROFILE_TEST_DEBUG: '0'
-          CARGO_PROFILE_TEST_CODEGEN_UNITS: '16'
         run: |
           cargo test --lib --locked
-          cargo test --tests --locked -j 2
+          cargo test --tests --locked -j 1
           cargo test --bin crabmc --locked -j 1
 
       - name: Build release binary

@@ -130,8 +130,9 @@ fn version_tab_all_16_actions_and_worlds_mods_row_heights() {
         edit_slint.contains("label: \"Logs\";"),
         "EditInstanceWindow must include Logs tab"
     );
+    let edit_slint_lf = edit_slint.replace("\r\n", "\n");
     assert!(
-        edit_slint.contains(
+        edit_slint_lf.contains(
             "width: 130px;\n                                            horizontal-alignment: left;"
         ),
         "Components Version column in rows must be fixed 130px left-aligned to match header"
