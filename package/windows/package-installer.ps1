@@ -66,9 +66,19 @@ if (-not $isccPath) {
 $baseName = "Crab-$Version-windows-x64-setup"
 $issPath = Join-Path $PSScriptRoot "crab-setup.iss"
 
-Write-Host "Building Inno Setup installer with $isccPath..."
+# Normalize CalVer/SemVer strings (e.g. "26.12", "27.01", "26.12.1") into a
+# 4-part numeric Windows PE VersionInfoVersion (e.g. "26.12.0.0", "27.1.0.0").
+$coreVersion = ($Version -split '[-+]')[0]
+$verParts = @($coreVersion.Split('.') | ForEach-Object { [int]$_ })
+while ($verParts.Count -lt 3) {
+    $verParts += 0
+}
+$numericVersion = "$($verParts[0]).$($verParts[1]).$($verParts[2]).0"
+
+Write-Host "Building Inno Setup installer with $isccPath (Version=$Version, Numeric=$numericVersion)..."
 & $isccPath `
     "/DAppVersion=$Version" `
+    "/DAppNumericVersion=$numericVersion" `
     "/DStageDir=$StageDir" `
     "/DRepoRoot=$RepoRoot" `
     "/DOutputDir=$ResolvedOutDir" `

@@ -48,15 +48,38 @@ fn main() {
     #[cfg(windows)]
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows") {
         println!("cargo:rerun-if-changed=../package/windows/crab.ico");
+        let pkg_ver = env!("CARGO_PKG_VERSION");
+        let display_ver = format_calver_from_semver(pkg_ver);
         let mut res = winresource::WindowsResource::new();
         res.set_icon("../package/windows/crab.ico");
         res.set("ProductName", "CrabMC");
+        res.set("ProductVersion", &display_ver);
+        res.set("FileVersion", &display_ver);
         res.set("FileDescription", "CrabMC — Native Minecraft Launcher");
         res.set("CompanyName", "CrabMC");
         res.set("LegalCopyright", "GNU General Public License v3.0");
         res.compile()
             .expect("Failed to compile Windows icon and version resources");
     }
+}
+
+#[cfg(windows)]
+fn format_calver_from_semver(semver: &str) -> String {
+    let mut parts = semver.split('.');
+    if let (Some(maj), Some(min), Some(pat)) = (
+        parts.next().and_then(|s| s.parse::<u64>().ok()),
+        parts.next().and_then(|s| s.parse::<u64>().ok()),
+        parts.next().and_then(|s| s.parse::<u64>().ok()),
+    ) {
+        if maj >= 26 {
+            return if pat == 0 {
+                format!("{maj}.{min:02}")
+            } else {
+                format!("{maj}.{min:02}.{pat}")
+            };
+        }
+    }
+    semver.to_string()
 }
 
 /// Slint 1.19.1 only exposes ToolTip to its built-in, pointer-positioned tooltips.

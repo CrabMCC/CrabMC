@@ -98,8 +98,8 @@ pub fn format_system_info_report_from_caps(caps: &SystemCapabilities) -> String 
     let avail_ram = format_mib_display(detect_available_memory_mib());
 
     format!(
-        "CrabMC v{}\nOperating System: {}\nCPU Architecture: {}\nPhysical Memory: {} (Available: {})\nGraphics Adapter: {}\nDisplay Session: {}\nGameMode: {}\nMangoHud: {}\nVulkan: {}\nMesa Zink: {}\nUI Toolkit: Slint 1.19\nLicense: GPL-3.0-only",
-        env!("CARGO_PKG_VERSION"),
+        "CrabMC {}\nOperating System: {}\nCPU Architecture: {}\nPhysical Memory: {} (Available: {})\nGraphics Adapter: {}\nDisplay Session: {}\nGameMode: {}\nMangoHud: {}\nVulkan: {}\nMesa Zink: {}\nUI Toolkit: Slint 1.19\nLicense: GPL-3.0-only",
+        crate::core::version::display_launcher_version(),
         caps.os_name,
         caps.cpu_arch,
         total_ram,

@@ -1,6 +1,6 @@
+use crate::core::version::{LauncherVersion, current_launcher_version, display_launcher_version};
 use flate2::read::GzDecoder;
 use reqwest::{Client, Response, StatusCode};
-use semver::Version;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::fs::{self, File};
@@ -53,7 +53,7 @@ struct Release {
 
 #[derive(Clone)]
 pub struct Update {
-    pub version: Version,
+    pub version: LauncherVersion,
     release: Release,
 }
 
@@ -75,7 +75,10 @@ pub struct Package {
 fn request(client: &Client, url: &str) -> reqwest::RequestBuilder {
     client
         .get(url)
-        .header("User-Agent", concat!("CrabMC/", env!("CARGO_PKG_VERSION")))
+        .header(
+            "User-Agent",
+            format!("CrabMC/{}", display_launcher_version()),
+        )
         .timeout(Duration::from_secs(300))
 }
 
@@ -147,7 +150,7 @@ async fn checked(
 }
 
 pub async fn check(client: &Client) -> Result<Option<Update>, UpdateError> {
-    let current = Version::parse(env!("CARGO_PKG_VERSION")).expect("Cargo version is SemVer");
+    let current = current_launcher_version();
     let mut latest: Option<Update> = None;
     for page in 1.. {
         let url =
@@ -162,14 +165,13 @@ pub async fn check(client: &Client) -> Result<Option<Update>, UpdateError> {
             .into_iter()
             .filter(|release| !release.draft && !release.prerelease)
         {
-            let tag = &release.tag_name;
-            let Ok(version) = Version::parse(tag.strip_prefix('v').unwrap_or(tag)) else {
+            let Some(version) = LauncherVersion::parse(&release.tag_name) else {
                 continue;
             };
-            if version.cmp_precedence(&current).is_gt()
+            if version > current
                 && latest
                     .as_ref()
-                    .is_none_or(|latest| version.cmp_precedence(&latest.version).is_gt())
+                    .is_none_or(|latest| version > latest.version)
             {
                 latest = Some(Update { version, release });
             }
@@ -223,12 +225,16 @@ impl Update {
             return None;
         };
         let os = std::env::consts::OS;
-        let name = format!("Crab-{}-{os}-{arch}{suffix}", self.version);
+        let calver_name = format!("Crab-{}-{os}-{arch}{suffix}", self.version);
+        let semver_name = format!(
+            "Crab-{}-{os}-{arch}{suffix}",
+            self.version.to_semver_string()
+        );
         let asset = self
             .release
             .assets
             .iter()
-            .find(|asset| asset.name == name)?
+            .find(|asset| asset.name == calver_name || asset.name == semver_name)?
             .clone();
         // Binários vindos de uma distribuição externa ficam a cargo do gerenciador que os instalou.
         let target = target.filter(|path| {
@@ -377,7 +383,7 @@ pub enum PreparedUpdate {
 pub fn prepare(
     download: VerifiedDownload,
     package: Package,
-    version: Version,
+    version: LauncherVersion,
     allow_restart: bool,
 ) -> io::Result<PreparedUpdate> {
     let artifact = download.folder.path().join(package.asset.name);
@@ -526,11 +532,9 @@ fn install(plan: &InstallPlan) -> io::Result<()> {
         .truncate(false)
         .open(parent.join(".crab-launcher-update.lock"))?;
     lock.try_lock().map_err(io::Error::other)?;
-    let version = Version::parse(&plan.version).map_err(io::Error::other)?;
-    if read_version(plan, &plan.target)?
-        .cmp_precedence(&version)
-        .is_ge()
-    {
+    let version = LauncherVersion::parse(&plan.version)
+        .ok_or_else(|| io::Error::other(format!("Invalid target version: {}", plan.version)))?;
+    if read_version(plan, &plan.target)? >= version {
         launch_command(plan).spawn()?;
         return Ok(());
     }
@@ -567,7 +571,7 @@ fn install(plan: &InstallPlan) -> io::Result<()> {
     Ok(())
 }
 
-fn read_version(plan: &InstallPlan, binary: &Path) -> io::Result<Version> {
+fn read_version(plan: &InstallPlan, binary: &Path) -> io::Result<LauncherVersion> {
     let mut output = tempfile::tempfile()?;
     let mut child = launch_binary(plan, binary)
         .arg("--version")
@@ -599,12 +603,14 @@ fn read_version(plan: &InstallPlan, binary: &Path) -> io::Result<Version> {
             .or_else(|| line.strip_prefix("crab-launcher "))
     });
     match (status.success(), version) {
-        (true, Some(version)) => Version::parse(version.trim()).map_err(io::Error::other),
+        (true, Some(version)) => LauncherVersion::parse(version.trim()).ok_or_else(|| {
+            io::Error::other(format!("Invalid reported version: {}", version.trim()))
+        }),
         _ => Err(io::Error::other("Launcher did not report its version")),
     }
 }
 
-fn verify_version(plan: &InstallPlan, binary: &Path, expected: &Version) -> io::Result<()> {
+fn verify_version(plan: &InstallPlan, binary: &Path, expected: &LauncherVersion) -> io::Result<()> {
     if &read_version(plan, binary)? == expected {
         Ok(())
     } else {

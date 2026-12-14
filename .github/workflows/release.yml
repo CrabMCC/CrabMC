@@ -26,13 +26,23 @@ jobs:
         id: meta
         shell: bash
         run: |
-          VERSION="$(grep -m1 '^version' Cargo.toml | sed -E 's/.*"([^"]+)".*/\1/')"
+          RAW_VERSION="$(grep -m1 '^version' Cargo.toml | sed -E 's/.*"([^"]+)".*/\1/')"
+          IFS='.' read -r V_MAJ V_MIN V_PAT <<< "${RAW_VERSION}"
+          if (( V_MAJ >= 26 )); then
+            if (( V_PAT == 0 )); then
+              VERSION="$(printf '%d.%02d' "${V_MAJ}" "${V_MIN}")"
+            else
+              VERSION="$(printf '%d.%02d.%d' "${V_MAJ}" "${V_MIN}" "${V_PAT}")"
+            fi
+          else
+            VERSION="${RAW_VERSION}"
+          fi
           echo "version=${VERSION}" >> "${GITHUB_OUTPUT}"
-          echo "Detected Cargo.toml version: ${VERSION}"
+          echo "Detected Cargo.toml version: ${RAW_VERSION} (public: ${VERSION})"
           if [[ "${GITHUB_REF_TYPE}" == "tag" ]]; then
             EXPECTED="v${VERSION}"
             if [[ "${GITHUB_REF_NAME}" != "${EXPECTED}" ]]; then
-              echo "::error::Tag '${GITHUB_REF_NAME}' does not match Cargo.toml version '${EXPECTED}'"
+              echo "::error::Tag '${GITHUB_REF_NAME}' does not match Cargo.toml public version '${EXPECTED}'"
               exit 1
             fi
           fi
@@ -228,13 +238,26 @@ jobs:
           if ($cargoToml -notmatch '(?m)^version\s*=\s*"([^"]+)"') {
             throw "Could not parse version from Cargo.toml"
           }
-          $version = $Matches[1]
+          $rawVersion = $Matches[1]
+          $parts = $rawVersion.Split('.')
+          $maj = [int]$parts[0]
+          $min = [int]$parts[1]
+          $pat = [int]$parts[2]
+          if ($maj -ge 26) {
+            if ($pat -eq 0) {
+              $version = "{0}.{1:D2}" -f $maj, $min
+            } else {
+              $version = "{0}.{1:D2}.{2}" -f $maj, $min, $pat
+            }
+          } else {
+            $version = $rawVersion
+          }
           "version=$version" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
-          Write-Host "Detected Cargo.toml version: $version"
+          Write-Host "Detected Cargo.toml version: $rawVersion (public: $version)"
           if ($env:GITHUB_REF_TYPE -eq "tag") {
             $expected = "v$version"
             if ($env:GITHUB_REF_NAME -ne $expected) {
-              throw "Tag '$env:GITHUB_REF_NAME' does not match Cargo.toml version '$expected'"
+              throw "Tag '$env:GITHUB_REF_NAME' does not match Cargo.toml public version '$expected'"
             }
           }
 
@@ -552,6 +575,6 @@ jobs:
             gh release create "${TAG}" "${ASSETS[@]}" \
               --draft \
               --prerelease \
-              --title "CrabMC ${TAG}" \
+              --title "CrabMC ${VERSION}" \
               --generate-notes
           fi

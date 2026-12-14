@@ -1,8 +1,9 @@
-# CrabMC 0.1.12 — Native Instance Drag and Window Refinements
+# CrabMC 26.12 — CalVer Adoption, Qt 6 Backend, and Native Performance
 
-- Qt instance previews follow the cursor outside the launcher while dragging between groups.
-- Escape closes secondary windows and cancels inline renames. The Launch options menu opens from the chevron.
-- Repair Instance has a yellow hover accent, and Minecraft window customization is labeled experimental.
+- CrabMC adopts Calendar Versioning (`YY.MM` / `YY.MM.PATCH`) starting with **26.12**, the largest update to date.
+- Native Qt 6 rendering backend with native popups, cascading submenus, tooltips, and drag-and-drop manual instance ordering.
+- Major RAM and asset lifecycle optimizations across modpack catalogs, Settings, Edit Instance, and Select Icon.
+- Windows-specific Performance tweaks (HighQoS, Process Priority, Discrete GPU), Bootstrap Icons Filled, Launch As, and native desktop notifications.
 
 ## Links
 

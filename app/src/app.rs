@@ -3536,7 +3536,7 @@ fn schedule_secondary_windows(
 }
 
 fn display_version() -> &'static str {
-    env!("CARGO_PKG_VERSION")
+    crab_launcher::core::version::display_launcher_version()
 }
 
 fn launcher_notices() -> slint::StyledText {

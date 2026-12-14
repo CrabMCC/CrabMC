@@ -189,6 +189,15 @@ A task is complete only when:
 
 **Never confuse implementation with completion. A feature must work, not merely exist.**
 
+## Versioning
+
+CrabMC uses Calendar Versioning (CalVer):
+
+- `YY.MM` for regular releases (with zero-padded months, e.g., `26.12`, `27.01`).
+- `YY.MM.PATCH` for corrective releases within the same month (e.g., `26.12.1`).
+- Git tags use the `v` prefix (e.g., `v26.12`, `v26.12.1`, `v27.01`).
+- Cargo manifests and numeric metadata use SemVer-compatible values (`26.12.0`, `27.1.0`), normalized and formatted through `crab_launcher::core::version`.
+
 ## Git Commit Guidelines
 
 - Always write short, clear, and descriptive commit messages in English following [Conventional Commits](https://www.conventionalcommits.org/) (`type(scope): description` or `type: description`).

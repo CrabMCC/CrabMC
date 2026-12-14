@@ -51,8 +51,18 @@ jobs:
           SOURCE_SHA: ${{ steps.source.outputs.sha }}
           RELEASE_NOTES: ${{ inputs.notes }}
         run: |
-          VERSION="$(grep -m1 '^version' Cargo.toml | sed -E 's/.*"([^"]+)".*/\1/')"
-          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          RAW_VERSION="$(grep -m1 '^version' Cargo.toml | sed -E 's/.*"([^"]+)".*/\1/')"
+          [[ "$RAW_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          IFS='.' read -r V_MAJ V_MIN V_PAT <<< "${RAW_VERSION}"
+          if (( V_MAJ >= 26 )); then
+            if (( V_PAT == 0 )); then
+              VERSION="$(printf '%d.%02d' "${V_MAJ}" "${V_MIN}")"
+            else
+              VERSION="$(printf '%d.%02d.%d' "${V_MAJ}" "${V_MIN}" "${V_PAT}")"
+            fi
+          else
+            VERSION="${RAW_VERSION}"
+          fi
           TAG="v${VERSION}+stable"
           printf '%s\n' "$RELEASE_NOTES" > "$RUNNER_TEMP/release-notes.md"
           cd release-artifacts
@@ -69,6 +79,6 @@ jobs:
           sha256sum -c SHA256SUMS.txt
           gh release create "$TAG" "${ASSETS[@]}" SHA256SUMS.txt \
             --draft --target "$SOURCE_SHA" \
-            --title "CrabMC v${VERSION} — Stable" \
+            --title "CrabMC ${VERSION}" \
             --notes-file "$RUNNER_TEMP/release-notes.md"
           gh release edit "$TAG" --draft=false --latest

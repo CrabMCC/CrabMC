@@ -297,7 +297,10 @@ pub fn build_launch_plan_detailed(
         natives_dir.to_string_lossy().into(),
     );
     vars.insert("launcher_name".into(), "Crab".into());
-    vars.insert("launcher_version".into(), env!("CARGO_PKG_VERSION").into());
+    vars.insert(
+        "launcher_version".into(),
+        crate::core::version::display_launcher_version().into(),
+    );
     vars.insert("classpath".into(), classpath_str);
     vars.insert("classpath_separator".into(), classpath_separator().into());
     vars.insert(

@@ -1,5 +1,9 @@
 #ifndef AppVersion
-  #define AppVersion "0.1.0"
+  #define AppVersion "26.12"
+#endif
+
+#ifndef AppNumericVersion
+  #define AppNumericVersion "26.12.0.0"
 #endif
 
 #ifndef StageDir
@@ -15,7 +19,7 @@
 #endif
 
 #ifndef OutputBaseFilename
-  #define OutputBaseFilename "Crab-0.1.0-windows-x64-setup"
+  #define OutputBaseFilename "Crab-26.12-windows-x64-setup"
 #endif
 
 [Setup]
@@ -55,7 +59,8 @@ CloseApplications=force
 RestartApplications=no
 OutputDir={#OutputDir}
 OutputBaseFilename={#OutputBaseFilename}
-VersionInfoVersion={#AppVersion}.0
+VersionInfoVersion={#AppNumericVersion}
+VersionInfoTextVersion={#AppVersion}
 VersionInfoProductName=CrabMC
 VersionInfoDescription=CrabMC Setup
 VersionInfoCompany=CrabMC

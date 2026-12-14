@@ -2,7 +2,10 @@
 
 All notable changes to CrabMC are documented in this file.
 
-## [0.1.12] — Unreleased
+## [26.12] — 2026-12-14 (Pre-release)
+
+### Versioning
+- **Calendar Versioning (CalVer)**: Migrated CrabMC from Semantic Versioning (`0.1.x`) to Calendar Versioning (`YY.MM` for regular releases, `YY.MM.PATCH` for corrective releases within the same month, zero-padded months, `v` Git tag prefix). Internally uses SemVer-compatible numeric components (`26.12.0` in Cargo manifests and `26.12.0.0` in Windows PE resources) while displaying `26.12` publicly across the UI, CLI, metadata, and package filenames. Added centralized `LauncherVersion` parsing, formatting, and ordering supporting seamless upgrades from legacy `0.1.x` versions and across year transitions (e.g., `26.12.1` → `27.01`).
 
 ### Packaging & Documentation
 - **Windows Uninstallation Wizard**: Replaced the separate cleanup confirmation popup in the Inno Setup uninstaller with a native wizard checkbox (**Remove all CrabMC files and user data**, unchecked by default, with English and Brazilian Portuguese translations) that safely removes only CrabMC's managed profile directories when checked while preserving user data by default.

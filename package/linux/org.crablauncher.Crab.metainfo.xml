@@ -25,9 +25,9 @@
   </provides>
   <content_rating type="oars-1.1" />
   <releases>
-    <release version="0.1.12" date="2026-12-11" type="development">
+    <release version="26.12" date="2026-12-14" type="development">
       <description>
-        <p>Native Qt instance drag previews, keyboard and modal window refinements, and an updated Launch options menu.</p>
+        <p>Adoption of Calendar Versioning (CalVer), Qt 6 native rendering backend with native popups/dropdowns/tooltips and drag-and-drop instance reordering, major RAM lifecycle optimizations, Windows Performance tweaks (HighQoS, Process Priority, Discrete GPU), Bootstrap Icons Filled pack, Launch As account submenu, native desktop notifications, and self-contained Windows packaging.</p>
       </description>
     </release>
     <release version="0.1.11" date="2026-12-08" type="stable">

@@ -23,7 +23,10 @@ fn main() -> std::process::ExitCode {
     }
 
     if args.len() == 2 && (args[1] == "--version" || args[1] == "-V") {
-        println!("crabmc {}", env!("CARGO_PKG_VERSION"));
+        println!(
+            "crabmc {}",
+            crab_launcher::core::version::display_launcher_version()
+        );
         return std::process::ExitCode::SUCCESS;
     }
 
