@@ -191,25 +191,18 @@ A task is complete only when:
 
 ## Git Commit Guidelines
 
-- Always write short, clear and descriptive commit messages in English.
-- Every commit message must begin with exactly one relevant emoji.
-- Use concise Title Case messages.
-- Avoid unnecessary prefixes, descriptions and verbose messages.
+- Always write short, clear, and descriptive commit messages in English following [Conventional Commits](https://www.conventionalcommits.org/) (`type(scope): description` or `type: description`).
+- Do **not** use emojis or Gitmoji prefixes in commit messages.
+- Use lowercase imperative mood in the subject line (no trailing period).
 - Each commit should represent a coherent set of changes.
-- Never commit credentials, API keys, personal data or build artifacts.
+- Never commit credentials, API keys, personal data, or build artifacts.
 - Never push changes without explicit authorization.
 
 Examples:
 
-- 🦀 Initial Commit
-- 🐛 Fix Account Dropdown
-- ⚡ Improve Startup Performance
-- 🎨 Refine Instance Settings
-- ✨ Add Icon Packs
-- ♻️ Refactor Download Manager
-- 📝 Update README
-- 🔧 Update Configuration
-- 🔒 Improve Account Security
-- 📦 Update Dependencies
-- 🗑️ Remove Unused Components
-- 🚀 Release v0.1.0
+- `feat(ui): add bootstrap filled icon pack`
+- `fix(qt): correct modal window positioning`
+- `perf(icons): bound custom svg rasterization cache`
+- `refactor(downloads): simplify retry backoff handling`
+- `docs(readme): make header logo non-clickable`
+- `chore(release): finalize windows packaging and project documentation`

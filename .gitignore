@@ -16,7 +16,6 @@ DESIGN.md
 # Environment variables and secrets
 .env
 .env.*
-!.env.example
 
 # Logs and temporary files
 *.log

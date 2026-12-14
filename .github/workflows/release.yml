@@ -324,16 +324,23 @@ jobs:
           $zipPath = (Resolve-Path "dist\Crab-$ver-windows-x64-portable.zip").Path
           $setupPath = (Resolve-Path "dist\Crab-$ver-windows-x64-setup.exe").Path
 
+          # Strip Qt SDK paths and variables from the validation environment so
+          # startup tests prove both packages are completely self-contained.
+          $env:PATH = (($env:PATH -split ';') | Where-Object { $_ -and ($_ -notmatch '(?i)\\Qt\\') }) -join ';'
+          foreach ($qtVar in @("QMAKE", "Qt6_DIR", "QTDIR", "QT_PLUGIN_PATH", "SLINT_BACKEND")) {
+            Remove-Item "Env:$qtVar" -ErrorAction SilentlyContinue
+          }
+
           # 1. Validate portable ZIP contents, portable data isolation, and First-Run startup
           $portableTest = Join-Path $env:RUNNER_TEMP "test-portable"
           if (Test-Path $portableTest) { Remove-Item -Recurse -Force $portableTest }
           Expand-Archive -Path $zipPath -DestinationPath $portableTest
           $portableDir = Join-Path $portableTest "Crab-$ver-windows-x64-portable"
           $portableExe = Join-Path $portableDir "crabmc.exe"
-          foreach ($qtReq in @("Qt6Core.dll", "Qt6Gui.dll", "Qt6Widgets.dll", "platforms\qwindows.dll")) {
+          foreach ($qtReq in @("Qt6Core.dll", "Qt6Gui.dll", "Qt6Widgets.dll", "platforms\qwindows.dll", "qt.conf", "vcruntime140.dll", "vcruntime140_1.dll", "msvcp140.dll")) {
             $reqPath = Join-Path $portableDir $qtReq
             if (-not (Test-Path -LiteralPath $reqPath)) {
-              throw "Missing bundled Qt runtime asset in portable archive: $reqPath"
+              throw "Missing bundled Qt/VC++ runtime asset in portable archive: $reqPath"
             }
           }
 
@@ -391,8 +398,22 @@ jobs:
 
           $installedExe = Join-Path $installDir "crabmc.exe"
           $uninstaller = Join-Path $installDir "unins000.exe"
-          foreach ($req in @($installedExe, $uninstaller, (Join-Path $installDir "LICENSE"), (Join-Path $installDir "TERMS.md"), (Join-Path $installDir "PRIVACY.md"))) {
-            if (-not (Test-Path $req)) {
+          foreach ($req in @(
+            $installedExe,
+            $uninstaller,
+            (Join-Path $installDir "Qt6Core.dll"),
+            (Join-Path $installDir "Qt6Gui.dll"),
+            (Join-Path $installDir "Qt6Widgets.dll"),
+            (Join-Path $installDir "platforms\qwindows.dll"),
+            (Join-Path $installDir "qt.conf"),
+            (Join-Path $installDir "vcruntime140.dll"),
+            (Join-Path $installDir "vcruntime140_1.dll"),
+            (Join-Path $installDir "msvcp140.dll"),
+            (Join-Path $installDir "LICENSE"),
+            (Join-Path $installDir "TERMS.md"),
+            (Join-Path $installDir "PRIVACY.md")
+          )) {
+            if (-not (Test-Path -LiteralPath $req)) {
               throw "Missing expected installed file: $req"
             }
           }

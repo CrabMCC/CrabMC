@@ -1,5 +1,5 @@
 <div align="center">
-  <a href="#crabmc">
+  <a>
     <picture>
       <source media="(prefers-color-scheme: light)" srcset="app/resources/branding/logos/logo-full-dark.svg" />
       <source media="(prefers-color-scheme: dark)" srcset="app/resources/branding/logos/logo-full.svg" />

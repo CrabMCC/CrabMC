@@ -69,8 +69,16 @@ english.CreateStartMenuShortcut=Create a &Start Menu shortcut
 brazilianportuguese.CreateStartMenuShortcut=Criar atalho no &Menu Iniciar
 english.UpgradeNotice=Existing user data (instances, worlds, accounts, and settings) will be preserved.
 brazilianportuguese.UpgradeNotice=Os dados existentes do usuário (instâncias, mundos, contas e configurações) serão preservados.
-english.RemoveLauncherData=Also permanently delete CrabMC data for this Windows profile? This includes instances, worlds, settings, account files, and caches in:%n%n%1%n%2%n%nChoose No to keep your data. Custom folders outside these locations and credentials in Windows Credential Manager will be kept.
-brazilianportuguese.RemoveLauncherData=Também excluir permanentemente os dados do CrabMC deste perfil do Windows? Isso inclui instâncias, mundos, configurações, arquivos de contas e caches em:%n%n%1%n%2%n%nEscolha Não para manter seus dados. Pastas personalizadas fora desses locais e credenciais no Gerenciador de Credenciais do Windows serão mantidas.
+english.UninstallOptionsTitle=Uninstall Options
+brazilianportuguese.UninstallOptionsTitle=Opções de Desinstalação
+english.UninstallOptionsDescription=Choose whether to remove CrabMC user data along with the application.
+brazilianportuguese.UninstallOptionsDescription=Escolha se deseja remover os dados de usuário do CrabMC junto com o aplicativo.
+english.RemoveLauncherDataCheckbox=Remove all CrabMC files and user data
+brazilianportuguese.RemoveLauncherDataCheckbox=Remover todos os arquivos e dados de usuário do CrabMC
+english.RemoveLauncherDataHint=Removes CrabMC application data, instances, worlds, configurations, and caches in:%n%1%n%2%n%nLeave unchecked to preserve your data. Custom external folders and Windows Credential Manager entries are never removed.
+brazilianportuguese.RemoveLauncherDataHint=Remove os dados do aplicativo CrabMC, instâncias, mundos, configurações e caches em:%n%1%n%2%n%nDeixe desmarcado para preservar seus dados. Pastas externas personalizadas e credenciais no Gerenciador de Credenciais do Windows nunca são removidas.
+english.UninstallConfirmButton=&Uninstall
+brazilianportuguese.UninstallConfirmButton=&Desinstalar
 english.RemoveLauncherDataIncomplete=Some CrabMC data could not be removed. Check the following locations for locked files or links:%n%n%1%n%2
 brazilianportuguese.RemoveLauncherDataIncomplete=Não foi possível excluir todos os dados do CrabMC. Verifique se há arquivos em uso ou links nestes locais:%n%n%1%n%2
 
@@ -98,6 +106,7 @@ const
 var
   RemoveLauncherData: Boolean;
   RoamingCrab, LocalCrab: String;
+  RemoveDataCheckBox: TNewCheckBox;
 
 function CrabFileAttributes(Path: String): Cardinal;
   external 'GetFileAttributesW@kernel32.dll stdcall';
@@ -177,26 +186,85 @@ begin
   Result := RemoveCrabDirectory(Path);
 end;
 
+procedure InitializeUninstallProgressForm();
+var
+  OptionsPage, ProgressPage: TNewNotebookPage;
+  HintLabel: TNewStaticText;
+  UninstallButton: TNewButton;
+  SavedPageName, SavedPageDesc: String;
+begin
+  RemoveLauncherData := False;
+  RoamingCrab := ExpandConstant('{userappdata}\crab\crab');
+  LocalCrab := ExpandConstant('{localappdata}\crab\crab');
+
+  if UninstallSilent then
+    Exit;
+
+  ProgressPage := UninstallProgressForm.InnerNotebook.ActivePage;
+  SavedPageName := UninstallProgressForm.PageNameLabel.Caption;
+  SavedPageDesc := UninstallProgressForm.PageDescriptionLabel.Caption;
+
+  OptionsPage := TNewNotebookPage.Create(UninstallProgressForm);
+  OptionsPage.Notebook := UninstallProgressForm.InnerNotebook;
+  OptionsPage.Parent := UninstallProgressForm.InnerNotebook;
+  OptionsPage.Align := alClient;
+
+  RemoveDataCheckBox := TNewCheckBox.Create(UninstallProgressForm);
+  RemoveDataCheckBox.Parent := OptionsPage;
+  RemoveDataCheckBox.Left := ScaleX(0);
+  RemoveDataCheckBox.Top := ScaleY(12);
+  RemoveDataCheckBox.Width := OptionsPage.ClientWidth;
+  RemoveDataCheckBox.Height := ScaleY(22);
+  RemoveDataCheckBox.Caption := CustomMessage('RemoveLauncherDataCheckbox');
+  RemoveDataCheckBox.Checked := False;
+
+  HintLabel := TNewStaticText.Create(UninstallProgressForm);
+  HintLabel.Parent := OptionsPage;
+  HintLabel.Left := ScaleX(20);
+  HintLabel.Top := RemoveDataCheckBox.Top + RemoveDataCheckBox.Height + ScaleY(8);
+  HintLabel.Width := OptionsPage.ClientWidth - ScaleX(20);
+  HintLabel.AutoSize := True;
+  HintLabel.WordWrap := True;
+  HintLabel.Caption := FmtMessage(CustomMessage('RemoveLauncherDataHint'), [RoamingCrab, LocalCrab]);
+
+  UninstallButton := TNewButton.Create(UninstallProgressForm);
+  UninstallButton.Parent := UninstallProgressForm;
+  UninstallButton.Width := UninstallProgressForm.CancelButton.Width;
+  UninstallButton.Height := UninstallProgressForm.CancelButton.Height;
+  UninstallButton.Top := UninstallProgressForm.CancelButton.Top;
+  UninstallButton.Left := UninstallProgressForm.CancelButton.Left - UninstallButton.Width - ScaleX(8);
+  UninstallButton.Caption := CustomMessage('UninstallConfirmButton');
+  UninstallButton.Default := True;
+  UninstallButton.ModalResult := mrOk;
+
+  UninstallProgressForm.PageNameLabel.Caption := CustomMessage('UninstallOptionsTitle');
+  UninstallProgressForm.PageDescriptionLabel.Caption := CustomMessage('UninstallOptionsDescription');
+  UninstallProgressForm.InnerNotebook.ActivePage := OptionsPage;
+  UninstallProgressForm.CancelButton.Enabled := True;
+  UninstallProgressForm.CancelButton.ModalResult := mrCancel;
+
+  if UninstallProgressForm.ShowModal <> mrOk then
+    Abort;
+
+  RemoveLauncherData := RemoveDataCheckBox.Checked;
+  UninstallButton.Visible := False;
+  UninstallProgressForm.CancelButton.ModalResult := mrNone;
+  UninstallProgressForm.InnerNotebook.ActivePage := ProgressPage;
+  UninstallProgressForm.PageNameLabel.Caption := SavedPageName;
+  UninstallProgressForm.PageDescriptionLabel.Caption := SavedPageDesc;
+end;
+
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 var
   RoamingOK, LocalOK: Boolean;
 begin
-  if CurUninstallStep = usUninstall then
-  begin
-    if UninstallSilent then
-      Exit;
-    RoamingCrab := ExpandConstant('{userappdata}\crab\crab');
-    LocalCrab := ExpandConstant('{localappdata}\crab\crab');
-    if DirExists(RoamingCrab) or DirExists(LocalCrab) then
-      RemoveLauncherData := MsgBox(
-        FmtMessage(CustomMessage('RemoveLauncherData'), [RoamingCrab, LocalCrab]),
-        mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES;
-  end
-  else if (CurUninstallStep = usPostUninstall) and RemoveLauncherData then
+  if (CurUninstallStep = usPostUninstall) and RemoveLauncherData then
   begin
     RoamingOK := RemoveCrabRoot(RoamingCrab);
     LocalOK := RemoveCrabRoot(LocalCrab);
-    if not (RoamingOK and LocalOK) then
+    RemoveDir(ExpandConstant('{userappdata}\crab'));
+    RemoveDir(ExpandConstant('{localappdata}\crab'));
+    if (not (RoamingOK and LocalOK)) and (not UninstallSilent) then
       MsgBox(FmtMessage(CustomMessage('RemoveLauncherDataIncomplete'), [RoamingCrab, LocalCrab]),
         mbError, MB_OK);
   end;

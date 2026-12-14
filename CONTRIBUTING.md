@@ -98,15 +98,14 @@ handlers, are available when running with Winit.
 
 ## Commit Messages
 
-Commit messages should be written in English, concise, and start with a single relevant emoji:
+Commit messages must be written in English, concise, and follow [Conventional Commits](https://www.conventionalcommits.org/) (`type(scope): description` or `type: description`). Do not use emojis or Gitmoji prefixes:
 
-- `🐛 Fix Forge library resolution`
-- `⚡ Improve startup performance`
-- `🎨 Refine instance grid spacing`
-- `✨ Add Quilt modloader support`
-- `📝 Update README`
-
-Avoid prefixes like `feat:`, `fix:`, or `chore:`.
+- `fix(forge): correct library resolution`
+- `perf(startup): reduce initial metadata allocations`
+- `style(ui): refine instance grid spacing`
+- `feat(modloaders): add quilt support`
+- `docs(readme): update installation instructions`
+- `chore(release): finalize windows packaging and project documentation`
 
 ## Pull Requests
 

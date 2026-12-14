@@ -4,6 +4,11 @@ All notable changes to CrabMC are documented in this file.
 
 ## [0.1.12] — Unreleased
 
+### Packaging & Documentation
+- **Windows Uninstallation Wizard**: Replaced the separate cleanup confirmation popup in the Inno Setup uninstaller with a native wizard checkbox (**Remove all CrabMC files and user data**, unchecked by default, with English and Brazilian Portuguese translations) that safely removes only CrabMC's managed profile directories when checked while preserving user data by default.
+- **Self-Contained Windows Qt & VC++ Packaging**: Consolidated Qt and Microsoft Visual C++ runtime bundling across both the Windows installer and portable ZIP (`package/windows/deploy-qt.ps1`, `package-installer.ps1`, `package-portable.ps1`), scanning `crabmc.exe` and all deployed Qt DLLs/plugins for MSVC runtime dependencies (`vcruntime140*`, `msvcp140*`, `concrt140*`), bundling `qt.conf` for isolated plugin discovery, and stripping Qt paths/environment variables during GitHub Actions validation.
+- **Repository & Documentation Cleanup**: Made the `README.md` header logo non-clickable on GitHub, removed `.env.example` and its `.gitignore` exception, and standardized `AGENTS.md`, `DESIGN.md`, and `CONTRIBUTING.md` on Conventional Commits without emojis.
+
 ### Launcher
 - **Windows Performance Tweaks**:
   - Added a Windows-only **Performance** section under Minecraft → Patches in both Global Settings and Instance Settings (hidden on Linux; Linux Performance section remains unchanged and hidden on Windows), supporting global defaults and per-instance overrides.

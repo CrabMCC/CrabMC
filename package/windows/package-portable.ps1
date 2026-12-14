@@ -29,95 +29,11 @@ if (Test-Path $ZipPath) {
 }
 New-Item -ItemType Directory -Force -Path $PackageDir | Out-Null
 
-function Copy-VcRuntimeDlls {
-    param(
-        [string]$ExePath,
-        [string]$DestDir
-    )
-
-    $needed = @()
-    $dumpbin = Get-Command dumpbin.exe -ErrorAction SilentlyContinue
-    if (-not $dumpbin) {
-        $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
-        if (Test-Path $vswhere) {
-            $vsPath = @(& $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath) | Select-Object -First 1
-            if ($vsPath) {
-                $candidate = Get-ChildItem -Path (Join-Path $vsPath "VC\Tools\MSVC") -Filter "dumpbin.exe" -Recurse -ErrorAction SilentlyContinue |
-                    Where-Object { $_.FullName -match "Hostx64\\x64\\dumpbin\.exe$" } |
-                    Select-Object -First 1
-                if ($candidate) {
-                    $dumpbin = $candidate.FullName
-                }
-            }
-        }
-    } else {
-        $dumpbin = $dumpbin.Source
-    }
-
-    if ($dumpbin) {
-        $deps = & $dumpbin /dependents $ExePath
-        $deps | ForEach-Object {
-            if ($_ -match "^\s+([A-Za-z0-9._-]+\.dll)\s*$") {
-                $dll = $Matches[1]
-                if ($dll -match "^(vcruntime140|vcruntime140_1|msvcp140|concrt140).*\.dll$") {
-                    $needed += $dll.ToLowerInvariant()
-                }
-            }
-        }
-    } else {
-        $needed = @("vcruntime140.dll", "vcruntime140_1.dll")
-    }
-
-    $needed = @($needed | Sort-Object -Unique)
-    if ($needed.Count -eq 0) {
-        return
-    }
-
-    $searchRoots = @()
-    $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
-    if (Test-Path $vswhere) {
-        $vsPath = @(& $vswhere -latest -products * -property installationPath) | Select-Object -First 1
-        if ($vsPath) {
-            $redistRoot = Join-Path $vsPath "VC\Redist\MSVC"
-            if (Test-Path $redistRoot) {
-                $searchRoots += $redistRoot
-            }
-        }
-    }
-    $searchRoots += "$env:SystemRoot\System32"
-
-    foreach ($dll in $needed) {
-        $found = $null
-        foreach ($root in $searchRoots) {
-            if ($root -like "*System32") {
-                $candidate = Join-Path $root $dll
-                if (Test-Path $candidate) {
-                    $found = $candidate
-                    break
-                }
-            } else {
-                $candidate = Get-ChildItem -Path $root -Filter $dll -Recurse -ErrorAction SilentlyContinue |
-                    Where-Object { $_.FullName -match "\\x64\\Microsoft\.VC\d+\.CRT\\" -and $_.FullName -notmatch "onecore" } |
-                    Sort-Object FullName -Descending |
-                    Select-Object -First 1
-                if ($candidate) {
-                    $found = $candidate.FullName
-                    break
-                }
-            }
-        }
-        if (-not $found) {
-            throw "Required VC++ runtime DLL not found: $dll"
-        }
-        Write-Host "Bundling runtime DLL for portable archive: $found"
-        Copy-Item -Path $found -Destination (Join-Path $DestDir $dll) -Force
-    }
-}
+. (Join-Path $PSScriptRoot "deploy-qt.ps1")
 
 Copy-Item -Path $ResolvedBinary -Destination (Join-Path $PackageDir "crabmc.exe") -Force
-Copy-VcRuntimeDlls -ExePath $ResolvedBinary -DestDir $PackageDir
-. (Join-Path $PSScriptRoot "deploy-qt.ps1")
 Deploy-QtRuntime -ExePath (Join-Path $PackageDir "crabmc.exe") -DestDir $PackageDir
+Copy-VcRuntimeDlls -DestDir $PackageDir
 
 $LegacyFixJar = Join-Path $RepoRoot "app\resources\legacy-fix\crab-legacy-fix.jar"
 if (Test-Path $LegacyFixJar) {

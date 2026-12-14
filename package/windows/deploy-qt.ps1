@@ -97,7 +97,16 @@ function Deploy-QtRuntime {
         throw "windeployqt failed with exit code $LASTEXITCODE"
     }
 
-    # Verify core Qt runtime DLLs and Windows platform plugin were bundled
+    # Write qt.conf so Qt always resolves bundled plugins from the app directory
+    # rather than any host Qt installation or external QT_PLUGIN_PATH.
+    $qtConfPath = Join-Path $DestDir "qt.conf"
+    @(
+        "[Paths]"
+        "Prefix = ."
+        "Plugins = ."
+    ) | Set-Content -Path $qtConfPath -Encoding ASCII
+
+    # Verify core Qt runtime DLLs, platform plugin, and qt.conf were bundled
     $qtPlatformPlugin = Join-Path $DestDir "platforms\qwindows.dll"
     if (-not (Test-Path -LiteralPath $qtPlatformPlugin)) {
         throw "Qt deployment incomplete: missing $qtPlatformPlugin"
@@ -111,6 +120,104 @@ function Deploy-QtRuntime {
     if (-not ($hasQt6 -or $hasQt5)) {
         throw "Qt deployment incomplete: expected Qt6Core/Gui/Widgets DLLs in $DestDir"
     }
+    if (-not (Test-Path -LiteralPath $qtConfPath)) {
+        throw "Qt deployment incomplete: missing $qtConfPath"
+    }
 
-    Write-Host "Verified bundled Qt runtime DLLs and platforms\qwindows.dll in $DestDir"
+    Write-Host "Verified bundled Qt runtime DLLs, platforms\qwindows.dll, and qt.conf in $DestDir"
+}
+
+function Copy-VcRuntimeDlls {
+    param(
+        [Parameter(Mandatory = $true)][string]$DestDir
+    )
+
+    $needed = New-Object System.Collections.Generic.HashSet[string]([System.StringComparer]::OrdinalIgnoreCase)
+
+    $dumpbin = Get-Command dumpbin.exe -ErrorAction SilentlyContinue
+    if (-not $dumpbin) {
+        $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+        if (Test-Path -LiteralPath $vswhere) {
+            $vsPath = @(& $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath) | Select-Object -First 1
+            if ($vsPath) {
+                $candidate = Get-ChildItem -Path (Join-Path $vsPath "VC\Tools\MSVC") -Filter "dumpbin.exe" -Recurse -ErrorAction SilentlyContinue |
+                    Where-Object { $_.FullName -match "Hostx64\\x64\\dumpbin\.exe$" } |
+                    Select-Object -First 1
+                if ($candidate) {
+                    $dumpbin = $candidate.FullName
+                }
+            }
+        }
+    } else {
+        $dumpbin = $dumpbin.Source
+    }
+
+    # Inspect crabmc.exe AND all bundled Qt DLLs/plugins so C++ runtime DLLs
+    # required by Qt (e.g. msvcp140.dll, msvcp140_1.dll, vcruntime140_1.dll)
+    # are always discovered and bundled.
+    if ($dumpbin) {
+        Write-Host "Inspecting VC++ runtime dependencies across $DestDir with $dumpbin..."
+        $binaries = Get-ChildItem -Path $DestDir -Recurse -File -Include *.exe, *.dll
+        foreach ($bin in $binaries) {
+            $deps = & $dumpbin /dependents $bin.FullName
+            foreach ($line in $deps) {
+                if ($line -match "^\s+([A-Za-z0-9._-]+\.dll)\s*$") {
+                    $dll = $Matches[1]
+                    if ($dll -match "^(vcruntime140|vcruntime140_1|msvcp140|concrt140).*\.dll$") {
+                        [void]$needed.Add($dll.ToLowerInvariant())
+                    }
+                }
+            }
+        }
+    } else {
+        Write-Warning "dumpbin.exe not found; bundling standard MSVC C++ runtime DLL set."
+        foreach ($dll in @("vcruntime140.dll", "vcruntime140_1.dll", "msvcp140.dll", "msvcp140_1.dll", "msvcp140_2.dll")) {
+            [void]$needed.Add($dll)
+        }
+    }
+
+    if ($needed.Count -eq 0) {
+        Write-Host "No redistributable VC++ runtime DLLs required."
+        return
+    }
+
+    $searchRoots = @()
+    $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+    if (Test-Path -LiteralPath $vswhere) {
+        $vsPath = @(& $vswhere -latest -products * -property installationPath) | Select-Object -First 1
+        if ($vsPath) {
+            $redistRoot = Join-Path $vsPath "VC\Redist\MSVC"
+            if (Test-Path -LiteralPath $redistRoot) {
+                $searchRoots += $redistRoot
+            }
+        }
+    }
+    $searchRoots += "$env:SystemRoot\System32"
+
+    foreach ($dll in ($needed | Sort-Object)) {
+        $found = $null
+        foreach ($root in $searchRoots) {
+            if ($root -like "*System32") {
+                $candidate = Join-Path $root $dll
+                if (Test-Path -LiteralPath $candidate) {
+                    $found = $candidate
+                    break
+                }
+            } else {
+                $candidate = Get-ChildItem -Path $root -Filter $dll -Recurse -ErrorAction SilentlyContinue |
+                    Where-Object { $_.FullName -match "\\x64\\Microsoft\.VC\d+\.CRT\\" -and $_.FullName -notmatch "onecore" } |
+                    Sort-Object FullName -Descending |
+                    Select-Object -First 1
+                if ($candidate) {
+                    $found = $candidate.FullName
+                    break
+                }
+            }
+        }
+        if (-not $found) {
+            throw "Required VC++ runtime DLL not found: $dll"
+        }
+        Write-Host "Bundling VC++ runtime DLL: $found"
+        Copy-Item -LiteralPath $found -Destination (Join-Path $DestDir $dll) -Force
+    }
 }
