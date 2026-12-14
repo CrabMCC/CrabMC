@@ -287,6 +287,8 @@ pub struct GeneralSettings {
     pub launch_on_double_click: bool,
     #[serde(default = "default_true")]
     pub download_game_files_on_creation: bool,
+    #[serde(default = "default_true")]
+    pub enable_system_notifications: bool,
     #[serde(default)]
     pub rename_folder_policy: RenameFolderPolicy,
     /// Ordem manual preservada entre alternâncias de critério de ordenação.
@@ -333,6 +335,7 @@ impl Default for GeneralSettings {
             remember_expanded_groups: true,
             launch_on_double_click: false,
             download_game_files_on_creation: true,
+            enable_system_notifications: true,
             rename_folder_policy: RenameFolderPolicy::Never,
             manual_order: Vec::new(),
         }

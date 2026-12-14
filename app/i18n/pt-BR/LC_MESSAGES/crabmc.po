@@ -4227,3 +4227,66 @@ msgstr "Arquivo ICO inválido. Use um arquivo PNG, SVG ou ICO válido."
 
 msgid "Launch As"
 msgstr "Iniciar Como"
+
+msgid "Enable System Notifications"
+msgstr "Ativar Notificações do Sistema"
+
+msgid "Display native desktop notifications for completed downloads, installations, and unexpected game exits."
+msgstr "Exibe notificações nativas do sistema para downloads concluídos, instalações e encerramentos inesperados do jogo."
+
+msgid "Minecraft Exited Unexpectedly"
+msgstr "Minecraft Encerrou Inesperadamente"
+
+msgid "Java Installation Complete"
+msgstr "Instalação do Java Concluída"
+
+msgid "Java Installation Failed"
+msgstr "Falha na Instalação do Java"
+
+msgid "Content Download Complete"
+msgstr "Download de Conteúdo Concluído"
+
+msgid "Content Download Failed"
+msgstr "Falha no Download de Conteúdo"
+
+msgid "Modpack Installation Complete"
+msgstr "Instalação do Modpack Concluída"
+
+msgid "Modpack Installation Failed"
+msgstr "Falha na Instalação do Modpack"
+
+msgid "Modloader Required"
+msgstr "Modloader Necessário"
+
+msgid "This instance has no modloader (Fabric, Forge, NeoForge or Quilt). Install a modloader before downloading mods."
+msgstr "Esta instância não possui um modloader (Fabric, Forge, NeoForge ou Quilt). Instale um modloader antes de baixar mods."
+
+msgid "Shader Compatibility Notice"
+msgstr "Aviso de Compatibilidade de Shaders"
+
+msgid "No recognized shader mod (such as Iris or Oculus) was detected in this instance. Shaders may not work until a compatible shader mod is installed. Continue to shader downloads?"
+msgstr "Nenhum mod de shaders reconhecido (como Iris ou Oculus) foi detectado nesta instância. Os shaders podem não funcionar até que um mod compatível seja instalado. Continuar para o download de shaders?"
+
+msgid "Enable High Performance Mode"
+msgstr "Ativar Modo de Alto Desempenho"
+
+msgid "Disables process-level power throttling for Minecraft."
+msgstr "Desativa a limitação de energia em nível de processo para o Minecraft."
+
+msgid "Process Priority"
+msgstr "Prioridade do Processo"
+
+msgid "Below Normal"
+msgstr "Abaixo do Normal"
+
+msgid "Above Normal"
+msgstr "Acima do Normal"
+
+msgid "High"
+msgstr "Alta"
+
+msgid "Controls the CPU scheduling priority of the Minecraft process."
+msgstr "Controla a prioridade de agendamento de CPU do processo do Minecraft."
+
+msgid "Prefers the high-performance GPU on hybrid graphics systems."
+msgstr "Prefere a GPU de alto desempenho em sistemas com gráficos híbridos."

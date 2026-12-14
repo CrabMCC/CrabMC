@@ -1522,11 +1522,18 @@ pub(super) fn wire(
                 {
                     Ok((instance, loader)) => {
                         let id = instance.id.clone();
+                        let inst_name = instance.name.clone();
                         let cfg = svc.state.lock().ok().map(|mut state| {
                             state.instances.insert(0, instance);
                             state.config.last_selected_instance = Some(id.clone());
                             state.config.clone()
                         });
+                        super::notify_user(
+                            &svc.state,
+                            &localization::message("Modpack Installation Complete"),
+                            &inst_name,
+                            crab_launcher::platform::notifications::NotificationKind::Success,
+                        );
                         if let Some(cfg) = cfg
                             && let Err(err) = save_config(&svc.paths, &cfg).await
                         {
@@ -1548,6 +1555,12 @@ pub(super) fn wire(
                     }
                     Err(err) => {
                         let msg = err.to_string();
+                        super::notify_user(
+                            &svc.state,
+                            &localization::message("Modpack Installation Failed"),
+                            &msg,
+                            crab_launcher::platform::notifications::NotificationKind::Error,
+                        );
                         let _ = slint::invoke_from_event_loop(move || {
                             with_task_progress_op(op_id, |tp| {
                                 tp.set_task_state("Failed".into());
@@ -2050,6 +2063,12 @@ pub(super) fn wire_edit_modpack(main: &MainWindow, edit: &EditInstanceWindow, sv
                     }
                     Err(err) => {
                         let msg = err.to_string();
+                        super::notify_user(
+                            &svc_c.state,
+                            &localization::message("Modpack Installation Failed"),
+                            &msg,
+                            crab_launcher::platform::notifications::NotificationKind::Error,
+                        );
                         let _ = slint::invoke_from_event_loop(move || {
                             with_task_progress_op(op_id, |tp| {
                                 tp.set_task_state("Failed".into());
@@ -2204,6 +2223,12 @@ pub(super) fn wire_edit_modpack(main: &MainWindow, edit: &EditInstanceWindow, sv
                     }
                     Err(err) => {
                         let msg = err.to_string();
+                        super::notify_user(
+                            &svc_c.state,
+                            &localization::message("Modpack Installation Failed"),
+                            &msg,
+                            crab_launcher::platform::notifications::NotificationKind::Error,
+                        );
                         let _ = slint::invoke_from_event_loop(move || {
                             with_task_progress_op(op_id, |tp| {
                                 tp.set_task_state("Failed".into());

@@ -141,6 +141,21 @@ impl ProcessManager {
         for warn_msg in &command.warnings {
             startup_lines.push((LogLevel::Warn, format!("[Crab] {warn_msg}")));
         }
+        // No Windows, configura preferência de GPU dedicada antes do spawn (sem sobrescrever escolha prévia do usuário).
+        #[cfg(target_os = "windows")]
+        if command.windows_use_discrete_gpu {
+            let (applied_gpu, warn_gpu) =
+                crate::platform::windows::performance::ensure_windows_gpu_preference(
+                    &command.program,
+                );
+            if let Some(msg) = applied_gpu {
+                startup_lines.push((LogLevel::Info, format!("[Crab] {msg}")));
+            }
+            if let Some(warn) = warn_gpu {
+                startup_lines.push((LogLevel::Warn, format!("[Crab] {warn}")));
+            }
+        }
+
         for (lvl, msg) in startup_lines {
             on_event(ProcessEvent::Log {
                 instance_id: plan.instance_id.clone(),
@@ -171,6 +186,45 @@ impl ProcessManager {
             }
         };
         let spawned_pid = child.id();
+
+        #[cfg(target_os = "windows")]
+        if command.windows_high_performance_mode
+            || command.windows_process_priority
+                != crate::core::tweaks::model::WindowsProcessPriority::Normal
+        {
+            if let Some(raw_handle) = child.raw_handle() {
+                let (applied_win, warn_win) =
+                    crate::platform::windows::performance::apply_windows_process_tweaks(
+                        raw_handle,
+                        command.windows_high_performance_mode,
+                        command.windows_process_priority,
+                    );
+                for msg in applied_win {
+                    let line = format!("[Crab] Performance tweak applied: {msg}");
+                    on_event(ProcessEvent::Log {
+                        instance_id: plan.instance_id.clone(),
+                        level: LogLevel::Info,
+                        line: line.clone(),
+                    });
+                    if let Some(file) = log_file.lock().await.as_mut() {
+                        let _ = file.write_all(line.as_bytes()).await;
+                        let _ = file.write_all(b"\n").await;
+                    }
+                }
+                for warn in warn_win {
+                    let line = format!("[Crab] {warn}");
+                    on_event(ProcessEvent::Log {
+                        instance_id: plan.instance_id.clone(),
+                        level: LogLevel::Warn,
+                        line: line.clone(),
+                    });
+                    if let Some(file) = log_file.lock().await.as_mut() {
+                        let _ = file.write_all(line.as_bytes()).await;
+                        let _ = file.write_all(b"\n").await;
+                    }
+                }
+            }
+        }
 
         info!(
             "Started Minecraft process for '{}' (pid={:?}, program={})",

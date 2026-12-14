@@ -78,29 +78,27 @@ pub(super) fn wire(settings: &Rc<SettingsWindow>, picker: &Rc<SelectJavaWindow>,
             let paths = state.config.java.pinned_installations.clone();
             drop(state);
             if paths.is_empty() {
-                status(
-                    &window,
-                    localization::message("No Java installations are pinned."),
-                    false,
+                super::show_result_dialog(
+                    window.window(),
+                    &localization::message("Test Settings"),
+                    &localization::message("No Java installations are pinned."),
+                    "info",
                 );
                 return;
             }
             window.set_pinned_java_busy(true);
-            status(
-                &window,
-                localization::message("Validating pinned Java installations…"),
-                false,
-            );
             let weak = weak.clone();
             svc.rt.spawn(async move {
-                let checks = futures_util::future::join_all(
-                    paths
-                        .into_iter()
-                        .filter(|(major, _)| MAJORS.contains(major))
-                        .map(|(major, path)| async move {
-                            (major, probe_java_for_major(Path::new(&path), major).await)
-                        }),
-                )
+                let mut sorted_paths: Vec<(u32, String)> = paths
+                    .into_iter()
+                    .filter(|(major, _)| MAJORS.contains(major))
+                    .collect();
+                sorted_paths.sort_by_key(|(major, _)| *major);
+                let checks = futures_util::future::join_all(sorted_paths.into_iter().map(
+                    |(major, path)| async move {
+                        (major, probe_java_for_major(Path::new(&path), major).await)
+                    },
+                ))
                 .await;
                 let _ = weak.upgrade_in_event_loop(move |window| {
                     window.set_pinned_java_busy(false);
@@ -108,14 +106,21 @@ pub(super) fn wire(settings: &Rc<SettingsWindow>, picker: &Rc<SelectJavaWindow>,
                     let mut lines = Vec::new();
                     for (major, result) in checks {
                         match result {
-                            Ok(runtime) => lines.push(format!("Java {major}: {}", runtime.version)),
+                            Ok(runtime) => {
+                                lines.push(format!("Java {major}: {}", runtime.display_label()))
+                            }
                             Err(error) => {
                                 failed = true;
                                 lines.push(format!("Java {major}: {error}"));
                             }
                         }
                     }
-                    status(&window, lines.join("\n").into(), failed);
+                    super::show_result_dialog(
+                        window.window(),
+                        &localization::message("Test Settings"),
+                        &lines.join("\n"),
+                        if failed { "error" } else { "success" },
+                    );
                 });
             });
         });

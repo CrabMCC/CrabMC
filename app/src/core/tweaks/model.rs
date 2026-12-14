@@ -2,7 +2,48 @@ use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 
-/// Preferências de integração de desempenho (Linux Performance Tweaks).
+/// Prioridade de agendamento de CPU do processo Java do Minecraft no Windows.
+/// Nunca expõe Realtime para evitar instabilidade do sistema.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum WindowsProcessPriority {
+    BelowNormal,
+    #[default]
+    Normal,
+    AboveNormal,
+    High,
+}
+
+impl WindowsProcessPriority {
+    pub fn id(self) -> &'static str {
+        match self {
+            Self::BelowNormal => "below_normal",
+            Self::Normal => "normal",
+            Self::AboveNormal => "above_normal",
+            Self::High => "high",
+        }
+    }
+
+    pub fn from_id(id: &str) -> Self {
+        match id.trim().to_ascii_lowercase().as_str() {
+            "below_normal" => Self::BelowNormal,
+            "above_normal" => Self::AboveNormal,
+            "high" => Self::High,
+            _ => Self::Normal,
+        }
+    }
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::BelowNormal => "Below Normal",
+            Self::Normal => "Normal",
+            Self::AboveNormal => "Above Normal",
+            Self::High => "High",
+        }
+    }
+}
+
+/// Preferências de integração de desempenho (Linux & Windows Performance Tweaks).
 /// Todas são opcionais e desabilitadas por padrão.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct PerformanceTweaks {
@@ -14,6 +55,10 @@ pub struct PerformanceTweaks {
     pub use_discrete_gpu: bool,
     #[serde(default)]
     pub use_zink: bool,
+    #[serde(default)]
+    pub windows_high_performance_mode: bool,
+    #[serde(default)]
+    pub windows_process_priority: WindowsProcessPriority,
     #[serde(default)]
     pub legacy_online_fixes: bool,
     #[serde(default)]
@@ -38,6 +83,8 @@ impl PerformanceTweaks {
             || self.enable_mangohud
             || self.use_discrete_gpu
             || self.use_zink
+            || self.windows_high_performance_mode
+            || self.windows_process_priority != WindowsProcessPriority::Normal
             || self.legacy_online_fixes
             || self.local_skins
             || self.use_system_glfw
@@ -114,6 +161,7 @@ pub enum GpuOffloadMethod {
     Switcherooctl,
     NvidiaPrime,
     MesaDriPrime,
+    WindowsDirectXPreference,
     None,
 }
 
@@ -123,6 +171,7 @@ impl GpuOffloadMethod {
             Self::Switcherooctl => "switcherooctl",
             Self::NvidiaPrime => "NVIDIA PRIME Render Offload",
             Self::MesaDriPrime => "Mesa DRI_PRIME=1",
+            Self::WindowsDirectXPreference => "Windows Graphics Preference (High Performance)",
             Self::None => "Unavailable",
         }
     }
@@ -218,4 +267,62 @@ pub struct ResolvedTweaks {
     pub env_vars: BTreeMap<String, String>,
     pub applied_descriptions: Vec<String>,
     pub warnings: Vec<String>,
+    pub windows_high_performance_mode: bool,
+    pub windows_process_priority: WindowsProcessPriority,
+    pub windows_use_discrete_gpu: bool,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn windows_performance_defaults_and_id_roundtrip() {
+        let tweaks = PerformanceTweaks::default();
+        assert!(!tweaks.windows_high_performance_mode);
+        assert_eq!(
+            tweaks.windows_process_priority,
+            WindowsProcessPriority::Normal
+        );
+        assert!(!tweaks.use_discrete_gpu);
+        assert!(!tweaks.any_enabled());
+
+        for priority in [
+            WindowsProcessPriority::BelowNormal,
+            WindowsProcessPriority::Normal,
+            WindowsProcessPriority::AboveNormal,
+            WindowsProcessPriority::High,
+        ] {
+            assert_eq!(WindowsProcessPriority::from_id(priority.id()), priority);
+        }
+        assert_eq!(
+            WindowsProcessPriority::from_id("realtime"),
+            WindowsProcessPriority::Normal
+        );
+        assert_eq!(
+            WindowsProcessPriority::from_id("unknown"),
+            WindowsProcessPriority::Normal
+        );
+    }
+
+    #[test]
+    fn performance_tweaks_deserializes_legacy_json_with_safe_defaults() {
+        let legacy_json = r#"{"enable_gamemode":false,"use_discrete_gpu":true}"#;
+        let parsed: PerformanceTweaks = serde_json::from_str(legacy_json).expect("legacy json");
+        assert!(!parsed.windows_high_performance_mode);
+        assert_eq!(
+            parsed.windows_process_priority,
+            WindowsProcessPriority::Normal
+        );
+        assert!(parsed.use_discrete_gpu);
+        assert!(parsed.any_enabled());
+
+        let mut high_qos_only = PerformanceTweaks::default();
+        high_qos_only.windows_high_performance_mode = true;
+        assert!(high_qos_only.any_enabled());
+
+        let mut priority_only = PerformanceTweaks::default();
+        priority_only.windows_process_priority = WindowsProcessPriority::High;
+        assert!(priority_only.any_enabled());
+    }
 }

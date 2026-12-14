@@ -437,6 +437,9 @@ export component EditInstanceWindow inherits Window {
 
     // Settings page — Tweaks
     in property <bool> is-linux: true;
+    in property <bool> is-windows: false;
+    in-out property <bool> windows-high-performance-mode: false;
+    in-out property <string> windows-process-priority: "normal";
     in-out property <bool> override-tweaks: false;
     in-out property <bool> override-legacy-tweaks: false;
     in-out property <bool> enable-gamemode: false;
@@ -888,35 +891,6 @@ export component EditInstanceWindow inherits Window {
                     padding: Theme.space-md;
                     spacing: Theme.space-sm;
 
-                    if !root.has-modloader: Rectangle {
-                        height: 38px;
-                        border-radius: Theme.radius-sm;
-                        background: Theme.warning-bg;
-                        border-width: 1px;
-                        border-color: Theme.warning-border;
-                        HorizontalLayout {
-                            padding-left: Theme.space-sm;
-                            padding-right: Theme.space-sm;
-                            spacing: Theme.space-sm;
-                            Text {
-                                text: @tr("This instance has no modloader (Fabric, Forge or NeoForge). Install a loader to use conventional mods.");
-                                font-size: Theme.font-xs;
-                                color: Theme.warning-text;
-                                horizontal-stretch: 1;
-                                vertical-alignment: center;
-                                overflow: elide;
-                            }
-                            CrabButton {
-                                text: @tr("Install Loader");
-                                icon: Theme.icon-download;
-                                has-icon: true;
-                                variant: "secondary";
-                                y: (parent.height - self.height) / 2;
-                                clicked => { root.install-loader-clicked(); }
-                            }
-                        }
-                    }
-
                     HorizontalLayout {
                         spacing: Theme.space-sm;
                         Text {
@@ -956,15 +930,11 @@ export component EditInstanceWindow inherits Window {
                                 }
                             }
 
-                            if root.mods.length == 0: Rectangle {
+                            if root.mods.length == 0: CrabPanelState {
                                 vertical-stretch: 1;
-                                Text {
-                                    text: @tr("No mods installed in .minecraft/mods/.");
-                                    font-size: Theme.font-sm;
-                                    color: Theme.text-secondary;
-                                    horizontal-alignment: center;
-                                    vertical-alignment: center;
-                                }
+                                kind: "empty";
+                                icon: Theme.icon-puzzle;
+                                title: @tr("No mods installed in .minecraft/mods/.");
                             }
 
                             if root.mods.length > 0: mods-list-scope := FocusScope {
@@ -1292,15 +1262,11 @@ export component EditInstanceWindow inherits Window {
                                 }
                             }
 
-                            if root.texture-packs.length == 0: Rectangle {
+                            if root.texture-packs.length == 0: CrabPanelState {
                                 vertical-stretch: 1;
-                                Text {
-                                    text: @tr("No texture or resource packs installed.");
-                                    font-size: Theme.font-sm;
-                                    color: Theme.text-secondary;
-                                    horizontal-alignment: center;
-                                    vertical-alignment: center;
-                                }
+                                kind: "empty";
+                                icon: Theme.icon-palette;
+                                title: @tr("No texture or resource packs installed.");
                             }
 
                             if root.texture-packs.length > 0: tp-list-scope := FocusScope {
@@ -1658,25 +1624,6 @@ export component EditInstanceWindow inherits Window {
                     padding: Theme.space-md;
                     spacing: Theme.space-sm;
 
-                    if !root.has-shader-mod: Rectangle {
-                        height: 28px;
-                        border-radius: Theme.radius-sm;
-                        background: Theme.warning-bg;
-                        border-width: 1px;
-                        border-color: Theme.warning-border;
-                        HorizontalLayout {
-                            padding-left: Theme.space-sm;
-                            padding-right: Theme.space-sm;
-                            Text {
-                                text: @tr("No known shader mod (Iris / Oculus) detected in this instance. You can still download or add shaders.");
-                                font-size: Theme.font-xs;
-                                color: Theme.warning-text;
-                                vertical-alignment: center;
-                                overflow: elide;
-                            }
-                        }
-                    }
-
                     // Tabela principal de shader packs
                     Rectangle {
                         vertical-stretch: 1;
@@ -1705,15 +1652,11 @@ export component EditInstanceWindow inherits Window {
                                 }
                             }
 
-                            if root.shader-packs.length == 0: Rectangle {
+                            if root.shader-packs.length == 0: CrabPanelState {
                                 vertical-stretch: 1;
-                                Text {
-                                    text: @tr("No shader packs installed in .minecraft/shaderpacks/.");
-                                    font-size: Theme.font-sm;
-                                    color: Theme.text-secondary;
-                                    horizontal-alignment: center;
-                                    vertical-alignment: center;
-                                }
+                                kind: "empty";
+                                icon: Theme.icon-layers;
+                                title: @tr("No shader packs installed in .minecraft/shaderpacks/.");
                             }
 
                             if root.shader-packs.length > 0: sp-list-scope := FocusScope {
@@ -3561,9 +3504,13 @@ export component EditInstanceWindow inherits Window {
                                                 color: (root.override-memory && root.permgen-supported) ? Theme.text-secondary : Theme.text-disabled;
                                             }
                                             Rectangle {
-                                                height: inst-permgen-input.preferred-height;
+                                                height: Theme.control-height;
+                                                vertical-stretch: 0;
                                                 inst-permgen-input := CrabNumberInput {
+                                                    x: 0px;
+                                                    y: 0px;
                                                     width: parent.width;
+                                                    height: parent.height;
                                                     text <=> root.permgen-mb;
                                                     enabled: root.override-memory && root.permgen-supported;
                                                     placeholder: "128";
@@ -3895,6 +3842,94 @@ export component EditInstanceWindow inherits Window {
                                         }
                                         Text {
                                             text: @tr("Runs OpenGL through Vulkan using Mesa Zink. Compatibility and performance may vary.");
+                                            font-size: Theme.font-xs;
+                                            color: Theme.text-secondary;
+                                            wrap: word-wrap;
+                                        }
+                                    }
+                                }
+
+                                if root.is-windows: SettingsSection {
+                                    title: @tr("Performance");
+
+                                    CrabCheckbox {
+                                        label: @tr("Override Global Performance Settings");
+                                        checked <=> root.override-tweaks;
+                                        toggled => { root.has-unsaved-changes = true; }
+                                    }
+
+                                    VerticalLayout {
+                                        spacing: 2px;
+                                        CrabCheckbox {
+                                            label: @tr("Enable High Performance Mode");
+                                            checked <=> root.windows-high-performance-mode;
+                                            enabled: root.override-tweaks;
+                                            toggled => { root.has-unsaved-changes = true; }
+                                        }
+                                        Text {
+                                            text: @tr("Disables process-level power throttling for Minecraft.");
+                                            font-size: Theme.font-xs;
+                                            color: Theme.text-secondary;
+                                            wrap: word-wrap;
+                                        }
+                                    }
+
+                                    Rectangle { height: 1px; background: Theme.border-subtle; }
+
+                                    VerticalLayout {
+                                        spacing: 4px;
+                                        Text {
+                                            text: @tr("Process Priority");
+                                            font-size: Theme.font-xs;
+                                            color: root.override-tweaks ? Theme.text-secondary : Theme.text-disabled;
+                                        }
+                                        CrabDropdown {
+                                            window-width: root.width;
+                                            window-height: root.height;
+                                            width: 224px;
+                                            enabled: root.override-tweaks;
+                                            selected-id: root.windows-process-priority;
+                                            selected-label: root.windows-process-priority == "below_normal" ? @tr("Below Normal")
+                                                : root.windows-process-priority == "above_normal" ? @tr("Above Normal")
+                                                : root.windows-process-priority == "high" ? @tr("High")
+                                                : @tr("Normal");
+                                            options: [
+                                                { id: "below_normal", label: @tr("Below Normal"), detail: "", enabled: true, has-icon: false },
+                                                { id: "normal", label: @tr("Normal"), detail: @tr("Default"), enabled: true, has-icon: false },
+                                                { id: "above_normal", label: @tr("Above Normal"), detail: "", enabled: true, has-icon: false },
+                                                { id: "high", label: @tr("High"), detail: "", enabled: true, has-icon: false },
+                                            ];
+                                            selected(id) => {
+                                                root.windows-process-priority = id;
+                                                root.has-unsaved-changes = true;
+                                            }
+                                        }
+                                        Text {
+                                            text: @tr("Controls the CPU scheduling priority of the Minecraft process.");
+                                            font-size: Theme.font-xs;
+                                            color: Theme.text-secondary;
+                                            wrap: word-wrap;
+                                        }
+                                    }
+
+                                    Rectangle { height: 1px; background: Theme.border-subtle; }
+
+                                    VerticalLayout {
+                                        spacing: 2px;
+                                        CrabCheckbox {
+                                            label: @tr("Use Discrete GPU");
+                                            checked <=> root.use-discrete-gpu;
+                                            enabled: root.override-tweaks && root.discrete-gpu-available;
+                                            toggled => { root.has-unsaved-changes = true; }
+                                        }
+                                        Text {
+                                            text: @tr("Prefers the high-performance GPU on hybrid graphics systems.");
+                                            font-size: Theme.font-xs;
+                                            color: Theme.text-secondary;
+                                            wrap: word-wrap;
+                                        }
+                                        if root.gpu-detail != "": Text {
+                                            text: root.gpu-detail;
                                             font-size: Theme.font-xs;
                                             color: Theme.text-secondary;
                                             wrap: word-wrap;
@@ -4555,7 +4590,7 @@ export component EditInstanceWindow inherits Window {
                         icon: Theme.icon-download;
                         has-icon: true;
                         variant: "ghost";
-                        enabled: root.has-modloader;
+                        enabled: root.instance-name != "";
                         align-left: true;
                         clicked => { root.download-mods-clicked(); }
                     }

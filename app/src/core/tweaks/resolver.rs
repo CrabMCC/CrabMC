@@ -61,6 +61,9 @@ pub fn resolve_performance_tweaks(
                             .unwrap_or("dGPU")
                     ));
                 }
+                GpuOffloadMethod::WindowsDirectXPreference => {
+                    resolved.windows_use_discrete_gpu = true;
+                }
                 GpuOffloadMethod::None => {
                     resolved.warnings.push(
                         "Discrete GPU enabled, but no discrete GPU offload method is available."
@@ -168,6 +171,12 @@ pub fn resolve_performance_tweaks(
                 caps.zink.short_label()
             ));
         }
+    }
+
+    #[cfg(target_os = "windows")]
+    {
+        resolved.windows_high_performance_mode = tweaks.windows_high_performance_mode;
+        resolved.windows_process_priority = tweaks.windows_process_priority;
     }
 
     resolved

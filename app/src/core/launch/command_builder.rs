@@ -1,7 +1,7 @@
 use crate::core::launch::console::redact_sensitive_text;
 use crate::core::launch::environment::LaunchEnvironment;
 use crate::core::launch::planner::LaunchPlan;
-use crate::core::tweaks::model::ResolvedTweaks;
+use crate::core::tweaks::model::{ResolvedTweaks, WindowsProcessPriority};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -16,6 +16,12 @@ pub struct LaunchCommand {
     pub working_dir: PathBuf,
     pub applied_tweaks: Vec<String>,
     pub warnings: Vec<String>,
+    #[serde(default)]
+    pub windows_high_performance_mode: bool,
+    #[serde(default)]
+    pub windows_process_priority: WindowsProcessPriority,
+    #[serde(default)]
+    pub windows_use_discrete_gpu: bool,
 }
 
 impl LaunchCommand {
@@ -27,8 +33,15 @@ impl LaunchCommand {
             .envs(&self.env);
         #[cfg(windows)]
         {
-            // Evita janela de terminal atrás do jogo quando stdout/stderr são capturados pelo Crab.
-            cmd.creation_flags(0x0800_0000);
+            // Evita janela de terminal atrás do jogo quando stdout/stderr são capturados pelo Crab,
+            // aplicando a classe de prioridade já na criação do processo quando configurada.
+            let priority_flag: u32 = match self.windows_process_priority {
+                WindowsProcessPriority::BelowNormal => 0x0000_4000,
+                WindowsProcessPriority::Normal => 0x0000_0020,
+                WindowsProcessPriority::AboveNormal => 0x0000_8000,
+                WindowsProcessPriority::High => 0x0000_0080,
+            };
+            cmd.creation_flags(0x0800_0000 | priority_flag);
         }
         cmd
     }
@@ -79,5 +92,8 @@ pub fn build_launch_command(plan: &LaunchPlan, resolved_tweaks: &ResolvedTweaks)
         working_dir: plan.working_dir.clone(),
         applied_tweaks: resolved_tweaks.applied_descriptions.clone(),
         warnings,
+        windows_high_performance_mode: resolved_tweaks.windows_high_performance_mode,
+        windows_process_priority: resolved_tweaks.windows_process_priority,
+        windows_use_discrete_gpu: resolved_tweaks.windows_use_discrete_gpu,
     }
 }

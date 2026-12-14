@@ -532,7 +532,7 @@ pub(super) fn wire_setup_callbacks(
             ow.set_error_message(SharedString::new());
             match setup_weak.upgrade() {
                 Some(setup) => {
-                    window_positioning::show_modal_over(ow.window(), setup.window(), 390.0, 184.0);
+                    window_positioning::show_modal_over(ow.window(), setup.window(), 400.0, 226.0);
                 }
                 _ => {
                     let _ = ow.show();

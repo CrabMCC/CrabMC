@@ -705,7 +705,6 @@ fn release_global_settings_transient_resources(win: &SettingsWindow) {
     win.set_content_mounted(false);
     discard_hidden_dialog_content(win);
     win.set_default_account_avatar(slint::Image::default());
-    win.set_icon_pack_preview_images(ModelRc::default());
     win.set_icon_packs(ModelRc::default());
     win.set_themes(ModelRc::default());
     win.set_accounts(ModelRc::default());
@@ -918,15 +917,105 @@ fn show_result_dialog(owner: &slint::Window, title: &str, message: &str, variant
         });
     }
 
-    let modal_h = if message.len() > 200 || message.lines().count() > 4 {
-        280.0
-    } else {
-        210.0
+    let line_count = message.lines().count().max(1);
+    let wrapped_lines = message
+        .lines()
+        .map(|l| (l.chars().count() / 48).max(1))
+        .sum::<usize>()
+        .max(line_count);
+    let modal_h = match wrapped_lines {
+        0..=2 => 140.0,
+        3..=4 => 168.0,
+        5..=7 => 204.0,
+        _ => 248.0,
     };
-    window_positioning::show_modal_over(dlg.window(), owner, 460.0, modal_h);
+    window_positioning::show_modal_over(dlg.window(), owner, 420.0, modal_h);
     RESULT_DIALOG.with(|slot| {
         *slot.borrow_mut() = Some(dlg);
     });
+}
+
+fn show_action_dialog(
+    owner: &slint::Window,
+    title: &str,
+    message: &str,
+    confirm_label: &str,
+    variant: &str,
+    on_confirm: impl FnOnce() + 'static,
+) {
+    let Ok(dlg) = ConfirmDialogWindow::new() else {
+        return;
+    };
+    ACTIVE_THEMES.with(|slot| {
+        if let Some(themes) = slot.borrow().as_ref() {
+            themes.apply_cached_to_theme(&dlg.global::<Theme>(), true);
+        }
+    });
+    dlg.set_window_title(SharedString::from(format!("{title} — CrabMC")));
+    dlg.set_message(SharedString::from(message));
+    dlg.set_confirm_label(SharedString::from(confirm_label));
+    dlg.set_confirm_variant(SharedString::from(variant));
+    dlg.set_confirm_icon(SharedString::new());
+    dlg.set_show_cancel(true);
+
+    let on_confirm = Rc::new(std::cell::RefCell::new(Some(on_confirm)));
+    let dismiss = |w: &Weak<ConfirmDialogWindow>| {
+        if let Some(win) = w.upgrade() {
+            window_sizes::hide(win.window());
+        }
+        RESULT_DIALOG.with(|slot| {
+            slot.borrow_mut().take();
+        });
+    };
+    {
+        let w = dlg.as_weak();
+        let cb = Rc::clone(&on_confirm);
+        dlg.on_confirmed(move || {
+            dismiss(&w);
+            if let Some(f) = cb.borrow_mut().take() {
+                f();
+            }
+        });
+    }
+    {
+        let w = dlg.as_weak();
+        dlg.on_cancelled(move || dismiss(&w));
+    }
+    {
+        let w = dlg.as_weak();
+        dlg.window().on_close_requested(move || {
+            dismiss(&w);
+            slint::CloseRequestResponse::KeepWindowShown
+        });
+    }
+
+    let wrapped_lines = message
+        .lines()
+        .map(|l| (l.chars().count() / 46).max(1))
+        .sum::<usize>()
+        .max(1);
+    let modal_h = match wrapped_lines {
+        0..=2 => 148.0,
+        3..=4 => 176.0,
+        _ => 210.0,
+    };
+    window_positioning::show_modal_over(dlg.window(), owner, 440.0, modal_h);
+    RESULT_DIALOG.with(|slot| {
+        *slot.borrow_mut() = Some(dlg);
+    });
+}
+
+fn notify_user(
+    state: &Arc<Mutex<AppState>>,
+    title: &str,
+    body: &str,
+    kind: crab_launcher::platform::notifications::NotificationKind,
+) {
+    let enabled = state
+        .lock()
+        .map(|g| g.config.general.enable_system_notifications)
+        .unwrap_or(true);
+    crab_launcher::platform::notifications::send_system_notification(enabled, title, body, kind);
 }
 
 fn load_native_qt_dialog_icons() -> Option<[Image; 4]> {
@@ -2423,7 +2512,7 @@ fn init_secondary_windows(
             ow.set_error_message(SharedString::new());
             match lo_weak.upgrade() {
                 Some(p) => {
-                    window_positioning::show_modal_over(ow.window(), p.window(), 390.0, 214.0);
+                    window_positioning::show_modal_over(ow.window(), p.window(), 400.0, 226.0);
                 }
                 _ => {
                     let _ = ow.show();
@@ -5707,7 +5796,6 @@ fn wire_settings_callbacks(
                         conflicts.join(", ")
                     )));
                 }
-                w.set_status_message(localization::message("Testing JVM arguments..."));
             }
 
             let target_java = if !manual.is_empty() {
@@ -5721,7 +5809,6 @@ fn wire_settings_callbacks(
 
             let Some(exec) = target_java else {
                 if let Some(w) = settings_weak.upgrade() {
-                    w.set_status_message(SharedString::new());
                     let msg = localization::message("No Java runtime available to test arguments.");
                     show_result_dialog(
                         w.window(),
@@ -5741,7 +5828,6 @@ fn wire_settings_callbacks(
                 };
                 let _ = slint::invoke_from_event_loop(move || {
                     if let Some(w) = settings_weak.upgrade() {
-                        w.set_status_message(SharedString::new());
                         show_result_dialog(
                             w.window(),
                             &localization::message("Test Arguments"),
@@ -5985,8 +6071,6 @@ fn wire_settings_callbacks(
                 if let Some(win) = settings.upgrade() {
                     win.set_active_font_id(SharedString::from(&id_str));
                     win.set_active_font_label(SharedString::from(&family));
-                    win.set_active_font_preview_family(SharedString::from(&family));
-                    win.set_active_font_preview_weight(400);
                 }
                 svc.state.lock().ok().map(|mut g| {
                     g.config.appearance.custom_font_family = Some(family);
@@ -6003,8 +6087,6 @@ fn wire_settings_callbacks(
                     win.set_selected_interface_font(idx);
                     win.set_active_font_id(SharedString::from(idx.to_string()));
                     win.set_active_font_label(font.label().into());
-                    win.set_active_font_preview_family(font.family().into());
-                    win.set_active_font_preview_weight(font.weight());
                 }
                 svc.state.lock().ok().map(|mut g| {
                     g.config.appearance.interface_font = font;
@@ -6612,6 +6694,7 @@ fn wire_settings_callbacks(
             updated.general.launch_on_double_click = win.get_launch_on_double_click();
             updated.general.download_game_files_on_creation =
                 win.get_download_game_files_on_creation();
+            updated.general.enable_system_notifications = win.get_enable_system_notifications();
             updated.java.auto_select = win.get_java_auto_select();
             updated.java.auto_download = win.get_java_auto_download();
             updated.java.preferred_provider =
@@ -6711,6 +6794,11 @@ fn wire_settings_callbacks(
                 enable_mangohud: win.get_enable_mangohud(),
                 use_discrete_gpu: win.get_use_discrete_gpu(),
                 use_zink: win.get_use_zink(),
+                windows_high_performance_mode: win.get_windows_high_performance_mode(),
+                windows_process_priority:
+                    crab_launcher::core::tweaks::model::WindowsProcessPriority::from_id(
+                        win.get_windows_process_priority().as_str(),
+                    ),
                 legacy_online_fixes: win.get_legacy_online_fixes(),
                 local_skins: win.get_local_skins(),
                 use_system_glfw: win.get_use_system_glfw(),
@@ -7384,9 +7472,6 @@ fn wire_edit_instance_callbacks(
                 }
                 return;
             };
-            if let Some(w) = edit_weak.upgrade() {
-                w.set_status_message(localization::message("Testing JVM arguments..."));
-            }
             let edit_weak = edit_weak.clone();
             svc.rt.spawn(async move {
                 let (ok, msg) = match test_jvm_arguments(&exec, min_mb, max_mb, &raw).await {
@@ -7395,7 +7480,6 @@ fn wire_edit_instance_callbacks(
                 };
                 let _ = slint::invoke_from_event_loop(move || {
                     if let Some(w) = edit_weak.upgrade() {
-                        w.set_status_message(SharedString::new());
                         show_result_dialog(
                             w.window(),
                             &localization::message("Test Arguments"),
@@ -7489,6 +7573,10 @@ fn wire_edit_instance_callbacks(
             w.set_enable_mangohud(global_mc.tweaks.enable_mangohud);
             w.set_use_discrete_gpu(global_mc.tweaks.use_discrete_gpu);
             w.set_use_zink(global_mc.tweaks.use_zink);
+            w.set_windows_high_performance_mode(global_mc.tweaks.windows_high_performance_mode);
+            w.set_windows_process_priority(SharedString::from(
+                global_mc.tweaks.windows_process_priority.id(),
+            ));
             w.set_local_skins(global_mc.tweaks.local_skins);
             w.set_override_native_libraries(false);
             w.set_use_system_glfw(global_mc.tweaks.use_system_glfw);
@@ -8092,6 +8180,11 @@ fn wire_edit_instance_callbacks(
                         enable_mangohud: win.get_enable_mangohud(),
                         use_discrete_gpu: win.get_use_discrete_gpu(),
                         use_zink: win.get_use_zink(),
+                        windows_high_performance_mode: win.get_windows_high_performance_mode(),
+                        windows_process_priority:
+                            crab_launcher::core::tweaks::model::WindowsProcessPriority::from_id(
+                                win.get_windows_process_priority().as_str(),
+                            ),
                         legacy_online_fixes: win.get_legacy_online_fixes(),
                         local_skins: win.get_local_skins(),
                         use_system_glfw: if ov_nl {
@@ -9468,6 +9561,14 @@ fn start_launch_flow_internal(
                         } else {
                             LogLevel::Info
                         };
+                        if exit_kind.is_crash() {
+                            notify_user(
+                                &state_ev,
+                                &localization::message("Minecraft Exited Unexpectedly"),
+                                &msg,
+                                crab_launcher::platform::notifications::NotificationKind::Error,
+                            );
+                        }
                         let elapsed_secs = match state_ev.lock() { Ok(mut guard) => {
                             guard.running_instances.remove(&instance_id);
                             if let Some(buf) = guard.console_buffers.get_mut(&instance_id) {
@@ -10530,6 +10631,7 @@ fn apply_capabilities_to_settings(win: &SettingsWindow, caps: &SystemCapabilitie
     let avail_str = format_mib_display(avail_mib);
 
     win.set_is_linux(cfg!(target_os = "linux"));
+    win.set_is_windows(cfg!(target_os = "windows"));
     win.set_system_ram_display(SharedString::from(&total_str));
     win.set_system_avail_ram_display(SharedString::from(&avail_str));
     win.set_system_ram_total_mib(total_mib.unwrap_or(16384) as i32);
@@ -10617,6 +10719,7 @@ fn populate_settings_window(win: &SettingsWindow, state: &Arc<Mutex<AppState>>) 
         win.set_confirm_group_delete(cfg.general.confirm_group_delete);
         win.set_launch_on_double_click(cfg.general.launch_on_double_click);
         win.set_download_game_files_on_creation(cfg.general.download_game_files_on_creation);
+        win.set_enable_system_notifications(cfg.general.enable_system_notifications);
 
         // Java
         pinned_java_ui::sync(win, &cfg.java);
@@ -10777,6 +10880,10 @@ fn populate_settings_window(win: &SettingsWindow, state: &Arc<Mutex<AppState>>) 
         win.set_enable_mangohud(cfg.minecraft.tweaks.enable_mangohud);
         win.set_use_discrete_gpu(cfg.minecraft.tweaks.use_discrete_gpu);
         win.set_use_zink(cfg.minecraft.tweaks.use_zink);
+        win.set_windows_high_performance_mode(cfg.minecraft.tweaks.windows_high_performance_mode);
+        win.set_windows_process_priority(SharedString::from(
+            cfg.minecraft.tweaks.windows_process_priority.id(),
+        ));
         win.set_legacy_online_fixes(cfg.minecraft.tweaks.legacy_online_fixes);
         win.set_local_skins(cfg.minecraft.tweaks.local_skins);
         win.set_use_system_glfw(cfg.minecraft.tweaks.use_system_glfw);
@@ -10896,15 +11003,11 @@ fn populate_fonts_dropdown(win: &SettingsWindow, state: &Arc<Mutex<AppState>>, p
         if let Some(ref custom) = cfg.custom_font_family {
             win.set_active_font_id(SharedString::from(format!("custom:{custom}")));
             win.set_active_font_label(SharedString::from(custom));
-            win.set_active_font_preview_family(SharedString::from(custom));
-            win.set_active_font_preview_weight(400);
         } else {
             let idx = cfg.interface_font as i32;
             win.set_selected_interface_font(idx);
             win.set_active_font_id(SharedString::from(idx.to_string()));
             win.set_active_font_label(cfg.interface_font.label().into());
-            win.set_active_font_preview_family(cfg.interface_font.family().into());
-            win.set_active_font_preview_weight(cfg.interface_font.weight());
         }
     }
 }
@@ -11564,11 +11667,16 @@ fn populate_edit_instance_window(
 
     // Tweaks
     win.set_is_linux(cfg!(target_os = "linux"));
+    win.set_is_windows(cfg!(target_os = "windows"));
     win.set_override_tweaks(inst.overrides.override_tweaks);
     win.set_enable_gamemode(effective.tweaks.enable_gamemode);
     win.set_enable_mangohud(effective.tweaks.enable_mangohud);
     win.set_use_discrete_gpu(effective.tweaks.use_discrete_gpu);
     win.set_use_zink(effective.tweaks.use_zink);
+    win.set_windows_high_performance_mode(effective.tweaks.windows_high_performance_mode);
+    win.set_windows_process_priority(SharedString::from(
+        effective.tweaks.windows_process_priority.id(),
+    ));
     win.set_local_skins(effective.tweaks.local_skins);
     win.set_override_native_libraries(inst.overrides.override_native_libraries);
     win.set_use_system_glfw(effective.tweaks.use_system_glfw);
@@ -12223,15 +12331,29 @@ fn wire_install_java_callbacks(
                     g.active_install_cancel = None;
                 }
                 match &res {
-                    Ok(_) => task_progress_ui::finish_session(op_id, Ok(())),
+                    Ok(rt) => {
+                        task_progress_ui::finish_session(op_id, Ok(()));
+                        notify_user(
+                            &svc.state,
+                            &localization::message("Java Installation Complete"),
+                            &rt.display_label(),
+                            crab_launcher::platform::notifications::NotificationKind::Success,
+                        );
+                    }
                     Err(LauncherError::Cancelled) => task_progress_ui::finish_session(
                         op_id,
                         Err((true, "Java installation cancelled.".to_string())),
                     ),
-                    Err(e) => task_progress_ui::finish_session(
-                        op_id,
-                        Err((false, format!("Java installation failed: {e}"))),
-                    ),
+                    Err(e) => {
+                        let msg = format!("Java installation failed: {e}");
+                        task_progress_ui::finish_session(op_id, Err((false, msg.clone())));
+                        notify_user(
+                            &svc.state,
+                            &localization::message("Java Installation Failed"),
+                            &msg,
+                            crab_launcher::platform::notifications::NotificationKind::Error,
+                        );
+                    }
                 }
                 match res {
                     Ok(rt) => {
@@ -13156,7 +13278,7 @@ fn load_instance_icon_image(
     {
         let p = dir.join(key);
         if p.is_file()
-            && let Some(img) = load_icon_thumbnail_from_path(&p, 256)
+            && let Some(img) = load_icon_thumbnail_from_path(&p, 128)
         {
             return (img, true);
         }
@@ -13168,9 +13290,21 @@ type BuiltinIcon = (&'static str, &'static str, &'static str, &'static [u8]);
 const BUILTIN_INSTANCE_ICONS: &[BuiltinIcon] =
     include!(concat!(env!("OUT_DIR"), "/instance_icons.rs"));
 
+const MAX_MANAGED_ICON_CACHE_ENTRIES: usize = 64;
+
+#[derive(Hash, PartialEq, Eq, Clone)]
+struct ManagedIconCacheKey {
+    path: PathBuf,
+    file_len: u64,
+    mtime_nanos: u128,
+    max_dim: u32,
+}
+
 thread_local! {
     static BUILTIN_ICON_CACHE: std::cell::RefCell<HashMap<&'static str, Option<Image>>> =
         std::cell::RefCell::new(HashMap::new());
+    static MANAGED_ICON_CACHE: std::cell::RefCell<Vec<(ManagedIconCacheKey, Option<Image>)>> =
+        const { std::cell::RefCell::new(Vec::new()) };
 }
 
 fn clear_builtin_icon_cache() {
@@ -13179,6 +13313,51 @@ fn clear_builtin_icon_cache() {
         guard.clear();
         guard.shrink_to_fit();
     });
+}
+
+fn clear_managed_icon_thumbnails() {
+    MANAGED_ICON_CACHE.with(|cache| {
+        let mut guard = cache.borrow_mut();
+        guard.retain(|(k, _)| k.max_dim > 96);
+        guard.shrink_to_fit();
+    });
+}
+
+/// Rasterizes an SVG once into a bounded, antialiased RGBA8 `SharedPixelBuffer` (`<= max_dim`).
+/// Prevents Slint from retaining complex SVG DOM trees or re-rasterizing SVGs on every size/tint/repaint.
+fn rasterize_svg_bounded(data: &[u8], max_dim: u32) -> Option<Image> {
+    const MAX_SVG_BYTES: usize = 4 * 1024 * 1024;
+    if data.is_empty() || data.len() > MAX_SVG_BYTES {
+        return None;
+    }
+    let opt = resvg::usvg::Options::default();
+    let tree = resvg::usvg::Tree::from_data(data, &opt).ok()?;
+    let src = tree.size();
+    let src_w = src.width();
+    let src_h = src.height();
+    if !src_w.is_finite() || !src_h.is_finite() || src_w <= 0.0 || src_h <= 0.0 {
+        return None;
+    }
+    let scale = max_dim as f32 / src_w.max(src_h);
+    let dst_w = (src_w * scale).round().clamp(1.0, max_dim as f32) as u32;
+    let dst_h = (src_h * scale).round().clamp(1.0, max_dim as f32) as u32;
+    let mut pixmap = resvg::tiny_skia::Pixmap::new(dst_w, dst_h)?;
+    let transform =
+        resvg::tiny_skia::Transform::from_scale(dst_w as f32 / src_w, dst_h as f32 / src_h);
+    resvg::render(&tree, transform, &mut pixmap.as_mut());
+    // `tiny-skia` renders premultiplied RGBA8; unpremultiply for `slint::Image::from_rgba8`.
+    let mut rgba = pixmap.take();
+    for px in rgba.chunks_exact_mut(4) {
+        let a = px[3];
+        if a > 0 && a < 255 {
+            let af = 255.0 / f32::from(a);
+            px[0] = (f32::from(px[0]) * af).round().min(255.0) as u8;
+            px[1] = (f32::from(px[1]) * af).round().min(255.0) as u8;
+            px[2] = (f32::from(px[2]) * af).round().min(255.0) as u8;
+        }
+    }
+    let buf = slint::SharedPixelBuffer::<slint::Rgba8Pixel>::clone_from_slice(&rgba, dst_w, dst_h);
+    Some(Image::from_rgba8(buf))
 }
 
 /// Selects and decodes the highest-quality resolution frame from a multi-size `.ico` file
@@ -13261,7 +13440,7 @@ fn decode_best_ico_entry(data: &[u8], target_dim: u32) -> Option<image::DynamicI
 
 fn decode_bounded_icon_bytes(data: &[u8], format: &str, max_dim: u32) -> Option<Image> {
     if format.eq_ignore_ascii_case("svg") {
-        return Image::load_from_data(data, Some(format)).ok();
+        return rasterize_svg_bounded(data, max_dim);
     }
     let decoded = if format.eq_ignore_ascii_case("ico") {
         decode_best_ico_entry(data, max_dim).or_else(|| image::load_from_memory(data).ok())
@@ -13286,16 +13465,51 @@ fn decode_bounded_icon_bytes(data: &[u8], format: &str, max_dim: u32) -> Option<
 }
 
 fn load_icon_thumbnail_from_path(path: &std::path::Path, max_dim: u32) -> Option<Image> {
+    let meta = std::fs::metadata(path).ok()?;
+    let mtime_nanos = meta
+        .modified()
+        .ok()
+        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    let key = ManagedIconCacheKey {
+        path: path.to_path_buf(),
+        file_len: meta.len(),
+        mtime_nanos,
+        max_dim,
+    };
+    if let Some(cached) = MANAGED_ICON_CACHE.with(|cache| {
+        let mut guard = cache.borrow_mut();
+        if let Some(pos) = guard.iter().position(|(k, _)| *k == key) {
+            let entry = guard.remove(pos);
+            let img = entry.1.clone();
+            guard.push(entry);
+            return Some(img);
+        }
+        None
+    }) {
+        return cached;
+    }
+
     let ext = path
         .extension()
         .and_then(|e| e.to_str())
         .unwrap_or("")
         .to_ascii_lowercase();
-    if ext == "svg" {
-        return Image::load_from_path(path).ok();
-    }
     let bytes = std::fs::read(path).ok()?;
-    decode_bounded_icon_bytes(&bytes, &ext, max_dim)
+    let decoded = decode_bounded_icon_bytes(&bytes, &ext, max_dim);
+
+    MANAGED_ICON_CACHE.with(|cache| {
+        let mut guard = cache.borrow_mut();
+        // Drop stale versions of the same (path, max_dim) if the file was replaced on disk.
+        guard.retain(|(k, _)| !(k.path == key.path && k.max_dim == key.max_dim));
+        if guard.len() >= MAX_MANAGED_ICON_CACHE_ENTRIES {
+            guard.remove(0);
+        }
+        guard.push((key, decoded.clone()));
+    });
+
+    decoded
 }
 
 fn builtin_instance_icon(key: &str) -> Option<Image> {
@@ -13319,6 +13533,7 @@ fn release_select_icon_transient_resources(win: &SelectIconWindow) {
     win.set_search_query(SharedString::new());
     win.set_error_message(SharedString::new());
     clear_builtin_icon_cache();
+    clear_managed_icon_thumbnails();
 }
 fn build_language_options() -> Vec<DropdownOption> {
     const SUPPORTED_LANGUAGES: &[(&str, &str)] =
@@ -16583,6 +16798,53 @@ fn wire_download_mods_callbacks(
             let Some((inst, _)) = find_instance_by_id(&svc, &inst_id) else {
                 return;
             };
+            if kind == ContentKind::Mod && inst.modloader_spec.is_none() {
+                let ew_inner = w.as_weak();
+                show_action_dialog(
+                    w.window(),
+                    &localization::message("Modloader Required"),
+                    &localization::message(
+                        "This instance has no modloader (Fabric, Forge, NeoForge or Quilt). Install a modloader before downloading mods.",
+                    ),
+                    &localization::message("Install Loader"),
+                    "warning",
+                    move || {
+                        if let Some(ew) = ew_inner.upgrade() {
+                            ew.invoke_install_loader_clicked();
+                        }
+                    },
+                );
+                return;
+            }
+            if kind == ContentKind::ShaderPack && !w.get_has_shader_mod() {
+                let ew_inner = w.as_weak();
+                let slot_inner = slot.clone();
+                let themes_inner = themes.clone();
+                let svc_inner = svc.clone();
+                show_action_dialog(
+                    w.window(),
+                    &localization::message("Shader Compatibility Notice"),
+                    &localization::message(
+                        "No recognized shader mod (such as Iris or Oculus) was detected in this instance. Shaders may not work until a compatible shader mod is installed. Continue to shader downloads?",
+                    ),
+                    &localization::message("OK"),
+                    "warning",
+                    move || {
+                        if let (Some(ew), Some(slot)) = (ew_inner.upgrade(), slot_inner.upgrade()) {
+                            present_content_catalog(
+                                &slot,
+                                &ew,
+                                &themes_inner,
+                                &svc_inner,
+                                &inst,
+                                kind,
+                                "",
+                            );
+                        }
+                    },
+                );
+                return;
+            }
             if let Some(slot) = slot.upgrade() {
                 present_content_catalog(&slot, &w, &themes, &svc, &inst, kind, "");
             }
@@ -17751,11 +18013,24 @@ fn wire_content_catalog(
                             w.set_queued_count(0);
                             if let Some(err) = last_err {
                                 w.set_error_message(localization::message(&err));
+                                notify_user(
+                                    &svc.state,
+                                    &localization::message("Content Download Failed"),
+                                    &err,
+                                    crab_launcher::platform::notifications::NotificationKind::Error,
+                                );
                             } else {
-                                w.set_status_message(localization::template(
+                                let done_msg = localization::template(
                                     "Downloaded {0} item(s) successfully.",
                                     &[&ok_count],
-                                ));
+                                );
+                                w.set_status_message(done_msg.clone());
+                                notify_user(
+                                    &svc.state,
+                                    &localization::message("Content Download Complete"),
+                                    done_msg.as_str(),
+                                    crab_launcher::platform::notifications::NotificationKind::Success,
+                                );
                                 w.invoke_close_clicked();
                             }
                         }
@@ -18547,10 +18822,6 @@ fn sync_settings_icon_packs_ui(win: &SettingsWindow, svc: &Services) {
     win.set_active_icon_pack_label(SharedString::from(active_label));
     win.set_icon_packs(ModelRc::from(Rc::new(VecModel::from(items))));
     win.set_icon_pack_dropdown_options(ModelRc::from(Rc::new(VecModel::from(dropdown_opts))));
-    win.set_icon_pack_preview_images(icon_pack_ui::build_preview_images(
-        &active_id,
-        &svc.paths.icon_packs_dir(),
-    ));
 }
 
 /// Discovers icon packs on a background worker thread so opening Settings never stalls
@@ -18602,7 +18873,6 @@ fn sync_settings_icon_packs_ui_async(win: &SettingsWindow, svc: &Services) {
             win.set_icon_pack_dropdown_options(ModelRc::from(Rc::new(VecModel::from(
                 dropdown_opts,
             ))));
-            win.set_icon_pack_preview_images(icon_pack_ui::build_preview_images(&active_id, &dir));
         });
     });
 }
@@ -19333,18 +19603,6 @@ fn wire_rename_change_version_and_settings_accounts(
             icon_pack_ui::clear_icon_cache();
             if let Some(sw) = sw_weak.upgrade() {
                 sync_settings_icon_packs_ui(&sw, &svc);
-            }
-        });
-    }
-    {
-        let sw_weak = settings_window.as_weak();
-        let svc = svc.clone();
-        settings_window.on_icon_pack_preview_requested(move |pack_id| {
-            if let Some(sw) = sw_weak.upgrade() {
-                sw.set_icon_pack_preview_images(icon_pack_ui::build_preview_images(
-                    pack_id.as_str(),
-                    &svc.paths.icon_packs_dir(),
-                ));
             }
         });
     }
@@ -20394,7 +20652,7 @@ fn wire_native_dialog_windows(
             ow.set_error_message(SharedString::new());
             match main_weak.upgrade() {
                 Some(p) => {
-                    window_positioning::show_modal_over(ow.window(), p.window(), 390.0, 214.0);
+                    window_positioning::show_modal_over(ow.window(), p.window(), 400.0, 226.0);
                 }
                 _ => {
                     let _ = ow.show();
@@ -20416,7 +20674,7 @@ fn wire_native_dialog_windows(
             ow.set_error_message(SharedString::new());
             match sw_weak.upgrade() {
                 Some(p) => {
-                    window_positioning::show_modal_over(ow.window(), p.window(), 390.0, 214.0);
+                    window_positioning::show_modal_over(ow.window(), p.window(), 400.0, 226.0);
                 }
                 _ => {
                     let _ = ow.show();
@@ -20449,7 +20707,7 @@ fn wire_native_dialog_windows(
             ow.invoke_input_changed(SharedString::from(current_name), false);
             match sw_weak.upgrade() {
                 Some(p) => {
-                    window_positioning::show_modal_over(ow.window(), p.window(), 390.0, 214.0);
+                    window_positioning::show_modal_over(ow.window(), p.window(), 400.0, 226.0);
                 }
                 _ => {
                     let _ = ow.show();

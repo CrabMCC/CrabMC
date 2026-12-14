@@ -221,6 +221,7 @@ export component SettingsWindow inherits Window {
     in-out property <bool> confirm-group-delete: true;
     in-out property <bool> launch-on-double-click: false;
     in-out property <bool> download-game-files-on-creation: true;
+    in-out property <bool> enable-system-notifications: true;
     in-out property <int> rename-folder-policy: 2; // 0=Ask, 1=Always, 2=Never
 
     // Folders
@@ -334,6 +335,9 @@ export component SettingsWindow inherits Window {
 
     // Minecraft — Tweaks (Linux Performance Integration + System Information)
     in property <bool> is-linux: true;
+    in property <bool> is-windows: false;
+    in-out property <bool> windows-high-performance-mode: false;
+    in-out property <string> windows-process-priority: "normal";
     in-out property <bool> enable-gamemode: false;
     in property <bool> gamemode-available: false;
     in property <string> gamemode-status: @tr("Not Installed");
@@ -394,8 +398,6 @@ export component SettingsWindow inherits Window {
     in property <[DropdownOption]> font-dropdown-options: [];
     in-out property <string> active-font-id: "0";
     in property <string> active-font-label: "";
-    in property <string> active-font-preview-family: "Geist";
-    in property <int> active-font-preview-weight: 400;
     in-out property <int> grid-icon-size: 1; // 0=Small, 1=Medium, 2=Large
     in-out property <int> grid-spacing: 1; // 0=Compact, 1=Normal, 2=Spacious
     in-out property <bool> grid-show-name: true;
@@ -455,7 +457,6 @@ export component SettingsWindow inherits Window {
     callback apply-clicked();
     // Icon Packs (Appearance -> Icons)
     in property <[IconPackItem]> icon-packs: [];
-    in property <[image]> icon-pack-preview-images: [];
     in-out property <string> active-icon-pack-id: "lucide";
     in-out property <bool> enable-ui-animations: true;
     in-out property <bool> enable-blur-effects: true;
@@ -477,7 +478,6 @@ export component SettingsWindow inherits Window {
     callback context-menu-prefs-changed(bool, bool, bool);
     callback window-customization-changed(bool, bool);
     callback icon-pack-selected(string);
-    callback icon-pack-preview-requested(string);
     callback import-icon-pack-clicked();
     callback open-icon-packs-folder-clicked();
     callback refresh-icon-packs-clicked();
@@ -759,6 +759,16 @@ export component SettingsWindow inherits Window {
                                 tooltip: @tr("Automatically downloads and installs game files when creating an instance. If disabled, required files will be downloaded on the first launch.");
                                 checked <=> root.download-game-files-on-creation;
                                 toggled => { root.has-unsaved-changes = true; }
+                            }
+
+                            CrabCheckbox {
+                                label: @tr("Enable System Notifications");
+                                tooltip: @tr("Display native desktop notifications for completed downloads, installations, and unexpected game exits.");
+                                checked <=> root.enable-system-notifications;
+                                toggled => {
+                                    root.has-unsaved-changes = true;
+                                    root.save-clicked();
+                                }
                             }
                         }
 
@@ -1247,14 +1257,7 @@ export component SettingsWindow inherits Window {
                                         enabled: !root.pinned-java-busy;
                                         clicked => { root.pinned-java-test(); }
                                     }
-                                    Text {
-                                        horizontal-stretch: 1;
-                                        text: root.pinned-java-status;
-                                        wrap: word-wrap;
-                                        vertical-alignment: center;
-                                        font-size: Theme.font-sm;
-                                        color: root.pinned-java-error ? Theme.error-text : Theme.text-secondary;
-                                    }
+                                    Rectangle { horizontal-stretch: 1; }
                                 }
                             }
 
@@ -1406,9 +1409,13 @@ export component SettingsWindow inherits Window {
                                     color: root.permgen-supported ? Theme.text-secondary : Theme.text-disabled;
                                 }
                                 Rectangle {
-                                    height: permgen-input.preferred-height;
+                                    height: Theme.control-height;
+                                    vertical-stretch: 0;
                                     permgen-input := CrabNumberInput {
+                                        x: 0px;
+                                        y: 0px;
                                         width: parent.width;
+                                        height: parent.height;
                                         text <=> root.permgen-mb;
                                         enabled: root.permgen-supported;
                                         placeholder: "128";
@@ -2117,6 +2124,89 @@ export component SettingsWindow inherits Window {
                                     }
                                 }
 
+                                if root.is-windows: SettingsSection {
+                                    title: @tr("Performance");
+
+                                    // High Performance Mode (HighQoS)
+                                    VerticalLayout {
+                                        spacing: 2px;
+                                        CrabCheckbox {
+                                            label: @tr("Enable High Performance Mode");
+                                            checked <=> root.windows-high-performance-mode;
+                                            toggled => { root.has-unsaved-changes = true; }
+                                        }
+                                        Text {
+                                            text: @tr("Disables process-level power throttling for Minecraft.");
+                                            font-size: Theme.font-xs;
+                                            color: Theme.text-secondary;
+                                            wrap: word-wrap;
+                                        }
+                                    }
+
+                                    Rectangle { height: 1px; background: Theme.border-subtle; }
+
+                                    // Process Priority
+                                    VerticalLayout {
+                                        spacing: 4px;
+                                        Text {
+                                            text: @tr("Process Priority");
+                                            font-size: Theme.font-xs;
+                                            color: Theme.text-secondary;
+                                        }
+                                        CrabDropdown {
+                                            window-width: root.width;
+                                            window-height: root.height;
+                                            width: 224px;
+                                            selected-id: root.windows-process-priority;
+                                            selected-label: root.windows-process-priority == "below_normal" ? @tr("Below Normal")
+                                                : root.windows-process-priority == "above_normal" ? @tr("Above Normal")
+                                                : root.windows-process-priority == "high" ? @tr("High")
+                                                : @tr("Normal");
+                                            options: [
+                                                { id: "below_normal", label: @tr("Below Normal"), detail: "", enabled: true, has-icon: false },
+                                                { id: "normal", label: @tr("Normal"), detail: @tr("Default"), enabled: true, has-icon: false },
+                                                { id: "above_normal", label: @tr("Above Normal"), detail: "", enabled: true, has-icon: false },
+                                                { id: "high", label: @tr("High"), detail: "", enabled: true, has-icon: false },
+                                            ];
+                                            selected(id) => {
+                                                root.windows-process-priority = id;
+                                                root.has-unsaved-changes = true;
+                                            }
+                                        }
+                                        Text {
+                                            text: @tr("Controls the CPU scheduling priority of the Minecraft process.");
+                                            font-size: Theme.font-xs;
+                                            color: Theme.text-secondary;
+                                            wrap: word-wrap;
+                                        }
+                                    }
+
+                                    Rectangle { height: 1px; background: Theme.border-subtle; }
+
+                                    // Use Discrete GPU
+                                    VerticalLayout {
+                                        spacing: 2px;
+                                        CrabCheckbox {
+                                            label: @tr("Use Discrete GPU");
+                                            checked <=> root.use-discrete-gpu;
+                                            enabled: root.discrete-gpu-available;
+                                            toggled => { root.has-unsaved-changes = true; }
+                                        }
+                                        Text {
+                                            text: @tr("Prefers the high-performance GPU on hybrid graphics systems.");
+                                            font-size: Theme.font-xs;
+                                            color: Theme.text-secondary;
+                                            wrap: word-wrap;
+                                        }
+                                        if root.gpu-detail != "": Text {
+                                            text: root.gpu-detail;
+                                            font-size: Theme.font-xs;
+                                            color: Theme.text-secondary;
+                                            wrap: word-wrap;
+                                        }
+                                    }
+                                }
+
                                 SettingsSection {
                                     title: @tr("Patches");
 
@@ -2524,7 +2614,6 @@ export component SettingsWindow inherits Window {
                                     selected(id) => {
                                         root.active-icon-pack-id = id;
                                         root.icon-pack-selected(id);
-                                        root.icon-pack-preview-requested(id);
                                     }
                                 }
 
@@ -2546,47 +2635,9 @@ export component SettingsWindow inherits Window {
                                     clicked => { root.open-icon-packs-folder-clicked(); }
                                 }
                             }
-
-                            if root.icon-pack-preview-images.length > 0: Rectangle {
-                                height: 50px;
-                                border-radius: Theme.radius-sm;
-                                background: Theme.bg-primary;
-                                border-width: 1px;
-                                border-color: Theme.border-subtle;
-
-                                HorizontalLayout {
-                                    padding-left: Theme.space-sm;
-                                    padding-right: Theme.space-sm;
-                                    spacing: Theme.space-sm;
-                                    alignment: start;
-
-                                    for sample in root.icon-pack-preview-images: VerticalLayout {
-                                        alignment: center;
-                                        Rectangle {
-                                            width: 32px;
-                                            height: 32px;
-                                            border-radius: Theme.radius-sm;
-                                            background: Theme.bg-secondary;
-                                            border-width: 1px;
-                                            border-color: Theme.border-subtle;
-
-                                            Image {
-                                                x: 7px;
-                                                y: 7px;
-                                                width: 18px;
-                                                height: 18px;
-                                                source: sample;
-                                                colorize: root.active-icon-pack-id == "lucide-dark"
-                                                    ? Theme.text-secondary
-                                                    : Theme.text-primary;
-                                            }
-                                        }
-                                    }
-                                }
-                            }
                         }
 
-                        // 3. Fonts + Font Preview abaixo
+                        // 3. Fonts
                         SettingsSection {
                             title: @tr("Fonts");
 
@@ -2624,27 +2675,6 @@ export component SettingsWindow inherits Window {
                                     has-icon: true;
                                     variant: "secondary";
                                     clicked => { root.open-fonts-folder-clicked(); }
-                                }
-                            }
-
-                            Rectangle {
-                                border-radius: Theme.radius-sm;
-                                background: Theme.bg-primary;
-                                border-width: 1px;
-                                border-color: Theme.border-subtle;
-
-                                VerticalLayout {
-                                    padding: Theme.space-sm;
-                                    spacing: 4px;
-
-                                    Text {
-                                        text: "Lorem ipsum dolor sit amet, consectetur adipiscing elit. 0123456789";
-                                        font-family: root.active-font-preview-family;
-                                        font-weight: root.active-font-preview-weight;
-                                        font-size: Theme.font-md;
-                                        color: Theme.text-primary;
-                                        wrap: word-wrap;
-                                    }
                                 }
                             }
                         }

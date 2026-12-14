@@ -25,6 +25,7 @@ export component ChangeGroupWindow inherits Window {
     in property <bool> has-instance-icon;
     in property <[GroupOption]> groups: [];
     in-out property <string> selected-group-id: "";
+    in-out property <string> selected-group-name: "";
     in-out property <string> search-query: "";
     in-out property <string> new-group-name: "";
     in property <string> error-message: "";
@@ -45,7 +46,7 @@ export component ChangeGroupWindow inherits Window {
     callback apply-clicked(string, string); // (instance_id, group_id)
     callback cancel-clicked();
 
-    FocusScope {
+    key-scope := FocusScope {
         width: parent.width;
         height: parent.height;
         key-pressed(ev) => {
@@ -55,6 +56,22 @@ export component ChangeGroupWindow inherits Window {
                     return accept;
                 }
                 root.cancel-clicked();
+                return accept;
+            }
+            if (ev.text == Key.F2
+                && !root.show-group-context-menu
+                && !search-input.input-focused
+                && !new-group-input.input-focused
+                && root.selected-group-id != "") {
+                root.request-rename-group-dialog(root.selected-group-id, root.selected-group-name);
+                return accept;
+            }
+            if (ev.text == Key.Delete
+                && !root.show-group-context-menu
+                && !search-input.input-focused
+                && !new-group-input.input-focused
+                && root.selected-group-id != "") {
+                root.delete-group-clicked(root.selected-group-id);
                 return accept;
             }
             if (ev.text == Key.Return
@@ -135,9 +152,14 @@ export component ChangeGroupWindow inherits Window {
 
                     row-touch := TouchArea {
                         mouse-cursor: pointer;
-                        clicked => { root.selected-group-id = opt.id; }
+                        clicked => {
+                            root.selected-group-id = opt.id;
+                            root.selected-group-name = opt.name;
+                            key-scope.focus();
+                        }
                         double-clicked => {
                             root.selected-group-id = opt.id;
+                            root.selected-group-name = opt.name;
                             if (!root.manage-mode) {
                                 root.apply-clicked(root.instance-id, opt.id);
                             }
@@ -147,6 +169,8 @@ export component ChangeGroupWindow inherits Window {
                                 && ev.kind == PointerEventKind.down
                                 && opt.id != "")
                             {
+                                root.selected-group-id = opt.id;
+                                root.selected-group-name = opt.name;
                                 root.context-group-id = opt.id;
                                 root.context-group-name = opt.name;
                                 root.context-x = min(max(8px, self.absolute-position.x + self.mouse-x), root.width - 180px);
@@ -279,6 +303,7 @@ export component ChangeGroupWindow inherits Window {
 
             ContextMenuItem {
                 text: @tr("Rename Group");
+                shortcut: "F2";
                 icon: Theme.icon-edit;
                 clicked => {
                     root.show-group-context-menu = false;
@@ -288,6 +313,7 @@ export component ChangeGroupWindow inherits Window {
 
             ContextMenuItem {
                 text: @tr("Delete Group");
+                shortcut: "Del";
                 icon: Theme.icon-trash;
                 danger: true;
                 clicked => {

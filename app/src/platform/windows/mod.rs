@@ -1,6 +1,6 @@
-use crate::core::tweaks::model::{
-    GpuDetectionReport, GpuOffloadMethod, SystemCapabilities, ToolAvailability,
-};
+pub mod performance;
+
+use crate::core::tweaks::model::{SystemCapabilities, ToolAvailability};
 use crate::error::Result;
 use std::path::PathBuf;
 
@@ -60,14 +60,7 @@ pub fn detect_windows_capabilities() -> SystemCapabilities {
         vulkan_available: false,
         vulkan_detail: "Not probed on Windows".to_string(),
         zink: ToolAvailability::Unavailable("Linux only".to_string()),
-        gpu: GpuDetectionReport {
-            integrated_gpu: None,
-            discrete_gpu: None,
-            all_gpus: Vec::new(),
-            offload_method: GpuOffloadMethod::None,
-            switcherooctl_available: false,
-            detail: "GPU offload selection is managed by Windows graphics settings.".to_string(),
-        },
+        gpu: performance::detect_windows_gpus(),
     }
 }
 

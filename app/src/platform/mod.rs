@@ -1,6 +1,7 @@
 pub mod desktop;
 #[cfg(target_os = "linux")]
 pub mod linux;
+pub mod notifications;
 pub mod paths;
 pub mod system_info;
 pub mod window_customization;

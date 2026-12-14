@@ -11,10 +11,10 @@ export component ConfirmDialogWindow inherits Window {
     default-font-family: Theme.font-family;
     default-font-weight: Theme.font-weight;
     forward-focus: key-scope;
-    preferred-width: 440px;
-    preferred-height: 204px;
-    min-width: 380px;
-    min-height: 176px;
+    preferred-width: 420px;
+    preferred-height: 156px;
+    min-width: 360px;
+    min-height: 132px;
     background: Theme.bg-primary;
 
     in-out property <string> window-title: @tr("Confirm — CrabMC");
@@ -48,10 +48,10 @@ export component ConfirmDialogWindow inherits Window {
             show-header-divider: false;
 
             DialogContent {
-                content-padding: Theme.space-lg;
+                content-padding: Theme.space-md;
 
                 HorizontalLayout {
-                    spacing: Theme.space-lg;
+                    spacing: Theme.space-md;
 
                     VerticalLayout {
                         alignment: center;
@@ -71,8 +71,8 @@ export component ConfirmDialogWindow inherits Window {
                                             : root.confirm-variant == "success"
                                                 ? Theme.icon-check
                                                 : Theme.icon-info);
-                            width: 44px;
-                            height: 44px;
+                            width: 36px;
+                            height: 36px;
                             image-fit: contain;
                             colorize: Theme.has-native-dialog-icons
                                 ? transparent
