@@ -34,6 +34,17 @@ mkdir -p \
 
 install -m 0755 "${BINARY_PATH}" "${PKG_DIR}/crabmc"
 
+# Empacota o runtime Qt 6 (bibliotecas, plugins XCB/Wayland, qt.conf e RPATHs)
+# de forma autocontida no tarball.
+bash "${SCRIPT_DIR}/bundle-qt.sh" \
+    "${PKG_DIR}/crabmc" \
+    "${PKG_DIR}/lib" \
+    "${PKG_DIR}/lib/qt6/plugins" \
+    "${PKG_DIR}" \
+    "lib/qt6/plugins" \
+    '$ORIGIN/lib' \
+    '$ORIGIN/../../..'
+
 LEGACY_FIX_JAR="${REPO_ROOT}/app/resources/legacy-fix/crab-legacy-fix.jar"
 if [[ -f "${LEGACY_FIX_JAR}" ]]; then
     install -m 0644 "${LEGACY_FIX_JAR}" "${PKG_DIR}/crab-legacy-fix.jar"
