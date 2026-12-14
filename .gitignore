@@ -1,5 +1,6 @@
 # Rust build artifacts
 /target/
+.ruff_cache/
 
 # Local tests and agent guidelines
 /TODO.md
