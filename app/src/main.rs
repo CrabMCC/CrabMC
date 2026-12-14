@@ -180,7 +180,12 @@ fn select_backend(
         return Ok(());
     }
 
-    if cfg!(feature = "backend-qt") {
+    #[cfg(feature = "backend-qt")]
+    let qt_compiled = i_slint_backend_qt::HAS_NATIVE_STYLE;
+    #[cfg(not(feature = "backend-qt"))]
+    let qt_compiled = false;
+
+    if qt_compiled {
         match slint::BackendSelector::new()
             .backend_name("qt".into())
             .select()
