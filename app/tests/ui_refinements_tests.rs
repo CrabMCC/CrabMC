@@ -291,15 +291,13 @@ fn console_fonts_status_bar_tooltips_and_launch_offline_ui_are_wired() {
     assert!(java_incompat.contains("preferred-width: 580px;"));
     assert!(java_incompat.contains("text: @tr(\"Select Java\");"));
 
-    let console_slint =
-        std::fs::read_to_string("ui/views/launch/console-window.slint").unwrap();
+    let console_slint = std::fs::read_to_string("ui/views/launch/console-window.slint").unwrap();
     assert!(console_slint.contains("in property <image> instance-icon;"));
     assert!(console_slint.contains("copied-feedback"));
 
     assert!(!app_slint.contains("Empty group"));
 
-    let tp_slint =
-        std::fs::read_to_string("ui/views/dialogs/task-progress-window.slint").unwrap();
+    let tp_slint = std::fs::read_to_string("ui/views/dialogs/task-progress-window.slint").unwrap();
     assert!(tp_slint.contains("in-out property <int> elapsed-seconds: 0;"));
     assert!(tp_slint.contains("root.elapsed-seconds += 1;"));
     assert!(!tp_slint.contains("? root.completed-count + \" / \" + root.total-count + \" completed\"\n                        : (root.elapsed-text"));
@@ -320,13 +318,15 @@ fn console_fonts_status_bar_tooltips_and_launch_offline_ui_are_wired() {
     assert!(!ss_dir.join("old.png").exists());
 
     // Verifica que EditInstanceWindow usa CrabStatusBanner
-    let edit_slint = std::fs::read_to_string("ui/views/instances/edit-instance-window.slint").unwrap();
+    let edit_slint =
+        std::fs::read_to_string("ui/views/instances/edit-instance-window.slint").unwrap();
     assert!(edit_slint.contains("CrabStatusBanner"));
 
     // Verifica que SettingsWindow e SelectJavaWindow exibem ícones dos provedores Java
     assert!(settings_slint.contains("provider-key: string"));
     assert!(settings_slint.contains("CrabStatusBanner"));
-    let select_java_slint = std::fs::read_to_string("ui/views/java/select-java-window.slint").unwrap();
+    let select_java_slint =
+        std::fs::read_to_string("ui/views/java/select-java-window.slint").unwrap();
     assert!(select_java_slint.contains("JavaProviderLogos"));
     assert!(select_java_slint.contains("Theme.icon-coffee"));
 

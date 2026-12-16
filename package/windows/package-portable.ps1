@@ -31,8 +31,8 @@ New-Item -ItemType Directory -Force -Path $PackageDir | Out-Null
 
 . (Join-Path $PSScriptRoot "deploy-qt.ps1")
 
-Copy-Item -Path $ResolvedBinary -Destination (Join-Path $PackageDir "crabmc.exe") -Force
-Deploy-QtRuntime -ExePath (Join-Path $PackageDir "crabmc.exe") -DestDir $PackageDir
+Copy-Item -Path $ResolvedBinary -Destination (Join-Path $PackageDir "CrabMC.exe") -Force
+Deploy-QtRuntime -ExePath (Join-Path $PackageDir "CrabMC.exe") -DestDir $PackageDir
 Copy-VcRuntimeDlls -DestDir $PackageDir
 
 $LegacyFixJar = Join-Path $RepoRoot "app\resources\legacy-fix\crab-legacy-fix.jar"

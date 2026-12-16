@@ -1,3 +1,4 @@
+use serde::{Deserialize, Serialize};
 use slint::winit_030::{EventResult, WinitWindowAccessor, winit};
 use std::{
     cell::RefCell,
@@ -10,8 +11,46 @@ use std::{
 };
 use winit::event::WindowEvent;
 
-type Sizes = BTreeMap<String, (f32, f32)>;
-type Resize = (&'static str, (f32, f32));
+fn is_false(v: &bool) -> bool {
+    !*v
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub(super) struct SavedGeometry {
+    pub width: f32,
+    pub height: f32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub x: Option<i32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub y: Option<i32>,
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub maximized: bool,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+#[serde(untagged)]
+enum StoredEntry {
+    Full(SavedGeometry),
+    LegacySize((f32, f32)),
+}
+
+impl From<StoredEntry> for SavedGeometry {
+    fn from(entry: StoredEntry) -> Self {
+        match entry {
+            StoredEntry::Full(g) => g,
+            StoredEntry::LegacySize((width, height)) => Self {
+                width,
+                height,
+                x: None,
+                y: None,
+                maximized: false,
+            },
+        }
+    }
+}
+
+type Geometries = BTreeMap<String, SavedGeometry>;
+type GeometryUpdate = (&'static str, SavedGeometry);
 type FileDropHandler = Box<dyn Fn(FileDropEvent)>;
 
 pub(super) enum FileDropEvent {
@@ -21,10 +60,10 @@ pub(super) enum FileDropEvent {
 }
 
 struct Store {
-    sizes: Sizes,
+    geometries: Geometries,
     windows: BTreeMap<usize, &'static str>,
     file_drops: BTreeMap<usize, FileDropHandler>,
-    writer: Sender<Resize>,
+    writer: Sender<GeometryUpdate>,
 }
 
 thread_local! {
@@ -35,35 +74,39 @@ pub(super) struct Session(Option<JoinHandle<()>>);
 
 impl Session {
     pub(super) fn open(path: PathBuf) -> Self {
-        let sizes = match std::fs::File::open(&path) {
-            Ok(file) => serde_json::from_reader(BufReader::new(file)).unwrap_or_else(|err| {
-                tracing::warn!(%err, "Could not read window sizes");
-                Sizes::new()
-            }),
+        let geometries: Geometries = match std::fs::File::open(&path) {
+            Ok(file) => {
+                serde_json::from_reader::<_, BTreeMap<String, StoredEntry>>(BufReader::new(file))
+                    .map(|map| map.into_iter().map(|(k, v)| (k, v.into())).collect())
+                    .unwrap_or_else(|err| {
+                        tracing::warn!(%err, "Could not read window geometry");
+                        Geometries::new()
+                    })
+            }
             Err(err) => {
                 if err.kind() != ErrorKind::NotFound {
-                    tracing::warn!(%err, "Could not open window sizes");
+                    tracing::warn!(%err, "Could not open window geometry");
                 }
-                Sizes::new()
+                Geometries::new()
             }
         };
-        let snapshot = sizes.clone();
-        let (writer, receiver) = mpsc::channel::<Resize>();
+        let snapshot = geometries.clone();
+        let (writer, receiver) = mpsc::channel::<GeometryUpdate>();
         let worker = std::thread::spawn(move || {
-            let mut sizes = snapshot;
-            while let Ok((key, size)) = receiver.recv() {
-                sizes.insert(key.into(), size);
+            let mut geometries = snapshot;
+            while let Ok((key, geom)) = receiver.recv() {
+                geometries.insert(key.into(), geom);
                 let disconnected = loop {
                     match receiver.recv_timeout(Duration::from_millis(250)) {
-                        Ok((key, size)) => {
-                            sizes.insert(key.into(), size);
+                        Ok((key, geom)) => {
+                            geometries.insert(key.into(), geom);
                         }
                         Err(RecvTimeoutError::Timeout) => break false,
                         Err(RecvTimeoutError::Disconnected) => break true,
                     }
                 };
-                if let Err(err) = write_sizes(&path, &sizes) {
-                    tracing::warn!(%err, "Could not save window sizes");
+                if let Err(err) = write_geometries(&path, &geometries) {
+                    tracing::warn!(%err, "Could not save window geometry");
                 }
                 if disconnected {
                     break;
@@ -72,7 +115,7 @@ impl Session {
         });
         STORE.with(|store| {
             *store.borrow_mut() = Some(Store {
-                sizes,
+                geometries,
                 windows: BTreeMap::new(),
                 file_drops: BTreeMap::new(),
                 writer,
@@ -91,11 +134,11 @@ impl Drop for Session {
     }
 }
 
-fn write_sizes(path: &Path, sizes: &Sizes) -> std::io::Result<()> {
+fn write_geometries(path: &Path, geometries: &Geometries) -> std::io::Result<()> {
     let parent = path.parent().unwrap_or_else(|| Path::new("."));
     std::fs::create_dir_all(parent)?;
     let mut file = tempfile::NamedTempFile::new_in(parent)?;
-    serde_json::to_writer(file.as_file_mut(), sizes)?;
+    serde_json::to_writer(file.as_file_mut(), geometries)?;
     file.persist(path)?;
     Ok(())
 }
@@ -307,42 +350,133 @@ fn key_for(window: &slint::Window) -> Option<&'static str> {
     })
 }
 
+pub(super) fn capture_window(window: &slint::Window) {
+    if window.is_visible()
+        && let Some(key) = key_for(window)
+    {
+        capture(window, key, None);
+    }
+}
+
 fn capture(window: &slint::Window, key: &'static str, size: Option<winit::dpi::PhysicalSize<u32>>) {
-    let size = window
+    let is_wayland = super::window_positioning::is_wayland_session();
+    let previous = saved_geometry(key);
+
+    // Prefer native winit metadata when running on Winit, and fall back cleanly
+    // to Slint's cross-backend Window API (used on Qt).
+    let captured = window
         .with_winit_window(|native| {
-            if native.is_maximized()
-                || native.is_minimized() == Some(true)
-                || native.fullscreen().is_some()
-            {
+            if native.is_minimized() == Some(true) || native.fullscreen().is_some() {
                 return None;
             }
-            let size = size
+            let maximized = native.is_maximized() && !should_disable_maximize(key);
+            if maximized {
+                let prev = previous.unwrap_or(SavedGeometry {
+                    width: min_size_for_key(key).map_or(800.0, |(w, _)| w),
+                    height: min_size_for_key(key).map_or(600.0, |(_, h)| h),
+                    x: None,
+                    y: None,
+                    maximized: true,
+                });
+                return Some(SavedGeometry {
+                    maximized: true,
+                    ..prev
+                });
+            }
+            let logical = size
                 .unwrap_or_else(|| native.inner_size())
                 .to_logical::<f32>(native.scale_factor());
-            valid_size(size.width, size.height).then_some(clamp_to_min_size(
-                key,
-                size.width,
-                size.height,
-            ))
+            if !valid_size(logical.width, logical.height) {
+                return None;
+            }
+            let (width, height) = clamp_to_min_size(key, logical.width, logical.height);
+            let (x, y) = if is_wayland {
+                (None, None)
+            } else {
+                native
+                    .outer_position()
+                    .ok()
+                    .map_or((None, None), |p| (Some(p.x), Some(p.y)))
+            };
+            Some(SavedGeometry {
+                width,
+                height,
+                x,
+                y,
+                maximized: false,
+            })
         })
-        .flatten();
-    let Some(size) = size else { return };
+        .unwrap_or_else(|| {
+            if window.is_minimized() || window.is_fullscreen() {
+                return None;
+            }
+            let maximized = window.is_maximized() && !should_disable_maximize(key);
+            if maximized {
+                let prev = previous.unwrap_or(SavedGeometry {
+                    width: min_size_for_key(key).map_or(800.0, |(w, _)| w),
+                    height: min_size_for_key(key).map_or(600.0, |(_, h)| h),
+                    x: None,
+                    y: None,
+                    maximized: true,
+                });
+                return Some(SavedGeometry {
+                    maximized: true,
+                    ..prev
+                });
+            }
+            let scale = window.scale_factor().max(1.0);
+            let phys = window.size();
+            let logical_w = phys.width as f32 / scale;
+            let logical_h = phys.height as f32 / scale;
+            if !valid_size(logical_w, logical_h) {
+                return None;
+            }
+            let (width, height) = clamp_to_min_size(key, logical_w, logical_h);
+            let (x, y) = if is_wayland {
+                (None, None)
+            } else {
+                let pos = window.position();
+                (Some(pos.x), Some(pos.y))
+            };
+            Some(SavedGeometry {
+                width,
+                height,
+                x,
+                y,
+                maximized: false,
+            })
+        });
+
+    let Some(geom) = captured else { return };
     STORE.with(|store| {
         if let Some(store) = store.borrow_mut().as_mut()
-            && store.sizes.get(key) != Some(&size)
+            && store.geometries.get(key) != Some(&geom)
         {
-            store.sizes.insert(key.into(), size);
-            let _ = store.writer.send((key, size));
+            store.geometries.insert(key.into(), geom);
+            let _ = store.writer.send((key, geom));
         }
     });
 }
 
 pub(super) fn restore(window: &slint::Window) {
     if let Some(key) = key_for(window)
-        && let Some((width, height)) = saved_size(key)
+        && let Some(geom) = saved_geometry(key)
     {
-        let (width, height) = clamp_to_min_size(key, width, height);
+        let (width, height) = clamp_to_min_size(key, geom.width, geom.height);
         window.set_size(slint::LogicalSize::new(width, height));
+        if !super::window_positioning::is_wayland_session()
+            && let (Some(sx), Some(sy)) = (geom.x, geom.y)
+            && let Some(area) = super::window_positioning::query_work_area(Some((sx, sy)))
+        {
+            let scale = area.scale_factor.max(1.0);
+            let pw = (width * scale).round() as i32;
+            let ph = (height * scale).round() as i32;
+            let (cx, cy) = super::window_positioning::clamp_to_work_area(sx, sy, pw, ph, area);
+            window.set_position(slint::PhysicalPosition::new(cx, cy));
+        }
+        if geom.maximized && !should_disable_maximize(key) {
+            window.set_maximized(true);
+        }
     }
 }
 
@@ -380,11 +514,25 @@ pub(super) fn hide_for_disposal(window: &slint::Window) -> bool {
     }
 }
 
-pub(super) fn saved_size(key: &str) -> Option<(f32, f32)> {
+pub(super) fn saved_geometry(key: &str) -> Option<SavedGeometry> {
     STORE
-        .with(|store| store.borrow().as_ref()?.sizes.get(key).copied())
-        .filter(|&(width, height)| valid_size(width, height))
-        .map(|(width, height)| clamp_to_min_size(key, width, height))
+        .with(|store| store.borrow().as_ref()?.geometries.get(key).copied())
+        .filter(|g| valid_size(g.width, g.height))
+        .map(|g| {
+            let (width, height) = clamp_to_min_size(key, g.width, g.height);
+            SavedGeometry { width, height, ..g }
+        })
+}
+
+pub(super) fn saved_size(key: &str) -> Option<(f32, f32)> {
+    saved_geometry(key).map(|g| (g.width, g.height))
+}
+
+pub(super) fn saved_position(key: &str) -> Option<(i32, i32)> {
+    if super::window_positioning::is_wayland_session() {
+        return None;
+    }
+    saved_geometry(key).and_then(|g| g.x.zip(g.y))
 }
 
 fn valid_size(width: f32, height: f32) -> bool {
@@ -403,14 +551,57 @@ mod tests {
         STORE.with(|store| {
             let store = store.borrow();
             let writer = &store.as_ref().unwrap().writer;
-            writer.send(("settings", (820.0, 720.0))).unwrap();
-            writer.send(("settings", (880.0, 760.0))).unwrap();
-            writer.send(("console", (900.0, 550.0))).unwrap();
+            writer
+                .send((
+                    "settings",
+                    SavedGeometry {
+                        width: 820.0,
+                        height: 720.0,
+                        x: Some(100),
+                        y: Some(120),
+                        maximized: false,
+                    },
+                ))
+                .unwrap();
+            writer
+                .send((
+                    "settings",
+                    SavedGeometry {
+                        width: 880.0,
+                        height: 760.0,
+                        x: Some(160),
+                        y: Some(140),
+                        maximized: true,
+                    },
+                ))
+                .unwrap();
+            writer
+                .send((
+                    "console",
+                    SavedGeometry {
+                        width: 900.0,
+                        height: 550.0,
+                        x: None,
+                        y: None,
+                        maximized: false,
+                    },
+                ))
+                .unwrap();
         });
         drop(session);
 
         let _session = Session::open(path);
         assert_eq!(saved_size("settings"), Some((880.0, 760.0)));
+        assert_eq!(
+            saved_geometry("settings"),
+            Some(SavedGeometry {
+                width: 880.0,
+                height: 760.0,
+                x: Some(160),
+                y: Some(140),
+                maximized: true,
+            })
+        );
         assert_eq!(saved_size("console"), Some((900.0, 550.0)));
         assert!(saved_size("main").is_none());
     }
@@ -419,14 +610,12 @@ mod tests {
     fn saved_sizes_are_clamped_to_minimum_window_dimensions() {
         let directory = tempfile::tempdir().unwrap();
         let path = directory.path().join("window-sizes.json");
-        let session = Session::open(path.clone());
-        STORE.with(|store| {
-            let store = store.borrow();
-            let writer = &store.as_ref().unwrap().writer;
-            writer.send(("skin-manager", (300.0, 200.0))).unwrap();
-            writer.send(("edit-instance", (400.0, 300.0))).unwrap();
-        });
-        drop(session);
+        // Verify legacy `[width, height]` JSON format migrates cleanly too.
+        std::fs::write(
+            &path,
+            r#"{"skin-manager":[300.0,200.0],"edit-instance":[400.0,300.0]}"#,
+        )
+        .unwrap();
 
         let _session = Session::open(path);
         assert_eq!(saved_size("skin-manager"), Some((680.0, 440.0)));

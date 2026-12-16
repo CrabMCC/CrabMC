@@ -1055,7 +1055,7 @@ fn decode_remote_thumbnail(bytes: &[u8], max_dim: u32) -> Option<image::DynamicI
         .ok()?;
     #[cfg(feature = "backend-qt")]
     if reader.format() == Some(image::ImageFormat::Jpeg)
-        && let Some(pixels) = i_slint_backend_qt::read_scaled_jpeg(bytes, max_dim)
+        && let Some(pixels) = crate::platform::desktop_bridge::read_scaled_jpeg(bytes, max_dim)
         && let Some(image) =
             image::RgbaImage::from_raw(pixels.width(), pixels.height(), pixels.as_bytes().to_vec())
     {

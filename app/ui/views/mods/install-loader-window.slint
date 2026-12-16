@@ -19,7 +19,7 @@ export struct LoaderVersionItem {
 /// Janela independente "Install Loader — {instance_name}" para Fabric, Forge e NeoForge.
 export component InstallLoaderWindow inherits Window {
     title: @tr("Install Loader — ") + root.instance-name;
-    icon: @image-url("../../../resources/branding/app-icons/logo-icon.svg");
+    icon: Theme.window-icon;
     default-font-family: Theme.font-family;
     default-font-weight: Theme.font-weight;
     preferred-width: 760px;

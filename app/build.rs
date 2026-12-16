@@ -1,5 +1,14 @@
 fn main() {
     println!("cargo:rerun-if-env-changed=CURSEFORGE_API_KEY");
+    println!("cargo:rerun-if-env-changed=CRAB_RELEASE_CHANNEL");
+    // Emit UTC build date (YYYY-MM-DD) for the About CrabMC dialog.
+    let build_date = chrono_free_utc_date();
+    println!("cargo:rustc-env=CRAB_BUILD_DATE={build_date}");
+    let release_channel = std::env::var("CRAB_RELEASE_CHANNEL")
+        .ok()
+        .filter(|s| !s.trim().is_empty())
+        .unwrap_or_else(|| "Pre-release".to_string());
+    println!("cargo:rustc-env=CRAB_RELEASE_CHANNEL={release_channel}");
     let catalog_path = "i18n/pt-BR/LC_MESSAGES/crabmc.po";
     println!("cargo:rerun-if-changed={catalog_path}");
     let catalog = rspolib::pofile(catalog_path).expect("Failed to read pt-BR catalog");
@@ -44,6 +53,7 @@ fn main() {
     slint_build::compile_with_config("ui/slint-project.json", config)
         .expect("Failed to compile Slint UI");
     make_crab_tooltip_passive(&out_dir.join("app.rs"));
+    compile_native_desktop_bridge();
 
     #[cfg(windows)]
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows") {
@@ -55,12 +65,33 @@ fn main() {
         res.set("ProductName", "CrabMC");
         res.set("ProductVersion", &display_ver);
         res.set("FileVersion", &display_ver);
-        res.set("FileDescription", "CrabMC — Native Minecraft Launcher");
+        res.set("FileDescription", "CrabMC");
+        res.set("InternalName", "CrabMC");
+        res.set("OriginalFilename", "CrabMC.exe");
         res.set("CompanyName", "CrabMC");
         res.set("LegalCopyright", "GNU General Public License v3.0");
         res.compile()
             .expect("Failed to compile Windows icon and version resources");
     }
+}
+
+fn chrono_free_utc_date() -> String {
+    // Howard Hinnant's civil_from_days algorithm (zero extra build-dependencies).
+    let secs = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs() as i64)
+        .unwrap_or(0);
+    let z = secs.div_euclid(86_400) + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = (z - era * 146_097) as u64;
+    let yoe = (doe - doe / 1_460 + doe / 36_524 - doe / 146_096) / 365;
+    let y = yoe as i64 + era * 400;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = doy - (153 * mp + 2) / 5 + 1;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 };
+    let y = y + i64::from(m <= 2);
+    format!("{y:04}-{m:02}-{d:02}")
 }
 
 #[cfg(windows)]
@@ -75,7 +106,7 @@ fn format_calver_from_semver(semver: &str) -> String {
             return if pat == 0 {
                 format!("{maj}.{min:02}")
             } else {
-                format!("{maj}.{min:02}.{pat}")
+                format!("{maj}.{min:02}_{pat:02}")
             };
         }
     }
@@ -211,4 +242,126 @@ fn bundle_single_agent(
     };
     std::fs::write(out_dir.join(out_file), contents)
         .expect("Failed to write bundled tweak agent descriptor");
+}
+
+fn compile_native_desktop_bridge() {
+    println!("cargo:rustc-check-cfg=cfg(crab_no_qt_bridge)");
+    println!("cargo:rerun-if-changed=native/desktop.h");
+    println!("cargo:rerun-if-changed=native/desktop.cpp");
+    println!("cargo:rerun-if-env-changed=SLINT_NO_QT");
+    println!("cargo:rerun-if-env-changed=CRAB_REQUIRE_QT");
+    println!("cargo:rerun-if-env-changed=QMAKE");
+    println!("cargo:rerun-if-env-changed=QT_INCLUDE_PATH");
+    println!("cargo:rerun-if-env-changed=QT_LIBRARY_PATH");
+    println!("cargo:rerun-if-env-changed=PATH");
+
+    let backend_qt_enabled = std::env::var_os("CARGO_FEATURE_BACKEND_QT").is_some();
+    if !backend_qt_enabled || std::env::var_os("SLINT_NO_QT").is_some() {
+        println!("cargo:rustc-cfg=crab_no_qt_bridge");
+        return;
+    }
+
+    let require_qt = std::env::var("CRAB_REQUIRE_QT")
+        .map(|v| v == "1" || v.eq_ignore_ascii_case("true"))
+        .unwrap_or(false);
+
+    let Some((qt_version, include_root, lib_root)) = discover_qt6_installation() else {
+        let hint = if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows") {
+            "On Windows, install a 64-bit MSVC Qt 6 kit (msvc*_64) and run `. .\\tools\\windows-qt-env.ps1` \
+             (or set QMAKE=C:\\path\\to\\qmake.exe)."
+        } else {
+            "Install Qt 6 development packages (or set QMAKE=/path/to/qmake6). \
+             To build without Qt, set SLINT_NO_QT=1."
+        };
+        if require_qt {
+            panic!("CRAB_REQUIRE_QT is enabled, but Qt 6 was not found. {hint}");
+        }
+        println!("cargo:rustc-cfg=crab_no_qt_bridge");
+        println!(
+            "cargo:warning=Native Qt desktop bridge disabled because Qt 6 was not found. {hint}"
+        );
+        return;
+    };
+
+    if !qt_version.starts_with("6.") {
+        if require_qt {
+            panic!(
+                "CRAB_REQUIRE_QT is enabled, but detected Qt {qt_version} is unsupported (requires Qt 6.x)."
+            );
+        }
+        println!("cargo:rustc-cfg=crab_no_qt_bridge");
+        println!(
+            "cargo:warning=Native Qt desktop bridge requires Qt 6.x (found {qt_version}); disabling bridge."
+        );
+        return;
+    }
+
+    let mut build = cc::Build::new();
+    build
+        .cpp(true)
+        .std("c++17")
+        .include(&include_root)
+        .include(include_root.join("QtCore"))
+        .include(include_root.join("QtGui"))
+        .include(include_root.join("QtWidgets"))
+        .file("native/desktop.cpp");
+
+    let target_env = std::env::var("CARGO_CFG_TARGET_ENV").unwrap_or_default();
+    if target_env == "msvc" {
+        build.flag("/Zc:__cplusplus").flag("/permissive-");
+    } else {
+        build.flag_if_supported("-fPIC");
+    }
+
+    build.compile("crab_desktop_bridge");
+
+    println!("cargo:rustc-link-search=native={}", lib_root.display());
+    println!("cargo:rustc-link-lib=Qt6Widgets");
+    println!("cargo:rustc-link-lib=Qt6Gui");
+    println!("cargo:rustc-link-lib=Qt6Core");
+    if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows") {
+        println!("cargo:rustc-link-lib=user32");
+    }
+}
+
+fn discover_qt6_installation() -> Option<(String, std::path::PathBuf, std::path::PathBuf)> {
+    let mut candidates: Vec<String> = Vec::new();
+    if let Ok(qmake) = std::env::var("QMAKE") {
+        if !qmake.trim().is_empty() {
+            candidates.push(qmake);
+        }
+    }
+    candidates.push("qmake6".to_string());
+    candidates.push("qmake".to_string());
+
+    for bin in candidates {
+        let Some(version) = query_qmake(&bin, "QT_VERSION") else {
+            continue;
+        };
+        let Some(headers) = query_qmake(&bin, "QT_INSTALL_HEADERS") else {
+            continue;
+        };
+        let Some(libs) = query_qmake(&bin, "QT_INSTALL_LIBS") else {
+            continue;
+        };
+        let headers_path = std::path::PathBuf::from(headers);
+        let libs_path = std::path::PathBuf::from(libs);
+        if headers_path.is_dir() && libs_path.is_dir() {
+            return Some((version, headers_path, libs_path));
+        }
+    }
+    None
+}
+
+fn query_qmake(bin: &str, prop: &str) -> Option<String> {
+    let out = std::process::Command::new(bin)
+        .args(["-query", prop])
+        .output()
+        .ok()?;
+    if !out.status.success() {
+        return None;
+    }
+    let text = String::from_utf8(out.stdout).ok()?;
+    let trimmed = text.trim();
+    (!trimmed.is_empty()).then(|| trimmed.to_string())
 }

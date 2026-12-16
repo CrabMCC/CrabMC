@@ -198,6 +198,13 @@ export component MainWindow inherits Window {
 
     // Preferências da toolbar, barra de notícias e barra de status (persistidas em config.json)
     in-out property <bool> show-status-bar: true;
+    in property <bool> status-bar-show-instance-info: true;
+    in property <bool> status-bar-show-playtime: true;
+    in property <bool> status-bar-show-last-played: true;
+    private property <bool> has-status-bar-indicators: root.status-bar-show-instance-info
+        || root.status-bar-show-playtime
+        || root.status-bar-show-last-played;
+    private property <bool> status-bar-visible: root.show-status-bar && root.has-status-bar-indicators;
     in-out property <bool> show-news-toolbar: true;
     in property <bool> has-news: false;
     in property <string> news-headline: "";
@@ -241,7 +248,6 @@ export component MainWindow inherits Window {
     in property <length> grid-gap: 10px;
     in property <bool> grid-show-name: true;
     in property <bool> grid-show-version: false;
-    in property <bool> grid-show-modloader: false;
     in property <bool> manual-sort-enabled: false;
 
     private property <length> active-toolbar-height: Theme.toolbar-height;
@@ -251,6 +257,7 @@ export component MainWindow inherits Window {
     in property <string> selected-instance-name: "";
     in property <string> selected-instance-version: "";
     in property <string> selected-instance-modloader: "";
+    in property <string> selected-instance-modloader-kind: "";
     in property <string> selected-instance-playtime: "";
     in property <string> selected-instance-last-played: "";
     in property <string> selected-instance-last-session: "";
@@ -712,7 +719,7 @@ export component MainWindow inherits Window {
 
     VerticalLayout {
         // Barra de status encaixada no topo (quando status-bar-position == "top")
-        if root.show-status-bar && root.status-bar-position == "top": DockedSlot {
+        if root.status-bar-visible && root.status-bar-position == "top": DockedSlot {
           height: Theme.statusbar-height;
           slide-y: root.status-slide;
           CrabStatusBar {
@@ -723,9 +730,16 @@ export component MainWindow inherits Window {
             is-busy: root.install-active;
             is-running: root.selected-instance-running;
             selected-instance-id: root.selected-instance-id;
+            selected-instance-name: root.selected-instance-name;
+            selected-instance-version: root.selected-instance-version;
+            selected-instance-modloader: root.selected-instance-modloader;
+            selected-instance-modloader-kind: root.selected-instance-modloader-kind;
             selected-instance-playtime: root.selected-instance-playtime;
             selected-instance-last-played: root.selected-instance-last-played;
             selected-instance-last-session: root.selected-instance-last-session;
+            show-instance-info: root.status-bar-show-instance-info;
+            show-playtime: root.status-bar-show-playtime;
+            show-last-played: root.status-bar-show-last-played;
             app-version: root.app-version;
             customize-layout-mode: root.customize-layout-mode;
             blur-offset-y: 0px;
@@ -759,7 +773,7 @@ export component MainWindow inherits Window {
             position: "top";
             headline: root.news-headline;
             customize-layout-mode: root.customize-layout-mode;
-            blur-offset-y: (root.show-status-bar && root.status-bar-position == "top" ? Theme.statusbar-height : 0px);
+            blur-offset-y: (root.status-bar-visible && root.status-bar-position == "top" ? Theme.statusbar-height : 0px);
             window-width: root.width;
             window-height: root.height;
             open-news-clicked => { root.open-news-clicked(); }
@@ -796,7 +810,7 @@ export component MainWindow inherits Window {
             active-account-avatar: root.active-account-avatar;
             active-account-offline: root.active-account-offline;
             customize-layout-mode: root.customize-layout-mode;
-            blur-offset-y: (root.show-status-bar && root.status-bar-position == "top" ? Theme.statusbar-height : 0px);
+            blur-offset-y: (root.status-bar-visible && root.status-bar-position == "top" ? Theme.statusbar-height : 0px);
             window-width: root.width;
             window-height: root.height;
 
@@ -930,6 +944,22 @@ export component MainWindow inherits Window {
                         y: (parent.height - self.height) / 2;
                         colorize: side-drag-touch.has-hover ? Theme.text-primary : Theme.text-secondary;
                     }
+
+                    Rectangle {
+                        x: 0px;
+                        y: parent.height - 1px;
+                        width: parent.width;
+                        height: 1px;
+                        background: Theme.border;
+                    }
+
+                    Rectangle {
+                        x: parent.width - 1px;
+                        y: 0px;
+                        width: 1px;
+                        height: parent.height;
+                        background: Theme.border;
+                    }
                 }
 
                 InstanceSidebar {
@@ -954,7 +984,7 @@ export component MainWindow inherits Window {
                     window-height: root.height;
                     blur-offset-x: root.sidebar-position == "right" ? (root.width - Theme.sidebar-width) : 0px;
                     blur-offset-y: (root.toolbar-position == "top" ? root.active-toolbar-height : 0px)
-                        + (root.show-status-bar && root.status-bar-position == "top" ? Theme.statusbar-height : 0px);
+                        + (root.status-bar-visible && root.status-bar-position == "top" ? Theme.statusbar-height : 0px);
 
                     launch-clicked => { if (!root.customize-layout-mode) { root.show-launch-menu = false; root.launch-instance-clicked(root.selected-instance-id); } }
                     launch-menu-toggled(bx, by, bh) => {
@@ -1126,7 +1156,7 @@ export component MainWindow inherits Window {
                         icon-px: root.grid-icon-px;
                         show-name: root.grid-show-name;
                         show-version: root.grid-show-version;
-                        show-modloader: root.grid-show-modloader;
+                        show-modloader: false;
                         clicked => {
                             key-scope.focus();
                             root.dismiss-context-menu();
@@ -1423,7 +1453,7 @@ export component MainWindow inherits Window {
                                         icon-px: root.grid-icon-px;
                                         show-name: root.grid-show-name;
                                         show-version: root.grid-show-version;
-                                        show-modloader: root.grid-show-modloader;
+                                        show-modloader: false;
                                         is-renaming: root.renaming-instance-id == inst.id && root.renaming-source == "grid";
                                         rename-draft <=> root.renaming-draft;
                                         rename-committed(new-name) => {
@@ -1593,6 +1623,22 @@ export component MainWindow inherits Window {
                         y: (parent.height - self.height) / 2;
                         colorize: side-r-drag-touch.has-hover ? Theme.text-primary : Theme.text-secondary;
                     }
+
+                    Rectangle {
+                        x: 0px;
+                        y: parent.height - 1px;
+                        width: parent.width;
+                        height: 1px;
+                        background: Theme.border;
+                    }
+
+                    Rectangle {
+                        x: 0px;
+                        y: 0px;
+                        width: 1px;
+                        height: parent.height;
+                        background: Theme.border;
+                    }
                 }
 
                 InstanceSidebar {
@@ -1617,7 +1663,7 @@ export component MainWindow inherits Window {
                     window-height: root.height;
                     blur-offset-x: root.sidebar-position == "right" ? (root.width - Theme.sidebar-width) : 0px;
                     blur-offset-y: (root.toolbar-position == "top" ? root.active-toolbar-height : 0px)
-                        + (root.show-status-bar && root.status-bar-position == "top" ? Theme.statusbar-height : 0px);
+                        + (root.status-bar-visible && root.status-bar-position == "top" ? Theme.statusbar-height : 0px);
 
                     launch-clicked => { if (!root.customize-layout-mode) { root.show-launch-menu = false; root.launch-instance-clicked(root.selected-instance-id); } }
                     launch-menu-toggled(bx, by, bh) => {
@@ -1687,7 +1733,7 @@ export component MainWindow inherits Window {
             active-account-offline: root.active-account-offline;
             customize-layout-mode: root.customize-layout-mode;
             blur-offset-y: root.height - root.active-toolbar-height
-                - (root.show-status-bar && root.status-bar-position == "bottom" ? Theme.statusbar-height : 0px);
+                - (root.status-bar-visible && root.status-bar-position == "bottom" ? Theme.statusbar-height : 0px);
             window-width: root.width;
             window-height: root.height;
 
@@ -1806,7 +1852,7 @@ export component MainWindow inherits Window {
             position: "bottom";
             headline: root.news-headline;
             customize-layout-mode: root.customize-layout-mode;
-            blur-offset-y: root.height - Theme.statusbar-height - (root.show-status-bar && root.status-bar-position == "bottom" ? Theme.statusbar-height : 0px);
+            blur-offset-y: root.height - Theme.statusbar-height - (root.status-bar-visible && root.status-bar-position == "bottom" ? Theme.statusbar-height : 0px);
             window-width: root.width;
             window-height: root.height;
             open-news-clicked => { root.open-news-clicked(); }
@@ -1831,7 +1877,7 @@ export component MainWindow inherits Window {
         }
 
         // Barra de status encaixada na parte inferior (padrão)
-        if root.show-status-bar && root.status-bar-position == "bottom": DockedSlot {
+        if root.status-bar-visible && root.status-bar-position == "bottom": DockedSlot {
           height: Theme.statusbar-height;
           slide-y: root.status-slide - root.dock-travel;
           CrabStatusBar {
@@ -1842,9 +1888,16 @@ export component MainWindow inherits Window {
             is-busy: root.install-active;
             is-running: root.selected-instance-running;
             selected-instance-id: root.selected-instance-id;
+            selected-instance-name: root.selected-instance-name;
+            selected-instance-version: root.selected-instance-version;
+            selected-instance-modloader: root.selected-instance-modloader;
+            selected-instance-modloader-kind: root.selected-instance-modloader-kind;
             selected-instance-playtime: root.selected-instance-playtime;
             selected-instance-last-played: root.selected-instance-last-played;
             selected-instance-last-session: root.selected-instance-last-session;
+            show-instance-info: root.status-bar-show-instance-info;
+            show-playtime: root.status-bar-show-playtime;
+            show-last-played: root.status-bar-show-last-played;
             app-version: root.app-version;
             customize-layout-mode: root.customize-layout-mode;
             show-resize-grip: root.resize-grip-supported && !root.maximized && !root.full-screen;
@@ -2438,7 +2491,11 @@ export component MainWindow inherits Window {
 
             ContextMenuCheckItem {
                 text: @tr("Status Bar");
-                checked: root.show-status-bar;
+                enabled: root.has-status-bar-indicators;
+                checked: root.status-bar-visible;
+                tooltip: root.has-status-bar-indicators
+                    ? ""
+                    : @tr("All Status Bar indicators are disabled. Enable at least one indicator in Appearance settings.");
                 toggled => {
                     root.show-status-bar = !root.show-status-bar;
                     root.show-toolbar-context-menu = false;
@@ -2542,8 +2599,8 @@ export component MainWindow inherits Window {
         private property <bool> vertical-dock: root.dragging-component == "sidebar";
         private property <bool> toolbar-dock: root.dragging-component == "toolbar";
         private property <length> bar-height: root.dragging-component == "statusbar" ? Theme.statusbar-height : root.active-toolbar-height;
-        private property <length> top-status: root.show-status-bar && root.status-bar-position == "top" ? Theme.statusbar-height : 0px;
-        private property <length> bottom-status: root.show-status-bar && root.status-bar-position == "bottom" ? Theme.statusbar-height : 0px;
+        private property <length> top-status: root.status-bar-visible && root.status-bar-position == "top" ? Theme.statusbar-height : 0px;
+        private property <length> bottom-status: root.status-bar-visible && root.status-bar-position == "bottom" ? Theme.statusbar-height : 0px;
         private property <length> top-of-content: top-status
             + (root.toolbar-position == "top" ? root.active-toolbar-height : 0px);
         private property <length> bottom-of-content: root.height - bottom-status

@@ -32,7 +32,7 @@ jobs:
             if (( V_PAT == 0 )); then
               VERSION="$(printf '%d.%02d' "${V_MAJ}" "${V_MIN}")"
             else
-              VERSION="$(printf '%d.%02d.%d' "${V_MAJ}" "${V_MIN}" "${V_PAT}")"
+              VERSION="$(printf '%d.%02d_%02d' "${V_MAJ}" "${V_MIN}" "${V_PAT}")"
             fi
           else
             VERSION="${RAW_VERSION}"
@@ -226,7 +226,7 @@ jobs:
           TEST_TAR="${RUNNER_TEMP}/test-tar"
           mkdir -p "${TEST_TAR}/extract" "${TEST_TAR}/xdg-config" "${TEST_TAR}/xdg-data" "${TEST_TAR}/xdg-cache"
           tar -xzf "${TARBALL}" -C "${TEST_TAR}/extract"
-          BIN="${TEST_TAR}/extract/Crab-${VERSION}-linux-x64/crabmc"
+          BIN="${TEST_TAR}/extract/Crab-${VERSION}-linux-x64/crabrun"
 
           VER_OUT="$("${BIN}" --version)"
           echo "Tarball --version: ${VER_OUT}"
@@ -315,7 +315,7 @@ jobs:
             if ($pat -eq 0) {
               $version = "{0}.{1:D2}" -f $maj, $min
             } else {
-              $version = "{0}.{1:D2}.{2}" -f $maj, $min, $pat
+              $version = "{0}.{1:D2}_{2:D2}" -f $maj, $min, $pat
             }
           } else {
             $version = $rawVersion
@@ -441,7 +441,7 @@ jobs:
           if (Test-Path $portableTest) { Remove-Item -Recurse -Force $portableTest }
           Expand-Archive -Path $zipPath -DestinationPath $portableTest
           $portableDir = Join-Path $portableTest "Crab-$ver-windows-x64-portable"
-          $portableExe = Join-Path $portableDir "crabmc.exe"
+          $portableExe = Join-Path $portableDir "CrabMC.exe"
           foreach ($qtReq in @("Qt6Core.dll", "Qt6Gui.dll", "Qt6Widgets.dll", "platforms\qwindows.dll", "qt.conf", "vcruntime140.dll", "vcruntime140_1.dll", "msvcp140.dll")) {
             $reqPath = Join-Path $portableDir $qtReq
             if (-not (Test-Path -LiteralPath $reqPath)) {
@@ -449,7 +449,7 @@ jobs:
             }
           }
 
-          foreach ($req in @("crabmc.exe", "portable.txt", "README-PORTABLE.txt", "LICENSE", "TERMS.md", "PRIVACY.md", "THIRD_PARTY_NOTICES.md")) {
+          foreach ($req in @("CrabMC.exe", "portable.txt", "README-PORTABLE.txt", "LICENSE", "TERMS.md", "PRIVACY.md", "THIRD_PARTY_NOTICES.md")) {
             if (-not (Test-Path (Join-Path $portableDir $req))) {
               throw "Missing expected file in portable archive: $req"
             }
@@ -501,7 +501,7 @@ jobs:
             throw "Inno Setup installer failed with exit code $($setupProc.ExitCode)"
           }
 
-          $installedExe = Join-Path $installDir "crabmc.exe"
+          $installedExe = Join-Path $installDir "CrabMC.exe"
           $uninstaller = Join-Path $installDir "unins000.exe"
           foreach ($req in @(
             $installedExe,

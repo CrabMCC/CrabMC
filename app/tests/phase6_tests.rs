@@ -23,8 +23,8 @@ fn popup_components_use_intrinsic_sizing_without_inheriting_parent_height() {
         "CrabContextMenu must set vertical-stretch: 0"
     );
 
-    let dropdown_src =
-        std::fs::read_to_string("ui/components/controls/dropdown.slint").expect("dropdown.slint must exist");
+    let dropdown_src = std::fs::read_to_string("ui/components/controls/dropdown.slint")
+        .expect("dropdown.slint must exist");
     assert!(
         dropdown_src.contains("PopupWindow"),
         "CrabDropdown must render inside PopupWindow"

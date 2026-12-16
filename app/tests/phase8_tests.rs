@@ -103,11 +103,7 @@ async fn curseforge_requires_env_api_key_without_hardcoded_secrets() {
         )
         .await;
         assert!(res.is_err());
-        assert!(
-            res.unwrap_err()
-                .to_string()
-                .contains("CURSEFORGE_API_KEY")
-        );
+        assert!(res.unwrap_err().to_string().contains("CURSEFORGE_API_KEY"));
     }
 }
 
@@ -116,7 +112,8 @@ fn mods_tab_redesign_and_download_mods_window_ui_assets_exist() {
     assert!(std::path::Path::new("resources/icons/providers/modrinth.svg").is_file());
     assert!(std::path::Path::new("resources/icons/providers/curseforge.svg").is_file());
 
-    let edit_slint = std::fs::read_to_string("ui/views/instances/edit-instance-window.slint").unwrap();
+    let edit_slint =
+        std::fs::read_to_string("ui/views/instances/edit-instance-window.slint").unwrap();
     for required in [
         "text: @tr(\"Enable\");",
         "text: @tr(\"Icon\");",

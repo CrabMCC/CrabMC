@@ -189,14 +189,20 @@ A task is complete only when:
 
 **Never confuse implementation with completion. A feature must work, not merely exist.**
 
+## Native Desktop Bridge & Slint Backends
+
+- **Upstream Slint backends (no `vendor/`)**: CrabMC uses unmodified upstream `slint` (`i-slint-backend-qt` primary via `backend-qt` default feature, `i-slint-backend-winit` alternative development backend via `SLINT_BACKEND=winit`). Do not vendor or patch Slint backends.
+- **Native Desktop Bridge**: Place all Qt 6 desktop integrations (deterministic hidden-window binding, window ownership/modality/centering, offscreen snapshots, native popup/submenu/tooltip handling and upstream `setWindowFlag` hide recovery, wheel normalization, standard dialog icons, scaled JPEG decoding, Windows DWM dark title bars, and Windows high-refresh-rate pacing) in `app/native/desktop.h` + `app/native/desktop.cpp` and wrap them safely in `app/src/platform/desktop_bridge.rs` (built via `app/build.rs` with `crab_no_qt_bridge` no-op fallbacks). Never call `QWidget::setWindowFlags()` inside `QEvent::Polish` or `QEvent::Show`, and never rely on `QCursor::pos()` on Wayland.
+- **Linux GNOME theme isolation**: `platform::desktop_bridge::configure_linux_qt_platform_theme()` sets `QT_QPA_PLATFORMTHEME=generic` early in `main()` when unset on GNOME so Qt never loads `qgnomeplatform` or GTK3.
+
 ## Versioning
 
 CrabMC uses Calendar Versioning (CalVer):
 
-- `YY.MM` for regular releases (with zero-padded months, e.g., `26.12`, `27.01`).
-- `YY.MM.PATCH` for corrective releases within the same month (e.g., `26.12.1`).
-- Git tags use the `v` prefix (e.g., `v26.12`, `v26.12.1`, `v27.01`).
-- Cargo manifests and numeric metadata use SemVer-compatible values (`26.12.0`, `27.1.0`), normalized and formatted through `crab_launcher::core::version`.
+- `YY.MM` for regular monthly releases (with zero-padded months, e.g., `26.12`, `27.01`).
+- `YY.MM_NN` for corrective releases within the same month (with zero-padded 2-digit patch, e.g., `26.12_01`, `26.12_02`).
+- Git tags use the `v` prefix (e.g., `v26.12`, `v26.12_01`, `v27.01`).
+- Cargo manifests and numeric metadata use SemVer-compatible values (`26.12.0`, `26.12.1`, `27.1.0`), normalized and formatted through `crab_launcher::core::version`.
 
 ## Git Commit Guidelines
 

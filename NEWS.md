@@ -1,9 +1,8 @@
-# CrabMC 26.12 — CalVer Adoption, Qt 6 Backend, and Native Performance
+# CrabMC 26.12_01 — Qt Refinements and Desktop Polish
 
-- CrabMC adopts Calendar Versioning (`YY.MM` / `YY.MM.PATCH`) starting with **26.12**, the largest update to date.
-- Native Qt 6 rendering backend with native popups, cascading submenus, tooltips, and drag-and-drop manual instance ordering.
-- Major RAM and asset lifecycle optimizations across modpack catalogs, Settings, Edit Instance, and Select Icon.
-- Windows-specific Performance tweaks (HighQoS, Process Priority, Discrete GPU), Bootstrap Icons Filled, Launch As, and native desktop notifications.
+- Tabbed About CrabMC dialog with live Qt runtime version, build date, release channel, and full GPL-3.0 license.
+- Windows high-refresh-rate Qt frame pacing (120Hz+), fixed dropdown trigger reopening, and Windows per-instance Edit Instance window icons.
+- Persistent window geometry (size, position, maximized state), loading spinners for Mods/Textures/Shaders, native Edit Instance Launch dropdown, and updated process identity (`CrabMC` on Windows, `crabrun` on Linux).
 
 ## Links
 

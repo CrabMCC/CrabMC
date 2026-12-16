@@ -43,7 +43,7 @@ UsePreviousGroup=yes
 UsePreviousTasks=yes
 LicenseFile={#RepoRoot}\LICENSE
 SetupIconFile={#RepoRoot}\package\windows\crab.ico
-UninstallDisplayIcon={app}\crabmc.exe
+UninstallDisplayIcon={app}\CrabMC.exe
 UninstallDisplayName=CrabMC
 WizardStyle=modern
 WizardImageFile={#RepoRoot}\package\windows\wizard-sidebar.bmp
@@ -91,16 +91,19 @@ brazilianportuguese.RemoveLauncherDataIncomplete=Não foi possível excluir todo
 Name: "startmenu"; Description: "{cm:CreateStartMenuShortcut}"; GroupDescription: "{cm:AdditionalIcons}"
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
 
+[InstallDelete]
+Type: files; Name: "{app}\crabmc.exe"
+
 [Files]
 Source: "{#StageDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
-Name: "{autoprograms}\CrabMC\CrabMC"; Filename: "{app}\crabmc.exe"; IconFilename: "{app}\crabmc.exe"; Tasks: startmenu
+Name: "{autoprograms}\CrabMC\CrabMC"; Filename: "{app}\CrabMC.exe"; IconFilename: "{app}\CrabMC.exe"; Tasks: startmenu
 Name: "{autoprograms}\CrabMC\Uninstall CrabMC"; Filename: "{uninstallexe}"; Tasks: startmenu
-Name: "{autodesktop}\CrabMC"; Filename: "{app}\crabmc.exe"; IconFilename: "{app}\crabmc.exe"; Tasks: desktopicon
+Name: "{autodesktop}\CrabMC"; Filename: "{app}\CrabMC.exe"; IconFilename: "{app}\CrabMC.exe"; Tasks: desktopicon
 
 [Run]
-Filename: "{app}\crabmc.exe"; Description: "{cm:LaunchProgram,CrabMC}"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\CrabMC.exe"; Description: "{cm:LaunchProgram,CrabMC}"; Flags: nowait postinstall skipifsilent
 
 [Code]
 const

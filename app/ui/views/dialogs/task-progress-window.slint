@@ -22,7 +22,7 @@ export struct DownloadTaskRow {
 export component TaskProgressWindow inherits Window {
     title: @tr("Please wait... — CrabMC");
     always-on-top: true;
-    icon: @image-url("../../../resources/branding/app-icons/logo-icon.svg");
+    icon: Theme.window-icon;
     default-font-family: Theme.font-family;
     default-font-weight: Theme.font-weight;
     preferred-width: root.sign-in ? 420px : 580px;
@@ -279,6 +279,7 @@ export component TaskProgressWindow inherits Window {
 
                         private property <bool> is-item-indeterminate: item.progress <= 0.0
                             && (item.status == "Running"
+                                || item.status == "Downloading"
                                 || item.status == "Resolving..."
                                 || item.status == "Checking..."
                                 || item.status == "Extracting..."
@@ -347,7 +348,7 @@ export component TaskProgressWindow inherits Window {
                                         ? Theme.danger
                                         : item.progress >= 1.0 || item.status == "Done" || item.status == "Cached"
                                             ? Theme.success
-                                            : item.status == "Queued"
+                                            : item.status == "Queued" || item.status == "Waiting"
                                                 ? Theme.text-disabled
                                                 : Theme.accent;
                                 }
@@ -364,7 +365,7 @@ export component TaskProgressWindow inherits Window {
                                         text: item.name;
                                         font-size: Theme.font-sm;
                                         font-weight: 500;
-                                        color: item.status == "Queued" ? Theme.text-secondary : Theme.text-primary;
+                                        color: item.status == "Queued" || item.status == "Waiting" ? Theme.text-secondary : Theme.text-primary;
                                         horizontal-stretch: 1;
                                         overflow: elide;
                                     }
@@ -441,7 +442,9 @@ export component TaskProgressWindow inherits Window {
                 spacing: Theme.space-sm;
 
                 Text {
-                    text: @tr("Elapsed: ") + root.elapsed-text;
+                    text: root.speed-text != "" && !root.is-finished
+                        ? @tr("Elapsed: ") + root.elapsed-text + "  •  " + root.speed-text
+                        : @tr("Elapsed: ") + root.elapsed-text;
                     font-size: Theme.font-xs;
                     color: Theme.text-secondary;
                     horizontal-stretch: 1;

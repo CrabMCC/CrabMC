@@ -32,12 +32,12 @@ mkdir -p \
     "${PKG_DIR}/share/icons/hicolor/scalable/apps" \
     "${PKG_DIR}/share/metainfo"
 
-install -m 0755 "${BINARY_PATH}" "${PKG_DIR}/crabmc"
+install -m 0755 "${BINARY_PATH}" "${PKG_DIR}/crabrun"
 
 # Empacota o runtime Qt 6 (bibliotecas, plugins XCB/Wayland, qt.conf e RPATHs)
 # de forma autocontida no tarball.
 bash "${SCRIPT_DIR}/bundle-qt.sh" \
-    "${PKG_DIR}/crabmc" \
+    "${PKG_DIR}/crabrun" \
     "${PKG_DIR}/lib" \
     "${PKG_DIR}/lib/qt6/plugins" \
     "${PKG_DIR}" \
@@ -56,8 +56,10 @@ if [[ -f "${LOCAL_SKINS_JAR}" ]]; then
 fi
 install -m 0644 "${SCRIPT_DIR}/org.crablauncher.Crab.desktop" "${PKG_DIR}/share/applications/org.crablauncher.Crab.desktop"
 install -m 0644 "${SCRIPT_DIR}/org.crablauncher.Crab.png" "${PKG_DIR}/share/icons/hicolor/256x256/apps/org.crablauncher.Crab.png"
+install -m 0644 "${SCRIPT_DIR}/org.crablauncher.Crab.png" "${PKG_DIR}/share/icons/hicolor/256x256/apps/crabrun.png"
 install -m 0644 "${SCRIPT_DIR}/org.crablauncher.Crab.png" "${PKG_DIR}/share/icons/hicolor/256x256/apps/crabmc.png"
 install -m 0644 "${REPO_ROOT}/app/resources/branding/app-icons/logo-icon.svg" "${PKG_DIR}/share/icons/hicolor/scalable/apps/org.crablauncher.Crab.svg"
+install -m 0644 "${REPO_ROOT}/app/resources/branding/app-icons/logo-icon.svg" "${PKG_DIR}/share/icons/hicolor/scalable/apps/crabrun.svg"
 install -m 0644 "${REPO_ROOT}/app/resources/branding/app-icons/logo-icon.svg" "${PKG_DIR}/share/icons/hicolor/scalable/apps/crabmc.svg"
 install -m 0644 "${SCRIPT_DIR}/org.crablauncher.Crab.metainfo.xml" "${PKG_DIR}/share/metainfo/org.crablauncher.Crab.metainfo.xml"
 install -m 0644 "${SCRIPT_DIR}/README-LINUX.txt" "${PKG_DIR}/README-LINUX.txt"
@@ -80,16 +82,20 @@ mkdir -p \
 
 cp "${HERE}/share/icons/hicolor/256x256/apps/org.crablauncher.Crab.png" \
    "${DATA_HOME}/icons/hicolor/256x256/apps/org.crablauncher.Crab.png"
+cp "${HERE}/share/icons/hicolor/256x256/apps/crabrun.png" \
+   "${DATA_HOME}/icons/hicolor/256x256/apps/crabrun.png"
 cp "${HERE}/share/icons/hicolor/256x256/apps/crabmc.png" \
    "${DATA_HOME}/icons/hicolor/256x256/apps/crabmc.png"
 cp "${HERE}/share/icons/hicolor/scalable/apps/org.crablauncher.Crab.svg" \
    "${DATA_HOME}/icons/hicolor/scalable/apps/org.crablauncher.Crab.svg"
+cp "${HERE}/share/icons/hicolor/scalable/apps/crabrun.svg" \
+   "${DATA_HOME}/icons/hicolor/scalable/apps/crabrun.svg"
 cp "${HERE}/share/icons/hicolor/scalable/apps/crabmc.svg" \
    "${DATA_HOME}/icons/hicolor/scalable/apps/crabmc.svg"
 cp "${HERE}/share/metainfo/org.crablauncher.Crab.metainfo.xml" \
    "${DATA_HOME}/metainfo/org.crablauncher.Crab.metainfo.xml"
 
-sed "s|^Exec=crabmc$|TryExec=${HERE}/crabmc\nExec=\"${HERE}/crabmc\"|" \
+sed "s|^Exec=crabrun$|TryExec=${HERE}/crabrun\nExec=\"${HERE}/crabrun\"|" \
     "${HERE}/share/applications/org.crablauncher.Crab.desktop" \
     > "${DATA_HOME}/applications/org.crablauncher.Crab.desktop"
 

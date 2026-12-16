@@ -8,7 +8,7 @@ import { NotePreviewBlock } from "../instances/edit-instance-window.slint";
 /// Janela independente "CrabMC News" exibindo o conteúdo completo de NEWS.md renderizado com o mesmo parser seguro da aba Notes.
 export component NewsWindow inherits Window {
     title: @tr("CrabMC News");
-    icon: @image-url("../../../resources/branding/app-icons/logo-icon.svg");
+    icon: Theme.window-icon;
     default-font-family: Theme.font-family;
     default-font-weight: Theme.font-weight;
     preferred-width: 680px;

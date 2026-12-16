@@ -70,7 +70,13 @@ pub(super) fn compute_centered_over_parent(
     }
 }
 
-fn clamp_to_work_area(x: i32, y: i32, width: i32, height: i32, area: WorkArea) -> (i32, i32) {
+pub(super) fn clamp_to_work_area(
+    x: i32,
+    y: i32,
+    width: i32,
+    height: i32,
+    area: WorkArea,
+) -> (i32, i32) {
     let max_x = area.x + (area.width - width).max(0);
     let max_y = area.y + (area.height - height).max(0);
     (x.clamp(area.x, max_x), y.clamp(area.y, max_y))
@@ -142,18 +148,16 @@ pub(super) fn fit_logical_size_to_work_area(
 
 /// Updates native ownership independently of window position and modality.
 pub(super) fn set_owner(window: &slint::Window, owner: Option<&slint::Window>) {
-    #[cfg(feature = "backend-qt")]
-    i_slint_backend_qt::set_window_owner(window, owner);
-    #[cfg(not(feature = "backend-qt"))]
-    let _ = (window, owner);
+    if crate::NATIVE_POPUPS.get() == Some(&true) {
+        crab_launcher::platform::desktop_bridge::set_window_owner(window, owner);
+    }
 }
 
 /// Configures a dialog for presentation with its immediate owner.
 pub(super) fn set_dialog_owner(window: &slint::Window, owner: Option<&slint::Window>) {
     set_owner(window, owner);
-    #[cfg(feature = "backend-qt")]
-    {
-        use i_slint_backend_qt::{WindowModality, set_window_modality};
+    if crate::NATIVE_POPUPS.get() == Some(&true) {
+        use crab_launcher::platform::desktop_bridge::{WindowModality, set_window_modality};
         let modality = if owner.is_some() {
             WindowModality::WindowModal
         } else {
@@ -211,8 +215,9 @@ fn position_hidden_over_parent(
             fallback_logical_height,
         ));
     }
-    #[cfg(feature = "backend-qt")]
-    if i_slint_backend_qt::center_on_owner_before_show(child) {
+    if crate::NATIVE_POPUPS.get() == Some(&true)
+        && crab_launcher::platform::desktop_bridge::center_on_owner_before_show(child)
+    {
         return;
     }
     if is_wayland_session() {
@@ -325,7 +330,8 @@ pub(super) fn show_centered_on_screen(
     super::window_sizes::restore(win);
     let (logical_width, logical_height) =
         super::window_sizes::saved_size(key).unwrap_or((logical_width, logical_height));
-    position_on_screen_before_show(win, key, logical_width, logical_height, saved_position);
+    let effective_pos = saved_position.or_else(|| super::window_sizes::saved_position(key));
+    position_on_screen_before_show(win, key, logical_width, logical_height, effective_pos);
     let _ = win.show();
     super::window_sizes::apply_min_size(win);
 }

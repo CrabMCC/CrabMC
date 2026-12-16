@@ -122,7 +122,25 @@ export component CrabToolbar inherits Rectangle {
             right-clicked(mx, my) => { root.toolbar-right-clicked(mx, my); }
         }
 
-        // Separador vertical: Add Instance | Folders, Help, Settings
+        CrabButton {
+            text: root.labels-visible ? Strings.settings : "";
+            icon-size: 21px;
+            icon: Theme.icon-settings;
+            has-icon: true;
+            variant: "ghost";
+            height: root.btn-height;
+            y: (parent.height - self.height) / 2;
+            tooltip: @tr("Open launcher settings (Ctrl+,)");
+            tooltip-above: root.toolbar-position == "bottom";
+            clicked => {
+                if (!root.customize-layout-mode) {
+                    root.settings-clicked();
+                }
+            }
+            right-clicked(mx, my) => { root.toolbar-right-clicked(mx, my); }
+        }
+
+        // Separador vertical: Add Instance, Settings | Folders, Help
         Rectangle {
             width: 1px;
             height: 20px;
@@ -149,24 +167,6 @@ export component CrabToolbar inherits Rectangle {
                         self.width,
                         root.height
                     );
-                }
-            }
-            right-clicked(mx, my) => { root.toolbar-right-clicked(mx, my); }
-        }
-
-        CrabButton {
-            text: root.labels-visible ? Strings.settings : "";
-            icon-size: 21px;
-            icon: Theme.icon-settings;
-            has-icon: true;
-            variant: "ghost";
-            height: root.btn-height;
-            y: (parent.height - self.height) / 2;
-            tooltip: @tr("Open launcher settings (Ctrl+,)");
-            tooltip-above: root.toolbar-position == "bottom";
-            clicked => {
-                if (!root.customize-layout-mode) {
-                    root.settings-clicked();
                 }
             }
             right-clicked(mx, my) => { root.toolbar-right-clicked(mx, my); }

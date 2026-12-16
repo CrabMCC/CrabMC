@@ -38,7 +38,8 @@ fn vice_theme_font_wallpaper_and_instant_apply_regressions() {
         "MainWindow must wire Vice theme and wallpaper visibility"
     );
 
-    let settings_slint = std::fs::read_to_string("ui/views/settings/settings-window.slint").unwrap();
+    let settings_slint =
+        std::fs::read_to_string("ui/views/settings/settings-window.slint").unwrap();
     assert!(
         settings_slint.contains("root.grid-icon-size = id == \"0\" ? 0 : id == \"2\" ? 2 : 1;"),
         "Selecting Icon Size must update grid-icon-size immediately"
@@ -176,7 +177,8 @@ fn vice_real_background_blur_and_edit_instance_tabs_wiring() {
     );
 
     let toolbar_slint = std::fs::read_to_string("ui/components/navigation/toolbar.slint").unwrap();
-    let status_bar_slint = std::fs::read_to_string("ui/components/layout/status-bar.slint").unwrap();
+    let status_bar_slint =
+        std::fs::read_to_string("ui/components/layout/status-bar.slint").unwrap();
     assert!(
         toolbar_slint.contains("resources/themes/vice/wallpaper-blurred.png")
             && status_bar_slint.contains("resources/themes/vice/wallpaper-blurred.png"),
@@ -189,7 +191,8 @@ fn vice_real_background_blur_and_edit_instance_tabs_wiring() {
         "Instance Sidebar must use wallpaper-blurred.png for real Vice backdrop blur"
     );
 
-    let edit_slint = std::fs::read_to_string("ui/views/instances/edit-instance-window.slint").unwrap();
+    let edit_slint =
+        std::fs::read_to_string("ui/views/instances/edit-instance-window.slint").unwrap();
     for expected in [
         "label: @tr(\"Version\");",
         "label: \"Mods\";",

@@ -4290,3 +4290,126 @@ msgstr "Controla a prioridade de agendamento de CPU do processo do Minecraft."
 
 msgid "Prefers the high-performance GPU on hybrid graphics systems."
 msgstr "Prefere a GPU de alto desempenho em sistemas com gráficos híbridos."
+
+msgid "About"
+msgstr "Sobre"
+
+msgid "About Qt"
+msgstr "Sobre o Qt"
+
+msgid "Developer"
+msgstr "Desenvolvedor"
+
+msgid "Technologies"
+msgstr "Tecnologias"
+
+msgid "Release Channel"
+msgstr "Canal de Lançamento"
+
+msgid "Build Date"
+msgstr "Data de Compilação"
+
+msgid "Pre-release"
+msgstr "Pré-lançamento"
+
+msgid "GitHub Repository"
+msgstr "Repositório no GitHub"
+
+msgid "GNU General Public License v3.0"
+msgstr "Licença Pública Geral GNU v3.0"
+
+msgid "Qt Runtime Version"
+msgstr "Versão de Execução do Qt"
+
+msgid "Qt Licensing Information"
+msgstr "Informações de Licenciamento do Qt"
+
+msgid "A fast, minimalist, native Minecraft: Java Edition launcher focused on reliability, performance, and clean desktop integration."
+msgstr "Um launcher nativo, rápido e minimalista de Minecraft: Java Edition focado em confiabilidade, desempenho e integração limpa ao sistema."
+
+msgid "CrabMC uses the Qt framework through Slint's Qt backend to provide native desktop integration, popups, dialogs, and high-DPI rendering across Windows and Linux."
+msgstr "O CrabMC utiliza o framework Qt através do backend Qt do Slint para fornecer integração nativa ao sistema, popups, diálogos e renderização HiDPI no Windows e Linux."
+
+msgid "Qt is licensed under the GNU Lesser General Public License (LGPL) version 3 and the GNU General Public License (GPL) version 3. Qt and the Qt logo are trademarks of The Qt Company Ltd."
+msgstr "O Qt é licenciado sob a GNU Lesser General Public License (LGPL) versão 3 e a GNU General Public License (GPL) versão 3. Qt e o logotipo do Qt são marcas registradas da The Qt Company Ltd."
+
+msgid "Loading mods..."
+msgstr "Carregando mods..."
+
+msgid "Could not load mods."
+msgstr "Não foi possível carregar os mods."
+
+msgid "Loading texture packs..."
+msgstr "Carregando pacotes de textura..."
+
+msgid "Could not load texture packs."
+msgstr "Não foi possível carregar os pacotes de textura."
+
+msgid "Loading shader packs..."
+msgstr "Carregando shader packs..."
+
+msgid "Could not load shader packs."
+msgstr "Não foi possível carregar os shader packs."
+
+msgid "Tooltips"
+msgstr "Dicas de ferramenta"
+
+msgid "Show Instance Modloader Icon and Version"
+msgstr "Mostrar ícone do modloader e versão da instância"
+
+msgid "Show Total Played Time"
+msgstr "Mostrar tempo total jogado"
+
+msgid "Show Last Played"
+msgstr "Mostrar última vez jogado"
+
+msgid "All Status Bar indicators are disabled. Enable at least one indicator in Appearance settings."
+msgstr "Todos os indicadores da Barra de Status estão desativados. Ative pelo menos um indicador nas configurações de Aparência."
+
+msgid "Minecraft {0}"
+msgstr "Minecraft {0}"
+
+msgid "{0} — Minecraft {1}"
+msgstr "{0} — Minecraft {1}"
+
+msgid "{0} — Minecraft {1} ({2})"
+msgstr "{0} — Minecraft {1} ({2})"
+
+msgid "Check All"
+msgstr "Verificar todos"
+
+msgid "Check selected mods for updates (or all mods if none selected)"
+msgstr "Verificar atualizações dos mods selecionados (ou todos se nenhum estiver selecionado)"
+
+msgid "More update and dependency actions"
+msgstr "Mais ações de atualização e dependências"
+
+msgid "Checking remote providers for compatible updates..."
+msgstr "Verificando provedores remotos em busca de atualizações compatíveis..."
+
+msgid "Scanning installed mods for missing or incompatible required dependencies..."
+msgstr "Analisando mods instalados em busca de dependências obrigatórias ausentes ou incompatíveis..."
+
+msgid "No versions"
+msgstr "Sem versões"
+
+msgid "No builds available"
+msgstr "Nenhuma build disponível"
+
+msgid "No compatible builds were returned by this provider."
+msgstr "Nenhuma build compatível foi retornada por este provedor."
+
+msgid "Could not load Java builds"
+msgstr "Não foi possível carregar as builds do Java"
+
+msgid "The mod \"{0}\" is up to date."
+msgstr "O mod \"{0}\" está atualizado."
+
+msgid "The mod \"{0}\" has available updates."
+msgstr "O mod \"{0}\" possui atualizações disponíveis."
+
+msgid "The mod \"{0}\" has no missing dependencies."
+msgstr "O mod \"{0}\" não possui dependências ausentes."
+
+msgid "The mod \"{0}\" has {1} missing required dependency(ies)."
+msgstr "O mod \"{0}\" possui {1} dependência(s) obrigatória(s) ausente(s)."

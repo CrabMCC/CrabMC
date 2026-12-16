@@ -119,7 +119,7 @@ component PinnedJavaRow inherits HorizontalLayout {
 
 export component SettingsWindow inherits Window {
     title: @tr("Settings — CrabMC");
-    icon: @image-url("../../../resources/branding/app-icons/logo-icon.svg");
+    icon: Theme.window-icon;
     default-font-family: Theme.font-family;
     default-font-weight: Theme.font-weight;
     preferred-width: 820px;
@@ -402,12 +402,11 @@ export component SettingsWindow inherits Window {
     in-out property <int> grid-spacing: 1; // 0=Compact, 1=Normal, 2=Spacious
     in-out property <bool> grid-show-name: true;
     in-out property <bool> grid-show-version: false;
-    in-out property <bool> grid-show-modloader: false;
     in-out property <bool> hide-sidebar-version-and-modloader: false;
     in-out property <int> grid-sort-by: 1; // 0=Name, 1=Creation Date, 2=Last Played, 3=Manual Order
 
     // About / Status
-    in property <string> app-version: "26.12";
+    in property <string> app-version: "26.12_01";
     in property <string> system-info-text: "";
     in-out property <string> error-message: "";
     in-out property <string> status-message: "";
@@ -464,6 +463,10 @@ export component SettingsWindow inherits Window {
     in-out property <bool> enable-hover-outlines: true;
     in-out property <bool> enable-hover-gradients: true;
     in-out property <bool> enable-tooltips: true;
+    in-out property <bool> tooltips-rounded-corners: true;
+    in-out property <bool> status-bar-show-instance-info: true;
+    in-out property <bool> status-bar-show-playtime: true;
+    in-out property <bool> status-bar-show-last-played: true;
     in-out property <bool> show-context-menu-icons: true;
     in-out property <bool> show-context-menu-shortcuts: true;
     in-out property <bool> context-menu-rounded-corners: true;
@@ -474,7 +477,8 @@ export component SettingsWindow inherits Window {
     private property <string> hovered-icon-pack-id: "";
     private property <string> preview-pack-id: root.hovered-icon-pack-id != "" ? root.hovered-icon-pack-id : root.active-icon-pack-id;
     callback visual-effects-changed(bool, bool, bool, bool, bool, bool, string);
-    callback tooltips-enabled-changed(bool);
+    callback tooltips-prefs-changed(bool, bool);
+    callback status-bar-prefs-changed(bool, bool, bool);
     callback context-menu-prefs-changed(bool, bool, bool);
     callback window-customization-changed(bool, bool);
     callback icon-pack-selected(string);
@@ -2957,7 +2961,6 @@ export component SettingsWindow inherits Window {
                                     }
                                     CrabCheckbox { label: @tr("Show Instance Name"); checked <=> root.grid-show-name; toggled => { root.has-unsaved-changes = true; } }
                                     CrabCheckbox { label: @tr("Show Minecraft Version"); checked <=> root.grid-show-version; toggled => { root.has-unsaved-changes = true; } }
-                                    CrabCheckbox { label: @tr("Show Modloader Badge"); checked <=> root.grid-show-modloader; toggled => { root.has-unsaved-changes = true; } }
                                     CrabCheckbox { label: @tr("Hide Instance Version and Modloader"); checked <=> root.hide-sidebar-version-and-modloader; toggled => { root.has-unsaved-changes = true; root.save-clicked(); } }
                                 }
 
@@ -2973,7 +2976,6 @@ export component SettingsWindow inherits Window {
                                             root.grid-spacing = 1;
                                             root.grid-show-name = true;
                                             root.grid-show-version = false;
-                                            root.grid-show-modloader = false;
                                             root.hide-sidebar-version-and-modloader = false;
                                             root.grid-sort-by = 1;
                                             root.save-clicked();
@@ -3066,12 +3068,71 @@ export component SettingsWindow inherits Window {
                                         );
                                     }
                                 }
+                            }
+
+                            SettingsSection {
+                                title: @tr("Tooltips");
 
                                 CrabCheckbox {
                                     label: @tr("Enable Tooltips");
                                     checked <=> root.enable-tooltips;
-                                    toggled(v) => {
-                                        root.tooltips-enabled-changed(v);
+                                    toggled => {
+                                        root.tooltips-prefs-changed(
+                                            root.enable-tooltips,
+                                            root.tooltips-rounded-corners,
+                                        );
+                                    }
+                                }
+
+                                CrabCheckbox {
+                                    label: @tr("Rounded Corners");
+                                    checked <=> root.tooltips-rounded-corners;
+                                    enabled: root.enable-tooltips;
+                                    toggled => {
+                                        root.tooltips-prefs-changed(
+                                            root.enable-tooltips,
+                                            root.tooltips-rounded-corners,
+                                        );
+                                    }
+                                }
+                            }
+
+                            SettingsSection {
+                                title: @tr("Status Bar");
+
+                                CrabCheckbox {
+                                    label: @tr("Show Instance Modloader Icon and Version");
+                                    checked <=> root.status-bar-show-instance-info;
+                                    toggled => {
+                                        root.status-bar-prefs-changed(
+                                            root.status-bar-show-instance-info,
+                                            root.status-bar-show-playtime,
+                                            root.status-bar-show-last-played,
+                                        );
+                                    }
+                                }
+
+                                CrabCheckbox {
+                                    label: @tr("Show Total Played Time");
+                                    checked <=> root.status-bar-show-playtime;
+                                    toggled => {
+                                        root.status-bar-prefs-changed(
+                                            root.status-bar-show-instance-info,
+                                            root.status-bar-show-playtime,
+                                            root.status-bar-show-last-played,
+                                        );
+                                    }
+                                }
+
+                                CrabCheckbox {
+                                    label: @tr("Show Last Played");
+                                    checked <=> root.status-bar-show-last-played;
+                                    toggled => {
+                                        root.status-bar-prefs-changed(
+                                            root.status-bar-show-instance-info,
+                                            root.status-bar-show-playtime,
+                                            root.status-bar-show-last-played,
+                                        );
                                     }
                                 }
                             }

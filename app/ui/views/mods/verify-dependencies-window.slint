@@ -4,6 +4,7 @@ import { Theme } from "../../theme.slint";
 import { CrabButton } from "../../components/controls/button.slint";
 import { CrabCheckbox } from "../../components/controls/checkbox.slint";
 import { DialogLayout, DialogContent, DialogFooter } from "../../components/layout/dialog-layout.slint";
+import { CrabPanelState } from "../../components/feedback/panel-state.slint";
 
 export struct DependencyIssueItem {
     id: string,
@@ -20,7 +21,7 @@ export struct DependencyIssueItem {
 /// Janela independente de verificação e instalação de dependências obrigatórias ausentes/incompatíveis.
 export component VerifyDependenciesWindow inherits Window {
     title: @tr("Verify Dependencies — CrabMC");
-    icon: @image-url("../../../resources/branding/app-icons/logo-icon.svg");
+    icon: Theme.window-icon;
     default-font-family: Theme.font-family;
     default-font-weight: Theme.font-weight;
     preferred-width: 620px;
@@ -30,7 +31,9 @@ export component VerifyDependenciesWindow inherits Window {
     background: Theme.bg-secondary;
 
     in property <bool> is-checking: false;
+    in property <bool> has-error: false;
     in property <string> status-text: "";
+    in property <int> selected-count: 0;
     in property <[DependencyIssueItem]> issues: [];
 
     callback toggle-item(string);
@@ -51,7 +54,7 @@ export component VerifyDependenciesWindow inherits Window {
         DialogLayout {
             heading: @tr("Verify Dependencies");
             subtitle: root.is-checking
-                ? "Scanning installed mods for missing or incompatible required dependencies..."
+                ? @tr("Scanning installed mods for missing or incompatible required dependencies...")
                 : root.status-text;
 
             DialogContent {
@@ -65,20 +68,15 @@ export component VerifyDependenciesWindow inherits Window {
             border-color: Theme.border;
             clip: true;
 
-            if root.is-checking: Text {
-                text: @tr("Verifying dependencies...");
-                font-size: Theme.font-sm;
-                color: Theme.text-secondary;
-                horizontal-alignment: center;
-                vertical-alignment: center;
+            if root.is-checking: CrabPanelState {
+                title: @tr("Verifying dependencies...");
+                loading: true;
             }
 
-            if !root.is-checking && root.issues.length == 0: Text {
-                text: root.status-text != "" ? root.status-text : @tr("All required mod dependencies are satisfied.");
-                font-size: Theme.font-sm;
-                color: Theme.text-secondary;
-                horizontal-alignment: center;
-                vertical-alignment: center;
+            if !root.is-checking && root.issues.length == 0: CrabPanelState {
+                kind: root.has-error ? "error" : "info";
+                icon: root.has-error ? Theme.icon-x : Theme.icon-check;
+                title: root.status-text != "" ? root.status-text : @tr("All required mod dependencies are satisfied.");
             }
 
             if !root.is-checking && root.issues.length > 0: ListView {
@@ -192,7 +190,7 @@ export component VerifyDependenciesWindow inherits Window {
                     icon: Theme.icon-download;
                     has-icon: true;
                     variant: "primary";
-                    enabled: !root.is-checking && root.issues.length > 0;
+                    enabled: !root.is-checking && root.selected-count > 0;
                     clicked => { root.install-selected(); }
                 }
             }

@@ -725,6 +725,12 @@ fn release_edit_instance_transient_resources(win: &EditInstanceWindow) {
     discard_hidden_dialog_content(win);
     win.set_mods_request(win.get_mods_request().wrapping_add(1));
     win.set_resources_request(win.get_resources_request().wrapping_add(1));
+    win.set_mods_loading(false);
+    win.set_mods_error(SharedString::new());
+    win.set_texture_packs_loading(false);
+    win.set_texture_packs_error(SharedString::new());
+    win.set_shader_packs_loading(false);
+    win.set_shader_packs_error(SharedString::new());
     EDIT_MOD_CACHE.with(|cache| {
         *cache.borrow_mut() = None;
     });
@@ -784,6 +790,7 @@ struct BroadcasterInner {
     enable_hover_outlines: bool,
     enable_hover_gradients: bool,
     enable_tooltips: bool,
+    tooltips_rounded_corners: bool,
     show_context_menu_icons: bool,
     show_context_menu_shortcuts: bool,
     context_menu_rounded_corners: bool,
@@ -1021,7 +1028,7 @@ fn notify_user(
 fn load_native_qt_dialog_icons() -> Option<[Image; 4]> {
     #[cfg(feature = "backend-qt")]
     {
-        use i_slint_backend_qt::{StandardDialogIcon, standard_dialog_icon};
+        use crab_launcher::platform::desktop_bridge::{StandardDialogIcon, standard_dialog_icon};
         let load = |kind: StandardDialogIcon, freedesktop_name: &str| -> Option<Image> {
             #[cfg(target_os = "linux")]
             if let Some(img) = load_modern_linux_dialog_icon(freedesktop_name) {
@@ -1059,6 +1066,7 @@ impl ThemeBroadcaster {
                 enable_hover_outlines: true,
                 enable_hover_gradients: true,
                 enable_tooltips: true,
+                tooltips_rounded_corners: true,
                 show_context_menu_icons: true,
                 show_context_menu_shortcuts: true,
                 context_menu_rounded_corners: true,
@@ -1071,6 +1079,12 @@ impl ThemeBroadcaster {
     }
 
     fn set_main(&self, main: Weak<MainWindow>) {
+        if crate::NATIVE_POPUPS.get() == Some(&true) {
+            crab_launcher::platform::desktop_bridge::install_app_event_filters();
+            if let Some(win) = main.upgrade() {
+                crab_launcher::platform::desktop_bridge::register_window(win.window());
+            }
+        }
         self.inner.borrow_mut().main = Some(main);
     }
 
@@ -1116,6 +1130,7 @@ impl ThemeBroadcaster {
         global.set_enable_hover_outlines(inner.enable_hover_outlines);
         global.set_enable_hover_gradients(inner.enable_hover_gradients);
         global.set_enable_tooltips(inner.enable_tooltips);
+        global.set_tooltips_rounded_corners(inner.tooltips_rounded_corners);
         global.set_context_menu_show_icons(inner.show_context_menu_icons);
         global.set_context_menu_show_shortcuts(inner.show_context_menu_shortcuts);
         global.set_context_menu_rounded_corners(inner.context_menu_rounded_corners);
@@ -1143,7 +1158,7 @@ impl ThemeBroadcaster {
             let luminance = 2126 * u32::from(background.r)
                 + 7152 * u32::from(background.g)
                 + 722 * u32::from(background.b);
-            i_slint_backend_qt::set_dark_title_bars(luminance < 128 * 10_000);
+            crab_launcher::platform::desktop_bridge::set_dark_title_bars(luminance < 128 * 10_000);
         }
     }
 
@@ -1265,9 +1280,16 @@ impl ThemeBroadcaster {
         });
     }
 
-    fn apply_tooltips_enabled(&self, enabled: bool) {
-        self.inner.borrow_mut().enable_tooltips = enabled;
-        self.for_each_theme(|t| t.set_enable_tooltips(enabled));
+    fn apply_tooltips_prefs(&self, enabled: bool, rounded: bool) {
+        {
+            let mut inner = self.inner.borrow_mut();
+            inner.enable_tooltips = enabled;
+            inner.tooltips_rounded_corners = rounded;
+        }
+        self.for_each_theme(|t| {
+            t.set_enable_tooltips(enabled);
+            t.set_tooltips_rounded_corners(rounded);
+        });
     }
 
     fn apply_context_menu_prefs(&self, show_icons: bool, show_shortcuts: bool, rounded: bool) {
@@ -2857,7 +2879,10 @@ pub fn run(rt: Handle, started_at: Instant) -> Result<()> {
             cfg_snapshot.appearance.enable_theme_wallpapers,
             cfg_snapshot.appearance.wallpaper_opacity,
         );
-        theme_broadcaster.apply_tooltips_enabled(cfg_snapshot.appearance.enable_tooltips);
+        theme_broadcaster.apply_tooltips_prefs(
+            cfg_snapshot.appearance.enable_tooltips,
+            cfg_snapshot.appearance.tooltips_rounded_corners,
+        );
         theme_broadcaster.apply_context_menu_prefs(
             cfg_snapshot.appearance.show_context_menu_icons,
             cfg_snapshot.appearance.show_context_menu_shortcuts,
@@ -3091,7 +3116,8 @@ fn wire_main_lazy_entry_points(
                 preview.get_preview_width(),
                 preview.get_preview_height(),
             ));
-            i_slint_backend_qt::snapshot_transparent(preview.window()).unwrap_or_default()
+            crab_launcher::platform::desktop_bridge::snapshot_transparent(preview.window())
+                .unwrap_or_default()
         });
     }
 
@@ -3258,9 +3284,6 @@ fn wire_main_lazy_entry_points(
     lazy_cb_1!(on_select_account_by_index, invoke_select_account_by_index);
     lazy_cb_1!(on_cycle_account, invoke_cycle_account);
     lazy_cb_1!(on_create_offline_account, invoke_create_offline_account);
-    lazy_cb_1!(on_select_adjacent_instance, invoke_select_adjacent_instance);
-    lazy_cb_2!(on_navigate_instance_grid, invoke_navigate_instance_grid);
-    lazy_cb_1!(on_select_instance, invoke_select_instance);
     lazy_cb_1!(on_launch_instance_clicked, invoke_launch_instance_clicked);
     lazy_cb_1!(on_launch_offline_requested, invoke_launch_offline_requested);
     lazy_cb_1!(on_launch_demo_clicked, invoke_launch_demo_clicked);
@@ -3603,9 +3626,28 @@ fn wire_launcher_about(main: &MainWindow, themes: &ThemeBroadcaster, rt: &Handle
             themes.inner.borrow_mut().about_launcher = Some(window.as_weak());
             window_sizes::remember(window.window(), "about-launcher");
             window.set_version(display_version().into());
-            window.set_license(env!("CARGO_PKG_LICENSE").into());
+            window.set_license("GPL-3.0-only".into());
+            window.set_license_text(include_str!("../../LICENSE").into());
+            window.set_build_date(env!("CRAB_BUILD_DATE").into());
+            window.set_release_channel(localization::message(env!("CRAB_RELEASE_CHANNEL")));
+            let qt_ver = crab_launcher::platform::desktop_bridge::qt_runtime_version();
+            window.set_qt_version(qt_ver.into());
+            let tech = if qt_ver != "Unavailable" && qt_ver != "Unknown" {
+                format!("Rust + Slint + Qt {qt_ver}")
+            } else {
+                "Rust + Slint".to_string()
+            };
+            window.set_technologies(tech.into());
             window.set_notices(launcher_notices());
             window.on_open_github(open_github.clone());
+            let qt_rt = notices_rt.clone();
+            window.on_open_qt_licensing(move || {
+                qt_rt.spawn_blocking(move || {
+                    if let Err(error) = open::that("https://www.qt.io/licensing/") {
+                        tracing::warn!("Could not open Qt licensing page: {error}");
+                    }
+                });
+            });
             let rt = notices_rt.clone();
             window.on_open_notice_link(move |url| {
                 rt.spawn_blocking(move || {
@@ -3629,7 +3671,7 @@ fn wire_launcher_about(main: &MainWindow, themes: &ThemeBroadcaster, rt: &Handle
                 slint::CloseRequestResponse::KeepWindowShown
             });
             *dialog.borrow_mut() = Some(DialogSession(window.clone_strong()));
-            window_positioning::show_centered_over(window.window(), main.window(), 400.0, 438.0);
+            window_positioning::show_modal_over(window.window(), main.window(), 480.0, 468.0);
         }
     });
 }
@@ -3643,7 +3685,12 @@ fn configure_main_window(
 ) {
     use slint::private_unstable_api::re_exports::{ChangeTracker, WindowInner};
 
-    main_window.window().on_close_requested(|| {
+    wire_instance_selection(main_window, svc);
+    let main_close_weak = main_window.as_weak();
+    main_window.window().on_close_requested(move || {
+        if let Some(mw) = main_close_weak.upgrade() {
+            window_sizes::capture_window(mw.window());
+        }
         request_shutdown();
         slint::CloseRequestResponse::HideWindow
     });
@@ -3715,7 +3762,10 @@ fn configure_main_window(
         cfg.appearance.enable_theme_wallpapers,
         cfg.appearance.wallpaper_opacity,
     );
-    theme_broadcaster.apply_tooltips_enabled(cfg.appearance.enable_tooltips);
+    theme_broadcaster.apply_tooltips_prefs(
+        cfg.appearance.enable_tooltips,
+        cfg.appearance.tooltips_rounded_corners,
+    );
     theme_broadcaster.apply_context_menu_prefs(
         cfg.appearance.show_context_menu_icons,
         cfg.appearance.show_context_menu_shortcuts,
@@ -3724,6 +3774,9 @@ fn configure_main_window(
 
     main_window.set_app_version(display_version().into());
     main_window.set_show_status_bar(cfg.appearance.show_status_bar);
+    main_window.set_status_bar_show_instance_info(cfg.appearance.status_bar_show_instance_info);
+    main_window.set_status_bar_show_playtime(cfg.appearance.status_bar_show_playtime);
+    main_window.set_status_bar_show_last_played(cfg.appearance.status_bar_show_last_played);
     main_window.set_show_news_toolbar(cfg.appearance.show_news_toolbar);
     main_window.set_show_toolbar_labels(cfg.appearance.show_toolbar_labels);
     main_window.set_compact_toolbar(cfg.appearance.compact_toolbar);
@@ -4083,6 +4136,106 @@ fn discard_dialog_if_hidden<T: ComponentHandle + 'static>(
     });
 }
 
+// Selection only needs the main model. Keep these handlers through secondary teardown.
+fn wire_instance_selection(main_window: &MainWindow, svc: &Services) {
+    let main_weak = main_window.as_weak();
+    main_window.on_select_adjacent_instance(move |direction| {
+        let Some(window) = main_weak.upgrade() else {
+            return;
+        };
+        let visible: Vec<_> = if window.get_has_groups() {
+            window
+                .get_group_sections()
+                .iter()
+                .filter(|section| !section.collapsed)
+                .flat_map(|section| {
+                    section
+                        .instances
+                        .iter()
+                        .map(|item| item.id)
+                        .collect::<Vec<_>>()
+                })
+                .collect()
+        } else {
+            window.get_instances().iter().map(|item| item.id).collect()
+        };
+        let selected = window.get_selected_instance_id();
+        let next = match visible.iter().position(|id| id == &selected) {
+            Some(index) if direction > 0 => visible.get(index + 1),
+            Some(index) => index.checked_sub(1).and_then(|index| visible.get(index)),
+            None if direction > 0 => visible.first(),
+            None => visible.last(),
+        };
+        if let Some(id) = next {
+            window.invoke_select_instance(id.clone());
+        }
+        window.invoke_focus_shortcuts();
+    });
+    let main_weak = main_window.as_weak();
+    main_window.on_navigate_instance_grid(move |direction, columns| {
+        let Some(window) = main_weak.upgrade() else {
+            return;
+        };
+        let cols = columns.max(1) as usize;
+        let mut rows: Vec<Vec<String>> = Vec::new();
+        if window.get_has_groups() {
+            for section in window.get_group_sections().iter() {
+                if section.collapsed {
+                    continue;
+                }
+                let ids: Vec<String> = section.instances.iter().map(|i| i.id.to_string()).collect();
+                for chunk in ids.chunks(cols) {
+                    rows.push(chunk.to_vec());
+                }
+            }
+        } else {
+            let ids: Vec<String> = window
+                .get_instances()
+                .iter()
+                .map(|i| i.id.to_string())
+                .collect();
+            for chunk in ids.chunks(cols) {
+                rows.push(chunk.to_vec());
+            }
+        }
+        let selected = window.get_selected_instance_id().to_string();
+        if let Some(target_id) = navigate_instance_grid_target(&rows, &selected, direction.as_str())
+        {
+            window.invoke_select_instance(SharedString::from(target_id));
+        }
+        window.invoke_focus_shortcuts();
+    });
+    let main_weak = main_window.as_weak();
+    let svc = svc.clone();
+    let timer = slint::Timer::default();
+    main_window.on_select_instance(move |id| {
+        let id_str = id.to_string();
+        if let Ok(mut guard) = svc.state.lock() {
+            guard.config.last_selected_instance = Some(id_str.clone());
+        }
+        if let Some(win) = main_weak.upgrade() {
+            refresh_selection_ui(&win, &svc.state, Some(&id_str));
+            win.invoke_focus_shortcuts();
+        }
+        let svc = svc.clone();
+        timer.start(
+            slint::TimerMode::SingleShot,
+            Duration::from_millis(140),
+            move || {
+                let svc = svc.clone();
+                svc.rt.clone().spawn(async move {
+                    let config = svc.state.lock().ok().map(|state| state.config.clone());
+                    if let Some(config) = config
+                        && let Err(err) = save_config(&svc.paths, &config).await
+                    {
+                        tracing::warn!(%err, "Could not save the selected instance");
+                    }
+                });
+            },
+        );
+    });
+}
+
 #[allow(clippy::too_many_arguments)]
 fn wire_main_callbacks(
     main_window: &MainWindow,
@@ -4300,77 +4453,8 @@ fn wire_main_callbacks(
         });
     }
 
-    // Select Instance
+    // Refresh instances
     {
-        let main_weak = main_window.as_weak();
-        main_window.on_select_adjacent_instance(move |direction| {
-            let Some(window) = main_weak.upgrade() else {
-                return;
-            };
-            let visible: Vec<_> = if window.get_has_groups() {
-                window
-                    .get_group_sections()
-                    .iter()
-                    .filter(|section| !section.collapsed)
-                    .flat_map(|section| {
-                        section
-                            .instances
-                            .iter()
-                            .map(|item| item.id)
-                            .collect::<Vec<_>>()
-                    })
-                    .collect()
-            } else {
-                window.get_instances().iter().map(|item| item.id).collect()
-            };
-            let selected = window.get_selected_instance_id();
-            let next = match visible.iter().position(|id| id == &selected) {
-                Some(index) if direction > 0 => visible.get(index + 1),
-                Some(index) => index.checked_sub(1).and_then(|index| visible.get(index)),
-                None if direction > 0 => visible.first(),
-                None => visible.last(),
-            };
-            if let Some(id) = next {
-                window.invoke_select_instance(id.clone());
-            }
-            window.invoke_focus_shortcuts();
-        });
-        let main_weak = main_window.as_weak();
-        main_window.on_navigate_instance_grid(move |direction, columns| {
-            let Some(window) = main_weak.upgrade() else {
-                return;
-            };
-            let cols = columns.max(1) as usize;
-            let mut rows: Vec<Vec<String>> = Vec::new();
-            if window.get_has_groups() {
-                for section in window.get_group_sections().iter() {
-                    if section.collapsed {
-                        continue;
-                    }
-                    let ids: Vec<String> =
-                        section.instances.iter().map(|i| i.id.to_string()).collect();
-                    for chunk in ids.chunks(cols) {
-                        rows.push(chunk.to_vec());
-                    }
-                }
-            } else {
-                let ids: Vec<String> = window
-                    .get_instances()
-                    .iter()
-                    .map(|i| i.id.to_string())
-                    .collect();
-                for chunk in ids.chunks(cols) {
-                    rows.push(chunk.to_vec());
-                }
-            }
-            let selected = window.get_selected_instance_id().to_string();
-            if let Some(target_id) =
-                navigate_instance_grid_target(&rows, &selected, direction.as_str())
-            {
-                window.invoke_select_instance(SharedString::from(target_id));
-            }
-            window.invoke_focus_shortcuts();
-        });
         let main_weak = main_window.as_weak();
         let svc_refresh = svc.clone();
         main_window.on_refresh_instances_clicked(move || {
@@ -4409,35 +4493,6 @@ fn wire_main_callbacks(
                     }
                 }
             });
-        });
-        let main_weak = main_window.as_weak();
-        let svc = svc.clone();
-        let timer = slint::Timer::default();
-        main_window.on_select_instance(move |id| {
-            let id_str = id.to_string();
-            if let Ok(mut guard) = svc.state.lock() {
-                guard.config.last_selected_instance = Some(id_str.clone());
-            }
-            if let Some(win) = main_weak.upgrade() {
-                refresh_selection_ui(&win, &svc.state, Some(&id_str));
-                win.invoke_focus_shortcuts();
-            }
-            let svc = svc.clone();
-            timer.start(
-                slint::TimerMode::SingleShot,
-                Duration::from_millis(140),
-                move || {
-                    let svc = svc.clone();
-                    svc.rt.clone().spawn(async move {
-                        let config = svc.state.lock().ok().map(|state| state.config.clone());
-                        if let Some(config) = config
-                            && let Err(err) = save_config(&svc.paths, &config).await
-                        {
-                            tracing::warn!(%err, "Could not save the selected instance");
-                        }
-                    });
-                },
-            );
         });
     }
 
@@ -6741,7 +6796,6 @@ fn wire_settings_callbacks(
                 InstanceGridSpacing::from_index(win.get_grid_spacing());
             updated.appearance.show_instance_name = win.get_grid_show_name();
             updated.appearance.show_mc_version = win.get_grid_show_version();
-            updated.appearance.show_modloader_badge = win.get_grid_show_modloader();
             updated.appearance.hide_sidebar_version_and_modloader =
                 win.get_hide_sidebar_version_and_modloader();
             updated.appearance.enable_ui_animations = win.get_enable_ui_animations();
@@ -6750,6 +6804,11 @@ fn wire_settings_callbacks(
             updated.appearance.enable_hover_outlines = win.get_enable_hover_outlines();
             updated.appearance.enable_hover_gradients = win.get_enable_hover_gradients();
             updated.appearance.enable_tooltips = win.get_enable_tooltips();
+            updated.appearance.tooltips_rounded_corners = win.get_tooltips_rounded_corners();
+            updated.appearance.status_bar_show_instance_info =
+                win.get_status_bar_show_instance_info();
+            updated.appearance.status_bar_show_playtime = win.get_status_bar_show_playtime();
+            updated.appearance.status_bar_show_last_played = win.get_status_bar_show_last_played();
             updated.appearance.enable_theme_wallpapers = win.get_enable_theme_wallpapers();
             updated.appearance.use_custom_mc_window_title = win.get_use_custom_mc_window_title();
             updated.appearance.use_instance_icon_as_window_icon =
@@ -10429,8 +10488,6 @@ fn refresh_main_ui(win: &MainWindow, state: &Arc<Mutex<AppState>>, selected_id: 
         }
     };
 
-    let matches_query = |_inst: &InstanceMetadata| -> bool { true };
-
     let mut sorted_instances = guard.instances.clone();
     sort_instances_in_place(
         &mut sorted_instances,
@@ -10438,12 +10495,8 @@ fn refresh_main_ui(win: &MainWindow, state: &Arc<Mutex<AppState>>, selected_id: 
         &guard.config.general.manual_order,
     );
 
-    let all_items: Vec<InstanceItem> = sorted_instances
-        .iter()
-        .filter(|i| matches_query(i))
-        .map(to_ui_item)
-        .collect();
-    win.set_instances(ModelRc::from(Rc::new(VecModel::from(all_items))));
+    // Share the decoded Slint images between flat rows, groups and selection.
+    let all_items: Vec<InstanceItem> = sorted_instances.iter().map(to_ui_item).collect();
 
     let has_groups = !guard.groups.is_empty();
     win.set_has_groups(has_groups);
@@ -10453,8 +10506,9 @@ fn refresh_main_ui(win: &MainWindow, state: &Arc<Mutex<AppState>>, selected_id: 
         for g in &guard.groups {
             let group_instances: Vec<InstanceItem> = sorted_instances
                 .iter()
-                .filter(|i| i.group_id.as_deref() == Some(g.id.as_str()) && matches_query(i))
-                .map(to_ui_item)
+                .zip(&all_items)
+                .filter(|(i, _)| i.group_id.as_deref() == Some(g.id.as_str()))
+                .map(|(_, item)| item.clone())
                 .collect();
             let (custom_icon, has_custom_icon) =
                 load_instance_icon_image(g.icon_key.as_deref(), icons_dir.as_deref());
@@ -10472,14 +10526,14 @@ fn refresh_main_ui(win: &MainWindow, state: &Arc<Mutex<AppState>>, selected_id: 
         // Instâncias sem grupo ou com group_id órfão vão para "Ungrouped".
         let ungrouped: Vec<InstanceItem> = sorted_instances
             .iter()
-            .filter(|i| {
+            .zip(&all_items)
+            .filter(|(i, _)| {
                 i.group_id
                     .as_deref()
                     .map(|gid| !group_map.contains_key(gid))
                     .unwrap_or(true)
-                    && matches_query(i)
             })
-            .map(to_ui_item)
+            .map(|(_, item)| item.clone())
             .collect();
         if !ungrouped.is_empty() {
             sections.push(GroupSectionItem {
@@ -10497,6 +10551,7 @@ fn refresh_main_ui(win: &MainWindow, state: &Arc<Mutex<AppState>>, selected_id: 
         win.set_group_sections(ModelRc::from(Rc::new(VecModel::from(Vec::new()))));
     }
 
+    win.set_instances(ModelRc::from(Rc::new(VecModel::from(all_items))));
     drop(guard);
     refresh_selection_ui(win, state, selected_id);
     update_active_account_label(win, state);
@@ -10506,7 +10561,6 @@ fn refresh_selection_ui(win: &MainWindow, state: &Arc<Mutex<AppState>>, selected
     let Ok(guard) = state.lock() else {
         return;
     };
-    let icons_dir = AppPaths::resolve().map(|p| p.icons_dir()).ok();
     let selected = selected_id.and_then(|id| guard.instances.iter().find(|i| i.id == id));
     match selected {
         Some(inst) => {
@@ -10521,8 +10575,23 @@ fn refresh_selection_ui(win: &MainWindow, state: &Arc<Mutex<AppState>>, selected
                 .as_ref()
                 .map(|s| format!("{} {}", s.kind.short_name(), s.version))
                 .unwrap_or_default();
-            let (custom_icon, has_custom_icon) =
-                load_instance_icon_image(inst.icon_key.as_deref(), icons_dir.as_deref());
+            let modloader_kind_str = inst
+                .modloader_spec
+                .as_ref()
+                .map(|s| match s.kind {
+                    ModloaderKind::Fabric => "fabric",
+                    ModloaderKind::Forge => "forge",
+                    ModloaderKind::NeoForge => "neoforge",
+                    ModloaderKind::Quilt => "quilt",
+                    ModloaderKind::LiteLoader => "liteloader",
+                })
+                .unwrap_or("");
+            let (custom_icon, has_custom_icon) = win
+                .get_instances()
+                .iter()
+                .find(|row| row.id.as_str() == inst.id.as_str())
+                .map(|row| (row.custom_icon, row.has_custom_icon))
+                .unwrap_or_default();
             let playtime_str = if inst.playtime.total_playtime_secs > 0 {
                 inst.playtime.formatted_total()
             } else {
@@ -10537,6 +10606,7 @@ fn refresh_selection_ui(win: &MainWindow, state: &Arc<Mutex<AppState>>, selected
             win.set_selected_instance_name(SharedString::from(&inst.name));
             win.set_selected_instance_version(SharedString::from(&inst.minecraft_version));
             win.set_selected_instance_modloader(SharedString::from(modloader_str));
+            win.set_selected_instance_modloader_kind(SharedString::from(modloader_kind_str));
             win.set_selected_instance_playtime(SharedString::from(playtime_str));
             win.set_selected_instance_last_played(SharedString::from(last_played_str));
             win.set_selected_instance_last_session(
@@ -10569,6 +10639,7 @@ fn refresh_selection_ui(win: &MainWindow, state: &Arc<Mutex<AppState>>, selected
             win.set_selected_instance_name(SharedString::new());
             win.set_selected_instance_version(SharedString::new());
             win.set_selected_instance_modloader(SharedString::new());
+            win.set_selected_instance_modloader_kind(SharedString::new());
             win.set_selected_instance_playtime(SharedString::new());
             win.set_selected_instance_last_played(SharedString::new());
             win.set_selected_instance_last_session(SharedString::new());
@@ -10822,7 +10893,6 @@ fn populate_settings_window(win: &SettingsWindow, state: &Arc<Mutex<AppState>>) 
         win.set_grid_spacing(cfg.appearance.grid_spacing.to_index());
         win.set_grid_show_name(cfg.appearance.show_instance_name);
         win.set_grid_show_version(cfg.appearance.show_mc_version);
-        win.set_grid_show_modloader(cfg.appearance.show_modloader_badge);
         win.set_hide_sidebar_version_and_modloader(
             cfg.appearance.hide_sidebar_version_and_modloader,
         );
@@ -10832,6 +10902,10 @@ fn populate_settings_window(win: &SettingsWindow, state: &Arc<Mutex<AppState>>) 
         win.set_enable_hover_outlines(cfg.appearance.enable_hover_outlines);
         win.set_enable_hover_gradients(cfg.appearance.enable_hover_gradients);
         win.set_enable_tooltips(cfg.appearance.enable_tooltips);
+        win.set_tooltips_rounded_corners(cfg.appearance.tooltips_rounded_corners);
+        win.set_status_bar_show_instance_info(cfg.appearance.status_bar_show_instance_info);
+        win.set_status_bar_show_playtime(cfg.appearance.status_bar_show_playtime);
+        win.set_status_bar_show_last_played(cfg.appearance.status_bar_show_last_played);
         win.set_show_context_menu_icons(cfg.appearance.show_context_menu_icons);
         win.set_show_context_menu_shortcuts(cfg.appearance.show_context_menu_shortcuts);
         win.set_context_menu_rounded_corners(cfg.appearance.context_menu_rounded_corners);
@@ -11064,7 +11138,11 @@ fn to_slint_color(c: RgbaColor) -> slint::Color {
 }
 
 fn apply_theme_to_global(theme_global: &Theme, resolved: &ResolvedTheme) {
-    theme_global.set_native_popups(crate::NATIVE_POPUPS.get().copied().unwrap_or(false));
+    let qt = crate::NATIVE_POPUPS.get().copied().unwrap_or(false);
+    theme_global.set_native_popups(qt);
+    theme_global.set_explicit_window_icon(
+        !qt || !crab_launcher::platform::desktop_bridge::is_qt_bridge_available(),
+    );
     let stars: Vec<_> = resolved
         .effects
         .iter()
@@ -11452,7 +11530,8 @@ fn populate_edit_instance_window(
     let caps = guard.capabilities.clone();
     drop(guard);
 
-    if win.get_instance_id() != instance_id {
+    let same_instance = win.get_instance_id() == instance_id;
+    if !same_instance {
         EDIT_RESOURCE_CACHE.with(|cache| cache.borrow_mut().take());
         EDIT_MOD_CACHE.with(|cache| cache.borrow_mut().take());
         win.set_texture_packs(ModelRc::default());
@@ -11469,6 +11548,7 @@ fn populate_edit_instance_window(
     // Ícone da instância para a aba Version + recursos locais (packs, worlds, servers)
     let (inst_icon_img, has_inst_icon) =
         load_instance_icon_image(inst.icon_key.as_deref(), Some(&svc.paths.icons_dir()));
+    win.set_use_instance_window_icon(cfg!(target_os = "windows"));
     win.set_instance_icon(inst_icon_img);
     win.set_has_instance_icon(has_inst_icon);
     modpack_ui::populate_edit_modpack_tab(win, &inst);
@@ -11758,7 +11838,42 @@ fn populate_edit_instance_window(
     win.set_zink_status(localization::message(&caps.zink.short_label()));
 
     win.set_error_message(SharedString::new());
+    if same_instance {
+        let active_page = win.get_active_page();
+        EDIT_MOD_CACHE.with(|cache| cache.borrow_mut().take());
+        EDIT_RESOURCE_CACHE.with(|cache| cache.borrow_mut().take());
+        if active_page == 1 {
+            refresh_edit_mods_ui(win, svc, &inst);
+        } else if matches!(active_page, 2 | 3) {
+            refresh_edit_resources_ui(win, svc, &inst);
+        }
+    }
     true
+}
+
+fn refresh_edit_content_tab(
+    win: &EditInstanceWindow,
+    svc: &Services,
+    inst: &InstanceMetadata,
+    kind: ContentKind,
+) {
+    if !win.window().is_visible() || win.get_instance_id().as_str() != inst.id.as_str() {
+        return;
+    }
+    match kind {
+        ContentKind::Mod => {
+            EDIT_MOD_CACHE.with(|cache| cache.borrow_mut().take());
+            if win.get_active_page() == 1 {
+                refresh_edit_mods_ui(win, svc, inst);
+            }
+        }
+        ContentKind::ResourcePack | ContentKind::ShaderPack => {
+            EDIT_RESOURCE_CACHE.with(|cache| cache.borrow_mut().take());
+            if matches!(win.get_active_page(), 2 | 3 | 4 | 5) {
+                refresh_edit_resources_ui(win, svc, inst);
+            }
+        }
+    }
 }
 
 fn sync_edit_account_override_dropdown(
@@ -11855,6 +11970,8 @@ thread_local! {
 fn refresh_edit_mods_ui(win: &EditInstanceWindow, svc: &Services, inst: &InstanceMetadata) {
     let request = win.get_mods_request().wrapping_add(1);
     win.set_mods_request(request);
+    win.set_mods_loading(true);
+    win.set_mods_error(SharedString::new());
     let weak = win.as_weak();
     let id = inst.id.clone();
     let mods_dir = svc.paths.instance_game_dir(&inst.dir_name).join("mods");
@@ -11906,6 +12023,7 @@ fn refresh_edit_mods_ui(win: &EditInstanceWindow, svc: &Services, inst: &Instanc
                 entries: mods,
             };
             apply_edit_mods(&win, &snapshot);
+            win.set_mods_loading(false);
             EDIT_MOD_CACHE.with(|cache| *cache.borrow_mut() = Some(snapshot));
         });
     });
@@ -11969,7 +12087,15 @@ fn apply_edit_mods(win: &EditInstanceWindow, snapshot: &EditMods) {
             }
         })
         .collect();
-    if let Some(first) = mods.first() {
+    let prev_selected = win.get_selected_mod_file();
+    let chosen = if !prev_selected.is_empty() {
+        mods.iter()
+            .find(|m| m.file_name == prev_selected)
+            .or_else(|| mods.first())
+    } else {
+        mods.first()
+    };
+    if let Some(first) = chosen {
         win.set_selected_mod_file(first.file_name.clone());
         win.set_selected_mod_name(first.name.clone());
         win.set_selected_mod_author(first.author.clone());
@@ -12199,6 +12325,21 @@ fn wire_install_java_callbacks(
     }
     {
         let ij_weak = ij_window.as_weak();
+        let state = svc.state.clone();
+        ij_window.on_sort_column_clicked(move |col| {
+            if let Some(win) = ij_weak.upgrade() {
+                if win.get_sort_column() == col {
+                    win.set_sort_ascending(!win.get_sort_ascending());
+                } else {
+                    win.set_sort_column(col);
+                    win.set_sort_ascending(matches!(col, 1 | 3 | 4));
+                }
+                refresh_install_java_ui(&win, &state, false);
+            }
+        });
+    }
+    {
+        let ij_weak = ij_window.as_weak();
         let svc = svc.clone();
         ij_window.on_refresh_clicked(move || {
             let idx = ij_weak
@@ -12210,10 +12351,29 @@ fn wire_install_java_callbacks(
     }
     {
         let ij_weak = ij_window.as_weak();
+        let state = svc.state.clone();
         ij_window.on_cancel_clicked(move || {
+            if let Ok(mut g) = state.lock() {
+                g.java_catalog_request = g.java_catalog_request.wrapping_add(1);
+            }
             if let Some(win) = ij_weak.upgrade() {
+                win.set_is_loading(false);
                 window_sizes::hide(win.window());
             }
+        });
+    }
+    {
+        let ij_weak = ij_window.as_weak();
+        let state = svc.state.clone();
+        ij_window.window().on_close_requested(move || {
+            if let Ok(mut g) = state.lock() {
+                g.java_catalog_request = g.java_catalog_request.wrapping_add(1);
+            }
+            if let Some(win) = ij_weak.upgrade() {
+                win.set_is_loading(false);
+                window_sizes::hide(win.window());
+            }
+            slint::CloseRequestResponse::KeepWindowShown
         });
     }
     {
@@ -12603,7 +12763,7 @@ fn refresh_install_java_ui(
         .or_else(|| majors.first().map(|item| item.major))
         .unwrap_or(0);
 
-    let items: Vec<JavaBuildItem> = guard
+    let mut items: Vec<JavaBuildItem> = guard
         .java_catalog
         .iter()
         .enumerate()
@@ -12621,6 +12781,8 @@ fn refresh_install_java_ui(
                     .unwrap_or("")
                     .to_lowercase()
                     .contains(&build_query)
+                || b.arch.to_lowercase().contains(&build_query)
+                || b.package_type.label().to_lowercase().contains(&build_query)
         })
         .map(|(idx, b)| JavaBuildItem {
             index: idx as i32,
@@ -12632,6 +12794,19 @@ fn refresh_install_java_ui(
             is_recommended: b.is_recommended,
         })
         .collect();
+
+    let sort_col = win.get_sort_column();
+    let sort_asc = win.get_sort_ascending();
+    items.sort_by(|a, b| {
+        let ord = match sort_col {
+            1 => a.build.as_str().cmp(b.build.as_str()),
+            2 => a.released.as_str().cmp(b.released.as_str()),
+            3 => a.pkg_type.as_str().cmp(b.pkg_type.as_str()),
+            4 => a.arch.as_str().cmp(b.arch.as_str()),
+            _ => a.version.as_str().cmp(b.version.as_str()),
+        };
+        if sort_asc { ord } else { ord.reverse() }
+    });
 
     let selected_build = items
         .iter()
@@ -13216,9 +13391,11 @@ fn apply_grid_appearance(win: &MainWindow, cfg: &LauncherConfig) {
     win.set_grid_gap(gap_px);
     win.set_grid_show_name(cfg.appearance.show_instance_name);
     win.set_grid_show_version(cfg.appearance.show_mc_version);
-    win.set_grid_show_modloader(cfg.appearance.show_modloader_badge);
     win.set_manual_sort_enabled(cfg.general.sort_by == InstanceSortBy::Manual);
     win.set_hide_sidebar_version_and_modloader(cfg.appearance.hide_sidebar_version_and_modloader);
+    win.set_status_bar_show_instance_info(cfg.appearance.status_bar_show_instance_info);
+    win.set_status_bar_show_playtime(cfg.appearance.status_bar_show_playtime);
+    win.set_status_bar_show_last_played(cfg.appearance.status_bar_show_last_played);
     let t = win.global::<Theme>();
     t.set_enable_ui_animations(cfg.appearance.enable_ui_animations);
     t.set_enable_blur_effects(cfg.appearance.enable_blur_effects);
@@ -13226,6 +13403,7 @@ fn apply_grid_appearance(win: &MainWindow, cfg: &LauncherConfig) {
     t.set_enable_hover_outlines(cfg.appearance.enable_hover_outlines);
     t.set_enable_hover_gradients(cfg.appearance.enable_hover_gradients);
     t.set_enable_tooltips(cfg.appearance.enable_tooltips);
+    t.set_tooltips_rounded_corners(cfg.appearance.tooltips_rounded_corners);
     t.set_context_menu_show_icons(cfg.appearance.show_context_menu_icons);
     t.set_context_menu_show_shortcuts(cfg.appearance.show_context_menu_shortcuts);
     t.set_context_menu_rounded_corners(cfg.appearance.context_menu_rounded_corners);
@@ -14507,6 +14685,10 @@ fn refresh_edit_resources_ui(win: &EditInstanceWindow, svc: &Services, inst: &In
     }
     let request = win.get_resources_request().wrapping_add(1);
     win.set_resources_request(request);
+    win.set_texture_packs_loading(true);
+    win.set_texture_packs_error(SharedString::new());
+    win.set_shader_packs_loading(true);
+    win.set_shader_packs_error(SharedString::new());
     let weak = win.as_weak();
     let id = inst.id.clone();
     let version = inst.minecraft_version.clone();
@@ -14562,6 +14744,8 @@ fn refresh_edit_resources_ui(win: &EditInstanceWindow, svc: &Services, inst: &In
         let _ = weak.upgrade_in_event_loop(move |win| {
             if win.get_instance_id() == id && win.get_resources_request() == request {
                 apply_edit_resources(&win, &version, &resources);
+                win.set_texture_packs_loading(false);
+                win.set_shader_packs_loading(false);
                 EDIT_RESOURCE_CACHE.with(|cache| {
                     *cache.borrow_mut() = Some((version, resources));
                 });
@@ -16090,18 +16274,266 @@ fn categories_for_kind(kind: ContentKind) -> &'static [(&'static str, &'static s
     }
 }
 
+struct ContentBatchItem {
+    title: String,
+    version: ModRemoteVersion,
+    homepage_url: String,
+    author: String,
+    description: String,
+    old_file_name: Option<String>,
+}
+
+/// Executa o download e instalação de uma fila de Mods, Texture Packs ou Shader Packs
+/// utilizando a janela padronizada `TaskProgressWindow` (`Please wait...`) com velocidade real,
+/// progresso individual/global, Pause/Resume, Cancelamento limpo e atualização imediata da aba ativa.
+#[allow(clippy::too_many_arguments)]
+fn run_content_install_batch<F>(
+    owner: Option<&slint::Window>,
+    window_title: &str,
+    kind: ContentKind,
+    inst: InstanceMetadata,
+    items: Vec<ContentBatchItem>,
+    ew: Weak<EditInstanceWindow>,
+    svc: &Services,
+    on_complete: F,
+) where
+    F: FnOnce(usize, Option<String>) + Send + 'static,
+{
+    if items.is_empty() {
+        return;
+    }
+    let total = items.len();
+    let cache_dir = svc.paths.cache_dir.clone();
+    let slots: Vec<task_progress_ui::TaskSlotSpec> = items
+        .iter()
+        .map(|item| {
+            let prov = item.version.provider.label();
+            let icon_file = cache_dir.join("mod-icons").join(format!(
+                "{}-{}.png",
+                prov.to_lowercase(),
+                item.version.project_id
+            ));
+            let icon_path = icon_file.is_file().then_some(icon_file);
+            task_progress_ui::TaskSlotSpec::waiting(
+                item.version.project_id.clone(),
+                item.title.clone(),
+                prov,
+                icon_path,
+            )
+        })
+        .collect();
+
+    let task_kind = match kind {
+        ContentKind::Mod => "mods",
+        ContentKind::ResourcePack => "resourcepacks",
+        ContentKind::ShaderPack => "shaderpacks",
+    };
+    let op_id = task_progress_ui::begin_session_on_ui(owner, window_title, task_kind, true, slots);
+
+    let cancel = CancellationToken::new();
+    if let Ok(mut st) = svc.state.lock() {
+        st.active_install_cancel = Some(cancel.clone());
+    }
+
+    let target_dir = content_target_dir(svc, &inst, kind);
+    let dm = svc.download_manager.clone();
+    let svc_clone = svc.clone();
+    let rt = svc.rt.clone();
+
+    rt.spawn(async move {
+        let mut ok_count = 0usize;
+        let mut last_err: Option<String> = None;
+        let mut was_cancelled = false;
+
+        for (idx, item) in items.into_iter().enumerate() {
+            while TASK_PAUSED.load(std::sync::atomic::Ordering::Relaxed) && !cancel.is_cancelled() {
+                tokio::time::sleep(std::time::Duration::from_millis(120)).await;
+            }
+            if cancel.is_cancelled() {
+                was_cancelled = true;
+                last_err = Some("Download aborted by user.".to_string());
+                break;
+            }
+
+            let step = idx + 1;
+            let step_text =
+                localization::template("Executing task {0} of {1}", &[&step, &total]).to_string();
+            task_progress_ui::update_slot(
+                op_id,
+                idx,
+                Some(step_text),
+                "Downloading",
+                0.0,
+                None,
+                None,
+            );
+
+            let total_size = item.version.file_size.unwrap_or(0);
+            let started = std::time::Instant::now();
+            let last_emit = std::sync::Arc::new(std::sync::Mutex::new((
+                std::time::Instant::now()
+                    .checked_sub(std::time::Duration::from_millis(200))
+                    .unwrap_or_else(std::time::Instant::now),
+                0u64,
+            )));
+            let last_emit_cb = last_emit.clone();
+
+            let res = download_and_record_content_with_progress(
+                &dm,
+                &target_dir,
+                &item.version,
+                &item.title,
+                &item.homepage_url,
+                &item.author,
+                &item.description,
+                &cancel,
+                move |bytes| {
+                    let now = std::time::Instant::now();
+                    let should_emit = if let Ok(mut guard) = last_emit_cb.lock() {
+                        if now.duration_since(guard.0).as_millis() >= 80
+                            || (total_size > 0 && bytes >= total_size)
+                        {
+                            guard.0 = now;
+                            guard.1 = bytes;
+                            true
+                        } else {
+                            false
+                        }
+                    } else {
+                        false
+                    };
+                    if !should_emit {
+                        return;
+                    }
+                    let elapsed_secs = started.elapsed().as_secs_f64().max(0.05);
+                    let bps = (bytes as f64 / elapsed_secs) as u64;
+                    let speed_str = if bps > 0 {
+                        format!("{}/s", format_bytes(bps))
+                    } else {
+                        String::new()
+                    };
+                    let detail = if total_size > 0 {
+                        if speed_str.is_empty() {
+                            format!("{} / {}", format_bytes(bytes), format_bytes(total_size))
+                        } else {
+                            format!(
+                                "{} / {}  •  {}",
+                                format_bytes(bytes),
+                                format_bytes(total_size),
+                                speed_str
+                            )
+                        }
+                    } else if speed_str.is_empty() {
+                        format_bytes(bytes)
+                    } else {
+                        format!("{}  •  {}", format_bytes(bytes), speed_str)
+                    };
+                    let frac = if total_size > 0 {
+                        (bytes as f32 / total_size as f32).clamp(0.0, 1.0)
+                    } else {
+                        0.0
+                    };
+                    task_progress_ui::update_slot(
+                        op_id,
+                        idx,
+                        None,
+                        "Downloading",
+                        frac,
+                        Some(detail),
+                        Some(speed_str),
+                    );
+                },
+            )
+            .await;
+
+            match res {
+                Ok(_) => {
+                    if let Some(old_name) = item.old_file_name.as_deref()
+                        && old_name != item.version.file_name
+                    {
+                        let _ = std::fs::remove_file(target_dir.join(old_name));
+                    }
+                    ok_count += 1;
+                    let final_detail = if total_size > 0 {
+                        Some(format_bytes(total_size))
+                    } else {
+                        None
+                    };
+                    task_progress_ui::update_slot(
+                        op_id,
+                        idx,
+                        None,
+                        "Done",
+                        1.0,
+                        final_detail,
+                        Some(String::new()),
+                    );
+                }
+                Err(LauncherError::Cancelled) => {
+                    was_cancelled = true;
+                    last_err = Some("Download aborted by user.".to_string());
+                    let _ = std::fs::remove_file(target_dir.join(&item.version.file_name));
+                    task_progress_ui::update_slot(
+                        op_id,
+                        idx,
+                        None,
+                        "Cancelled",
+                        0.0,
+                        None,
+                        Some(String::new()),
+                    );
+                    break;
+                }
+                Err(e) => {
+                    let msg = e.to_string();
+                    last_err = Some(msg.clone());
+                    task_progress_ui::update_slot(
+                        op_id,
+                        idx,
+                        None,
+                        "Failed",
+                        0.0,
+                        Some(msg),
+                        Some(String::new()),
+                    );
+                }
+            }
+        }
+
+        if let Some(ref err) = last_err {
+            task_progress_ui::finish_session(op_id, Err((was_cancelled, err.clone())));
+        } else {
+            task_progress_ui::finish_session(op_id, Ok(()));
+        }
+
+        let _ = slint::invoke_from_event_loop(move || {
+            on_complete(ok_count, last_err);
+            if ok_count > 0
+                && let Some(e) = ew.upgrade()
+            {
+                refresh_edit_content_tab(&e, &svc_clone, &inst, kind);
+            }
+        });
+    });
+}
+
 fn open_check_updates_window(
     ew: &Weak<EditInstanceWindow>,
     cu_win: &Rc<CheckUpdatesWindow>,
     pending_updates: &Arc<Mutex<(String, ContentKind, Vec<PendingUpdateItem>)>>,
+    req_counter: &Arc<std::sync::atomic::AtomicU64>,
     svc: &Services,
     kind: ContentKind,
+    selected_files: Option<Vec<String>>,
 ) {
+    use std::sync::atomic::Ordering;
+
     let Some(w) = ew.upgrade() else { return };
     let id = w.get_instance_id().to_string();
     let Some((inst, _)) = find_instance_by_id(svc, &id) else {
         return;
     };
+    let req_id = req_counter.fetch_add(1, Ordering::SeqCst) + 1;
     let label = match kind {
         ContentKind::Mod => "Mods",
         ContentKind::ResourcePack => "Resource Packs",
@@ -16109,6 +16541,8 @@ fn open_check_updates_window(
     };
     cu_win.set_heading_title(localization::template("Check for Updates — {0}", &[&label]));
     cu_win.set_is_checking(true);
+    cu_win.set_has_error(false);
+    cu_win.set_selected_count(0);
     cu_win.set_status_text(localization::message("Checking for updates..."));
     cu_win.set_updates(ModelRc::from(Rc::new(VecModel::from(Vec::new()))));
     center_window_over(cu_win.window(), w.window());
@@ -16116,12 +16550,38 @@ fn open_check_updates_window(
 
     let target_dir = content_target_dir(svc, &inst, kind);
     let index = ModIndex::load(&target_dir);
-    if index.mods.is_empty() {
+    let records: Vec<_> = match selected_files {
+        Some(ref files) if !files.is_empty() => {
+            let wanted: std::collections::HashSet<&str> = files
+                .iter()
+                .map(|f| f.trim_end_matches(".disabled"))
+                .collect();
+            index
+                .mods
+                .iter()
+                .filter(|rec| wanted.contains(rec.file_name.trim_end_matches(".disabled")))
+                .cloned()
+                .collect()
+        }
+        _ => index.mods.clone(),
+    };
+    if records.is_empty() {
         cu_win.set_is_checking(false);
-        cu_win.set_status_text(SharedString::from(format!(
-            "No Modrinth/CurseForge metadata found for installed {}.",
-            label.to_lowercase()
-        )));
+        cu_win.set_has_error(false);
+        cu_win.set_selected_count(0);
+        cu_win.set_status_text(SharedString::from(
+            if selected_files.as_ref().is_some_and(|f| !f.is_empty()) {
+                format!(
+                    "No Modrinth/CurseForge metadata found for the selected {}.",
+                    label.to_lowercase()
+                )
+            } else {
+                format!(
+                    "No Modrinth/CurseForge metadata found for installed {}.",
+                    label.to_lowercase()
+                )
+            },
+        ));
         return;
     }
 
@@ -16135,22 +16595,43 @@ fn open_check_updates_window(
     let cache_dir = svc.paths.cache_dir.clone();
     let cu_weak = cu_win.as_weak();
     let pending_updates = pending_updates.clone();
+    let req_counter = req_counter.clone();
     let inst_id = inst.id.clone();
     let rt = svc.rt.clone();
 
     rt.spawn(async move {
         let mut found: Vec<(PendingUpdateItem, Option<PathBuf>)> = Vec::new();
-        for rec in &index.mods {
+        let mut remote_attempts = 0usize;
+        let mut remote_errors = 0usize;
+        let mut last_error: Option<String> = None;
+
+        for rec in &records {
+            if req_counter.load(Ordering::SeqCst) != req_id {
+                return;
+            }
             let versions = match rec.provider {
                 ModProvider::Modrinth => {
-                    fetch_modrinth_versions(&client, &rec.project_id, &mc_ver, loader)
-                        .await
-                        .ok()
+                    remote_attempts += 1;
+                    match fetch_modrinth_versions(&client, &rec.project_id, &mc_ver, loader).await {
+                        Ok(list) => Some(list),
+                        Err(err) => {
+                            remote_errors += 1;
+                            last_error = Some(err.to_string());
+                            None
+                        }
+                    }
                 }
                 ModProvider::CurseForge => {
-                    fetch_curseforge_versions(&client, &rec.project_id, &mc_ver, loader)
-                        .await
-                        .ok()
+                    remote_attempts += 1;
+                    match fetch_curseforge_versions(&client, &rec.project_id, &mc_ver, loader).await
+                    {
+                        Ok(list) => Some(list),
+                        Err(err) => {
+                            remote_errors += 1;
+                            last_error = Some(err.to_string());
+                            None
+                        }
+                    }
                 }
                 ModProvider::Local | ModProvider::Ftb | ModProvider::Technic => None,
             };
@@ -16183,8 +16664,26 @@ fn open_check_updates_window(
             }
         }
 
+        if req_counter.load(Ordering::SeqCst) != req_id {
+            return;
+        }
+        let single_mod_name = (kind == ContentKind::Mod && records.len() == 1).then(|| {
+            let rec = &records[0];
+            if rec.title.is_empty() {
+                rec.file_name.clone()
+            } else {
+                rec.title.clone()
+            }
+        });
+        let all_failed = remote_attempts > 0 && remote_errors == remote_attempts;
         let count = found.len();
         let _ = slint::invoke_from_event_loop(move || {
+            if req_counter.load(Ordering::SeqCst) != req_id {
+                return;
+            }
+            let Some(cu) = cu_weak.upgrade() else {
+                return;
+            };
             let ui_items: Vec<UpdateCandidateItem> = found
                 .iter()
                 .map(|(item, ipath)| {
@@ -16193,8 +16692,7 @@ fn open_check_updates_window(
                         .and_then(|p| Image::load_from_path(p).ok())
                         .map(|img| (img, true))
                         .unwrap_or_else(|| (Image::default(), false));
-                    let installed_ver = index
-                        .mods
+                    let installed_ver = records
                         .iter()
                         .find(|r| r.project_id == item.id)
                         .map(|r| r.version_number.as_str())
@@ -16219,14 +16717,35 @@ fn open_check_updates_window(
                     found.into_iter().map(|(item, _)| item).collect(),
                 );
             }
-            if let Some(cu) = cu_weak.upgrade() {
-                cu.set_is_checking(false);
-                cu.set_updates(ModelRc::from(Rc::new(VecModel::from(ui_items))));
+            cu.set_is_checking(false);
+            cu.set_selected_count(count as i32);
+            cu.set_updates(ModelRc::from(Rc::new(VecModel::from(ui_items))));
+            if all_failed {
+                cu.set_has_error(true);
+                cu.set_status_text(localization::message(
+                    last_error
+                        .as_deref()
+                        .unwrap_or("Could not check for updates."),
+                ));
+            } else {
+                cu.set_has_error(false);
                 if count == 0 {
-                    cu.set_status_text(SharedString::from(format!(
-                        "All tracked {} are up to date.",
-                        label.to_lowercase()
-                    )));
+                    if let Some(mod_name) = single_mod_name {
+                        cu.set_status_text(localization::template(
+                            "The mod \"{0}\" is up to date.",
+                            &[&mod_name],
+                        ));
+                    } else {
+                        cu.set_status_text(SharedString::from(format!(
+                            "All tracked {} are up to date.",
+                            label.to_lowercase()
+                        )));
+                    }
+                } else if let Some(mod_name) = single_mod_name {
+                    cu.set_status_text(localization::template(
+                        "The mod \"{0}\" has available updates.",
+                        &[&mod_name],
+                    ));
                 } else {
                     cu.set_status_text(localization::template(
                         "{0} update(s) available.",
@@ -16259,6 +16778,8 @@ fn wire_download_mods_callbacks(
         Arc::new(Mutex::new((String::new(), ContentKind::Mod, Vec::new())));
     let pending_deps: Arc<Mutex<(String, Vec<PendingDependencyItem>)>> =
         Arc::new(Mutex::new((String::new(), Vec::new())));
+    let check_updates_req = Arc::new(std::sync::atomic::AtomicU64::new(0));
+    let verify_deps_req = Arc::new(std::sync::atomic::AtomicU64::new(0));
 
     // CheckUpdatesWindow wiring
     {
@@ -16266,10 +16787,12 @@ fn wire_download_mods_callbacks(
         let pending = pending_updates.clone();
         check_updates_window.on_toggle_item(move |id| {
             let id_s = id.to_string();
-            if let Ok(mut g) = pending.lock()
-                && let Some(item) = g.2.iter_mut().find(|x| x.id == id_s)
-            {
-                item.selected = !item.selected;
+            let mut selected_count = 0i32;
+            if let Ok(mut g) = pending.lock() {
+                if let Some(item) = g.2.iter_mut().find(|x| x.id == id_s) {
+                    item.selected = !item.selected;
+                }
+                selected_count = g.2.iter().filter(|x| x.selected).count() as i32;
             }
             if let Some(cu) = cu_weak.upgrade() {
                 let model = cu.get_updates();
@@ -16282,15 +16805,31 @@ fn wire_download_mods_callbacks(
                         break;
                     }
                 }
+                cu.set_selected_count(selected_count);
             }
         });
     }
     {
         let cu_weak = check_updates_window.as_weak();
+        let req = check_updates_req.clone();
         check_updates_window.on_cancelled(move || {
+            req.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
             if let Some(cu) = cu_weak.upgrade() {
+                cu.set_is_checking(false);
                 window_sizes::hide(cu.window());
             }
+        });
+    }
+    {
+        let cu_weak = check_updates_window.as_weak();
+        let req = check_updates_req.clone();
+        check_updates_window.window().on_close_requested(move || {
+            req.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            if let Some(cu) = cu_weak.upgrade() {
+                cu.set_is_checking(false);
+                window_sizes::hide(cu.window());
+            }
+            slint::CloseRequestResponse::KeepWindowShown
         });
     }
     {
@@ -16326,106 +16865,28 @@ fn wire_download_mods_callbacks(
             if let Some(cu) = cu_weak.upgrade() {
                 window_sizes::hide(cu.window());
             }
-            let target_dir = content_target_dir(&svc, &inst, kind);
-            let total = selected_items.len();
-            let dm = svc.download_manager.clone();
-            let ew = ew.clone();
-            let svc = svc.clone();
-            let rt = svc.rt.clone();
-
-            TASK_PROGRESS_WIN.with(|cell| {
-                if let Some(tp) = cell.borrow().as_ref().and_then(|w| w.upgrade()) {
-                    tp.set_task_title(localization::message("Installing Updates"));
-                    tp.set_step_text(localization::template("Executing task 1 of {0}", &[&total]));
-                    tp.set_task_stage(localization::message("Downloading updates..."));
-                    tp.set_overall_progress(0.0);
-                    tp.set_progress(0.0);
-                    tp.set_indeterminate(false);
-                    tp.set_error_message(SharedString::new());
-                    tp.set_is_cancelling(false);
-                    let owner = ew.upgrade();
-                    window_positioning::set_owner(
-                        tp.window(),
-                        owner.as_ref().map(ComponentHandle::window),
-                    );
-                    let _ = tp.show();
-                }
-            });
-
-            rt.spawn(async move {
-                let cancel = CancellationToken::new();
-                let mut last_err = None;
-                for (idx, item) in selected_items.into_iter().enumerate() {
-                    let step = idx + 1;
-                    let title_clone = item.title.clone();
-                    let _ = slint::invoke_from_event_loop(move || {
-                        TASK_PROGRESS_WIN.with(|cell| {
-                            if let Some(tp) = cell.borrow().as_ref().and_then(|w| w.upgrade()) {
-                                tp.set_step_text(localization::template(
-                                    "Executing task {0} of {1}",
-                                    &[&step, &total],
-                                ));
-                                tp.set_task_stage(SharedString::from(format!(
-                                    "Updating {}...",
-                                    title_clone
-                                )));
-                                tp.set_overall_progress((idx as f32) / (total.max(1) as f32));
-                                tp.set_progress(0.0);
-                            }
-                        });
-                    });
-                    let total_size = item.version.file_size.unwrap_or(0);
-                    let res = download_and_record_content_with_progress(
-                        &dm,
-                        &target_dir,
-                        &item.version,
-                        &item.title,
-                        &item.homepage_url,
-                        &item.author,
-                        &item.description,
-                        &cancel,
-                        move |bytes| {
-                            if total_size > 0 {
-                                let frac = (bytes as f32 / total_size as f32).clamp(0.0, 1.0);
-                                let _ = slint::invoke_from_event_loop(move || {
-                                    TASK_PROGRESS_WIN.with(|cell| {
-                                        if let Some(tp) =
-                                            cell.borrow().as_ref().and_then(|w| w.upgrade())
-                                        {
-                                            tp.set_progress(frac);
-                                        }
-                                    });
-                                });
-                            }
-                        },
-                    )
-                    .await;
-                    match res {
-                        Ok(_) => {
-                            if item.old_file_name != item.version.file_name {
-                                let _ = std::fs::remove_file(target_dir.join(&item.old_file_name));
-                            }
-                        }
-                        Err(e) => last_err = Some(e.to_string()),
-                    }
-                }
-                let _ = slint::invoke_from_event_loop(move || {
-                    TASK_PROGRESS_WIN.with(|cell| {
-                        if let Some(tp) = cell.borrow().as_ref().and_then(|w| w.upgrade()) {
-                            if let Some(err) = last_err {
-                                tp.set_error_message(localization::message(&err));
-                            } else {
-                                tp.set_overall_progress(1.0);
-                                tp.set_progress(1.0);
-                                window_sizes::hide(tp.window());
-                            }
-                        }
-                    });
-                    if let Some(e) = ew.upgrade() {
-                        populate_edit_instance_window(&e, &svc, &inst_id);
-                    }
-                });
-            });
+            let batch: Vec<ContentBatchItem> = selected_items
+                .into_iter()
+                .map(|item| ContentBatchItem {
+                    title: item.title,
+                    version: item.version,
+                    homepage_url: item.homepage_url,
+                    author: item.author,
+                    description: item.description,
+                    old_file_name: Some(item.old_file_name),
+                })
+                .collect();
+            let owner = ew.upgrade();
+            run_content_install_batch(
+                owner.as_ref().map(ComponentHandle::window),
+                "Installing Updates",
+                kind,
+                inst,
+                batch,
+                ew.clone(),
+                &svc,
+                |_, _| {},
+            );
         });
     }
 
@@ -16434,8 +16895,10 @@ fn wire_download_mods_callbacks(
         let ew = edit_window.as_weak();
         let vd_win = Rc::downgrade(verify_deps_window);
         let pending_deps = pending_deps.clone();
+        let req_counter = verify_deps_req.clone();
         let svc = svc.clone();
         edit_window.on_verify_dependencies_clicked(move || {
+            use std::sync::atomic::Ordering;
             let Some(vd_win) = vd_win.upgrade() else {
                 return;
             };
@@ -16447,7 +16910,10 @@ fn wire_download_mods_callbacks(
             if inst.modloader_spec.is_none() {
                 return;
             }
+            let req_id = req_counter.fetch_add(1, Ordering::SeqCst) + 1;
             vd_win.set_is_checking(true);
+            vd_win.set_has_error(false);
+            vd_win.set_selected_count(0);
             vd_win.set_status_text(localization::message("Verifying dependencies..."));
             vd_win.set_issues(ModelRc::from(Rc::new(VecModel::from(Vec::new()))));
             center_window_over(vd_win.window(), w.window());
@@ -16457,6 +16923,8 @@ fn wire_download_mods_callbacks(
             let index = ModIndex::load(&mods_dir);
             if index.mods.is_empty() {
                 vd_win.set_is_checking(false);
+                vd_win.set_has_error(false);
+                vd_win.set_selected_count(0);
                 vd_win.set_status_text(localization::message(
                     "No Modrinth/CurseForge metadata found for installed mods.",
                 ));
@@ -16468,6 +16936,7 @@ fn wire_download_mods_callbacks(
             let cache_dir = svc.paths.cache_dir.clone();
             let vd_weak = vd_win.as_weak();
             let pending_deps = pending_deps.clone();
+            let req_counter = req_counter.clone();
             let inst_id = inst.id.clone();
             let rt = svc.rt.clone();
 
@@ -16480,18 +16949,45 @@ fn wire_download_mods_callbacks(
 
                 let mut required_by_map: HashMap<String, Vec<String>> = HashMap::new();
                 let mut missing_versions: HashMap<String, ModRemoteVersion> = HashMap::new();
+                let mut remote_attempts = 0usize;
+                let mut remote_errors = 0usize;
+                let mut last_error: Option<String> = None;
 
                 for rec in &index.mods {
+                    if req_counter.load(Ordering::SeqCst) != req_id {
+                        return;
+                    }
                     let versions = match rec.provider {
                         ModProvider::Modrinth => {
-                            fetch_modrinth_versions(&client, &rec.project_id, &mc_ver, loader)
+                            remote_attempts += 1;
+                            match fetch_modrinth_versions(&client, &rec.project_id, &mc_ver, loader)
                                 .await
-                                .ok()
+                            {
+                                Ok(list) => Some(list),
+                                Err(err) => {
+                                    remote_errors += 1;
+                                    last_error = Some(err.to_string());
+                                    None
+                                }
+                            }
                         }
                         ModProvider::CurseForge => {
-                            fetch_curseforge_versions(&client, &rec.project_id, &mc_ver, loader)
-                                .await
-                                .ok()
+                            remote_attempts += 1;
+                            match fetch_curseforge_versions(
+                                &client,
+                                &rec.project_id,
+                                &mc_ver,
+                                loader,
+                            )
+                            .await
+                            {
+                                Ok(list) => Some(list),
+                                Err(err) => {
+                                    remote_errors += 1;
+                                    last_error = Some(err.to_string());
+                                    None
+                                }
+                            }
                         }
                         ModProvider::Local | ModProvider::Ftb | ModProvider::Technic => None,
                     };
@@ -16509,6 +17005,9 @@ fn wire_download_mods_callbacks(
                         rec.title.clone()
                     };
                     for dep in &ver.required_dependencies {
+                        if req_counter.load(Ordering::SeqCst) != req_id {
+                            return;
+                        }
                         if installed_ids.contains(&dep.project_id) {
                             continue;
                         }
@@ -16545,6 +17044,9 @@ fn wire_download_mods_callbacks(
                     }
                 }
 
+                if req_counter.load(Ordering::SeqCst) != req_id {
+                    return;
+                }
                 let mut found: Vec<(PendingDependencyItem, String, Option<PathBuf>)> = Vec::new();
                 for (pid, ver) in missing_versions {
                     let req_by = required_by_map
@@ -16574,8 +17076,23 @@ fn wire_download_mods_callbacks(
                     ));
                 }
 
+                let single_mod_name = (index.mods.len() == 1).then(|| {
+                    let rec = &index.mods[0];
+                    if rec.title.is_empty() {
+                        rec.file_name.clone()
+                    } else {
+                        rec.title.clone()
+                    }
+                });
+                let all_failed = remote_attempts > 0 && remote_errors == remote_attempts;
                 let count = found.len();
                 let _ = slint::invoke_from_event_loop(move || {
+                    if req_counter.load(Ordering::SeqCst) != req_id {
+                        return;
+                    }
+                    let Some(vd) = vd_weak.upgrade() else {
+                        return;
+                    };
                     let ui_items: Vec<DependencyIssueItem> = found
                         .iter()
                         .map(|(item, req_by, ipath)| {
@@ -16604,12 +17121,33 @@ fn wire_download_mods_callbacks(
                             found.into_iter().map(|(item, _, _)| item).collect(),
                         );
                     }
-                    if let Some(vd) = vd_weak.upgrade() {
-                        vd.set_is_checking(false);
-                        vd.set_issues(ModelRc::from(Rc::new(VecModel::from(ui_items))));
+                    vd.set_is_checking(false);
+                    vd.set_selected_count(count as i32);
+                    vd.set_issues(ModelRc::from(Rc::new(VecModel::from(ui_items))));
+                    if all_failed {
+                        vd.set_has_error(true);
+                        vd.set_status_text(localization::message(
+                            last_error
+                                .as_deref()
+                                .unwrap_or("Could not verify dependencies."),
+                        ));
+                    } else {
+                        vd.set_has_error(false);
                         if count == 0 {
-                            vd.set_status_text(localization::message(
-                                "All required mod dependencies are satisfied.",
+                            if let Some(mod_name) = single_mod_name {
+                                vd.set_status_text(localization::template(
+                                    "The mod \"{0}\" has no missing dependencies.",
+                                    &[&mod_name],
+                                ));
+                            } else {
+                                vd.set_status_text(localization::message(
+                                    "All required mod dependencies are satisfied.",
+                                ));
+                            }
+                        } else if let Some(mod_name) = single_mod_name {
+                            vd.set_status_text(localization::template(
+                                "The mod \"{0}\" has {1} missing required dependency(ies).",
+                                &[&mod_name, &count],
                             ));
                         } else {
                             vd.set_status_text(localization::template(
@@ -16627,10 +17165,12 @@ fn wire_download_mods_callbacks(
         let pending = pending_deps.clone();
         verify_deps_window.on_toggle_item(move |id| {
             let id_s = id.to_string();
-            if let Ok(mut g) = pending.lock()
-                && let Some(item) = g.1.iter_mut().find(|x| x.id == id_s)
-            {
-                item.selected = !item.selected;
+            let mut selected_count = 0i32;
+            if let Ok(mut g) = pending.lock() {
+                if let Some(item) = g.1.iter_mut().find(|x| x.id == id_s) {
+                    item.selected = !item.selected;
+                }
+                selected_count = g.1.iter().filter(|x| x.selected).count() as i32;
             }
             if let Some(vd) = vd_weak.upgrade() {
                 let model = vd.get_issues();
@@ -16643,15 +17183,31 @@ fn wire_download_mods_callbacks(
                         break;
                     }
                 }
+                vd.set_selected_count(selected_count);
             }
         });
     }
     {
         let vd_weak = verify_deps_window.as_weak();
+        let req = verify_deps_req.clone();
         verify_deps_window.on_cancelled(move || {
+            req.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
             if let Some(vd) = vd_weak.upgrade() {
+                vd.set_is_checking(false);
                 window_sizes::hide(vd.window());
             }
+        });
+    }
+    {
+        let vd_weak = verify_deps_window.as_weak();
+        let req = verify_deps_req.clone();
+        verify_deps_window.window().on_close_requested(move || {
+            req.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            if let Some(vd) = vd_weak.upgrade() {
+                vd.set_is_checking(false);
+                window_sizes::hide(vd.window());
+            }
+            slint::CloseRequestResponse::KeepWindowShown
         });
     }
     {
@@ -16684,101 +17240,28 @@ fn wire_download_mods_callbacks(
             if let Some(vd) = vd_weak.upgrade() {
                 window_sizes::hide(vd.window());
             }
-            let target_dir = content_target_dir(&svc, &inst, ContentKind::Mod);
-            let total = selected_items.len();
-            let dm = svc.download_manager.clone();
-            let ew = ew.clone();
-            let svc = svc.clone();
-            let rt = svc.rt.clone();
-
-            TASK_PROGRESS_WIN.with(|cell| {
-                if let Some(tp) = cell.borrow().as_ref().and_then(|w| w.upgrade()) {
-                    tp.set_task_title(localization::message("Installing Dependencies"));
-                    tp.set_step_text(localization::template("Executing task 1 of {0}", &[&total]));
-                    tp.set_task_stage(localization::message("Downloading dependencies..."));
-                    tp.set_overall_progress(0.0);
-                    tp.set_progress(0.0);
-                    tp.set_indeterminate(false);
-                    tp.set_error_message(SharedString::new());
-                    tp.set_is_cancelling(false);
-                    let owner = ew.upgrade();
-                    window_positioning::set_owner(
-                        tp.window(),
-                        owner.as_ref().map(ComponentHandle::window),
-                    );
-                    let _ = tp.show();
-                }
-            });
-
-            rt.spawn(async move {
-                let cancel = CancellationToken::new();
-                let mut last_err = None;
-                for (idx, item) in selected_items.into_iter().enumerate() {
-                    let step = idx + 1;
-                    let title_clone = item.title.clone();
-                    let _ = slint::invoke_from_event_loop(move || {
-                        TASK_PROGRESS_WIN.with(|cell| {
-                            if let Some(tp) = cell.borrow().as_ref().and_then(|w| w.upgrade()) {
-                                tp.set_step_text(localization::template(
-                                    "Executing task {0} of {1}",
-                                    &[&step, &total],
-                                ));
-                                tp.set_task_stage(SharedString::from(format!(
-                                    "Downloading {}...",
-                                    title_clone
-                                )));
-                                tp.set_overall_progress((idx as f32) / (total.max(1) as f32));
-                                tp.set_progress(0.0);
-                            }
-                        });
-                    });
-                    let total_size = item.version.file_size.unwrap_or(0);
-                    if let Err(e) = download_and_record_content_with_progress(
-                        &dm,
-                        &target_dir,
-                        &item.version,
-                        &item.title,
-                        &item.homepage_url,
-                        "",
-                        "",
-                        &cancel,
-                        move |bytes| {
-                            if total_size > 0 {
-                                let frac = (bytes as f32 / total_size as f32).clamp(0.0, 1.0);
-                                let _ = slint::invoke_from_event_loop(move || {
-                                    TASK_PROGRESS_WIN.with(|cell| {
-                                        if let Some(tp) =
-                                            cell.borrow().as_ref().and_then(|w| w.upgrade())
-                                        {
-                                            tp.set_progress(frac);
-                                        }
-                                    });
-                                });
-                            }
-                        },
-                    )
-                    .await
-                    {
-                        last_err = Some(e.to_string());
-                    }
-                }
-                let _ = slint::invoke_from_event_loop(move || {
-                    TASK_PROGRESS_WIN.with(|cell| {
-                        if let Some(tp) = cell.borrow().as_ref().and_then(|w| w.upgrade()) {
-                            if let Some(err) = last_err {
-                                tp.set_error_message(localization::message(&err));
-                            } else {
-                                tp.set_overall_progress(1.0);
-                                tp.set_progress(1.0);
-                                window_sizes::hide(tp.window());
-                            }
-                        }
-                    });
-                    if let Some(e) = ew.upgrade() {
-                        populate_edit_instance_window(&e, &svc, &inst_id);
-                    }
-                });
-            });
+            let batch: Vec<ContentBatchItem> = selected_items
+                .into_iter()
+                .map(|item| ContentBatchItem {
+                    title: item.title,
+                    version: item.version,
+                    homepage_url: item.homepage_url,
+                    author: String::new(),
+                    description: String::new(),
+                    old_file_name: None,
+                })
+                .collect();
+            let owner = ew.upgrade();
+            run_content_install_batch(
+                owner.as_ref().map(ComponentHandle::window),
+                "Installing Dependencies",
+                ContentKind::Mod,
+                inst,
+                batch,
+                ew.clone(),
+                &svc,
+                |_, _| {},
+            );
         });
     }
 
@@ -16856,21 +17339,62 @@ fn wire_download_mods_callbacks(
         }
     }
 
-    // EditInstanceWindow -> Check for Updates (abre CheckUpdatesWindow para Mods, Resource Packs, Shaders)
-    for kind in [
-        ContentKind::Mod,
-        ContentKind::ResourcePack,
-        ContentKind::ShaderPack,
-    ] {
+    // EditInstanceWindow -> Check for Updates (Mods: selecionados ou todos; Resource/Shader Packs: todos)
+    {
         let ew = edit_window.as_weak();
         let cu_win = Rc::clone(check_updates_window);
         let pending = pending_updates.clone();
+        let req = check_updates_req.clone();
         let svc = svc.clone();
-        let handler = move || open_check_updates_window(&ew, &cu_win, &pending, &svc, kind);
+        edit_window.on_check_mod_updates_clicked(move || {
+            let selected = ew.upgrade().and_then(|w| {
+                let model = w.get_mods();
+                let mut files: Vec<String> = (0..model.row_count())
+                    .filter_map(|i| model.row_data(i))
+                    .filter(|r| r.selected)
+                    .map(|r| r.file_name.to_string())
+                    .collect();
+                if files.is_empty() {
+                    let single = w.get_selected_mod_file().to_string();
+                    if !single.is_empty() {
+                        files.push(single);
+                    }
+                }
+                (!files.is_empty()).then_some(files)
+            });
+            open_check_updates_window(
+                &ew,
+                &cu_win,
+                &pending,
+                &req,
+                &svc,
+                ContentKind::Mod,
+                selected,
+            );
+        });
+    }
+    {
+        let ew = edit_window.as_weak();
+        let cu_win = Rc::clone(check_updates_window);
+        let pending = pending_updates.clone();
+        let req = check_updates_req.clone();
+        let svc = svc.clone();
+        edit_window.on_check_all_mod_updates_clicked(move || {
+            open_check_updates_window(&ew, &cu_win, &pending, &req, &svc, ContentKind::Mod, None);
+        });
+    }
+    for kind in [ContentKind::ResourcePack, ContentKind::ShaderPack] {
+        let ew = edit_window.as_weak();
+        let cu_win = Rc::clone(check_updates_window);
+        let pending = pending_updates.clone();
+        let req = check_updates_req.clone();
+        let svc = svc.clone();
+        let handler =
+            move || open_check_updates_window(&ew, &cu_win, &pending, &req, &svc, kind, None);
         match kind {
-            ContentKind::Mod => edit_window.on_check_mod_updates_clicked(handler),
             ContentKind::ResourcePack => edit_window.on_check_texture_pack_updates_clicked(handler),
             ContentKind::ShaderPack => edit_window.on_check_shader_pack_updates_clicked(handler),
+            ContentKind::Mod => unreachable!(),
         }
     }
 
@@ -17787,218 +18311,38 @@ fn wire_content_catalog(
             w.set_is_downloading(true);
             w.set_status_message(localization::message("Downloading selected content..."));
 
-            let total = plan.len();
             let window_title = kind.window_title();
-            let cache_dir_tp = svc.paths.cache_dir.clone();
-            let initial_rows: Vec<DownloadTaskRow> = plan
-                .iter()
-                .map(|(title, ver, _, _)| {
-                    let prov = ver.provider.label();
-                    let icon_file = cache_dir_tp.join("mod-icons").join(format!(
-                        "{}-{}.png",
-                        prov.to_lowercase(),
-                        ver.project_id
-                    ));
-                    let (icon, has_icon) = if icon_file.is_file() {
-                        Image::load_from_path(&icon_file)
-                            .map(|img| (img, true))
-                            .unwrap_or_else(|_| (Image::default(), false))
-                    } else {
-                        (Image::default(), false)
-                    };
-                    DownloadTaskRow {
-                        id: SharedString::from(&ver.project_id),
-                        name: SharedString::from(title),
-                        provider: SharedString::from(prov),
-                        icon,
-                        has_icon,
-                        progress: 0.0,
-                        status: SharedString::from("Queued"),
-                        bytes_text: SharedString::new(),
+            let batch: Vec<ContentBatchItem> = plan
+                .into_iter()
+                .map(|(title, ver, homepage, _)| {
+                    let (author, description) = meta_by_pid
+                        .get(&ver.project_id)
+                        .cloned()
+                        .unwrap_or_default();
+                    ContentBatchItem {
+                        title,
+                        version: ver,
+                        homepage_url: homepage,
+                        author,
+                        description,
+                        old_file_name: None,
                     }
                 })
                 .collect();
 
-            let _op_id = next_task_op_id();
-            let cancel = CancellationToken::new();
-            if let Ok(mut st) = svc.state.lock() {
-                st.active_install_cancel = Some(cancel.clone());
-            }
-
-            TASK_PROGRESS_WIN.with(|cell| {
-                if let Some(tp) = cell.borrow().as_ref().and_then(|tw| tw.upgrade()) {
-                    tp.set_task_title(SharedString::from(window_title));
-                    tp.set_step_text(localization::template("Executing task 1 of {0}", &[&total]));
-                    tp.set_task_stage(localization::message("Downloading selected content..."));
-                    tp.set_overall_progress(0.0);
-                    tp.set_overall_percent_text(SharedString::from("0%"));
-                    tp.set_progress(0.0);
-                    tp.set_indeterminate(false);
-                    tp.set_is_paused(false);
-                    tp.set_is_cancelling(false);
-                    tp.set_elapsed_seconds(0);
-                    tp.set_is_finished(false);
-                    tp.set_error_message(SharedString::new());
-                    tp.set_completed_count(0);
-                    tp.set_total_count(total as i32);
-                    tp.set_download_items(ModelRc::from(Rc::new(VecModel::from(initial_rows))));
-                    window_positioning::position_over_parent_before_show(
-                        tp.window(),
-                        w.window(),
-                        440.0,
-                        260.0,
-                    );
-                    let _ = tp.show();
-                }
-            });
-
-            let target_dir = content_target_dir(&svc, &inst, kind);
-            let dm = svc.download_manager.clone();
             let dm_weak = dm_weak.clone();
-            let ew = ew.clone();
             let session = session.clone();
-            let svc = svc.clone();
-            let rt = svc.rt.clone();
+            let svc_done = svc.clone();
             let generation = CONTENT_SESSION_GEN.load(std::sync::atomic::Ordering::SeqCst);
-            rt.spawn(async move {
-                let mut ok_count = 0usize;
-                let mut last_err = None;
-                for (idx, (title, ver, homepage, _)) in plan.into_iter().enumerate() {
-                    while TASK_PAUSED.load(std::sync::atomic::Ordering::Relaxed)
-                        && !cancel.is_cancelled()
-                    {
-                        tokio::time::sleep(std::time::Duration::from_millis(120)).await;
-                    }
-                    if cancel.is_cancelled() {
-                        last_err = Some("Download aborted by user.".to_string());
-                        break;
-                    }
-                    let step = idx + 1;
-                    let title_ui = title.clone();
-                    let _ = slint::invoke_from_event_loop(move || {
-                        TASK_PROGRESS_WIN.with(|cell| {
-                            if let Some(tp) = cell.borrow().as_ref().and_then(|tw| tw.upgrade()) {
-                                tp.set_step_text(localization::template(
-                                    "Executing task {0} of {1}",
-                                    &[&step, &total],
-                                ));
-                                tp.set_task_stage(SharedString::from(format!(
-                                    "Downloading {}...",
-                                    title_ui
-                                )));
-                                let model = tp.get_download_items();
-                                if let Some(mut row) = model.row_data(idx) {
-                                    row.status = SharedString::new();
-                                    model.set_row_data(idx, row);
-                                }
-                            }
-                        });
-                    });
-                    let (author, desc) = meta_by_pid
-                        .get(&ver.project_id)
-                        .cloned()
-                        .unwrap_or_default();
-                    let total_size = ver.file_size.unwrap_or(0);
-                    let res = download_and_record_content_with_progress(
-                        &dm,
-                        &target_dir,
-                        &ver,
-                        &title,
-                        &homepage,
-                        &author,
-                        &desc,
-                        &cancel,
-                        move |bytes| {
-                            let frac = if total_size > 0 {
-                                (bytes as f32 / total_size as f32).clamp(0.0, 1.0)
-                            } else {
-                                0.5
-                            };
-                            let overall = ((idx as f32) + frac) / (total.max(1) as f32);
-                            let overall_pct = format!("{}%", (overall * 100.0).round() as u32);
-                            let _ = slint::invoke_from_event_loop(move || {
-                                TASK_PROGRESS_WIN.with(|cell| {
-                                    if let Some(tp) =
-                                        cell.borrow().as_ref().and_then(|tw| tw.upgrade())
-                                    {
-                                        tp.set_overall_progress(overall);
-                                        tp.set_overall_percent_text(SharedString::from(
-                                            overall_pct,
-                                        ));
-                                        tp.set_progress(frac);
-                                        let model = tp.get_download_items();
-                                        if let Some(mut row) = model.row_data(idx) {
-                                            row.progress = frac;
-                                            model.set_row_data(idx, row);
-                                        }
-                                    }
-                                });
-                            });
-                        },
-                    )
-                    .await;
-                    match res {
-                        Ok(_) => {
-                            ok_count += 1;
-                            let done_now = ok_count;
-                            let overall = (done_now as f32) / (total.max(1) as f32);
-                            let overall_pct = format!("{}%", (overall * 100.0).round() as u32);
-                            let _ = slint::invoke_from_event_loop(move || {
-                                TASK_PROGRESS_WIN.with(|cell| {
-                                    if let Some(tp) =
-                                        cell.borrow().as_ref().and_then(|tw| tw.upgrade())
-                                    {
-                                        tp.set_completed_count(done_now as i32);
-                                        tp.set_overall_progress(overall);
-                                        tp.set_overall_percent_text(SharedString::from(
-                                            overall_pct,
-                                        ));
-                                        let model = tp.get_download_items();
-                                        if let Some(mut row) = model.row_data(idx) {
-                                            row.progress = 1.0;
-                                            row.status = SharedString::from("Done");
-                                            model.set_row_data(idx, row);
-                                        }
-                                    }
-                                });
-                            });
-                        }
-                        Err(e) => {
-                            last_err = Some(e.to_string());
-                            let _ = slint::invoke_from_event_loop(move || {
-                                TASK_PROGRESS_WIN.with(|cell| {
-                                    if let Some(tp) =
-                                        cell.borrow().as_ref().and_then(|tw| tw.upgrade())
-                                    {
-                                        let model = tp.get_download_items();
-                                        if let Some(mut row) = model.row_data(idx) {
-                                            row.status = SharedString::from("Failed");
-                                            model.set_row_data(idx, row);
-                                        }
-                                    }
-                                });
-                            });
-                        }
-                    }
-                }
-                let _ = slint::invoke_from_event_loop(move || {
-                    TASK_PROGRESS_WIN.with(|cell| {
-                        if let Some(tp) = cell.borrow().as_ref().and_then(|tw| tw.upgrade()) {
-                            tp.set_is_finished(true);
-                            if let Some(ref err) = last_err {
-                                tp.set_error_message(SharedString::from(err.as_str()));
-                            } else {
-                                tp.set_overall_progress(1.0);
-                                tp.set_overall_percent_text(SharedString::from("100%"));
-                                tp.set_progress(1.0);
-                                tp.set_download_items(ModelRc::from(Rc::new(VecModel::from(
-                                    Vec::new(),
-                                ))));
-                                tp.set_total_count(0);
-                                window_sizes::hide(tp.window());
-                            }
-                        }
-                    });
+            run_content_install_batch(
+                Some(w.window()),
+                window_title,
+                kind,
+                inst,
+                batch,
+                ew.clone(),
+                &svc,
+                move |ok_count, last_err| {
                     if let Some(w) = dm_weak.upgrade() {
                         w.set_is_downloading(false);
                         if w.window().is_visible()
@@ -18014,7 +18358,7 @@ fn wire_content_catalog(
                             if let Some(err) = last_err {
                                 w.set_error_message(localization::message(&err));
                                 notify_user(
-                                    &svc.state,
+                                    &svc_done.state,
                                     &localization::message("Content Download Failed"),
                                     &err,
                                     crab_launcher::platform::notifications::NotificationKind::Error,
@@ -18026,7 +18370,7 @@ fn wire_content_catalog(
                                 );
                                 w.set_status_message(done_msg.clone());
                                 notify_user(
-                                    &svc.state,
+                                    &svc_done.state,
                                     &localization::message("Content Download Complete"),
                                     done_msg.as_str(),
                                     crab_launcher::platform::notifications::NotificationKind::Success,
@@ -18035,14 +18379,8 @@ fn wire_content_catalog(
                             }
                         }
                     }
-                    if let Some(e) = ew.upgrade()
-                        && e.window().is_visible()
-                        && e.get_instance_id().as_str() == inst_id
-                    {
-                        populate_edit_instance_window(&e, &svc, &inst_id);
-                    }
-                });
-            });
+                },
+            );
         });
     }
     {
@@ -19499,10 +19837,11 @@ fn wire_rename_change_version_and_settings_accounts(
     {
         let broadcaster = theme_broadcaster.clone();
         let svc = svc.clone();
-        settings_window.on_tooltips_enabled_changed(move |enabled| {
-            broadcaster.apply_tooltips_enabled(enabled);
+        settings_window.on_tooltips_prefs_changed(move |enabled, rounded| {
+            broadcaster.apply_tooltips_prefs(enabled, rounded);
             let cfg_opt = svc.state.lock().ok().map(|mut g| {
                 g.config.appearance.enable_tooltips = enabled;
+                g.config.appearance.tooltips_rounded_corners = rounded;
                 g.config.clone()
             });
             if let Some(cfg) = cfg_opt {
@@ -19513,6 +19852,38 @@ fn wire_rename_change_version_and_settings_accounts(
                 });
             }
         });
+    }
+    {
+        let broadcaster = theme_broadcaster.clone();
+        let svc = svc.clone();
+        settings_window.on_status_bar_prefs_changed(
+            move |show_instance_info, show_playtime, show_last_played| {
+                if let Some(main) = broadcaster
+                    .inner
+                    .borrow()
+                    .main
+                    .as_ref()
+                    .and_then(|w| w.upgrade())
+                {
+                    main.set_status_bar_show_instance_info(show_instance_info);
+                    main.set_status_bar_show_playtime(show_playtime);
+                    main.set_status_bar_show_last_played(show_last_played);
+                }
+                let cfg_opt = svc.state.lock().ok().map(|mut g| {
+                    g.config.appearance.status_bar_show_instance_info = show_instance_info;
+                    g.config.appearance.status_bar_show_playtime = show_playtime;
+                    g.config.appearance.status_bar_show_last_played = show_last_played;
+                    g.config.clone()
+                });
+                if let Some(cfg) = cfg_opt {
+                    let paths = svc.paths.clone();
+                    let rt = svc.rt.clone();
+                    rt.spawn(async move {
+                        let _ = save_config(&paths, &cfg).await;
+                    });
+                }
+            },
+        );
     }
     {
         let broadcaster = theme_broadcaster.clone();

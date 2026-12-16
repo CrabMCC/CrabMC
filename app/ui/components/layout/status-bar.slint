@@ -37,10 +37,17 @@ export component CrabStatusBar inherits Rectangle {
     in property <bool> is-busy: false;
     in property <bool> is-running: false;
     in property <string> selected-instance-id: "";
+    in property <string> selected-instance-name: "";
+    in property <string> selected-instance-version: "";
+    in property <string> selected-instance-modloader: "";
+    in property <string> selected-instance-modloader-kind: "";
     in property <string> selected-instance-playtime: "";
     in property <string> selected-instance-last-played: "";
     in property <string> selected-instance-last-session: "";
-    in property <string> app-version: "26.12";
+    in property <bool> show-instance-info: true;
+    in property <bool> show-playtime: true;
+    in property <bool> show-last-played: true;
+    in property <string> app-version: "26.12_01";
     in property <bool> customize-layout-mode: false;
     in property <bool> show-resize-grip: false;
     in property <length> blur-offset-y: 0px;
@@ -119,7 +126,46 @@ export component CrabStatusBar inherits Rectangle {
             }
         }
 
-        // Status atual com ícone e cor dinâmicos (no espaço antes ocupado pela contagem de instâncias)
+        // Informações da instância selecionada: [Ícone do Modloader] Minecraft <versão>
+        if root.show-instance-info && root.selected-instance-id != "" && root.selected-instance-version != "": StatusSegment {
+            tooltip: root.selected-instance-modloader != ""
+                ? @tr("{0} — Minecraft {1} ({2})", root.selected-instance-name, root.selected-instance-version, root.selected-instance-modloader)
+                : @tr("{0} — Minecraft {1}", root.selected-instance-name, root.selected-instance-version);
+            tooltip-above: root.position == "bottom";
+            gap: 5px;
+
+            if root.selected-instance-modloader-kind != "": VerticalLayout {
+                alignment: center;
+                Image {
+                    width: 14px;
+                    height: 14px;
+                    source: root.selected-instance-modloader-kind == "fabric" ? @image-url("../../../resources/icons/modloaders/fabric.png")
+                        : root.selected-instance-modloader-kind == "forge" ? @image-url("../../../resources/icons/modloaders/forge.jpg")
+                        : root.selected-instance-modloader-kind == "neoforge" ? @image-url("@loader-badges/neoforge.png")
+                        : root.selected-instance-modloader-kind == "quilt" ? @image-url("@loader-badges/quilt.png")
+                        : @image-url("../../../resources/icons/modloaders/liteloader.png");
+                    image-fit: contain;
+                }
+            }
+
+            Text {
+                text: @tr("Minecraft {0}", root.selected-instance-version);
+                font-size: Theme.font-xs;
+                font-weight: Theme.font-weight;
+                color: Theme.text-secondary;
+                vertical-alignment: center;
+            }
+        }
+
+        // Separador vertical sutil entre informações da instância e status transitório
+        if root.show-instance-info && root.selected-instance-id != "" && root.selected-instance-version != "" && root.status-text != "": Rectangle {
+            width: 1px;
+            height: 12px;
+            y: (parent.height - self.height) / 2;
+            background: Theme.border;
+        }
+
+        // Status atual com ícone e cor dinâmicos
         if root.status-text != "": StatusSegment {
             tooltip: @tr("Launcher status: {0}", root.status-text);
             tooltip-above: root.position == "bottom";
@@ -181,7 +227,7 @@ export component CrabStatusBar inherits Rectangle {
         }
 
         // Tempo jogado da instância selecionada
-        if root.selected-instance-id != "" && root.selected-instance-playtime != "": StatusSegment {
+        if root.show-playtime && root.selected-instance-id != "" && root.selected-instance-playtime != "": StatusSegment {
             tooltip: @tr("Total time played: {0}", root.selected-instance-playtime);
             tooltip-align: "end";
             tooltip-above: root.position == "bottom";
@@ -214,14 +260,14 @@ export component CrabStatusBar inherits Rectangle {
         }
 
         // Última execução da instância selecionada
-        if root.selected-instance-id != "" && root.selected-instance-playtime != "" && root.selected-instance-last-played != "": Rectangle {
+        if root.show-playtime && root.show-last-played && root.selected-instance-id != "" && root.selected-instance-playtime != "" && root.selected-instance-last-played != "": Rectangle {
             width: 1px;
             height: 12px;
             y: (parent.height - self.height) / 2;
             background: Theme.border;
         }
 
-        if root.selected-instance-id != "" && root.selected-instance-playtime != "" && root.selected-instance-last-played != "": StatusSegment {
+        if root.show-last-played && root.selected-instance-id != "" && root.selected-instance-last-played != "": StatusSegment {
             tooltip: @tr("Last session: {0}", root.selected-instance-last-session);
             tooltip-align: "end";
             tooltip-above: root.position == "bottom";

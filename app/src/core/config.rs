@@ -431,6 +431,14 @@ pub struct AppearanceSettings {
     #[serde(default = "default_true")]
     pub enable_tooltips: bool,
     #[serde(default = "default_true")]
+    pub tooltips_rounded_corners: bool,
+    #[serde(default = "default_true")]
+    pub status_bar_show_instance_info: bool,
+    #[serde(default = "default_true")]
+    pub status_bar_show_playtime: bool,
+    #[serde(default = "default_true")]
+    pub status_bar_show_last_played: bool,
+    #[serde(default = "default_true")]
     pub show_context_menu_icons: bool,
     #[serde(default = "default_true")]
     pub show_context_menu_shortcuts: bool,
@@ -492,6 +500,10 @@ impl Default for AppearanceSettings {
             enable_hover_outlines: true,
             enable_hover_gradients: true,
             enable_tooltips: true,
+            tooltips_rounded_corners: true,
+            status_bar_show_instance_info: true,
+            status_bar_show_playtime: true,
+            status_bar_show_last_played: true,
             show_context_menu_icons: true,
             show_context_menu_shortcuts: true,
             context_menu_rounded_corners: true,

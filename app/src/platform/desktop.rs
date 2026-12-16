@@ -6,14 +6,49 @@ use std::path::PathBuf;
 
 pub const APP_ID: &str = "org.crablauncher.Crab";
 
-/// Instala os ícones e o arquivo `.desktop` no diretório XDG do usuário
-/// (`~/.local/share/icons/hicolor/...` e `~/.local/share/applications/`), sem exigir root.
-/// Ignora execuções dentro de AppImage ou instalações de sistema para não gerar atalhos quebrados.
+/// Instala os ícones no diretório hicolor do usuário (`~/.local/share/icons/hicolor/...`)
+/// e, fora de AppImage ou instalações de sistema, o arquivo `.desktop` em `~/.local/share/applications/`.
+/// Mantém o nome de processo `crabrun` associado ao ícone oficial do CrabMC no GNOME System Monitor.
 #[cfg(target_os = "linux")]
 pub fn ensure_linux_desktop_integration(
     icon_png_bytes: &[u8],
     icon_svg_bytes: &[u8],
 ) -> Result<()> {
+    let data_home = std::env::var_os("XDG_DATA_HOME")
+        .map(PathBuf::from)
+        .filter(|p| !p.as_os_str().is_empty())
+        .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".local/share")))
+        .ok_or(LauncherError::DirectoriesUnavailable)?;
+
+    let png_dir = data_home.join("icons/hicolor/256x256/apps");
+    let svg_dir = data_home.join("icons/hicolor/scalable/apps");
+
+    for dir in [&png_dir, &svg_dir] {
+        std::fs::create_dir_all(dir).map_err(|source| LauncherError::Io {
+            path: dir.clone(),
+            source,
+        })?;
+    }
+
+    let mut icons_changed = false;
+
+    for icon_name in [APP_ID, "crabrun", "crabmc"] {
+        let png_path = png_dir.join(format!("{icon_name}.png"));
+        icons_changed |= write_if_changed(&png_path, icon_png_bytes)?;
+
+        let svg_path = svg_dir.join(format!("{icon_name}.svg"));
+        icons_changed |= write_if_changed(&svg_path, icon_svg_bytes)?;
+    }
+
+    if icons_changed {
+        let hicolor_dir = data_home.join("icons/hicolor");
+        let _ = std::process::Command::new("gtk-update-icon-cache")
+            .args(["-q", "-f", "-t"])
+            .arg(&hicolor_dir)
+            .status();
+    }
+
+    // Ignora escrita de .desktop dentro de AppImage ou instalações de sistema para não gerar atalhos quebrados.
     if std::env::var_os("APPIMAGE").is_some() {
         return Ok(());
     }
@@ -26,36 +61,15 @@ pub fn ensure_linux_desktop_integration(
         }
     }
 
-    let data_home = std::env::var_os("XDG_DATA_HOME")
-        .map(PathBuf::from)
-        .filter(|p| !p.as_os_str().is_empty())
-        .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".local/share")))
-        .ok_or(LauncherError::DirectoriesUnavailable)?;
-
-    let png_dir = data_home.join("icons/hicolor/256x256/apps");
-    let svg_dir = data_home.join("icons/hicolor/scalable/apps");
     let apps_dir = data_home.join("applications");
-
-    for dir in [&png_dir, &svg_dir, &apps_dir] {
-        std::fs::create_dir_all(dir).map_err(|source| LauncherError::Io {
-            path: dir.clone(),
-            source,
-        })?;
-    }
-
-    let mut changed = false;
-
-    for icon_name in [APP_ID, "crabmc"] {
-        let png_path = png_dir.join(format!("{icon_name}.png"));
-        changed |= write_if_changed(&png_path, icon_png_bytes)?;
-
-        let svg_path = svg_dir.join(format!("{icon_name}.svg"));
-        changed |= write_if_changed(&svg_path, icon_svg_bytes)?;
-    }
+    std::fs::create_dir_all(&apps_dir).map_err(|source| LauncherError::Io {
+        path: apps_dir.clone(),
+        source,
+    })?;
 
     let exec_path = current_exe
         .map(|p| p.to_string_lossy().into_owned())
-        .unwrap_or_else(|| "crabmc".to_string());
+        .unwrap_or_else(|| "crabrun".to_string());
     let exec_escaped = if exec_path.contains(' ') {
         format!("\"{exec_path}\"")
     } else {
@@ -78,14 +92,9 @@ pub fn ensure_linux_desktop_integration(
     );
 
     let desktop_path = apps_dir.join(format!("{APP_ID}.desktop"));
-    changed |= write_if_changed(&desktop_path, desktop_content.as_bytes())?;
+    let desktop_changed = write_if_changed(&desktop_path, desktop_content.as_bytes())?;
 
-    if changed {
-        let hicolor_dir = data_home.join("icons/hicolor");
-        let _ = std::process::Command::new("gtk-update-icon-cache")
-            .args(["-q", "-f", "-t"])
-            .arg(&hicolor_dir)
-            .status();
+    if desktop_changed {
         let _ = std::process::Command::new("update-desktop-database")
             .arg(&apps_dir)
             .status();
