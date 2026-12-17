@@ -77,8 +77,7 @@ handlers, are available when running with Winit.
 
 ## Development Guidelines
 
-- Follow the architectural and UI guidelines described in `AGENTS.md`.
-- Keep changes focused, minimal, and consistent with existing Rust and Slint code style.
+- Keep changes focused, minimal, and consistent with existing Rust and Slint code style and CrabMC's internal architecture and UI guidelines.
 - Format code before submitting:
   ```bash
   cargo fmt --all

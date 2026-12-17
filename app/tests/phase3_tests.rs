@@ -704,7 +704,7 @@ fn theme_engine_loads_5_official_themes_and_rejects_path_traversal() {
             "crab-light",
             "crab-dark",
             "amoled",
-            "cosmos",
+            "obsidian",
             "evergreen",
             "warm-paper",
             "nord",
@@ -714,8 +714,7 @@ fn theme_engine_loads_5_official_themes_and_rejects_path_traversal() {
             "graphite",
             "catppuccin-mocha",
             "tokyo-night",
-            "gruvbox",
-            "obsidian"
+            "gruvbox"
         ]
     );
 

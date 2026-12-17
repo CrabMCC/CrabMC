@@ -2,14 +2,11 @@
 /target/
 .ruff_cache/
 
-# Local tests and agent guidelines
-/TODO.md
-DESIGN.md
-
 # IDE, editor and local tooling files
 /.vscode/
 /.idea/
 /.serena/
+/.agents/
 *.swp
 *.swo
 
