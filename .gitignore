@@ -4,6 +4,7 @@
 
 # IDE, editor and local tooling files
 /.vscode/
+/.zed/
 /.idea/
 /.serena/
 /.agents/
