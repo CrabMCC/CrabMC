@@ -25,9 +25,9 @@
   </provides>
   <content_rating type="oars-1.1" />
   <releases>
-    <release version="26.12_01" date="2026-12-14" type="development">
+    <release version="26.13" date="2026-12-18" type="development">
       <description>
-        <p>Tabbed About CrabMC dialog with runtime Qt details, Windows high-refresh-rate Qt frame pacing, dropdown reopen fix, Windows per-instance Edit Instance window icons, async content loading spinners, persistent window geometry, native Edit Instance Launch dropdown, and updated process identity (CrabMC on Windows, crabrun on Linux).</p>
+        <p>Official unmodified upstream Slint 1.19.1 with an independent C++17/Qt 6 Native Desktop Bridge (zero vendored backends), redesigned true AMOLED black Obsidian theme with purple accents and borders, Cosmos theme removal, unified content download progress, live Mods/Textures/Shaders refresh, Check for Updates split button, 3-column Install Java Runtime redesign, tabbed About CrabMC dialog, tooltip and Status Bar polish, and Wayland account-scroll tooltip crash fix.</p>
       </description>
     </release>
     <release version="26.12" date="2026-12-14" type="development">

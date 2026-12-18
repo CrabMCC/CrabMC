@@ -1,8 +1,8 @@
-# CrabMC 26.12_01 — Qt Refinements and Desktop Polish
+# CrabMC 26.13 — Native Desktop Bridge, Obsidian AMOLED & Qt Polish
 
-- Tabbed About CrabMC dialog with live Qt runtime version, build date, release channel, and full GPL-3.0 license.
-- Windows high-refresh-rate Qt frame pacing (120Hz+), fixed dropdown trigger reopening, and Windows per-instance Edit Instance window icons.
-- Persistent window geometry (size, position, maximized state), loading spinners for Mods/Textures/Shaders, native Edit Instance Launch dropdown, and updated process identity (`CrabMC` on Windows, `crabrun` on Linux).
+- Migrated to official unmodified upstream Slint 1.19.1 paired with an independent C++17/Qt 6 Native Desktop Bridge (removing all vendored Slint backends).
+- Redesigned the Obsidian theme around true AMOLED black (`#000000`) with minimalist purple accents, borders, and hover outlines (placed right after Crab Black), and removed the Cosmos theme.
+- Unified content download progress (`Please wait...`), live Mods/Textures/Shaders refresh, Mods Check for Updates split button, 3-column Install Java Runtime redesign, tabbed About CrabMC dialog, Tooltips & Status Bar Appearance sections, and Wayland account-scroll tooltip crash fix.
 
 ## Links
 

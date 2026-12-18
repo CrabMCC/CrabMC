@@ -128,8 +128,8 @@ jobs:
       - name: Build and test Crab tweak agents
         shell: bash
         run: |
-          gradle -p app/patches/legacy-fix clean build
-          gradle -p app/patches/local-skins clean build
+          gradle --no-daemon -p app/patches/legacy-fix clean build
+          gradle --no-daemon -p app/patches/local-skins clean build
 
       - name: Configure swap space for Rust compilation
         shell: bash
@@ -149,15 +149,16 @@ jobs:
           CARGO_PROFILE_DEV_CODEGEN_UNITS: '16'
           LD_LIBRARY_PATH: ${{ env.QT_INSTALL_LIBS }}
         run: |
-          cargo test --lib --locked
+          cargo test --lib --locked -j 2
           cargo test --tests --locked -j 1
           cargo test --bin crabmc --locked -j 1
 
       - name: Build release binary
         shell: bash
         env:
+          CARGO_INCREMENTAL: '0'
           CURSEFORGE_API_KEY: ${{ secrets.CURSEFORGE_API_KEY }}
-        run: cargo build --release --locked
+        run: cargo build --release --locked -j 2
 
       - name: Inspect Linux shared libraries and glibc compatibility
         shell: bash
@@ -383,9 +384,9 @@ jobs:
       - name: Build and test Crab tweak agents
         shell: pwsh
         run: |
-          gradle -p app/patches/legacy-fix clean build
+          gradle --no-daemon -p app/patches/legacy-fix clean build
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          gradle -p app/patches/local-skins clean build
+          gradle --no-daemon -p app/patches/local-skins clean build
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Run unit and integration tests
@@ -399,9 +400,9 @@ jobs:
           CARGO_PROFILE_TEST_DEBUG: '0'
           CARGO_PROFILE_TEST_CODEGEN_UNITS: '16'
         run: |
-          cargo test --lib --locked
+          cargo test --lib --locked -j 2
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          cargo test --tests --locked -j 2
+          cargo test --tests --locked -j 1
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           cargo test --bin crabmc --locked -j 1
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
@@ -409,8 +410,9 @@ jobs:
       - name: Build release binary
         shell: pwsh
         env:
+          CARGO_INCREMENTAL: '0'
           CURSEFORGE_API_KEY: ${{ secrets.CURSEFORGE_API_KEY }}
-        run: cargo build --release --locked
+        run: cargo build --release --locked -j 2
 
       - name: Package Windows installer and portable ZIP
         shell: pwsh

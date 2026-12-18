@@ -81,7 +81,7 @@ impl LauncherVersion {
             (major, minor, patch)
         };
 
-        if major >= CALVER_START_YEAR && !(1..=12).contains(&minor) {
+        if major >= CALVER_START_YEAR && minor == 0 {
             return None;
         }
 
@@ -263,8 +263,13 @@ mod tests {
         assert!(!legacy.is_calver());
         assert_eq!(legacy.to_string(), "0.1.11");
 
+        let v26_13 = LauncherVersion::parse("v26.13").expect("parse v26.13");
+        assert_eq!(v26_13.to_string(), "26.13");
+        assert_eq!(v26_13.tag_name(), "v26.13");
+        assert_eq!(v26_13.to_semver_string(), "26.13.0");
+        assert_eq!(v26_13.to_windows_quad(), "26.13.0.0");
+
         assert!(LauncherVersion::parse("26.00").is_none());
-        assert!(LauncherVersion::parse("26.13").is_none());
         assert!(LauncherVersion::parse("26.12_00").is_none());
         assert!(LauncherVersion::parse("not-a-version").is_none());
     }
@@ -278,6 +283,7 @@ mod tests {
             "26.12",
             "26.12_01",
             "26.12_02",
+            "26.13",
             "27.01",
             "27.01_01",
             "27.02",

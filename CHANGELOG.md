@@ -2,9 +2,10 @@
 
 All notable changes to CrabMC are documented in this file.
 
-## [26.12_01] — Unreleased
+## [26.13] — 2026-12-18 (Pre-release)
 
 ### Launcher & Qt Backend
+- **Wayland Account-Scroll Tooltip Crash Fix**: Fixed a `SIGSEGV` in `QWidgetRepaintManager::paintAndFlush()` / `QBackingStore::endPaint()` when scrolling the mouse wheel over the header account button while its tooltip was visible, by dismissing visible `CrabTooltip` popups on dynamic text changes and hiding child `Qt::ToolTip` widgets on `QEvent::Wheel` in the Native Desktop Bridge.
 - **Obsidian Theme Redesign & Cosmos Removal**: Removed the built-in **Cosmos** theme and its bundled star-field asset (`app/resources/themes/cosmos/`), moved **Obsidian** immediately after **Crab Black** in the theme selector, and redesigned **Obsidian** (`v2.0.0`) around true AMOLED black (`#000000`) surfaces with minimalist purple accents (`#a855f7`), purple hover outlines (`CrabHoverOutline`), and purple borders (`#6d42b8`) across all windows, native context menus, dropdowns, and tooltips (preserving declarative ambient effect support for custom themes).
 - Selecting an instance by mouse or keyboard now reuses the main list and its icons without initializing secondary windows.
 - Qt dialogs inherit the launcher icon instead of retaining another rasterized logo on each reopen. Fixed stale popup tracking during native widget destruction.

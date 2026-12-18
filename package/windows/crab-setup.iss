@@ -1,9 +1,9 @@
 #ifndef AppVersion
-  #define AppVersion "26.12"
+  #define AppVersion "26.13"
 #endif
 
 #ifndef AppNumericVersion
-  #define AppNumericVersion "26.12.0.0"
+  #define AppNumericVersion "26.13.0.0"
 #endif
 
 #ifndef StageDir
@@ -19,7 +19,7 @@
 #endif
 
 #ifndef OutputBaseFilename
-  #define OutputBaseFilename "Crab-26.12-windows-x64-setup"
+  #define OutputBaseFilename "Crab-26.13-windows-x64-setup"
 #endif
 
 [Setup]
