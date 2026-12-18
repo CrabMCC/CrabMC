@@ -530,10 +530,13 @@ public:
             static thread_local bool forwarding_wheel = false;
             if (!forwarding_wheel) {
                 if (auto *widget = qobject_cast<QWidget *>(obj)) {
+                    if (QWidget *top = widget->window()) {
+                        if (!is_popup_or_tooltip(top)) {
+                            close_child_popups_and_tooltips(top, true);
+                        }
+                    }
 #ifdef _WIN32
                     kickHighRefreshPacing(widget);
-#else
-                    Q_UNUSED(widget);
 #endif
                     auto *wheel = static_cast<QWheelEvent *>(event);
                     const QPoint angle_delta = wheel->angleDelta();

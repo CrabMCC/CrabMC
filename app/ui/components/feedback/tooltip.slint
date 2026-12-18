@@ -98,7 +98,7 @@ export component CrabTooltip {
     }
 
     changed text => {
-        if (root.text == "") {
+        if (root.text == "" || root.shown) {
             root.dismiss();
         }
     }
