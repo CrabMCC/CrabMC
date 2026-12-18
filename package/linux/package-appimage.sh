@@ -34,7 +34,7 @@ mkdir -p \
     "${APPDIR}/usr/share/metainfo" \
     "${APPDIR}/usr/share/doc/crabmc"
 
-install -m 0755 "${BINARY_PATH}" "${APPDIR}/usr/bin/crabmc"
+install -m 0755 "${BINARY_PATH}" "${APPDIR}/usr/bin/crabrun"
 
 LEGACY_FIX_JAR="${REPO_ROOT}/app/resources/legacy-fix/crab-legacy-fix.jar"
 if [[ -f "${LEGACY_FIX_JAR}" ]]; then
@@ -49,7 +49,7 @@ fi
 # Empacota o runtime Qt 6 (bibliotecas, plugins XCB/Wayland, qt.conf e RPATHs)
 # de forma autocontida sem exportar LD_LIBRARY_PATH para processos filhos (Minecraft).
 bash "${SCRIPT_DIR}/bundle-qt.sh" \
-    "${APPDIR}/usr/bin/crabmc" \
+    "${APPDIR}/usr/bin/crabrun" \
     "${APPDIR}/usr/lib" \
     "${APPDIR}/usr/lib/qt6/plugins" \
     "${APPDIR}/usr/bin" \
@@ -59,9 +59,13 @@ bash "${SCRIPT_DIR}/bundle-qt.sh" \
 install -m 0644 "${SCRIPT_DIR}/org.crablauncher.Crab.desktop" "${APPDIR}/usr/share/applications/org.crablauncher.Crab.desktop"
 install -m 0644 "${SCRIPT_DIR}/org.crablauncher.Crab.desktop" "${APPDIR}/org.crablauncher.Crab.desktop"
 install -m 0644 "${SCRIPT_DIR}/org.crablauncher.Crab.png" "${APPDIR}/usr/share/icons/hicolor/256x256/apps/org.crablauncher.Crab.png"
+install -m 0644 "${SCRIPT_DIR}/org.crablauncher.Crab.png" "${APPDIR}/usr/share/icons/hicolor/256x256/apps/crabrun.png"
+install -m 0644 "${SCRIPT_DIR}/org.crablauncher.Crab.png" "${APPDIR}/usr/share/icons/hicolor/256x256/apps/crabmc.png"
 install -m 0644 "${SCRIPT_DIR}/org.crablauncher.Crab.png" "${APPDIR}/org.crablauncher.Crab.png"
 ln -sf "org.crablauncher.Crab.png" "${APPDIR}/.DirIcon"
 install -m 0644 "${REPO_ROOT}/app/resources/branding/app-icons/logo-icon.svg" "${APPDIR}/usr/share/icons/hicolor/scalable/apps/org.crablauncher.Crab.svg"
+install -m 0644 "${REPO_ROOT}/app/resources/branding/app-icons/logo-icon.svg" "${APPDIR}/usr/share/icons/hicolor/scalable/apps/crabrun.svg"
+install -m 0644 "${REPO_ROOT}/app/resources/branding/app-icons/logo-icon.svg" "${APPDIR}/usr/share/icons/hicolor/scalable/apps/crabmc.svg"
 install -m 0644 "${SCRIPT_DIR}/org.crablauncher.Crab.metainfo.xml" "${APPDIR}/usr/share/metainfo/org.crablauncher.Crab.metainfo.xml"
 
 for doc in LICENSE TERMS.md PRIVACY.md THIRD_PARTY_NOTICES.md; do
@@ -73,7 +77,7 @@ cat > "${APPDIR}/AppRun" <<'EOF'
 set -eu
 HERE="$(dirname "$(readlink -f "$0")")"
 export PATH="${HERE}/usr/bin:${PATH}"
-exec "${HERE}/usr/bin/crabmc" "$@"
+exec "${HERE}/usr/bin/crabrun" "$@"
 EOF
 chmod 0755 "${APPDIR}/AppRun"
 

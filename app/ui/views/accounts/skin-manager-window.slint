@@ -19,7 +19,7 @@ export struct SkinLibraryItem {
 
 export component SkinManagerWindow inherits Window {
     title: @tr("Skin Manager — CrabMC");
-    icon: @image-url("../../../resources/branding/app-icons/logo-icon.svg");
+    icon: Theme.window-icon;
     default-font-family: Theme.font-family;
     default-font-weight: Theme.font-weight;
     forward-focus: root-focus;

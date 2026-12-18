@@ -97,7 +97,8 @@ fn component_manifest_lifecycle_jarmods_replace_jar_agents_and_revert() {
 
 #[test]
 fn version_tab_all_16_actions_and_worlds_mods_row_heights() {
-    let edit_slint = std::fs::read_to_string("ui/views/instances/edit-instance-window.slint").unwrap();
+    let edit_slint =
+        std::fs::read_to_string("ui/views/instances/edit-instance-window.slint").unwrap();
     for action in [
         "text: @tr(\"Change Version\");",
         "text: @tr(\"Move Up\");",
@@ -151,11 +152,13 @@ fn version_tab_all_16_actions_and_worlds_mods_row_heights() {
 fn settings_accounts_logs_icon_rename_window_and_universal_change_version() {
     assert!(std::path::Path::new("resources/icons/interface/lucide/icons/file-text.svg").is_file());
 
-    let edit_slint = std::fs::read_to_string("ui/views/instances/edit-instance-window.slint").unwrap();
+    let edit_slint =
+        std::fs::read_to_string("ui/views/instances/edit-instance-window.slint").unwrap();
     assert!(edit_slint.contains("Theme.icon-file-text"));
     assert!(edit_slint.contains("root.selected-component-uid == \"loader.neoforge\""));
 
-    let settings_slint = std::fs::read_to_string("ui/views/settings/settings-window.slint").unwrap();
+    let settings_slint =
+        std::fs::read_to_string("ui/views/settings/settings-window.slint").unwrap();
     for item in [
         "label: @tr(\"Accounts\");",
         "text: @tr(\"Add Microsoft\");",
@@ -170,7 +173,8 @@ fn settings_accounts_logs_icon_rename_window_and_universal_change_version() {
         );
     }
 
-    let cv_slint = std::fs::read_to_string("ui/views/instances/change-version-window.slint").unwrap();
+    let cv_slint =
+        std::fs::read_to_string("ui/views/instances/change-version-window.slint").unwrap();
     for item in [
         "text: @tr(\"Refresh\");",
         "text: @tr(\"Cancel\");",
@@ -229,7 +233,8 @@ fn icon_packs_discovery_fallback_import_and_settings_preview_panel() {
         )
     );
 
-    let settings_slint = std::fs::read_to_string("ui/views/settings/settings-window.slint").unwrap();
+    let settings_slint =
+        std::fs::read_to_string("ui/views/settings/settings-window.slint").unwrap();
     assert!(settings_slint.contains("preferred-height: 720px;"));
     assert!(settings_slint.contains("text: @tr(\"Icons\");"));
     assert!(settings_slint.contains("import-theme-clicked"));
@@ -245,7 +250,8 @@ fn icon_packs_discovery_fallback_import_and_settings_preview_panel() {
     let checkbox_slint = std::fs::read_to_string("ui/components/controls/checkbox.slint").unwrap();
     assert!(checkbox_slint.contains("height: root.label == \"\" ? 16px : 28px;"));
 
-    let remove_acc_slint = std::fs::read_to_string("ui/views/accounts/remove-account-window.slint").unwrap();
+    let remove_acc_slint =
+        std::fs::read_to_string("ui/views/accounts/remove-account-window.slint").unwrap();
     assert!(remove_acc_slint.contains("Remove Account"));
     assert!(remove_acc_slint.contains("variant: \"danger\";"));
 
@@ -260,7 +266,10 @@ fn icon_packs_discovery_fallback_import_and_settings_preview_panel() {
             "ui/components/navigation/navigation-item.slint",
             "Theme.icon-secondary",
         ),
-        ("ui/components/navigation/context-menu.slint", "Theme.icon-primary"),
+        (
+            "ui/components/navigation/context-menu.slint",
+            "Theme.icon-primary",
+        ),
         ("ui/components/icons/chevron.slint", "Theme.icon-secondary"),
     ] {
         let content = std::fs::read_to_string(path).unwrap();
@@ -313,7 +322,8 @@ fn world_backup_integrity_toolbar_unification_recommended_stars_and_task_progres
     assert!(std::path::Path::new("resources/icons/interface/lucide/icons/star.svg").is_file());
     assert!(std::path::Path::new("resources/icons/interface/lucide/icons/star.svg").is_file());
     assert!(std::path::Path::new("resources/icons/interface/lucide-dark/icons/star.svg").is_file());
-    let add_slint = std::fs::read_to_string("ui/views/instances/add-instance-window.slint").unwrap();
+    let add_slint =
+        std::fs::read_to_string("ui/views/instances/add-instance-window.slint").unwrap();
     assert!(add_slint.contains("Theme.icon-star"));
 
     // 4. TaskProgressWindow (etapa, progresso geral, progresso atual, Pause/Resume e Abort)
@@ -323,7 +333,8 @@ fn world_backup_integrity_toolbar_unification_recommended_stars_and_task_progres
     assert!(tp_slint.contains("overall-percent-text"));
 
     // 5. EditInstanceWindow renderiza status-message (progresso/sucesso do World Backup) e AccountsWindow redundante removida
-    let edit_slint = std::fs::read_to_string("ui/views/instances/edit-instance-window.slint").unwrap();
+    let edit_slint =
+        std::fs::read_to_string("ui/views/instances/edit-instance-window.slint").unwrap();
     assert!(
         edit_slint
             .contains("root.error-message != \"\" ? root.error-message : root.status-message")
@@ -347,7 +358,8 @@ fn progress_window_launch_progress_mod_details_default_tab_and_native_dialogs() 
     assert!(app_rs.contains("task_progress_ui::begin_session"));
     assert!(app_rs.contains("center_window_over"));
 
-    let edit_slint = std::fs::read_to_string("ui/views/instances/edit-instance-window.slint").unwrap();
+    let edit_slint =
+        std::fs::read_to_string("ui/views/instances/edit-instance-window.slint").unwrap();
     assert!(edit_slint.contains("root.selected-mod-author"));
     assert!(edit_slint.contains("root.selected-mod-description"));
     assert!(edit_slint.contains("root.open-url-clicked(root.selected-mod-url)"));
@@ -566,7 +578,8 @@ async fn unified_content_downloader_packs_redesign_and_resource_pack_compatibili
     );
 
     // 5. Uniformidade visual das abas e downloader unificado
-    let edit_slint = std::fs::read_to_string("ui/views/instances/edit-instance-window.slint").unwrap();
+    let edit_slint =
+        std::fs::read_to_string("ui/views/instances/edit-instance-window.slint").unwrap();
     for needle in [
         "download-texture-packs-clicked",
         "check-texture-pack-updates-clicked",
@@ -698,7 +711,8 @@ async fn search_filters_updates_dependencies_worlds_servers_and_main_window_clea
     assert!(app_slint.contains("CheckUpdatesWindow"));
     assert!(app_slint.contains("VerifyDependenciesWindow"));
 
-    let edit_slint = std::fs::read_to_string("ui/views/instances/edit-instance-window.slint").unwrap();
+    let edit_slint =
+        std::fs::read_to_string("ui/views/instances/edit-instance-window.slint").unwrap();
     for needle in [
         "verify-dependencies-clicked",
         "open-world-datapacks-clicked",
@@ -720,7 +734,8 @@ fn downloader_polish_multiselect_shortcuts_servers_split_button_group_dropdown_a
     assert!(dm_slint.contains("width: 44px;"));
     assert!(dm_slint.contains("show-filters-panel"));
 
-    let edit_slint = std::fs::read_to_string("ui/views/instances/edit-instance-window.slint").unwrap();
+    let edit_slint =
+        std::fs::read_to_string("ui/views/instances/edit-instance-window.slint").unwrap();
     for needle in [
         "content-item-clicked",
         "content-select-all",
@@ -773,7 +788,9 @@ async fn modrinth_svg_quilt_liteloader_per_item_progress_and_integrated_filters(
     if let Ok(ll_vers) = fetch_liteloader_versions(&client, "1.12.2").await {
         assert!(!ll_vers.is_empty());
         assert_eq!(ll_vers[0].loader, ModloaderKind::LiteLoader);
-        if let Ok(ll_profile) = fetch_liteloader_profile(&client, "1.12.2", &ll_vers[0].version).await {
+        if let Ok(ll_profile) =
+            fetch_liteloader_profile(&client, "1.12.2", &ll_vers[0].version).await
+        {
             assert_eq!(
                 ll_profile.main_class.as_deref(),
                 Some("net.minecraft.launchwrapper.Launch")

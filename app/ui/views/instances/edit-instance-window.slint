@@ -124,7 +124,7 @@ export struct SessionLogLine {
 /// Janela Edit Instance reformulada em 4 regiões (referência: Prism Launcher).
 export component EditInstanceWindow inherits Window {
     title: @tr("Edit Instance — ") + root.instance-name;
-    icon: @image-url("../../../resources/branding/app-icons/logo-icon.svg");
+    icon: root.use-instance-window-icon && root.has-instance-icon ? root.instance-icon : Theme.window-icon;
     default-font-family: Theme.font-family;
     default-font-weight: Theme.font-weight;
     preferred-width: 980px;
@@ -168,6 +168,7 @@ export component EditInstanceWindow inherits Window {
     in-out property <string> instance-name: "";
     in property <image> instance-icon;
     in property <bool> has-instance-icon: false;
+    in property <bool> use-instance-window-icon: false;
 
     // Seleção múltipla e atalhos de teclado (Mods, Texture Packs, Shader Packs)
     callback content-item-clicked(string, int, bool, bool);
@@ -289,10 +290,17 @@ export component EditInstanceWindow inherits Window {
     callback request-server-dialog(bool, int, string, string); // (is_edit, idx, name, address)
     in-out property <string> add-mod-path: "";
     in-out property <string> mod-search-query: "";
+    in-out property <bool> mods-loading: false;
+    in-out property <string> mods-error: "";
+    in-out property <bool> texture-packs-loading: false;
+    in-out property <string> texture-packs-error: "";
+    in-out property <bool> shader-packs-loading: false;
+    in-out property <string> shader-packs-error: "";
 
     callback close-content-catalog();
     callback download-mods-clicked();
     callback check-mod-updates-clicked();
+    callback check-all-mod-updates-clicked();
     callback verify-dependencies-clicked();
     callback change-mod-version-clicked(string);
     callback add-mod-file-clicked();
@@ -517,6 +525,11 @@ export component EditInstanceWindow inherits Window {
     private property <bool> show-launch-menu: false;
     private property <length> launch-menu-x: 0px;
     private property <length> launch-menu-y: 0px;
+    private property <length> launch-menu-h: 0px;
+    private property <bool> show-mod-updates-menu: false;
+    private property <length> mod-updates-menu-x: 0px;
+    private property <length> mod-updates-menu-y: 0px;
+    private property <length> mod-updates-menu-h: 0px;
     in-out property <bool> has-unsaved-changes: false;
     callback save-clicked();
     callback ok-clicked();
@@ -559,7 +572,7 @@ export component EditInstanceWindow inherits Window {
     in property <bool> content-mounted: false;
     if root.content-mounted: DialogLayout {
         escape-requested => { return root.escape-requested(); }
-        primary-action-enabled: root.instance-name != "" && !root.show-launch-menu && !root.show-item-context-menu && !root.show-screenshot-context-menu;
+        primary-action-enabled: root.instance-name != "" && !root.show-launch-menu && !root.show-mod-updates-menu && !root.show-item-context-menu && !root.show-screenshot-context-menu;
         auto-focus-keys: true;
         primary-action-triggered => { root.ok-clicked(); }
 
@@ -791,57 +804,37 @@ export component EditInstanceWindow inherits Window {
                                         padding-right: Theme.space-md;
                                         spacing: Theme.space-sm;
 
-                                        // Ícone representativo do componente
+                                        // Ícone representativo do componente (padronizado pelo Icon Pack global)
                                         VerticalLayout {
                                             width: 20px;
                                             alignment: center;
-                                            if comp.uid == "net.fabricmc.fabric-loader" || comp.uid == "net.fabricmc.intermediary": Image {
-                                                source: @image-url("../../../resources/icons/modloaders/fabric.png");
+                                            Image {
                                                 width: 16px;
                                                 height: 16px;
                                                 image-fit: contain;
-                                            }
-                                            if comp.uid == "net.minecraftforge": Image {
-                                                source: @image-url("../../../resources/icons/modloaders/forge.jpg");
-                                                width: 16px;
-                                                height: 16px;
-                                                image-fit: contain;
-                                            }
-                                            if comp.uid == "net.neoforged": Image {
-                                                source: @image-url("@loader-badges/neoforge.png");
-                                                width: 16px;
-                                                height: 16px;
-                                                image-fit: contain;
-                                            }
-                                            if comp.uid == "org.quiltmc.quilt-loader": Image {
-                                                source: @image-url("@loader-badges/quilt.png");
-                                                width: 16px;
-                                                height: 16px;
-                                                image-fit: contain;
-                                            }
-                                            if comp.uid == "com.mumfrey.liteloader": Image {
-                                                source: @image-url("../../../resources/icons/modloaders/liteloader.png");
-                                                width: 16px;
-                                                height: 16px;
-                                                image-fit: contain;
-                                            }
-                                            if comp.uid == "net.minecraft": Image {
-                                                source: Theme.icon-cube;
-                                                width: 16px;
-                                                height: 16px;
-                                                colorize: Theme.accent;
-                                            }
-                                            if comp.uid == "org.lwjgl" || comp.uid == "org.lwjgl3": Image {
-                                                source: Theme.icon-layers;
-                                                width: 16px;
-                                                height: 16px;
-                                                colorize: Theme.icon-primary;
-                                            }
-                                            if comp.uid != "net.minecraft" && comp.uid != "org.lwjgl" && comp.uid != "org.lwjgl3" && comp.uid != "net.fabricmc.fabric-loader" && comp.uid != "net.fabricmc.intermediary" && comp.uid != "net.minecraftforge" && comp.uid != "net.neoforged" && comp.uid != "org.quiltmc.quilt-loader" && comp.uid != "com.mumfrey.liteloader": Image {
-                                                source: Theme.icon-puzzle;
-                                                width: 16px;
-                                                height: 16px;
-                                                colorize: Theme.icon-secondary;
+                                                source: comp.uid == "net.minecraft"
+                                                    ? Theme.icon-cube
+                                                    : (comp.uid == "org.lwjgl" || comp.uid == "org.lwjgl3")
+                                                        ? Theme.icon-layers
+                                                        : comp.uid == "net.fabricmc.intermediary"
+                                                            ? Theme.icon-file-text
+                                                            : (comp.uid == "net.fabricmc.fabric-loader"
+                                                                || comp.uid == "net.minecraftforge"
+                                                                || comp.uid == "net.neoforged"
+                                                                || comp.uid == "org.quiltmc.quilt-loader"
+                                                                || comp.uid == "com.mumfrey.liteloader")
+                                                                ? Theme.icon-puzzle
+                                                                : Theme.icon-package;
+                                                colorize: (comp.uid == "net.minecraft"
+                                                    || comp.uid == "org.lwjgl"
+                                                    || comp.uid == "org.lwjgl3"
+                                                    || comp.uid == "net.fabricmc.fabric-loader"
+                                                    || comp.uid == "net.minecraftforge"
+                                                    || comp.uid == "net.neoforged"
+                                                    || comp.uid == "org.quiltmc.quilt-loader"
+                                                    || comp.uid == "com.mumfrey.liteloader")
+                                                    ? Theme.icon-primary
+                                                    : Theme.icon-secondary;
                                             }
                                         }
 
@@ -930,7 +923,20 @@ export component EditInstanceWindow inherits Window {
                                 }
                             }
 
-                            if root.mods.length == 0: CrabPanelState {
+                            if root.mods-loading && root.mods.length == 0: CrabPanelState {
+                                vertical-stretch: 1;
+                                loading: true;
+                                title: @tr("Loading mods...");
+                            }
+
+                            if !root.mods-loading && root.mods-error != "" && root.mods.length == 0: CrabPanelState {
+                                vertical-stretch: 1;
+                                kind: "error";
+                                title: @tr("Could not load mods.");
+                                detail: root.mods-error;
+                            }
+
+                            if !root.mods-loading && root.mods-error == "" && root.mods.length == 0: CrabPanelState {
                                 vertical-stretch: 1;
                                 kind: "empty";
                                 icon: Theme.icon-puzzle;
@@ -1262,7 +1268,20 @@ export component EditInstanceWindow inherits Window {
                                 }
                             }
 
-                            if root.texture-packs.length == 0: CrabPanelState {
+                            if root.texture-packs-loading && root.texture-packs.length == 0: CrabPanelState {
+                                vertical-stretch: 1;
+                                loading: true;
+                                title: @tr("Loading texture packs...");
+                            }
+
+                            if !root.texture-packs-loading && root.texture-packs-error != "" && root.texture-packs.length == 0: CrabPanelState {
+                                vertical-stretch: 1;
+                                kind: "error";
+                                title: @tr("Could not load texture packs.");
+                                detail: root.texture-packs-error;
+                            }
+
+                            if !root.texture-packs-loading && root.texture-packs-error == "" && root.texture-packs.length == 0: CrabPanelState {
                                 vertical-stretch: 1;
                                 kind: "empty";
                                 icon: Theme.icon-palette;
@@ -1652,7 +1671,20 @@ export component EditInstanceWindow inherits Window {
                                 }
                             }
 
-                            if root.shader-packs.length == 0: CrabPanelState {
+                            if root.shader-packs-loading && root.shader-packs.length == 0: CrabPanelState {
+                                vertical-stretch: 1;
+                                loading: true;
+                                title: @tr("Loading shader packs...");
+                            }
+
+                            if !root.shader-packs-loading && root.shader-packs-error != "" && root.shader-packs.length == 0: CrabPanelState {
+                                vertical-stretch: 1;
+                                kind: "error";
+                                title: @tr("Could not load shader packs.");
+                                detail: root.shader-packs-error;
+                            }
+
+                            if !root.shader-packs-loading && root.shader-packs-error == "" && root.shader-packs.length == 0: CrabPanelState {
                                 vertical-stretch: 1;
                                 kind: "empty";
                                 icon: Theme.icon-layers;
@@ -4595,24 +4627,29 @@ export component EditInstanceWindow inherits Window {
                         clicked => { root.download-mods-clicked(); }
                     }
 
-                    CrabButton {
+                    CrabSplitButton {
                         text: @tr("Check for Updates");
                         icon: Theme.icon-refresh;
                         has-icon: true;
                         variant: "ghost";
                         enabled: root.has-modloader;
                         align-left: true;
-                        clicked => { root.check-mod-updates-clicked(); }
-                    }
-
-                    CrabButton {
-                        text: @tr("Verify Dependencies");
-                        icon: Theme.icon-puzzle;
-                        has-icon: true;
-                        variant: "ghost";
-                        enabled: root.has-modloader;
-                        align-left: true;
-                        clicked => { root.verify-dependencies-clicked(); }
+                        chevron-width: 24px;
+                        main-tooltip: @tr("Check selected mods for updates (or all mods if none selected)");
+                        dropdown-tooltip: @tr("More update and dependency actions");
+                        clicked => {
+                            root.show-mod-updates-menu = false;
+                            root.check-mod-updates-clicked();
+                        }
+                        dropdown-clicked(bx, by, bw, bh) => {
+                            root.show-launch-menu = false;
+                            root.show-item-context-menu = false;
+                            root.show-screenshot-context-menu = false;
+                            root.mod-updates-menu-x = Theme.native-popups ? (bx + bw - 24px) : (bx + bw);
+                            root.mod-updates-menu-y = by;
+                            root.mod-updates-menu-h = bh;
+                            root.show-mod-updates-menu = !root.show-mod-updates-menu;
+                        }
                     }
 
                     CrabButton {
@@ -5121,7 +5158,8 @@ export component EditInstanceWindow inherits Window {
                     }
                     dropdown-clicked(x, y, w, h) => {
                         root.launch-menu-x = x;
-                        root.launch-menu-y = y - 6px;
+                        root.launch-menu-y = y;
+                        root.launch-menu-h = h;
                         root.show-launch-menu = !root.show-launch-menu;
                     }
                 }
@@ -5169,9 +5207,9 @@ export component EditInstanceWindow inherits Window {
         width: root.width;
         height: root.height;
         dismissed => { root.show-launch-menu = false; }
-        open-above: true;
+        open-above: !Theme.native-popups;
         anchor-x: root.launch-menu-x;
-        anchor-y: root.launch-menu-y;
+        anchor-y: Theme.native-popups ? root.launch-menu-y + root.launch-menu-h + 6px : root.launch-menu-y - 6px;
 
         ContextMenuItem {
             text: @tr("Launch");
@@ -5240,6 +5278,35 @@ export component EditInstanceWindow inherits Window {
             clicked => {
                 root.show-launch-menu = false;
                 root.launch-with-visualvm-clicked();
+            }
+        }
+    }
+
+    CrabMenuOverlay {
+        opened: root.show-mod-updates-menu;
+        width: root.width;
+        height: root.height;
+        align-end: !Theme.native-popups;
+        dismissed => { root.show-mod-updates-menu = false; }
+        anchor-x: root.mod-updates-menu-x;
+        anchor-y: root.mod-updates-menu-y + root.mod-updates-menu-h + 4px;
+
+        ContextMenuItem {
+            text: @tr("Check All");
+            icon: Theme.icon-refresh;
+            enabled: root.has-modloader;
+            clicked => {
+                root.show-mod-updates-menu = false;
+                root.check-all-mod-updates-clicked();
+            }
+        }
+        ContextMenuItem {
+            text: @tr("Verify Dependencies");
+            icon: Theme.icon-puzzle;
+            enabled: root.has-modloader;
+            clicked => {
+                root.show-mod-updates-menu = false;
+                root.verify-dependencies-clicked();
             }
         }
     }

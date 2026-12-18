@@ -24,7 +24,7 @@ Pre-built packages are available for:
 - **Windows (x86_64)** — Installer (`.exe`) and Portable (`.zip`)
 - **Linux (x86_64)** — AppImage (`.AppImage`) and Archive (`.tar.gz`)
 
-CrabMC uses Calendar Versioning (`YY.MM` for regular releases, `YY.MM.PATCH` for corrective releases within the same month, e.g. `26.12`, `26.12.1`, `27.01`).
+CrabMC uses Calendar Versioning (`YY.MM` for monthly releases, `YY.MM_NN` for corrective releases within the same month, e.g. `26.12`, `26.12_01`, `27.01`).
 
 ## Building from Source
 

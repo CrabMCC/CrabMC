@@ -1,4 +1,5 @@
 pub mod desktop;
+pub mod desktop_bridge;
 #[cfg(target_os = "linux")]
 pub mod linux;
 pub mod notifications;

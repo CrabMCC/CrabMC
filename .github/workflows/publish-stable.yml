@@ -58,7 +58,7 @@ jobs:
             if (( V_PAT == 0 )); then
               VERSION="$(printf '%d.%02d' "${V_MAJ}" "${V_MIN}")"
             else
-              VERSION="$(printf '%d.%02d.%d' "${V_MAJ}" "${V_MIN}" "${V_PAT}")"
+              VERSION="$(printf '%d.%02d_%02d' "${V_MAJ}" "${V_MIN}" "${V_PAT}")"
             fi
           else
             VERSION="${RAW_VERSION}"

@@ -36,11 +36,18 @@ LIFECYCLE = (
     ("Add Instance", "n", [146, 114]),
 )
 SCENARIOS = {
+    "selection": (
+        ("About", "F1", []),
+        ("Settings", "comma", []),
+        ("Edit Instance", "i", []),
+        ("Copy Instance", "d", []),
+    ),
     "catalogs": ROUTE,
     "lifecycle": LIFECYCLE,
     "recreate-settings": (("Settings", "comma", []),),
 }
 DESTRUCTION_EVENTS = {
+    "selection": ("about", "copy"),
     "catalogs": ("add_instance",),
     "lifecycle": ("export", "copy", "skin_manager", "add_instance"),
     "recreate-settings": ("settings",),
@@ -59,6 +66,8 @@ def fixture(root, scenario):
             "download_game_files_on_creation": False,
         },
     }
+    if scenario == "selection":
+        config["last_selected_instance"] = None
     if scenario == "lifecycle":
         config["minecraft"] = {"tweaks": {"local_skins": True}}
         account = {
@@ -80,10 +89,17 @@ def fixture(root, scenario):
         "created_at": "2026-01-01T00:00:00Z",
         "updated_at": "2026-01-01T00:00:00Z",
     }
-    (folder / "instance.json").write_text(json.dumps(instance))
+    if scenario == "selection":
+        for i in range(3):
+            row = dict(instance, name=f"Bench {i}", id=uid[:-1] + str(i))
+            target = folder if not i else folder.parent / f"test{i}"
+            target.mkdir(exist_ok=True)
+            (target / "instance.json").write_text(json.dumps(row))
+    else:
+        (folder / "instance.json").write_text(json.dumps(instance))
 
 
-def exercise(app, cycles, scenario):
+def exercise(app, cycles, scenario, path):
     d = display.Display()
     root = d.screen().root
     name = d.intern_atom("_NET_WM_NAME")
@@ -99,6 +115,9 @@ def exercise(app, cycles, scenario):
             "private_kib",
             "anonymous_kib",
             "native_exists",
+            "vmrss_kib",
+            "rssanon_kib",
+            "private_dirty_kib",
         ]
     )
 
@@ -108,6 +127,9 @@ def exercise(app, cycles, scenario):
             if ":" in line:
                 key, value = line.split(":", 1)
                 values[key] = int(value.split()[0])
+        for line in Path(f"/proc/{app.pid}/status").read_text().splitlines():
+            if line.startswith(("VmRSS:", "RssAnon:")):
+                values[line.split(":")[0]] = int(line.split()[1])
         output.writerow(
             [
                 i,
@@ -119,6 +141,9 @@ def exercise(app, cycles, scenario):
                 values["Private_Clean"] + values["Private_Dirty"],
                 values["Anonymous"],
                 window in root.query_tree().children,
+                values["VmRSS"],
+                values["RssAnon"],
+                values["Private_Dirty"],
             ]
         )
         sys.stdout.flush()
@@ -154,22 +179,68 @@ def exercise(app, cycles, scenario):
         w.send_event(event)
         d.sync()
 
+    def press(*names):
+        main.set_input_focus(X.RevertToPointerRoot, X.CurrentTime)
+        keys = [d.keysym_to_keycode(XK.string_to_keysym(s)) for s in names]
+        for code in keys:
+            xtest.fake_input(d, X.KeyPress, code)
+        for code in reversed(keys):
+            xtest.fake_input(d, X.KeyRelease, code)
+        d.sync()
+
+    def click_card(x):
+        pos = main.get_geometry()
+        xtest.fake_input(d, X.MotionNotify, x=pos.x + x, y=pos.y + 92)
+        xtest.fake_input(d, X.ButtonPress, 1)
+        xtest.fake_input(d, X.ButtonRelease, 1)
+        d.sync()
+
+    def window_icon(window):
+        prop = window.get_full_property(d.intern_atom("_NET_WM_ICON"), X.AnyPropertyType)
+        return prop.value if prop else None
+
+    def check_selection(previous):
+        deadline = time.monotonic() + 5
+        while time.monotonic() < deadline:
+            current = json.loads((path / "config.json").read_text()).get("last_selected_instance")
+            if current and current != previous:
+                return current
+            time.sleep(0.05)
+        raise RuntimeError("Selection did not change")
+
     main = wait("CrabMC")
+    sample(0, "main", "startup", main)
     time.sleep(2.6)
     sample(0, "main", "initial", main)
+    if scenario == "selection":
+        click_card(157)
+        selected = check_selection(None)
+        sample(0, "main", "first_selection", main)
+        original = selected
+        seen = {selected}
+        for i in range(60):
+            click_card((62, 300, 157)[i % 3])
+            if i < 3:
+                selected = check_selection(selected)
+                seen.add(selected)
+            else:
+                time.sleep(0.07)
+        if len(seen) != 3 or original != selected:
+            raise RuntimeError("Expected three distinct cards in the first round")
+        time.sleep(0.4)
+        sample(0, "main", "switch60", main)
+        press("Left")
+        adjacent = check_selection(selected)
+        press("Right")
+        if check_selection(adjacent) != selected:
+            raise RuntimeError("Keyboard navigation did not return to the original card")
+        if "secondary_windows_created_on_demand" in (path / "startup.log").read_text():
+            raise RuntimeError("Selecting an instance initialized secondary windows")
+
     for i in range(1, cycles + 1):
         for title, shortcut, rows in SCENARIOS[scenario]:
             start = time.monotonic()
-            main.set_input_focus(X.RevertToPointerRoot, X.CurrentTime)
-            keys = [
-                d.keysym_to_keycode(XK.string_to_keysym(s))
-                for s in ("Control_L", *shortcut.split("+"))
-            ]
-            for code in keys:
-                xtest.fake_input(d, X.KeyPress, code)
-            for code in reversed(keys):
-                xtest.fake_input(d, X.KeyRelease, code)
-            d.sync()
+            press(*(["F1"] if shortcut == "F1" else ["Control_L", *shortcut.split("+")]))
             child = wait(title)
             latency = round(1000 * (time.monotonic() - start))
             time.sleep(0.4 if shortcut == "e" else 0.2)
@@ -180,6 +251,10 @@ def exercise(app, cycles, scenario):
                 xtest.fake_input(d, X.ButtonRelease, 1)
                 d.sync()
                 time.sleep(0.85 if shortcut == "n" else 0.16)
+            if scenario == "selection":
+                logo = window_icon(main)
+                if logo is None or window_icon(child) != logo:
+                    raise RuntimeError(f"Missing or changed launcher icon on {title}")
             sample(i, title, "open", child, latency)
             close(child)
             wait(title, False)
@@ -237,7 +312,7 @@ def run():
                     [args.binary, "--backend", args.backend], env=env, stdout=sys.stderr
                 ) as app:
                     try:
-                        exercise(app, args.cycles, args.scenario)
+                        exercise(app, args.cycles, args.scenario, path)
                     finally:
                         if app.poll() is None:
                             app.kill()

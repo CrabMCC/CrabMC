@@ -600,6 +600,8 @@ fn read_version(plan: &InstallPlan, binary: &Path) -> io::Result<LauncherVersion
     output.take(256).read_to_string(&mut text)?;
     let version = text.lines().find_map(|line| {
         line.strip_prefix("crabmc ")
+            .or_else(|| line.strip_prefix("crabrun "))
+            .or_else(|| line.strip_prefix("CrabMC "))
             .or_else(|| line.strip_prefix("crab-launcher "))
     });
     match (status.success(), version) {
@@ -643,14 +645,14 @@ fn stage_binary(plan: &InstallPlan, replacement: &Path) -> io::Result<()> {
         Format::Portable => {
             let mut archive = zip::ZipArchive::new(File::open(&plan.artifact)?)?;
             let folder = archive_folder(plan)?;
-            let entry_name = if archive
-                .index_for_name(&format!("{folder}/crabmc.exe"))
-                .is_some()
-            {
-                format!("{folder}/crabmc.exe")
-            } else {
-                format!("{folder}/crab-launcher.exe")
-            };
+            let entry_name = [
+                format!("{folder}/CrabMC.exe"),
+                format!("{folder}/crabmc.exe"),
+                format!("{folder}/crab-launcher.exe"),
+            ]
+            .into_iter()
+            .find(|candidate| archive.index_for_name(candidate).is_some())
+            .ok_or_else(|| io::Error::other("Launcher executable is missing from the archive"))?;
             let mut binary = archive.by_name(&entry_name)?;
             if !binary.is_file() || binary.is_symlink() {
                 return Err(io::Error::other(
@@ -661,14 +663,17 @@ fn stage_binary(plan: &InstallPlan, replacement: &Path) -> io::Result<()> {
         }
         Format::Tarball => {
             let folder = archive_folder(plan)?;
-            let name_new = format!("{folder}/crabmc");
-            let name_old = format!("{folder}/crab-launcher");
+            let candidates = [
+                format!("{folder}/crabrun"),
+                format!("{folder}/crabmc"),
+                format!("{folder}/crab-launcher"),
+            ];
             let mut archive = tar::Archive::new(GzDecoder::new(File::open(&plan.artifact)?));
             let mut found = false;
             for entry in archive.entries()? {
                 let mut entry = entry?;
                 let p = entry.path()?;
-                if (p.as_ref() == Path::new(&name_new) || p.as_ref() == Path::new(&name_old))
+                if candidates.iter().any(|c| p.as_ref() == Path::new(c))
                     && entry.header().entry_type().is_file()
                 {
                     io::copy(&mut entry, &mut output)?;

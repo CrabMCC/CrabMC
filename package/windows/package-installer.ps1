@@ -25,8 +25,8 @@ New-Item -ItemType Directory -Force -Path $StageDir | Out-Null
 
 . (Join-Path $PSScriptRoot "deploy-qt.ps1")
 
-Copy-Item -Path $ResolvedBinary -Destination (Join-Path $StageDir "crabmc.exe") -Force
-Deploy-QtRuntime -ExePath (Join-Path $StageDir "crabmc.exe") -DestDir $StageDir
+Copy-Item -Path $ResolvedBinary -Destination (Join-Path $StageDir "CrabMC.exe") -Force
+Deploy-QtRuntime -ExePath (Join-Path $StageDir "CrabMC.exe") -DestDir $StageDir
 Copy-VcRuntimeDlls -DestDir $StageDir
 
 $LegacyFixJar = Join-Path $RepoRoot "app\resources\legacy-fix\crab-legacy-fix.jar"
@@ -66,10 +66,10 @@ if (-not $isccPath) {
 $baseName = "Crab-$Version-windows-x64-setup"
 $issPath = Join-Path $PSScriptRoot "crab-setup.iss"
 
-# Normalize CalVer/SemVer strings (e.g. "26.12", "27.01", "26.12.1") into a
-# 4-part numeric Windows PE VersionInfoVersion (e.g. "26.12.0.0", "27.1.0.0").
+# Normalize CalVer/SemVer strings (e.g. "26.12", "26.12_01", "27.01") into a
+# 4-part numeric Windows PE VersionInfoVersion (e.g. "26.12.0.0", "26.12.1.0", "27.1.0.0").
 $coreVersion = ($Version -split '[-+]')[0]
-$verParts = @($coreVersion.Split('.') | ForEach-Object { [int]$_ })
+$verParts = @($coreVersion.Split(@('.', '_')) | ForEach-Object { [int]$_ })
 while ($verParts.Count -lt 3) {
     $verParts += 0
 }

@@ -40,7 +40,7 @@ export struct PackResultItem {
 
 export component AddInstanceWindow inherits Window {
     title: Strings.add-window-title;
-    icon: @image-url("../../../resources/branding/app-icons/logo-icon.svg");
+    icon: Theme.window-icon;
     default-font-family: Theme.font-family;
     default-font-weight: Theme.font-weight;
     preferred-width: root.active-source >= 2 ? 860px : 720px;

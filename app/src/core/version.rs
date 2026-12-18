@@ -4,11 +4,11 @@ use std::cmp::Ordering;
 use std::fmt;
 use std::sync::OnceLock;
 
-/// First calendar year (2026 -> `26`) where CrabMC adopted CalVer (`YY.MM` / `YY.MM.PATCH`).
+/// First calendar year (2026 -> `26`) where CrabMC adopted CalVer (`YY.MM` / `YY.MM_NN`).
 const CALVER_START_YEAR: u64 = 26;
 
-/// Parsed CrabMC launcher version supporting both CalVer (`26.12`, `26.12.1`, `27.01`)
-/// and legacy SemVer (`0.1.11`) strings.
+/// Parsed CrabMC launcher version supporting both CalVer (`26.12`, `26.12_01`, `27.01`, `27.01_02`),
+/// Cargo SemVer equivalents (`26.12.0`, `26.12.1`, `27.1.0`), and legacy SemVer (`0.1.11`) strings.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct LauncherVersion {
     pub major: u64,
@@ -19,7 +19,7 @@ pub struct LauncherVersion {
 
 impl LauncherVersion {
     /// Parses a CalVer or SemVer launcher version string (with optional leading `v`/`V`,
-    /// optional `-prerelease`, and optional `+build` metadata).
+    /// optional `_NN` corrective patch suffix, optional `-prerelease`, and optional `+build` metadata).
     pub fn parse(input: &str) -> Option<Self> {
         let trimmed = input.trim();
         let without_v = trimmed
@@ -40,23 +40,45 @@ impl LauncherVersion {
             None => (without_build, None),
         };
 
-        let parts: Vec<&str> = core.split('.').collect();
-        if parts.len() != 2 && parts.len() != 3 {
-            return None;
-        }
-        if parts
-            .iter()
-            .any(|p| p.is_empty() || !p.bytes().all(|b| b.is_ascii_digit()))
-        {
-            return None;
-        }
-
-        let major: u64 = parts[0].parse().ok()?;
-        let minor: u64 = parts[1].parse().ok()?;
-        let patch: u64 = if parts.len() == 3 {
-            parts[2].parse().ok()?
+        // Support both `YY.MM_NN` (public CalVer corrective release) and `MAJOR.MINOR[.PATCH]`.
+        let (major, minor, patch) = if let Some((ym, patch_str)) = core.split_once('_') {
+            if patch_str.is_empty() || !patch_str.bytes().all(|b| b.is_ascii_digit()) {
+                return None;
+            }
+            let parts: Vec<&str> = ym.split('.').collect();
+            if parts.len() != 2
+                || parts
+                    .iter()
+                    .any(|p| p.is_empty() || !p.bytes().all(|b| b.is_ascii_digit()))
+            {
+                return None;
+            }
+            let major: u64 = parts[0].parse().ok()?;
+            let minor: u64 = parts[1].parse().ok()?;
+            let patch: u64 = patch_str.parse().ok()?;
+            if major < CALVER_START_YEAR || patch == 0 {
+                return None;
+            }
+            (major, minor, patch)
         } else {
-            0
+            let parts: Vec<&str> = core.split('.').collect();
+            if parts.len() != 2 && parts.len() != 3 {
+                return None;
+            }
+            if parts
+                .iter()
+                .any(|p| p.is_empty() || !p.bytes().all(|b| b.is_ascii_digit()))
+            {
+                return None;
+            }
+            let major: u64 = parts[0].parse().ok()?;
+            let minor: u64 = parts[1].parse().ok()?;
+            let patch: u64 = if parts.len() == 3 {
+                parts[2].parse().ok()?
+            } else {
+                0
+            };
+            (major, minor, patch)
         };
 
         if major >= CALVER_START_YEAR && !(1..=12).contains(&minor) {
@@ -90,7 +112,7 @@ impl LauncherVersion {
         format!("{}.{}.{}.0", self.major, self.minor, self.patch)
     }
 
-    /// Formats the canonical Git tag name with the `v` prefix, e.g. `"v26.12"` or `"v27.01.1"`.
+    /// Formats the canonical Git tag name with the `v` prefix, e.g. `"v26.12"` or `"v26.12_01"`.
     pub fn tag_name(&self) -> String {
         format!("v{self}")
     }
@@ -102,7 +124,7 @@ impl fmt::Display for LauncherVersion {
             if self.patch == 0 {
                 write!(f, "{}.{:02}", self.major, self.minor)?;
             } else {
-                write!(f, "{}.{:02}.{}", self.major, self.minor, self.patch)?;
+                write!(f, "{}.{:02}_{:02}", self.major, self.minor, self.patch)?;
             }
         } else {
             write!(f, "{}.{}.{}", self.major, self.minor, self.patch)?;
@@ -214,10 +236,12 @@ mod tests {
         let v26_12_tag = LauncherVersion::parse("v26.12").expect("parse v26.12");
         assert_eq!(v26_12_tag, v26_12);
 
-        let v26_12_1 = LauncherVersion::parse("v26.12.1").expect("parse v26.12.1");
-        assert_eq!(v26_12_1.to_string(), "26.12.1");
+        let v26_12_1 = LauncherVersion::parse("v26.12_01").expect("parse v26.12_01");
+        assert_eq!(v26_12_1.to_string(), "26.12_01");
+        assert_eq!(v26_12_1.tag_name(), "v26.12_01");
         assert_eq!(v26_12_1.to_semver_string(), "26.12.1");
         assert_eq!(v26_12_1.to_windows_quad(), "26.12.1.0");
+        assert_eq!(LauncherVersion::parse("26.12.1"), Some(v26_12_1.clone()));
 
         let v27_01 = LauncherVersion::parse("v27.01").expect("parse v27.01");
         assert_eq!(v27_01.to_string(), "27.01");
@@ -227,9 +251,10 @@ mod tests {
         assert_eq!(LauncherVersion::parse("27.1.0"), Some(v27_01.clone()));
 
         let v27_01_2 = LauncherVersion::parse("27.1.2").expect("parse 27.1.2");
-        assert_eq!(v27_01_2.to_string(), "27.01.2");
-        assert_eq!(v27_01_2.tag_name(), "v27.01.2");
+        assert_eq!(v27_01_2.to_string(), "27.01_02");
+        assert_eq!(v27_01_2.tag_name(), "v27.01_02");
         assert_eq!(v27_01_2.to_semver_string(), "27.1.2");
+        assert_eq!(LauncherVersion::parse("v27.01_02"), Some(v27_01_2));
 
         let v26_12_stable = LauncherVersion::parse("v26.12+stable").expect("parse +stable");
         assert_eq!(v26_12_stable, v26_12);
@@ -240,6 +265,7 @@ mod tests {
 
         assert!(LauncherVersion::parse("26.00").is_none());
         assert!(LauncherVersion::parse("26.13").is_none());
+        assert!(LauncherVersion::parse("26.12_00").is_none());
         assert!(LauncherVersion::parse("not-a-version").is_none());
     }
 
@@ -250,10 +276,10 @@ mod tests {
             "0.1.11",
             "26.12-rc.1",
             "26.12",
-            "26.12.1",
-            "26.12.2",
+            "26.12_01",
+            "26.12_02",
             "27.01",
-            "27.01.1",
+            "27.01_01",
             "27.02",
         ];
         let parsed: Vec<LauncherVersion> = ordered

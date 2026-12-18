@@ -2,6 +2,7 @@ import { CrabPopupSurface } from "popup-surface.slint";
 import { Theme } from "../../theme.slint";
 import { CrabHoverOutline } from "../controls/hover-outline.slint";
 import { CrabHoverGradient } from "../controls/hover-gradient.slint";
+import { CrabTooltip } from "../feedback/tooltip.slint";
 import { ChevronIcon } from "../icons/chevron.slint";
 
 /// Container centralizado de menu de contexto com dimensionamento intrínseco pelo conteúdo.
@@ -302,6 +303,7 @@ export component ContextMenuCheckItem inherits Rectangle {
     in property <string> text;
     in property <bool> checked: false;
     in property <bool> enabled: true;
+    in property <string> tooltip: "";
 
     callback toggled();
 
@@ -329,9 +331,20 @@ export component ContextMenuCheckItem inherits Rectangle {
     }
 
     item-touch := TouchArea {
-        enabled: root.enabled;
         mouse-cursor: root.enabled ? pointer : default;
-        clicked => { root.toggled(); }
+        clicked => {
+            if (root.enabled) {
+                root.toggled();
+            }
+        }
+    }
+
+    CrabTooltip {
+        text: root.tooltip;
+        hovered: item-touch.has-hover;
+        pressed: item-touch.pressed;
+        target-width: root.width;
+        target-height: root.height;
     }
 
     CrabHoverGradient {
@@ -356,6 +369,7 @@ export component ContextMenuCheckItem inherits Rectangle {
                 height: Theme.menu-icon-size;
                 border-radius: 3px;
                 border-width: 1px;
+                opacity: root.enabled ? 1.0 : 0.45;
                 background: root.checked ? Theme.accent : Theme.bg-primary;
                 border-color: root.checked ? Theme.accent : Theme.border;
 

@@ -2,13 +2,13 @@ import { Theme } from "../../theme.slint";
 
 export global TooltipState {
     in-out property <int> active-id: 0;
-    in-out property <int> open-count: 0;
+    in-out property <int> visible-id: 0;
     in-out property <bool> warm: false;
 }
 
 /// Componente compartilhado de tooltip do CrabMC.
 /// - Exibe após o atraso de hover configurado sem reiniciar durante movimentos dentro do controle.
-/// - Quando um tooltip já esteve visível na sequência de navegação, exibe o próximo imediatamente (estilo Qt).
+/// - Quando um tooltip já está visível e o cursor passa diretamente para outro controle, exibe o próximo imediatamente (estilo Qt).
 /// - Fixa sua posição ao abrir. O Qt usa o cursor e o Winit mantém a âncora do botão.
 /// - Oculta imediatamente quando o cursor sai, o botão é pressionado/desabilitado ou o texto é limpo.
 export component CrabTooltip {
@@ -26,6 +26,7 @@ export component CrabTooltip {
     private property <bool> shown: false;
     private property <bool> suppressed: false;
     private property <bool> cooling-down: false;
+    private property <bool> instant-handoff: false;
     private property <int> my-id: 0;
     private property <int> global-active-id: TooltipState.active-id;
     private property <bool> tooltips-enabled: Theme.enable-tooltips;
@@ -34,18 +35,29 @@ export component CrabTooltip {
         if (root.shown) {
             root.shown = false;
             tip-popup.close();
-            TooltipState.open-count = max(0, TooltipState.open-count - 1);
-            if (preserve-sequence && TooltipState.open-count == 0) {
-                root.cooling-down = true;
-            } else if (!preserve-sequence && TooltipState.open-count == 0) {
+            if (TooltipState.visible-id == root.my-id) {
+                TooltipState.visible-id = 0;
+            }
+            if (preserve-sequence) {
+                if (TooltipState.visible-id == 0) {
+                    root.cooling-down = true;
+                    cooldown-timer.restart();
+                }
+            } else {
                 root.cooling-down = false;
+                TooltipState.visible-id = 0;
                 TooltipState.warm = false;
             }
+        } else if (!preserve-sequence) {
+            root.cooling-down = false;
+            TooltipState.visible-id = 0;
+            TooltipState.warm = false;
         }
     }
 
     public function dismiss() {
         root.suppressed = true;
+        root.instant-handoff = false;
         root.hide-popup(false);
     }
 
@@ -62,7 +74,12 @@ export component CrabTooltip {
     }
 
     changed hovered => {
-        if (!root.hovered) {
+        if (root.hovered) {
+            root.cooling-down = false;
+            root.instant-handoff = TooltipState.warm;
+            tip-timer.restart();
+        } else {
+            root.instant-handoff = false;
             root.hide-popup(true);
             root.suppressed = false;
         }
@@ -81,31 +98,31 @@ export component CrabTooltip {
     }
 
     changed text => {
-        if (root.text == "") {
+        if (root.text == "" || root.shown) {
             root.dismiss();
         }
     }
 
     cooldown-timer := Timer {
-        interval: 450ms;
+        interval: 150ms;
         running: root.cooling-down;
         triggered => {
             root.cooling-down = false;
-            if (TooltipState.open-count == 0) {
+            if (TooltipState.visible-id == 0) {
                 TooltipState.warm = false;
             }
         }
     }
 
     tip-timer := Timer {
-        interval: TooltipState.warm ? 1ms : root.delay;
+        interval: root.instant-handoff ? 1ms : root.delay;
         running: Theme.enable-tooltips && root.enabled && root.hovered && !root.pressed && !root.suppressed && root.text != "" && !root.shown;
         triggered => {
             if (Theme.enable-tooltips && root.enabled && root.hovered && !root.pressed && !root.suppressed && root.text != "") {
                 root.cooling-down = false;
                 TooltipState.active-id += 1;
                 root.my-id = TooltipState.active-id;
-                TooltipState.open-count += 1;
+                TooltipState.visible-id = root.my-id;
                 TooltipState.warm = true;
                 root.shown = true;
                 tip-popup.show();
@@ -130,7 +147,7 @@ export component CrabTooltip {
         height: tip-box.preferred-height;
 
         tip-box := Rectangle {
-            border-radius: Theme.radius-sm;
+            border-radius: Theme.tooltips-rounded-corners ? Theme.radius-sm : 0px;
             background: Theme.bg-secondary;
             border-width: 1px;
             border-color: Theme.border;

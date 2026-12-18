@@ -16,7 +16,7 @@ export struct SelectableIconItem {
 /// Janela "Select Icon" para escolher, pesquisar, importar, renomear e excluir ícones gerenciados pelo Crab.
 export component SelectIconWindow inherits Window {
     title: @tr("Select Icon — CrabMC");
-    icon: @image-url("../../../resources/branding/app-icons/logo-icon.svg");
+    icon: Theme.window-icon;
     default-font-family: Theme.font-family;
     default-font-weight: Theme.font-weight;
     preferred-width: 600px;

@@ -10,7 +10,32 @@ use tracing::error;
 
 pub(crate) static NATIVE_POPUPS: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
 
+fn set_platform_process_identity() {
+    #[cfg(target_os = "linux")]
+    {
+        // Linux PR_SET_NAME (15) sets /proc/self/comm to "crabrun" (max 15 chars + NUL).
+        const PR_SET_NAME: std::ffi::c_int = 15;
+        unsafe extern "C" {
+            fn prctl(
+                option: std::ffi::c_int,
+                arg2: std::ffi::c_ulong,
+                arg3: std::ffi::c_ulong,
+                arg4: std::ffi::c_ulong,
+                arg5: std::ffi::c_ulong,
+            ) -> std::ffi::c_int;
+        }
+        let name = b"crabrun\0";
+        // SAFETY: `name` is a valid NUL-terminated static byte string for PR_SET_NAME.
+        unsafe {
+            prctl(PR_SET_NAME, name.as_ptr() as std::ffi::c_ulong, 0, 0, 0);
+        }
+    }
+}
+
 fn main() -> std::process::ExitCode {
+    set_platform_process_identity();
+    #[cfg(target_os = "linux")]
+    crab_launcher::platform::desktop_bridge::configure_linux_qt_platform_theme();
     let started_at = std::time::Instant::now();
     let args: Vec<String> = std::env::args().collect();
 
@@ -180,10 +205,7 @@ fn select_backend(
         return Ok(());
     }
 
-    #[cfg(feature = "backend-qt")]
-    let qt_compiled = i_slint_backend_qt::HAS_NATIVE_STYLE;
-    #[cfg(not(feature = "backend-qt"))]
-    let qt_compiled = false;
+    let qt_compiled = crab_launcher::platform::desktop_bridge::is_qt_bridge_available();
 
     if qt_compiled {
         match slint::BackendSelector::new()

@@ -3,23 +3,23 @@ use crab_launcher::core::themes::model::{RgbaColor, ThemeEffect};
 use std::io::Write;
 
 #[test]
-fn cosmos_inherits_the_entire_crab_black_palette_and_geometry() {
+fn obsidian_uses_true_amoled_black_with_purple_accents_and_borders() {
     let folder = tempfile::tempdir().unwrap();
-    let black = load_theme_by_id("amoled", folder.path());
-    let mut cosmos = load_theme_by_id("cosmos", folder.path());
+    let obsidian = load_theme_by_id("obsidian", folder.path());
 
-    assert_eq!(cosmos.name, "Cosmos");
-    assert_eq!(cosmos.bg_primary, RgbaColor::parse_hex("#000000").unwrap());
-    let [ThemeEffect::Stars(stars)] = cosmos.effects.as_slice() else {
-        panic!("Cosmos must declare a star field");
-    };
-    assert_eq!((stars.min_size, stars.max_size), (1, 2));
-
-    cosmos.id = black.id.clone();
-    cosmos.name = black.name.clone();
-    cosmos.version = black.version.clone();
-    cosmos.effects.clear();
-    assert_eq!(cosmos, black);
+    assert_eq!(obsidian.id, "obsidian");
+    assert_eq!(obsidian.name, "Obsidian");
+    assert_eq!(
+        obsidian.bg_primary,
+        RgbaColor::parse_hex("#000000").unwrap()
+    );
+    assert_eq!(
+        obsidian.bg_secondary,
+        RgbaColor::parse_hex("#000000").unwrap()
+    );
+    assert_eq!(obsidian.accent, RgbaColor::parse_hex("#a855f7").unwrap());
+    assert_eq!(obsidian.border, RgbaColor::parse_hex("#6d42b8").unwrap());
+    assert!(obsidian.effects.is_empty());
 }
 
 #[test]
@@ -35,7 +35,7 @@ fn imported_themes_load_supported_effects_and_ignore_invalid_files() {
 [metadata]
 id = "effect-test"
 name = "Effect Test"
-base = "cosmos"
+base = "amoled"
 effects = ["assets/stars.toml", "assets/unknown.toml", "missing.toml", "../outside.toml"]
 "#,
         ),

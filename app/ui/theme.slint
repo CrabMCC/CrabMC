@@ -10,6 +10,11 @@ import "../resources/themes/vice/fonts/pricedown.otf";
 
 export global Theme {
     in property <bool> native-popups: false;
+
+    // Qt inherits the main window's QIcon. Winit needs the SVG on each window.
+    in property <bool> explicit-window-icon: false;
+    private property <image> inherited-icon;
+    out property <image> window-icon: root.explicit-window-icon ? @image-url("../resources/branding/app-icons/logo-icon.svg") : root.inherited-icon;
     in property <[AmbientStars]> ambient-stars;
     // Tema especial Vice + variante claro/escuro + efeitos visuais + Icon Pack ativo
     in-out property <bool> is-light-theme: false;
@@ -23,6 +28,7 @@ export global Theme {
     in-out property <bool> enable-hover-outlines: true;
     in-out property <bool> enable-hover-gradients: true;
     in-out property <bool> enable-tooltips: true;
+    in-out property <bool> tooltips-rounded-corners: true;
     in-out property <bool> enable-theme-wallpapers: true;
     out property <bool> disable-special-effects: !root.enable-ui-animations;
     in-out property <float> wallpaper-opacity: 1.0;

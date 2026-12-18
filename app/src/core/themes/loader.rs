@@ -25,7 +25,7 @@ const BUILTIN_THEMES: &[BuiltinTheme] = &[
     builtin_theme!("crab-light"),
     builtin_theme!("crab-dark"),
     builtin_theme!("amoled"),
-    builtin_theme!("cosmos", "effects/stars.toml"),
+    builtin_theme!("obsidian"),
     builtin_theme!("evergreen"),
     builtin_theme!("warm-paper"),
     builtin_theme!("nord"),
@@ -36,7 +36,6 @@ const BUILTIN_THEMES: &[BuiltinTheme] = &[
     builtin_theme!("catppuccin-mocha"),
     builtin_theme!("tokyo-night"),
     builtin_theme!("gruvbox"),
-    builtin_theme!("obsidian"),
 ];
 
 fn safe_relative_path(path: &str) -> bool {

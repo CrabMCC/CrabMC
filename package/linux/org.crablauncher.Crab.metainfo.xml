@@ -21,10 +21,15 @@
     <category>Game</category>
   </categories>
   <provides>
-    <binary>crabmc</binary>
+    <binary>crabrun</binary>
   </provides>
   <content_rating type="oars-1.1" />
   <releases>
+    <release version="26.12_01" date="2026-12-14" type="development">
+      <description>
+        <p>Tabbed About CrabMC dialog with runtime Qt details, Windows high-refresh-rate Qt frame pacing, dropdown reopen fix, Windows per-instance Edit Instance window icons, async content loading spinners, persistent window geometry, native Edit Instance Launch dropdown, and updated process identity (CrabMC on Windows, crabrun on Linux).</p>
+      </description>
+    </release>
     <release version="26.12" date="2026-12-14" type="development">
       <description>
         <p>Adoption of Calendar Versioning (CalVer), Qt 6 native rendering backend with native popups/dropdowns/tooltips and drag-and-drop instance reordering, major RAM lifecycle optimizations, Windows Performance tweaks (HighQoS, Process Priority, Discrete GPU), Bootstrap Icons Filled pack, Launch As account submenu, native desktop notifications, and self-contained Windows packaging.</p>
