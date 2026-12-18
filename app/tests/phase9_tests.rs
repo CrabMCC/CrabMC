@@ -744,8 +744,8 @@ fn downloader_polish_multiselect_shortcuts_servers_split_button_group_dropdown_a
         "content-delete-selected",
         "request-delete-server-dialog",
         "srv.has-icon",
-        "resources/icons/modloaders/fabric.png",
-        "resources/icons/modloaders/forge.jpg",
+        "Theme.icon-layers",
+        "Theme.icon-puzzle",
     ] {
         assert!(
             edit_slint.contains(needle),
