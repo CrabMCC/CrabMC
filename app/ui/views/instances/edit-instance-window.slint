@@ -4636,6 +4636,7 @@ export component EditInstanceWindow inherits Window {
                         has-icon: true;
                         variant: "ghost";
                         enabled: root.has-modloader;
+                        menu-open: root.show-mod-updates-menu;
                         align-left: true;
                         chevron-width: 24px;
                         main-tooltip: @tr("Check selected mods for updates (or all mods if none selected)");
@@ -5149,6 +5150,7 @@ export component EditInstanceWindow inherits Window {
         // 4. Rodapé global padronizado (Launch / Close / OK)
         DialogFooter {
                 CrabSplitButton {
+                    menu-open: root.show-launch-menu;
                     horizontal-stretch: 0;
                     height: Theme.control-height;
                     chevron-width: 26px;

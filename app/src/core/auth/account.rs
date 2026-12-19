@@ -135,7 +135,7 @@ pub fn validate_offline_username_with_options(raw: &str, allow_invalid: bool) ->
     let len = trimmed.len();
     if !(3..=16).contains(&len) {
         return Err(LauncherError::Auth(
-            "Username must be between 3 and 16 characters.".to_string(),
+            "Must be between 3 and 16 characters".to_string(),
         ));
     }
     if !trimmed

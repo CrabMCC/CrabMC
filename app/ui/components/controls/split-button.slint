@@ -19,11 +19,12 @@ export component CrabSplitButton inherits Rectangle {
     in property <length> chevron-width: 28px;
     in property <string> main-tooltip: "";
     in property <string> dropdown-tooltip: "";
+    in property <bool> menu-open: false;
 
     callback clicked();
     callback dropdown-clicked(length, length, length, length); // x, y, w, h
 
-    private property <bool> any-hover: root.enabled && (main-touch.has-hover || drop-touch.has-hover);
+    private property <bool> any-hover: root.enabled && (root.menu-open || main-touch.has-hover || drop-touch.has-hover);
     private property <bool> any-pressed: main-touch.pressed || drop-touch.pressed;
 
     height: Theme.button-height;

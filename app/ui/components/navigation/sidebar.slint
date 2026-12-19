@@ -48,6 +48,9 @@ export component InstanceSidebar inherits Rectangle {
     callback rename-cancelled();
     callback copy-error-details(string);
 
+    in property <bool> launch-menu-open: false;
+    in property <bool> export-menu-open: false;
+
     private property <bool> is-installing: root.install-status-code == "installing";
     private property <bool> needs-install: root.install-status-code == "not_installed"
         || root.install-status-code == "incomplete"
@@ -335,7 +338,8 @@ export component InstanceSidebar inherits Rectangle {
                 align-left: true;
                 text: Strings.launch;
                 icon: Theme.icon-rocket;
-                enabled: !root.is-installing;
+                enabled: !root.is-installing && !root.needs-install;
+                menu-open: root.launch-menu-open;
                 main-tooltip: @tr("Launch instance (Enter)");
                 dropdown-tooltip: @tr("Launch options (Offline / Demo)");
                 clicked => { root.launch-clicked(); }
@@ -401,6 +405,7 @@ export component InstanceSidebar inherits Rectangle {
                 icon: Theme.icon-edit;
                 has-icon: true;
                 variant: "ghost";
+                enabled: !root.is-installing && !root.needs-install;
                 align-left: true;
                 tooltip: @tr("Edit mods, worlds, and settings (Ctrl+I)");
                 tooltip-align: "end";
@@ -440,6 +445,7 @@ export component InstanceSidebar inherits Rectangle {
                 icon: Theme.icon-copy;
                 has-icon: true;
                 variant: "ghost";
+                enabled: !root.is-installing && !root.needs-install;
                 align-left: true;
                 tooltip: @tr("Duplicate this instance (Ctrl+D)");
                 tooltip-align: "end";
@@ -455,7 +461,8 @@ export component InstanceSidebar inherits Rectangle {
                 text: @tr("Export");
                 icon: Theme.icon-download;
                 has-icon: true;
-                enabled: !root.is-running && !root.is-installing;
+                enabled: !root.is-running && !root.is-installing && !root.needs-install;
+                menu-open: root.export-menu-open;
                 main-tooltip: @tr("Choose which files to export (Ctrl+E)");
                 dropdown-tooltip: @tr("Export formats");
                 clicked => { root.export-clicked("crab"); }

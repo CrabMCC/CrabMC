@@ -20,6 +20,9 @@ export component CrabToolbar inherits Rectangle {
     in property <length> blur-offset-y: 0px;
     in property <length> window-width: 1000px;
     in property <length> window-height: 660px;
+    in property <bool> folders-menu-open: false;
+    in property <bool> help-menu-open: false;
+    in property <bool> accounts-menu-open: false;
 
     callback add-instance-clicked();
     callback folders-toggled(length, length, length, length);   // btn_x, bar_y, btn_w, bar_h
@@ -154,6 +157,7 @@ export component CrabToolbar inherits Rectangle {
             icon: Theme.icon-folder;
             has-icon: true;
             show-chevron: true;
+            menu-open: root.folders-menu-open;
             variant: "ghost";
             height: root.btn-height;
             y: (parent.height - self.height) / 2;
@@ -177,6 +181,7 @@ export component CrabToolbar inherits Rectangle {
             icon: Theme.icon-info;
             has-icon: true;
             show-chevron: true;
+            menu-open: root.help-menu-open;
             icon-size: 21px;
             variant: "ghost";
             height: root.btn-height;
@@ -230,7 +235,7 @@ export component CrabToolbar inherits Rectangle {
             border-radius: Theme.radius-sm;
             background: acc-touch.pressed
                 ? Theme.bg-interactive-pressed
-                : acc-touch.has-hover
+                : (acc-touch.has-hover || root.accounts-menu-open)
                     ? Theme.bg-interactive-hover
                     : transparent;
 
@@ -267,12 +272,12 @@ export component CrabToolbar inherits Rectangle {
             }
 
             CrabHoverGradient {
-                active: acc-touch.has-hover && !acc-touch.pressed;
+                active: (acc-touch.has-hover || root.accounts-menu-open) && !acc-touch.pressed;
                 radius: parent.border-radius;
             }
 
             CrabHoverOutline {
-                active: acc-touch.has-hover;
+                active: acc-touch.has-hover || root.accounts-menu-open;
                 radius: parent.border-radius;
             }
 

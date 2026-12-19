@@ -3388,6 +3388,14 @@ export component SettingsWindow inherits Window {
                                                 root.selected-account-can-manage-skins = acc.kind == "Microsoft" || acc.kind == "Offline";
                                                 root.selected-account-is-offline = acc.kind == "Offline";
                                             }
+                                            double-clicked => {
+                                                root.selected-account-id = acc.id;
+                                                root.selected-account-can-manage-skins = acc.kind == "Microsoft" || acc.kind == "Offline";
+                                                root.selected-account-is-offline = acc.kind == "Offline";
+                                                if (!acc.is-default) {
+                                                    root.set-default-account-clicked(acc.id);
+                                                }
+                                            }
                                             pointer-event(ev) => {
                                                 if (ev.kind == PointerEventKind.down && ev.button == PointerEventButton.right) {
                                                     root.selected-account-id = acc.id;
@@ -3409,6 +3417,23 @@ export component SettingsWindow inherits Window {
                                             padding-left: Theme.space-md;
                                             padding-right: Theme.space-md;
                                             spacing: Theme.space-sm;
+
+                                            VerticalLayout {
+                                                alignment: center;
+                                                horizontal-stretch: 0;
+                                                CrabCheckbox {
+                                                    checked: acc.is-default;
+                                                    model-controlled: true;
+                                                    toggled => {
+                                                        if (!acc.is-default) {
+                                                            root.selected-account-id = acc.id;
+                                                            root.selected-account-can-manage-skins = acc.kind == "Microsoft" || acc.kind == "Offline";
+                                                            root.selected-account-is-offline = acc.kind == "Offline";
+                                                            root.set-default-account-clicked(acc.id);
+                                                        }
+                                                    }
+                                                }
+                                            }
 
                                             VerticalLayout {
                                                 alignment: center;

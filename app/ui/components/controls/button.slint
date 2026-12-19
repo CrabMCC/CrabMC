@@ -22,7 +22,8 @@ export component CrabButton inherits Rectangle {
     in property <string> tooltip: "";
     in property <string> tooltip-align: "center"; // "start" | "center" | "end"
     in property <bool> tooltip-above: false;
-    out property <bool> hovered: touch.has-hover;
+    in property <bool> menu-open: false;
+    out property <bool> hovered: touch.has-hover || root.menu-open;
 
     callback clicked();
     callback right-clicked(length, length);
@@ -44,7 +45,7 @@ export component CrabButton inherits Rectangle {
                 : root.is-danger ? Theme.danger-pressed
                 : root.is-flat-danger ? Theme.danger-muted
                 : Theme.bg-interactive-pressed)
-            : touch.has-hover
+            : (touch.has-hover || root.menu-open)
                 ? (root.is-primary ? Theme.accent-hover
                     : root.is-danger ? Theme.danger-hover
                     : root.is-flat-danger ? Theme.danger-muted
@@ -66,7 +67,7 @@ export component CrabButton inherits Rectangle {
 
     // Gradiente vertical sutil de hover derivado da paleta do tema ativo
     CrabHoverGradient {
-        active: root.enabled && touch.has-hover && !touch.pressed;
+        active: root.enabled && (touch.has-hover || root.menu-open) && !touch.pressed;
         primary: root.is-primary;
         danger: root.is-danger || root.is-flat-danger;
         accent: root.hover-accent;
@@ -75,7 +76,7 @@ export component CrabButton inherits Rectangle {
 
     // Outline sutil de hover na cor acentual (aparecimento instantâneo, fade-out rápido)
     CrabHoverOutline {
-        active: root.enabled && touch.has-hover;
+        active: root.enabled && (touch.has-hover || root.menu-open);
         danger: root.is-danger || root.is-flat-danger;
         accent: root.hover-accent;
         radius: parent.border-radius;

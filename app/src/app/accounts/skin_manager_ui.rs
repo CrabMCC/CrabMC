@@ -424,7 +424,7 @@ impl SkinManagerUi {
             win.set_selected_skin_id(SharedString::new());
             win.set_selected_skin_name(SharedString::new());
 
-            self.show_from_origin(win.window(), from_settings, 880.0, 600.0);
+            self.show_from_origin(win.window(), from_settings, 826.0, 550.0);
         }
 
         self.render_preview();

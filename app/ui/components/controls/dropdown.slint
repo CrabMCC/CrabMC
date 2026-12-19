@@ -195,7 +195,7 @@ export component CrabDropdown inherits Rectangle {
             ? Theme.bg-secondary
             : h-touch.pressed
                 ? Theme.bg-interactive-pressed
-                : h-touch.has-hover
+                : (h-touch.has-hover || root.menu-open)
                     ? Theme.bg-interactive-hover
                     : Theme.bg-primary;
         border-color: !root.enabled
@@ -205,12 +205,12 @@ export component CrabDropdown inherits Rectangle {
                 : Theme.border;
 
         CrabHoverGradient {
-            active: root.enabled && h-touch.has-hover && !h-touch.pressed;
+            active: root.enabled && (h-touch.has-hover || root.menu-open) && !h-touch.pressed;
             radius: parent.border-radius;
         }
 
         CrabHoverOutline {
-            active: root.enabled && h-touch.has-hover;
+            active: root.enabled && (h-touch.has-hover || root.menu-open);
             radius: parent.border-radius;
         }
 

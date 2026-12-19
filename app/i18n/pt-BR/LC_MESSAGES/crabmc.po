@@ -4428,3 +4428,24 @@ msgstr "Reiniciar"
 
 msgid "Restart Required"
 msgstr "Reinicialização Necessária"
+
+msgid "Username cannot be empty."
+msgstr "O nome de usuário não pode ficar vazio."
+
+msgid "Username must be between 3 and 16 characters."
+msgstr "O nome de usuário deve ter entre 3 e 16 caracteres."
+
+msgid "Username may only contain letters, numbers, and underscores."
+msgstr "O nome de usuário pode conter apenas letras, números e sublinhados."
+
+msgid "Username cannot exceed 64 characters."
+msgstr "O nome de usuário não pode exceder 64 caracteres."
+
+msgid "Username cannot contain path separators."
+msgstr "O nome de usuário não pode conter separadores de caminho."
+
+msgid "Username cannot contain control characters."
+msgstr "O nome de usuário não pode conter caracteres de controle."
+
+msgid "Must be between 3 and 16 characters"
+msgstr "Deve ter entre 3 e 16 caracteres"

@@ -443,19 +443,37 @@ export component TaskProgressWindow inherits Window {
             HorizontalLayout {
                 spacing: Theme.space-sm;
 
-                Text {
-                    text: root.speed-text != "" && !root.is-finished
-                        ? @tr("Elapsed: ") + root.elapsed-text + "  •  " + root.speed-text
-                        : @tr("Elapsed: ") + root.elapsed-text;
-                    font-size: Theme.font-xs;
-                    color: Theme.text-secondary;
+                HorizontalLayout {
                     horizontal-stretch: 1;
-                    vertical-alignment: center;
-                    overflow: elide;
+                    spacing: 6px;
+                    alignment: start;
+
+                    VerticalLayout {
+                        alignment: center;
+                        Image {
+                            source: Theme.icon-clock;
+                            width: 13px;
+                            height: 13px;
+                            colorize: Theme.icon-secondary;
+                        }
+                    }
+
+                    Text {
+                        text: root.speed-text != "" && !root.is-finished
+                            ? @tr("Elapsed: ") + root.elapsed-text + "  •  " + root.speed-text
+                            : @tr("Elapsed: ") + root.elapsed-text;
+                        font-size: Theme.font-xs;
+                        color: Theme.text-secondary;
+                        horizontal-stretch: 1;
+                        vertical-alignment: center;
+                        overflow: elide;
+                    }
                 }
 
                 if !root.is-finished && root.can-pause && !root.is-paused: CrabButton {
                     text: @tr("Pause");
+                    icon: Theme.icon-square;
+                    has-icon: true;
                     variant: "secondary";
                     enabled: !root.is-cancelling;
                     clicked => { root.pause-clicked(); }
@@ -463,6 +481,8 @@ export component TaskProgressWindow inherits Window {
 
                 if !root.is-finished && root.can-pause && root.is-paused: CrabButton {
                     text: @tr("Resume");
+                    icon: Theme.icon-play;
+                    has-icon: true;
                     variant: "primary";
                     enabled: !root.is-cancelling;
                     clicked => { root.resume-clicked(); }

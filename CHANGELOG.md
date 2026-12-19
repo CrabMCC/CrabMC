@@ -11,6 +11,15 @@ All notable changes to CrabMC are documented in this file.
 ## [Unreleased]
 
 ### UI & UX Refinements
+- **Accounts Double-Click Activation**: Double-clicking an account row in Settings → Accounts activates it as the default account and immediately synchronizes the checkbox, toolbar, and account menus.
+- **Offline Username Length Message**: Standardized the Add/Rename Offline Account length validation message to `"Must be between 3 and 16 characters"`.
+- **Skin Manager Default Size**: Adjusted the default Skin Manager window size to `826x550` while preserving resizing support.
+- **Task Progress Dialog Polish**: Added dynamic Pause/Resume icons (`Theme.icon-square` / `Theme.icon-play`) and a clock icon (`Theme.icon-clock`) next to the Elapsed indicator in `TaskProgressWindow`.
+- **Incomplete Instance Action Guards**: Disabled actions requiring a fully installed instance (`Launch`, `Edit Instance`, `View Launch Configuration`, `Copy Instance`, `Export`) in the instance sidebar and context menu when installation is incomplete/failed, while keeping recovery actions (`Retry Installation`, `Open Folder`, `Delete Instance`) available.
+- **Main Window Error Banner Cleanup**: Removed the redundant main-window launch error banner while preserving error details in operation dialogs and logs.
+- **Active Dropdown Hover State**: Centralized persistent hover appearance while a dropdown/popup menu is open across `CrabButton`, `CrabSplitButton`, and `CrabDropdown` (covering Folders, Help, Accounts, Launch, Export, Edit Instance Launch / Check for Updates, and all Settings/dialog dropdowns).
+- **Active Account Checkbox in Settings → Accounts**: Added a single-select `CrabCheckbox` next to each account row in Global Settings → Accounts; checking another account automatically unchecks the previous one, persists the active account, and immediately updates the toolbar, account menus, and default launch account.
+- **Clean Offline Account Validation Messages**: Removed the technical `authentication error:` prefix from Add Offline Account and Rename Offline Account validation errors and enabled word wrapping so messages (e.g., `Username must be between 3 and 16 characters.`) display clearly without truncation while respecting **Allow invalid usernames**.
 - **Navigation Button Foreground Contrast**: Kept unselected navigation items (`NavigationItem`, `AboutTabButton`) at full `Theme.text-primary` / `Theme.icon-primary` foreground contrast (pure white in AMOLED themes) while preserving disabled states and light-theme legibility.
 - **Instance Label Rounded Corners**: Added **Label Rounded Corners** under Global Settings → Appearance → Display Options (`AppearanceSettings::label_rounded_corners`, persisted in `config.json`) to toggle rounded corners on instance labels.
 - **Custom Launcher Title Bars Default & Restart Prompt**: Enabled **Use custom launcher title bars** by default on Linux (preserving explicitly saved preferences) and added a **Restart Required** dialog with **Later** and **Restart** actions whenever the setting is toggled.

@@ -828,6 +828,9 @@ export component MainWindow inherits Window {
                 root.dismiss-context-menu();
                 root.add-instance-clicked("");
             }
+            accounts-menu-open: root.show-accounts-menu;
+            folders-menu-open: root.show-folders-menu;
+            help-menu-open: root.show-help-menu;
             help-toggled(x, y, h) => { root.toggle-help(x, y, h); }
             folders-toggled(bx, by, bw, bh) => {
                 root.show-groups-menu = false;
@@ -969,6 +972,8 @@ export component MainWindow inherits Window {
                 InstanceSidebar {
                     vertical-stretch: 1;
                     has-selection: root.selected-instance-id != "";
+                    launch-menu-open: root.show-launch-menu;
+                    export-menu-open: root.show-export-menu;
                     instance-name: root.selected-instance-name;
                     minecraft-version: root.selected-instance-version;
                     modloader-display: root.selected-instance-modloader;
@@ -1649,6 +1654,8 @@ export component MainWindow inherits Window {
                 InstanceSidebar {
                     vertical-stretch: 1;
                     has-selection: root.selected-instance-id != "";
+                    launch-menu-open: root.show-launch-menu;
+                    export-menu-open: root.show-export-menu;
                     instance-name: root.selected-instance-name;
                     minecraft-version: root.selected-instance-version;
                     modloader-display: root.selected-instance-modloader;
@@ -1752,6 +1759,9 @@ export component MainWindow inherits Window {
                 root.dismiss-context-menu();
                 root.add-instance-clicked("");
             }
+            accounts-menu-open: root.show-accounts-menu;
+            folders-menu-open: root.show-folders-menu;
+            help-menu-open: root.show-help-menu;
             help-toggled(x, y, h) => { root.toggle-help(x, y, h); }
             folders-toggled(bx, by, bw, bh) => {
                 root.show-groups-menu = false;
@@ -1826,27 +1836,6 @@ export component MainWindow inherits Window {
                 root.drop-preview-zone = "";
             }
           }
-        }
-
-        // Banner de erro de lançamento (legível, copiável e dispensável, sem duplicação)
-        if root.launch-error-message != "": Rectangle {
-            background: Theme.bg-primary;
-            height: launch-err-box.preferred-height;
-            launch-err-box := VerticalLayout {
-                padding-left: Theme.space-md;
-                padding-right: Theme.space-md;
-                padding-top: Theme.space-xs;
-                padding-bottom: Theme.space-xs;
-                CrabErrorBanner {
-                    message: root.launch-error-message;
-                    details: root.launch-error-details;
-                    copy-details(text) => { root.copy-error-details(text); }
-                    dismissed => {
-                        root.launch-error-message = "";
-                        root.launch-error-details = "";
-                    }
-                }
-            }
         }
 
         // Barra de notícias encaixada imediatamente acima da Status Bar (padrão)
@@ -2329,7 +2318,11 @@ export component MainWindow inherits Window {
                 instance-launch-submenu := ContextMenuSubmenuItem {
                     text: @tr("Launch");
                     icon: Theme.icon-rocket;
-                    enabled: !root.selected-instance-running && root.selected-instance-status-code != "installing";
+                    enabled: !root.selected-instance-running
+                        && root.selected-instance-status-code != "installing"
+                        && root.selected-instance-status-code != "not_installed"
+                        && root.selected-instance-status-code != "incomplete"
+                        && root.selected-instance-status-code != "failed";
                     open-left: false;
                     parent-opened: root.show-instance-context-menu;
 
@@ -2425,6 +2418,10 @@ export component MainWindow inherits Window {
                     text: @tr("Edit Instance");
                     shortcut: "Ctrl+I";
                     icon: Theme.icon-settings;
+                    enabled: root.selected-instance-status-code != "installing"
+                        && root.selected-instance-status-code != "not_installed"
+                        && root.selected-instance-status-code != "incomplete"
+                        && root.selected-instance-status-code != "failed";
                     clicked => {
                         root.show-instance-context-menu = false;
                         root.edit-instance-clicked(root.selected-instance-id);
@@ -2433,6 +2430,10 @@ export component MainWindow inherits Window {
                 ContextMenuItem {
                     text: @tr("View Launch Configuration");
                     icon: Theme.icon-info;
+                    enabled: root.selected-instance-status-code != "installing"
+                        && root.selected-instance-status-code != "not_installed"
+                        && root.selected-instance-status-code != "incomplete"
+                        && root.selected-instance-status-code != "failed";
                     clicked => {
                         root.show-instance-context-menu = false;
                         root.view-launch-config-clicked(root.selected-instance-id);

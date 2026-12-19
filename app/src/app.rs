@@ -21178,7 +21178,10 @@ fn wire_native_dialog_windows(
                         });
                     }
                     Err(err) => {
-                        let msg = err.to_string();
+                        let msg = match err {
+                            crab_launcher::error::LauncherError::Auth(m) => m,
+                            other => other.to_string(),
+                        };
                         let _ = slint::invoke_from_event_loop(move || {
                             if let Some(w) = ow_weak.upgrade() {
                                 w.set_error_message(localization::message(&msg));
