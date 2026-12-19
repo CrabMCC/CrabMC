@@ -14,14 +14,15 @@ export struct ReviewItemEntry {
 
 /// Janela nativa de revisão e confirmação de conteúdos selecionados para download.
 export component ReviewModsWindow inherits Window {
+    no-frame: Theme.x11-frame;
     title: @tr("Review & Confirm — CrabMC");
     icon: Theme.window-icon;
     default-font-family: Theme.font-family;
     default-font-weight: Theme.font-weight;
     preferred-width: 520px;
-    preferred-height: 400px;
+    preferred-height: 400px + Theme.title-height;
     min-width: 480px;
-    min-height: 360px;
+    min-height: 360px + Theme.title-height;
     background: Theme.bg-secondary;
 
     in property <[ReviewItemEntry]> review-items: [];
@@ -31,8 +32,9 @@ export component ReviewModsWindow inherits Window {
     callback cancelled();
 
     FocusScope {
+        y: Theme.title-height;
+        height: root.height - Theme.title-height;
         width: parent.width;
-        height: parent.height;
         key-pressed(ev) => {
             if (ev.text == Key.Escape) {
                 root.cancelled();

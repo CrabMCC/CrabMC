@@ -5,6 +5,7 @@ import { DialogLayout, DialogContent, DialogFooter } from "../../components/layo
 /// Janela nativa reutilizável e unificada de mensagem/confirmação (Info, Success, Warning, Error, Confirmation, Experimental).
 /// Exibe o título apenas na barra de título da janela, com ícone representativo à esquerda (44px) e mensagem à direita.
 export component ConfirmDialogWindow inherits Window {
+    no-frame: Theme.x11-frame;
     title: root.window-title;
     always-on-top: true;
     icon: Theme.window-icon;
@@ -12,9 +13,9 @@ export component ConfirmDialogWindow inherits Window {
     default-font-weight: Theme.font-weight;
     forward-focus: key-scope;
     preferred-width: 420px;
-    preferred-height: 156px;
+    preferred-height: 156px + Theme.title-height;
     min-width: 360px;
-    min-height: 132px;
+    min-height: 132px + Theme.title-height;
     background: Theme.bg-primary;
 
     in-out property <string> window-title: @tr("Confirm — CrabMC");
@@ -29,8 +30,9 @@ export component ConfirmDialogWindow inherits Window {
     callback cancelled();
 
     key-scope := FocusScope {
+        y: Theme.title-height;
+        height: root.height - Theme.title-height;
         width: parent.width;
-        height: parent.height;
         key-pressed(ev) => {
             if (ev.text == Key.Escape) {
                 root.cancelled();

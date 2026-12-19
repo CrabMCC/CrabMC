@@ -248,6 +248,7 @@ fn compile_native_desktop_bridge() {
     println!("cargo:rustc-check-cfg=cfg(crab_no_qt_bridge)");
     println!("cargo:rerun-if-changed=native/desktop.h");
     println!("cargo:rerun-if-changed=native/desktop.cpp");
+    println!("cargo:rerun-if-changed=native/linux_frame.h");
     println!("cargo:rerun-if-env-changed=SLINT_NO_QT");
     println!("cargo:rerun-if-env-changed=CRAB_REQUIRE_QT");
     println!("cargo:rerun-if-env-changed=QMAKE");
@@ -316,6 +317,9 @@ fn compile_native_desktop_bridge() {
     build.compile("crab_desktop_bridge");
 
     println!("cargo:rustc-link-search=native={}", lib_root.display());
+    if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("linux") {
+        println!("cargo:rustc-link-lib=xcb");
+    }
     println!("cargo:rustc-link-lib=Qt6Widgets");
     println!("cargo:rustc-link-lib=Qt6Gui");
     println!("cargo:rustc-link-lib=Qt6Core");

@@ -133,9 +133,7 @@ mod window_positioning;
 mod window_sizes;
 use crab_launcher::services::instance_manager::InstanceManager;
 use crab_launcher::services::manifest_service::ManifestService;
-use crab_launcher::services::storage::{
-    ensure_base_directories, load_config_sync, read_json, save_config,
-};
+use crab_launcher::services::storage::{ensure_base_directories, read_json, save_config};
 use reqwest::Client;
 use slint::Model;
 use slint::{
@@ -1150,6 +1148,13 @@ impl ThemeBroadcaster {
     }
 
     fn apply(&self, theme: &ResolvedTheme) {
+        if CUSTOM_DECORATIONS.get() == Some(&true) {
+            let rgb = |c: RgbaColor| u32::from_be_bytes([255, c.r, c.g, c.b]);
+            crab_launcher::platform::desktop_bridge::apply_decorations(
+                rgb(theme.bg_secondary),
+                rgb(theme.text_primary),
+            );
+        }
         self.inner.borrow_mut().active_theme = Some(theme.clone());
         self.for_each_theme(|global| apply_theme_to_global(global, theme));
         #[cfg(all(target_os = "windows", feature = "backend-qt"))]
@@ -2721,7 +2726,14 @@ fn run_launcher_event_loop(
 
 /// Inicializa o CrabMC com carregamento rápido da janela inicial, lazy loading
 /// das janelas secundárias pós-primeiro-frame e tarefas de background não bloqueantes.
-pub fn run(rt: Handle, started_at: Instant) -> Result<()> {
+static CUSTOM_DECORATIONS: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+
+pub fn run(
+    rt: Handle,
+    started_at: Instant,
+    paths: AppPaths,
+    startup_config: (LauncherConfig, bool, bool),
+) -> Result<()> {
     let log_step = |name: &str, t: Instant| {
         info!(
             "[startup] +{:>5}ms | step={:>4}ms | {name}",
@@ -2730,11 +2742,16 @@ pub fn run(rt: Handle, started_at: Instant) -> Result<()> {
         );
     };
 
-    // 1. Resolução rápida de caminhos e leitura síncrona de config.json (<1ms)
+    // Startup reads config once before Qt selects a Wayland decoration plugin.
     let t = Instant::now();
-    let paths = AppPaths::resolve()?;
     let _window_sizes = window_sizes::Session::open(paths.config_dir.join("window-sizes.json"));
-    let (config, config_needs_persist, config_unreadable) = load_config_sync(&paths);
+    let (config, config_needs_persist, config_unreadable) = startup_config;
+    let _ = CUSTOM_DECORATIONS.set(
+        cfg!(target_os = "linux")
+            && config.appearance.custom_launcher_decorations
+            && crate::NATIVE_POPUPS.get() == Some(&true)
+            && crab_launcher::platform::desktop_bridge::is_qt_bridge_available(),
+    );
     let config_fallback = config_unreadable.then(|| config.clone());
     crab_launcher::core::download_servers::apply_from_config(
         config.downloads.metadata_server_url.as_deref(),
@@ -6809,6 +6826,7 @@ fn wire_settings_callbacks(
                 win.get_status_bar_show_instance_info();
             updated.appearance.status_bar_show_playtime = win.get_status_bar_show_playtime();
             updated.appearance.status_bar_show_last_played = win.get_status_bar_show_last_played();
+            updated.appearance.custom_launcher_decorations = win.get_custom_launcher_decorations();
             updated.appearance.enable_theme_wallpapers = win.get_enable_theme_wallpapers();
             updated.appearance.use_custom_mc_window_title = win.get_use_custom_mc_window_title();
             updated.appearance.use_instance_icon_as_window_icon =
@@ -10911,6 +10929,12 @@ fn populate_settings_window(win: &SettingsWindow, state: &Arc<Mutex<AppState>>) 
         win.set_context_menu_rounded_corners(cfg.appearance.context_menu_rounded_corners);
         win.set_enable_theme_wallpapers(cfg.appearance.enable_theme_wallpapers);
         win.set_use_custom_mc_window_title(cfg.appearance.use_custom_mc_window_title);
+        win.set_show_launcher_decorations(
+            cfg!(target_os = "linux")
+                && crate::NATIVE_POPUPS.get() == Some(&true)
+                && crab_launcher::platform::desktop_bridge::is_qt_bridge_available(),
+        );
+        win.set_custom_launcher_decorations(cfg.appearance.custom_launcher_decorations);
         win.set_use_instance_icon_as_window_icon(cfg.appearance.use_instance_icon_as_window_icon);
         win.set_wallpaper_opacity_text(SharedString::from(
             cfg.appearance.wallpaper_opacity.min(100).to_string(),
@@ -11140,6 +11164,10 @@ fn to_slint_color(c: RgbaColor) -> slint::Color {
 fn apply_theme_to_global(theme_global: &Theme, resolved: &ResolvedTheme) {
     let qt = crate::NATIVE_POPUPS.get().copied().unwrap_or(false);
     theme_global.set_native_popups(qt);
+    theme_global.set_x11_frame(
+        CUSTOM_DECORATIONS.get() == Some(&true)
+            && crab_launcher::platform::desktop_bridge::uses_x11_frame(),
+    );
     theme_global.set_explicit_window_icon(
         !qt || !crab_launcher::platform::desktop_bridge::is_qt_bridge_available(),
     );

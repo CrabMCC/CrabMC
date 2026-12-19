@@ -75,6 +75,10 @@ mod ffi {
     unsafe extern "C" {
         pub(super) fn crab_qt_runtime_version() -> *const c_char;
         pub(super) fn crab_qt_install_app_filters();
+        #[cfg(target_os = "linux")]
+        pub(super) fn crab_qt_apply_decorations(bg: u32, fg: u32);
+        #[cfg(target_os = "linux")]
+        pub(super) fn crab_qt_uses_x11_frame() -> bool;
         pub(super) fn crab_qt_is_window_bound(window_id: u64) -> bool;
         pub(super) fn crab_qt_bind_window_by_pos(
             window_id: u64,
@@ -370,4 +374,23 @@ pub fn configure_linux_qt_platform_theme() {
             std::env::set_var("QT_QPA_PLATFORMTHEME", "generic");
         }
     }
+}
+
+/// Called on the Qt GUI thread after constructing the initial window.
+pub fn apply_decorations(bg: u32, fg: u32) {
+    #[cfg(all(target_os = "linux", feature = "backend-qt", not(crab_no_qt_bridge)))]
+    unsafe {
+        ffi::crab_qt_apply_decorations(bg, fg)
+    }
+    #[cfg(not(all(target_os = "linux", feature = "backend-qt", not(crab_no_qt_bridge))))]
+    let _ = (bg, fg);
+}
+
+pub fn uses_x11_frame() -> bool {
+    #[cfg(all(target_os = "linux", feature = "backend-qt", not(crab_no_qt_bridge)))]
+    unsafe {
+        return ffi::crab_qt_uses_x11_frame();
+    }
+    #[cfg(not(all(target_os = "linux", feature = "backend-qt", not(crab_no_qt_bridge))))]
+    false
 }

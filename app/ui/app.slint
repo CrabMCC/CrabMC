@@ -180,15 +180,16 @@ component DockedSlot inherits Rectangle {
 }
 
 export component MainWindow inherits Window {
+    no-frame: Theme.x11-frame;
     title: Strings.app-name + " " + root.app-version;
     icon: @image-url("../resources/branding/app-icons/logo-icon.svg");
     default-font-family: Theme.font-family;
     default-font-weight: Theme.font-weight;
     forward-focus: key-scope;
     preferred-width: 1060px;
-    preferred-height: 660px;
+    preferred-height: 660px + Theme.title-height;
     min-width: 780px;
-    min-height: 480px;
+    min-height: 480px + Theme.title-height;
     background: Theme.bg-primary;
 
     in property <bool> ambient-active;
@@ -718,6 +719,8 @@ export component MainWindow inherits Window {
     }
 
     VerticalLayout {
+        y: Theme.title-height;
+        height: root.height - Theme.title-height;
         // Barra de status encaixada no topo (quando status-bar-position == "top")
         if root.status-bar-visible && root.status-bar-position == "top": DockedSlot {
           height: Theme.statusbar-height;

@@ -15,14 +15,15 @@ export struct ExportEntry {
 }
 
 export component ExportInstanceWindow inherits Window {
+    no-frame: Theme.x11-frame;
     title: @tr("Export Instance — CrabMC");
     icon: Theme.window-icon;
     default-font-family: Theme.font-family;
     default-font-weight: Theme.font-weight;
     preferred-width: 640px;
-    preferred-height: 480px;
+    preferred-height: 480px + Theme.title-height;
     min-width: 540px;
-    min-height: 420px;
+    min-height: 420px + Theme.title-height;
     background: Theme.bg-secondary;
 
     in property <string> instance-name;
@@ -40,8 +41,9 @@ export component ExportInstanceWindow inherits Window {
     callback cancel-clicked();
 
     FocusScope {
+        y: Theme.title-height;
+        height: root.height - Theme.title-height;
         width: parent.width;
-        height: parent.height;
         key-pressed(ev) => {
             if (ev.text == Key.Escape && !root.busy) {
                 root.cancel-clicked();

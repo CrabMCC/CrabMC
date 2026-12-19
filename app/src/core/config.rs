@@ -447,6 +447,8 @@ pub struct AppearanceSettings {
     #[serde(default = "default_true")]
     pub enable_theme_wallpapers: bool,
     #[serde(default)]
+    pub custom_launcher_decorations: bool,
+    #[serde(default)]
     pub use_custom_mc_window_title: bool,
     #[serde(default)]
     pub use_instance_icon_as_window_icon: bool,
@@ -508,6 +510,7 @@ impl Default for AppearanceSettings {
             show_context_menu_shortcuts: true,
             context_menu_rounded_corners: true,
             enable_theme_wallpapers: true,
+            custom_launcher_decorations: false,
             use_custom_mc_window_title: false,
             use_instance_icon_as_window_icon: false,
             wallpaper_opacity: default_wallpaper_opacity(),

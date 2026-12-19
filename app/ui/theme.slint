@@ -9,6 +9,8 @@ import "../resources/fonts/source-code-pro/SourceCodePro-Regular.ttf";
 import "../resources/themes/vice/fonts/pricedown.otf";
 
 export global Theme {
+    in property <bool> x11-frame;
+    out property <length> title-height: root.x11-frame ? 30px : 0px;
     in property <bool> native-popups: false;
 
     // Qt inherits the main window's QIcon. Winit needs the SVG on each window.
@@ -96,7 +98,7 @@ export global Theme {
     out property <length> space-xl: 20px;
 
     // Dimensões padrão de layout
-    out property <length> toolbar-height: 44px;
+    out property <length> toolbar-height: 40px;
     out property <length> toolbar-button-height: 32px;
     out property <length> statusbar-height: 28px;
     out property <length> sidebar-width: 184px;

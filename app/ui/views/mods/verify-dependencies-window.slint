@@ -20,14 +20,15 @@ export struct DependencyIssueItem {
 
 /// Janela independente de verificação e instalação de dependências obrigatórias ausentes/incompatíveis.
 export component VerifyDependenciesWindow inherits Window {
+    no-frame: Theme.x11-frame;
     title: @tr("Verify Dependencies — CrabMC");
     icon: Theme.window-icon;
     default-font-family: Theme.font-family;
     default-font-weight: Theme.font-weight;
     preferred-width: 620px;
-    preferred-height: 440px;
+    preferred-height: 440px + Theme.title-height;
     min-width: 540px;
-    min-height: 380px;
+    min-height: 380px + Theme.title-height;
     background: Theme.bg-secondary;
 
     in property <bool> is-checking: false;
@@ -41,8 +42,9 @@ export component VerifyDependenciesWindow inherits Window {
     callback cancelled();
 
     FocusScope {
+        y: Theme.title-height;
+        height: root.height - Theme.title-height;
         width: parent.width;
-        height: parent.height;
         key-pressed(ev) => {
             if (ev.text == Key.Escape) {
                 root.cancelled();

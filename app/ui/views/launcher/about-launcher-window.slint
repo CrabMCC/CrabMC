@@ -77,15 +77,16 @@ component AboutTabButton inherits Rectangle {
 }
 
 export component AboutLauncherWindow inherits Window {
+    no-frame: Theme.x11-frame;
     title: @tr("About CrabMC");
     icon: Theme.window-icon;
     background: Theme.bg-primary;
     default-font-family: Theme.font-family;
     default-font-weight: Theme.font-weight;
     preferred-width: 480px;
-    preferred-height: 468px;
+    preferred-height: 468px + Theme.title-height;
     min-width: 420px;
-    min-height: 380px;
+    min-height: 380px + Theme.title-height;
 
     in property <string> version;
     in property <string> license;
@@ -104,6 +105,8 @@ export component AboutLauncherWindow inherits Window {
 
     forward-focus: keys;
     keys := FocusScope {
+        y: Theme.title-height;
+        height: root.height - Theme.title-height;
         key-pressed(event) => {
             if (event.text == Key.Escape) {
                 root.close-clicked();

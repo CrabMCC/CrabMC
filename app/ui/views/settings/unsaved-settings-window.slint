@@ -3,15 +3,16 @@ import { CrabButton } from "../../components/controls/button.slint";
 import { DialogLayout, DialogContent, DialogFooter } from "../../components/layout/dialog-layout.slint";
 
 export component UnsavedSettingsWindow inherits Window {
+    no-frame: Theme.x11-frame;
     title: @tr("Unsaved Changes — CrabMC");
     always-on-top: true;
     icon: Theme.window-icon;
     default-font-family: Theme.font-family;
     default-font-weight: Theme.font-weight;
     preferred-width: 440px;
-    preferred-height: 204px;
+    preferred-height: 204px + Theme.title-height;
     min-width: 420px;
-    min-height: 192px;
+    min-height: 192px + Theme.title-height;
     background: Theme.bg-primary;
 
     callback cancel();
@@ -19,8 +20,9 @@ export component UnsavedSettingsWindow inherits Window {
     callback save();
 
     FocusScope {
+        y: Theme.title-height;
+        height: root.height - Theme.title-height;
         width: parent.width;
-        height: parent.height;
         key-pressed(ev) => {
             if (ev.text == Key.Escape) {
                 root.cancel();

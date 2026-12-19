@@ -13,15 +13,16 @@ export struct OfflineAccountEntry {
 
 /// Janela independente de seleção de conta offline para o modo Launch Offline (estilo nativo CrabMC).
 export component LaunchOfflineWindow inherits Window {
+    no-frame: Theme.x11-frame;
     title: @tr("Launch Offline — CrabMC");
     icon: Theme.window-icon;
     default-font-family: Theme.font-family;
     default-font-weight: Theme.font-weight;
     forward-focus: key-scope;
     preferred-width: 400px;
-    preferred-height: 360px;
+    preferred-height: 360px + Theme.title-height;
     min-width: 380px;
-    min-height: 320px;
+    min-height: 320px + Theme.title-height;
     background: Theme.bg-primary;
 
     in property <string> instance-id: "";
@@ -35,6 +36,8 @@ export component LaunchOfflineWindow inherits Window {
     callback cancel-clicked();
 
     key-scope := FocusScope {
+        y: Theme.title-height;
+        height: root.height - Theme.title-height;
         key-pressed(ev) => {
             if (ev.text == Key.Escape) {
                 root.cancel-clicked();
@@ -49,6 +52,8 @@ export component LaunchOfflineWindow inherits Window {
     }
 
     DialogLayout {
+        y: Theme.title-height;
+        height: root.height - Theme.title-height;
         DialogContent {
             content-padding: Theme.space-lg;
             content-spacing: Theme.space-md;

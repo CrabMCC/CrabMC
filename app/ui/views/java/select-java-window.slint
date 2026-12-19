@@ -8,14 +8,15 @@ import { JavaRuntimeItem } from "../settings/settings-window.slint";
 
 /// Janela independente "Select Java Runtime" reutilizada em Settings e Edit Instance.
 export component SelectJavaWindow inherits Window {
+    no-frame: Theme.x11-frame;
     title: @tr("Select Java Runtime — CrabMC");
     icon: Theme.window-icon;
     default-font-family: Theme.font-family;
     default-font-weight: Theme.font-weight;
     preferred-width: 680px;
-    preferred-height: 440px;
+    preferred-height: 440px + Theme.title-height;
     min-width: 600px;
-    min-height: 380px;
+    min-height: 380px + Theme.title-height;
     background: Theme.bg-primary;
 
     in property <[JavaRuntimeItem]> runtimes: [];
@@ -32,8 +33,9 @@ export component SelectJavaWindow inherits Window {
     callback cancel-clicked();
 
     FocusScope {
+        y: Theme.title-height;
+        height: root.height - Theme.title-height;
         width: parent.width;
-        height: parent.height;
         key-pressed(ev) => {
             if (ev.text == Key.Escape) {
                 root.cancel-clicked();
@@ -52,6 +54,8 @@ export component SelectJavaWindow inherits Window {
     }
 
     DialogLayout {
+        y: Theme.title-height;
+        height: root.height - Theme.title-height;
         DialogContent {
             content-padding: Theme.space-lg;
             content-spacing: Theme.space-md;

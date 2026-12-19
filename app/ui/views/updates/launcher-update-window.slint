@@ -49,12 +49,13 @@ component UpdateVersionRow inherits HorizontalLayout {
 }
 
 export component LauncherUpdateCheckWindow inherits Window {
+    no-frame: Theme.x11-frame;
     title: @tr("Update — CrabMC");
     icon: Theme.window-icon;
     default-font-family: Theme.font-family;
     default-font-weight: Theme.font-weight;
     width: 380px;
-    height: content.preferred-height;
+    height: content.preferred-height + Theme.title-height;
     background: Theme.bg-primary;
 
     out property <length> dialog-height: content.preferred-height;
@@ -62,6 +63,8 @@ export component LauncherUpdateCheckWindow inherits Window {
 
     forward-focus: keyboard;
     keyboard := FocusScope {
+        y: Theme.title-height;
+        height: root.height - Theme.title-height;
         key-pressed(event) => {
             if (event.text == Key.Escape) {
                 root.cancel();
@@ -113,12 +116,13 @@ export component LauncherUpdateCheckWindow inherits Window {
 }
 
 export component LauncherUpdateWindow inherits Window {
+    no-frame: Theme.x11-frame;
     title: @tr("Update — CrabMC");
     icon: Theme.window-icon;
     default-font-family: Theme.font-family;
     default-font-weight: Theme.font-weight;
     width: 460px;
-    height: content.preferred-height;
+    height: content.preferred-height + Theme.title-height;
     background: Theme.bg-primary;
 
     in property <bool> available;
@@ -138,6 +142,8 @@ export component LauncherUpdateWindow inherits Window {
 
     forward-focus: keyboard;
     keyboard := FocusScope {
+        y: Theme.title-height;
+        height: root.height - Theme.title-height;
         key-pressed(event) => {
             if (event.text == Key.Escape && !root.busy) {
                 root.dismiss();

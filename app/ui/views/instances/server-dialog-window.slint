@@ -5,14 +5,15 @@ import { DialogLayout, DialogContent, DialogFooter } from "../../components/layo
 
 /// Janela nativa para adicionar ou editar um servidor na aba Servers.
 export component ServerDialogWindow inherits Window {
+    no-frame: Theme.x11-frame;
     title: @tr("Add Server — CrabMC");
     icon: Theme.window-icon;
     default-font-family: Theme.font-family;
     default-font-weight: Theme.font-weight;
     preferred-width: 400px;
-    preferred-height: 226px;
+    preferred-height: 226px + Theme.title-height;
     min-width: 350px;
-    min-height: 214px;
+    min-height: 214px + Theme.title-height;
     background: Theme.bg-primary;
 
     in-out property <string> server-name: "";
@@ -27,8 +28,9 @@ export component ServerDialogWindow inherits Window {
     }
 
     FocusScope {
+        y: Theme.title-height;
+        height: root.height - Theme.title-height;
         width: parent.width;
-        height: parent.height;
         key-pressed(ev) => {
             if (ev.text == Key.Escape) {
                 root.cancelled();

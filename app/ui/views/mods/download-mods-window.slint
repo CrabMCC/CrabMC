@@ -46,14 +46,15 @@ export struct DescriptionBlockItem {
 /// Janela independente "Download Mods" redesenhada fielmente à estrutura do Prism Launcher,
 /// preservando a paleta, tipografia e componentes do Crab.
 export component DownloadModsWindow inherits Window {
+    no-frame: Theme.x11-frame;
     title: root.content-title + " — " + root.instance-name;
     icon: Theme.window-icon;
     default-font-family: Theme.font-family;
     default-font-weight: Theme.font-weight;
     preferred-width: 1020px;
-    preferred-height: 680px;
+    preferred-height: 680px + Theme.title-height;
     min-width: 900px;
-    min-height: 580px;
+    min-height: 580px + Theme.title-height;
     background: Theme.bg-primary;
 
     in property <string> instance-id: "";
@@ -130,6 +131,8 @@ export component DownloadModsWindow inherits Window {
 
     in property <bool> content-mounted: false;
     if root.content-mounted: DialogLayout {
+        y: Theme.title-height;
+        height: root.height - Theme.title-height;
         auto-focus-keys: true;
         escape-requested => {
             if (root.show-review-modal) {

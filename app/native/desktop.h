@@ -18,6 +18,11 @@ const char *crab_qt_runtime_version(void);
 /// Safe to call multiple times on the Qt GUI thread once `qApp` exists.
 void crab_qt_install_app_filters(void);
 
+#ifdef __linux__
+void crab_qt_apply_decorations(uint32_t bg, uint32_t fg);
+bool crab_qt_uses_x11_frame(void);
+#endif
+
 /// Returns true if `window_id` is already bound to a live `QWidget`.
 bool crab_qt_is_window_bound(uint64_t window_id);
 

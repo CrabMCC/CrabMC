@@ -4,6 +4,7 @@ import { DialogLayout, DialogContent, DialogFooter } from "../../components/layo
 
 /// Janela independente de aviso de incompatibilidade de Java antes do lançamento.
 export component JavaIncompatibleWindow inherits Window {
+    no-frame: Theme.x11-frame;
     title: @tr("Incompatible Java Version — CrabMC");
     always-on-top: true;
     icon: Theme.window-icon;
@@ -11,9 +12,9 @@ export component JavaIncompatibleWindow inherits Window {
     default-font-weight: Theme.font-weight;
     forward-focus: key-scope;
     preferred-width: 580px;
-    preferred-height: 320px;
+    preferred-height: 320px + Theme.title-height;
     min-width: 520px;
-    min-height: 290px;
+    min-height: 290px + Theme.title-height;
     background: Theme.bg-primary;
 
     in-out property <string> instance-id: "";
@@ -31,8 +32,9 @@ export component JavaIncompatibleWindow inherits Window {
     callback cancel-clicked();
 
     key-scope := FocusScope {
+        y: Theme.title-height;
+        height: root.height - Theme.title-height;
         width: parent.width;
-        height: parent.height;
         key-pressed(ev) => {
             if (ev.text == Key.Escape) {
                 root.cancel-clicked();

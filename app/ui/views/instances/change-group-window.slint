@@ -8,15 +8,16 @@ import { GroupOption } from "edit-instance-window.slint";
 
 /// Janela independente "Change Group" reutilizada por toda a interface.
 export component ChangeGroupWindow inherits Window {
+    no-frame: Theme.x11-frame;
     title: root.manage-mode ? @tr("Manage Groups — CrabMC") : @tr("Change Group — CrabMC");
     in-out property <bool> manage-mode: false;
     icon: Theme.window-icon;
     default-font-family: Theme.font-family;
     default-font-weight: Theme.font-weight;
     preferred-width: 420px;
-    preferred-height: 440px;
+    preferred-height: 440px + Theme.title-height;
     min-width: 380px;
-    min-height: 360px;
+    min-height: 360px + Theme.title-height;
     background: Theme.bg-primary;
 
     in property <string> instance-id: "";
@@ -47,8 +48,9 @@ export component ChangeGroupWindow inherits Window {
     callback cancel-clicked();
 
     key-scope := FocusScope {
+        y: Theme.title-height;
+        height: root.height - Theme.title-height;
         width: parent.width;
-        height: parent.height;
         key-pressed(ev) => {
             if (ev.text == Key.Escape) {
                 if (root.show-group-context-menu) {
@@ -87,6 +89,8 @@ export component ChangeGroupWindow inherits Window {
     }
 
     DialogLayout {
+        y: Theme.title-height;
+        height: root.height - Theme.title-height;
         primary-action-enabled: !root.manage-mode;
         auto-focus-keys: true;
         primary-action-triggered => { root.apply-clicked(root.instance-id, root.selected-group-id); }

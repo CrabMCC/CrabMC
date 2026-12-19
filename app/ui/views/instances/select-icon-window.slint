@@ -15,14 +15,15 @@ export struct SelectableIconItem {
 
 /// Janela "Select Icon" para escolher, pesquisar, importar, renomear e excluir ícones gerenciados pelo Crab.
 export component SelectIconWindow inherits Window {
+    no-frame: Theme.x11-frame;
     title: @tr("Select Icon — CrabMC");
     icon: Theme.window-icon;
     default-font-family: Theme.font-family;
     default-font-weight: Theme.font-weight;
     preferred-width: 600px;
-    preferred-height: 480px;
+    preferred-height: 480px + Theme.title-height;
     min-width: 560px;
-    min-height: 420px;
+    min-height: 420px + Theme.title-height;
     background: Theme.bg-primary;
 
     in property <string> instance-id: "";
@@ -55,8 +56,9 @@ export component SelectIconWindow inherits Window {
     callback cancel-clicked();
 
     key-scope := FocusScope {
+        y: Theme.title-height;
+        height: root.height - Theme.title-height;
         width: parent.width;
-        height: parent.height;
         key-pressed(ev) => {
             if (ev.text == Key.Escape) {
                 if (root.renaming-icon-key != "") {
@@ -85,6 +87,8 @@ export component SelectIconWindow inherits Window {
     }
 
     DialogLayout {
+        y: Theme.title-height;
+        height: root.height - Theme.title-height;
         primary-action-enabled: !root.show-icon-context-menu;
         auto-focus-keys: true;
         primary-action-triggered => { root.apply-clicked(root.selected-key); }

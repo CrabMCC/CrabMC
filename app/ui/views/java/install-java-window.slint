@@ -156,14 +156,15 @@ component SortColumnHeader inherits Rectangle {
 
 /// Janela independente de instalação de runtimes Java em 3 colunas balanceadas.
 export component InstallJavaWindow inherits Window {
+    no-frame: Theme.x11-frame;
     title: @tr("Install Java — CrabMC");
     icon: Theme.window-icon;
     default-font-family: Theme.font-family;
     default-font-weight: Theme.font-weight;
     preferred-width: 920px;
-    preferred-height: 560px;
+    preferred-height: 560px + Theme.title-height;
     min-width: 740px;
-    min-height: 460px;
+    min-height: 460px + Theme.title-height;
     background: Theme.bg-primary;
 
     // 0=Mojang, 1=Adoptium, 2=Azul Zulu, 3=IBM Semeru Open
@@ -199,6 +200,8 @@ export component InstallJavaWindow inherits Window {
     callback cancel-clicked();
 
     DialogLayout {
+        y: Theme.title-height;
+        height: root.height - Theme.title-height;
         escape-requested => {
             root.cancel-clicked();
             return true;

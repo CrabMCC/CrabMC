@@ -18,14 +18,15 @@ export struct LoaderVersionItem {
 
 /// Janela independente "Install Loader — {instance_name}" para Fabric, Forge e NeoForge.
 export component InstallLoaderWindow inherits Window {
+    no-frame: Theme.x11-frame;
     title: @tr("Install Loader — ") + root.instance-name;
     icon: Theme.window-icon;
     default-font-family: Theme.font-family;
     default-font-weight: Theme.font-weight;
     preferred-width: 760px;
-    preferred-height: 500px;
+    preferred-height: 500px + Theme.title-height;
     min-width: 680px;
-    min-height: 440px;
+    min-height: 440px + Theme.title-height;
     background: Theme.bg-primary;
 
     in property <string> instance-id: "";
@@ -52,6 +53,8 @@ export component InstallLoaderWindow inherits Window {
     callback cancel-clicked();
 
     DialogLayout {
+        y: Theme.title-height;
+        height: root.height - Theme.title-height;
         auto-focus-keys: true;
         escape-requested => { root.cancel-clicked(); return true; }
         DialogContent {

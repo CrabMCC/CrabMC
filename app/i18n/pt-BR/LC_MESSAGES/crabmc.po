@@ -4413,3 +4413,6 @@ msgstr "O mod \"{0}\" não possui dependências ausentes."
 
 msgid "The mod \"{0}\" has {1} missing required dependency(ies)."
 msgstr "O mod \"{0}\" possui {1} dependência(s) obrigatória(s) ausente(s)."
+
+msgid "Use custom launcher title bars (restart required)"
+msgstr "Usar barras de título personalizadas no launcher (requer reinício)"

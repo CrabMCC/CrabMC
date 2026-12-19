@@ -4,15 +4,16 @@ import { CrabPanelState } from "../../components/feedback/panel-state.slint";
 import { DialogLayout, DialogContent, DialogFooter } from "../../components/layout/dialog-layout.slint";
 
 export component MicrosoftAuthWindow inherits Window {
+    no-frame: Theme.x11-frame;
     title: @tr("Sign in with Microsoft");
     icon: Theme.window-icon;
     default-font-family: Theme.font-family;
     default-font-weight: Theme.font-weight;
     forward-focus: key-scope;
     preferred-width: 440px;
-    preferred-height: 455px;
+    preferred-height: 455px + Theme.title-height;
     min-width: 380px;
-    min-height: 420px;
+    min-height: 420px + Theme.title-height;
     background: Theme.bg-primary;
 
     in property <string> user-code;
@@ -28,8 +29,9 @@ export component MicrosoftAuthWindow inherits Window {
     callback cancel-clicked();
 
     key-scope := FocusScope {
+        y: Theme.title-height;
+        height: root.height - Theme.title-height;
         width: parent.width;
-        height: parent.height;
         key-pressed(ev) => {
             if (ev.text == Key.Escape) {
                 root.cancel-clicked();

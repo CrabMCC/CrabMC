@@ -2,6 +2,12 @@
 
 All notable changes to CrabMC are documented in this file.
 
+## Unreleased
+
+### Launcher
+- Linux Qt users can opt into custom launcher title bars in Settings → Appearance → Window Customization. Restart to apply. Wayland uses Qt's Bradient decoration where supported. X11 uses a themed title bar and requests the window manager's own menu on right-click.
+- Reduced the main toolbar height from 44 to 40 logical pixels at both dock positions. Button and icon sizes, typography and horizontal spacing are unchanged.
+
 ## [26.13] — 2026-12-18 (Pre-release)
 
 ### Launcher & Qt Backend

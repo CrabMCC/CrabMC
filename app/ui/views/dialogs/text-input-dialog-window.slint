@@ -5,14 +5,15 @@ import { DialogLayout, DialogContent, DialogFooter } from "../../components/layo
 
 /// Janela nativa reutilizável de entrada de texto (Create/Rename Group, Copy Instance, Rename World, Rename Icon).
 export component TextInputDialogWindow inherits Window {
+    no-frame: Theme.x11-frame;
     title: root.window-title;
     icon: Theme.window-icon;
     default-font-family: Theme.font-family;
     default-font-weight: Theme.font-weight;
     preferred-width: 390px;
-    preferred-height: 176px;
+    preferred-height: 176px + Theme.title-height;
     min-width: 340px;
-    min-height: 164px;
+    min-height: 164px + Theme.title-height;
     background: Theme.bg-primary;
 
     in-out property <string> window-title: @tr("Input — CrabMC");
@@ -31,8 +32,9 @@ export component TextInputDialogWindow inherits Window {
     }
 
     FocusScope {
+        y: Theme.title-height;
+        height: root.height - Theme.title-height;
         width: parent.width;
-        height: parent.height;
         key-pressed(ev) => {
             if (ev.text == Key.Escape) {
                 root.cancelled();

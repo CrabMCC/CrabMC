@@ -9,16 +9,17 @@ import { DialogLayout, DialogContent, DialogFooter } from "../../components/layo
 
 /// Janela nativa dedicada para duplicar instâncias com layout compacto, proporcional e uniforme.
 export component CopyInstanceWindow inherits Window {
+    no-frame: Theme.x11-frame;
     title: @tr("Copy Instance — CrabMC");
     icon: Theme.window-icon;
     default-font-family: Theme.font-family;
     default-font-weight: Theme.font-weight;
     preferred-width: 460px;
-    preferred-height: 360px;
+    preferred-height: 360px + Theme.title-height;
     min-width: 400px;
-    min-height: 320px;
+    min-height: 320px + Theme.title-height;
     max-width: 600px;
-    max-height: 520px;
+    max-height: 520px + Theme.title-height;
     background: Theme.bg-primary;
 
     in-out property <string> source-instance-id: "";
@@ -63,8 +64,9 @@ export component CopyInstanceWindow inherits Window {
     }
 
     FocusScope {
+        y: Theme.title-height;
+        height: root.height - Theme.title-height;
         width: parent.width;
-        height: parent.height;
         key-pressed(ev) => {
             if (ev.text == Key.Escape && !root.busy) {
                 root.cancel-clicked();

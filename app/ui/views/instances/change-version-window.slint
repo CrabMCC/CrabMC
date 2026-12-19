@@ -16,14 +16,15 @@ export struct ChangeVersionRow {
 /// Seletor universal de versões de componentes (Minecraft, LWJGL, Fabric, Forge, NeoForge).
 /// Selecionar uma linha nunca aplica automaticamente — exige confirmação explícita em Apply.
 export component ChangeVersionWindow inherits Window {
+    no-frame: Theme.x11-frame;
     title: @tr("Change Version — ") + root.component-name;
     icon: Theme.window-icon;
     default-font-family: Theme.font-family;
     default-font-weight: Theme.font-weight;
     preferred-width: 560px;
-    preferred-height: 520px;
+    preferred-height: 520px + Theme.title-height;
     min-width: 520px;
-    min-height: 440px;
+    min-height: 440px + Theme.title-height;
     background: Theme.bg-primary;
 
     in property <string> instance-id: "";
@@ -52,6 +53,8 @@ export component ChangeVersionWindow inherits Window {
     callback cancel-clicked();
 
     FocusScope {
+        y: Theme.title-height;
+        height: root.height - Theme.title-height;
         key-pressed(ev) => {
             if (ev.text == Key.Escape) {
                 root.cancel-clicked();

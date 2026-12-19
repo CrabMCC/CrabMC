@@ -11,14 +11,15 @@ export struct LaunchSummaryRowItem {
 
 /// Janela compacta "View Launch Configuration" mostrando configurações efetivas e origem (Global vs Override).
 export component LaunchSummaryWindow inherits Window {
+    no-frame: Theme.x11-frame;
     title: @tr("Launch Configuration — ") + root.instance-name;
     icon: Theme.window-icon;
     default-font-family: Theme.font-family;
     default-font-weight: Theme.font-weight;
     preferred-width: 640px;
-    preferred-height: 490px;
+    preferred-height: 490px + Theme.title-height;
     min-width: 560px;
-    min-height: 420px;
+    min-height: 420px + Theme.title-height;
     background: Theme.bg-primary;
 
     in property <string> instance-name: "";
@@ -30,6 +31,8 @@ export component LaunchSummaryWindow inherits Window {
     callback close-clicked();
 
     DialogLayout {
+        y: Theme.title-height;
+        height: root.height - Theme.title-height;
         auto-focus-keys: true;
         escape-requested => { root.close-clicked(); return true; }
         heading: @tr("Effective Launch Configuration");

@@ -21,15 +21,16 @@ export struct SetupLanguageOption {
 }
 
 export component FirstRunSetupWindow inherits Window {
+    no-frame: Theme.x11-frame;
     callback dispose-wizard();
     title: @tr("CrabMC — Setup");
     icon: @image-url("../../../resources/branding/app-icons/logo-icon.svg");
     default-font-family: Theme.font-family;
     default-font-weight: Theme.font-weight;
     preferred-width: 580px;
-    preferred-height: 680px;
+    preferred-height: 680px + Theme.title-height;
     min-width: 520px;
-    min-height: 620px;
+    min-height: 620px + Theme.title-height;
     background: Theme.bg-primary;
 
     // 0: Welcome, 1: Language, 2: Appearance, 3: Java, 4: Account, 5: Finish
@@ -106,6 +107,8 @@ export component FirstRunSetupWindow inherits Window {
         : @tr("Finish");
 
     VerticalLayout {
+        y: Theme.title-height;
+        height: root.height - Theme.title-height;
         padding: 0px;
         spacing: 0px;
 

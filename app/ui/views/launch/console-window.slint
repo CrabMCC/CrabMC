@@ -11,15 +11,16 @@ export struct ConsoleLogLine {
 }
 
 export component ConsoleWindow inherits Window {
+    no-frame: Theme.x11-frame;
     title: @tr("Minecraft Console — CrabMC");
     icon: Theme.window-icon;
     default-font-family: Theme.font-family;
     default-font-weight: Theme.font-weight;
     forward-focus: console-key-scope;
     preferred-width: 840px;
-    preferred-height: 540px;
+    preferred-height: 540px + Theme.title-height;
     min-width: 680px;
-    min-height: 400px;
+    min-height: 400px + Theme.title-height;
     background: Theme.bg-primary;
 
     in property <string> instance-name: "";
@@ -67,6 +68,8 @@ export component ConsoleWindow inherits Window {
     }
 
     FocusScope {
+        y: Theme.title-height;
+        height: root.height - Theme.title-height;
         key-pressed(ev) => {
             if (ev.text == Key.Escape && !ev.repeat) {
                 if (root.show-clear-confirm) {

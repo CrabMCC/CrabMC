@@ -6,6 +6,7 @@ import { DialogLayout, DialogContent, DialogFooter } from "../../components/layo
 
 /// Janela nativa dedicada para criação e renomeação de contas Offline.
 export component AddOfflineAccountWindow inherits Window {
+    no-frame: Theme.x11-frame;
     title: root.is-rename-mode
         ? @tr("Rename Offline Account — CrabMC")
         : @tr("Add Offline Account — CrabMC");
@@ -13,11 +14,11 @@ export component AddOfflineAccountWindow inherits Window {
     default-font-family: Theme.font-family;
     default-font-weight: Theme.font-weight;
     preferred-width: 400px;
-    preferred-height: 226px;
+    preferred-height: 226px + Theme.title-height;
     min-width: 360px;
-    min-height: 214px;
+    min-height: 214px + Theme.title-height;
     max-width: 520px;
-    max-height: 300px;
+    max-height: 300px + Theme.title-height;
     background: Theme.bg-primary;
 
     in-out property <bool> is-rename-mode: false;
@@ -36,8 +37,9 @@ export component AddOfflineAccountWindow inherits Window {
     }
 
     FocusScope {
+        y: Theme.title-height;
+        height: root.height - Theme.title-height;
         width: parent.width;
-        height: parent.height;
         key-pressed(ev) => {
             if (ev.text == Key.Escape) {
                 root.cancel-clicked();

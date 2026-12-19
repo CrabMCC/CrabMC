@@ -70,6 +70,22 @@ fn main() -> std::process::ExitCode {
         return std::process::ExitCode::SUCCESS;
     }
 
+    // Wayland chooses the decoration plugin during Qt initialization.
+    let paths = match crab_launcher::platform::paths::AppPaths::resolve() {
+        Ok(paths) => paths,
+        Err(err) => {
+            eprintln!("Failed to resolve application paths: {err}");
+            return std::process::ExitCode::FAILURE;
+        }
+    };
+    let startup_config = crab_launcher::services::storage::load_config_sync(&paths);
+    #[cfg(target_os = "linux")]
+    if startup_config.0.appearance.custom_launcher_decorations
+        && crab_launcher::platform::desktop_bridge::is_qt_bridge_available()
+    {
+        // SAFETY: before logging, Qt and Tokio spawn any threads.
+        unsafe { std::env::set_var("QT_WAYLAND_DECORATION", "bradient") };
+    }
     startup_diagnostics::init_logging();
     let cli_backend = parse_cli_backend(&args);
     if let Err(err) = select_backend(started_at, cli_backend.as_deref()) {
@@ -96,7 +112,7 @@ fn main() -> std::process::ExitCode {
         worker_threads
     );
 
-    let result = app::run(runtime.handle().clone(), started_at);
+    let result = app::run(runtime.handle().clone(), started_at, paths, startup_config);
     runtime.shutdown_timeout(std::time::Duration::from_secs(2));
     if let Err(err) = result {
         error!("Application error: {err}");

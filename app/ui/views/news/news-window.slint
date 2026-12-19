@@ -7,14 +7,15 @@ import { NotePreviewBlock } from "../instances/edit-instance-window.slint";
 
 /// Janela independente "CrabMC News" exibindo o conteúdo completo de NEWS.md renderizado com o mesmo parser seguro da aba Notes.
 export component NewsWindow inherits Window {
+    no-frame: Theme.x11-frame;
     title: @tr("CrabMC News");
     icon: Theme.window-icon;
     default-font-family: Theme.font-family;
     default-font-weight: Theme.font-weight;
     preferred-width: 680px;
-    preferred-height: 540px;
+    preferred-height: 540px + Theme.title-height;
     min-width: 480px;
-    min-height: 360px;
+    min-height: 360px + Theme.title-height;
     background: Theme.bg-primary;
 
     in property <[NotePreviewBlock]> blocks: [];
@@ -26,8 +27,9 @@ export component NewsWindow inherits Window {
     callback close-clicked();
 
     FocusScope {
+        y: Theme.title-height;
+        height: root.height - Theme.title-height;
         width: parent.width;
-        height: parent.height;
         key-pressed(ev) => {
             if (ev.text == Key.Escape) {
                 root.close-clicked();
@@ -38,6 +40,8 @@ export component NewsWindow inherits Window {
     }
 
     DialogLayout {
+        y: Theme.title-height;
+        height: root.height - Theme.title-height;
         DialogContent {
             content-padding: 0px;
             content-spacing: 0px;

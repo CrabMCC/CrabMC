@@ -18,17 +18,18 @@ export struct SkinLibraryItem {
 }
 
 export component SkinManagerWindow inherits Window {
+    no-frame: Theme.x11-frame;
     title: @tr("Skin Manager — CrabMC");
     icon: Theme.window-icon;
     default-font-family: Theme.font-family;
     default-font-weight: Theme.font-weight;
     forward-focus: root-focus;
     preferred-width: 880px;
-    preferred-height: 600px;
+    preferred-height: 600px + Theme.title-height;
     min-width: 680px;
-    min-height: 440px;
+    min-height: 440px + Theme.title-height;
     max-width: 1440px;
-    max-height: 1000px;
+    max-height: 1000px + Theme.title-height;
     background: Theme.bg-primary;
 
     // Account mode
@@ -107,8 +108,9 @@ export component SkinManagerWindow inherits Window {
     private property <length> drag-last-y: 0px;
 
     root-focus := FocusScope {
+        y: Theme.title-height;
+        height: root.height - Theme.title-height;
         width: parent.width;
-        height: parent.height;
         key-pressed(ev) => {
             if (ev.text == Key.Escape) {
                 if (root.ctx-menu-open) {
@@ -160,6 +162,8 @@ export component SkinManagerWindow inherits Window {
     }
 
     DialogLayout {
+        y: Theme.title-height;
+        height: root.height - Theme.title-height;
         DialogContent {
             content-padding: Theme.space-md;
             content-spacing: Theme.space-sm;

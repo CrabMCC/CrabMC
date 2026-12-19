@@ -6,15 +6,16 @@ import { DialogLayout, DialogContent, DialogFooter } from "../../components/layo
 /// Janela de aviso exibida antes de abrir o Skin Manager de uma conta offline
 /// quando o tweak experimental Crab Wardrobe está desativado.
 export component LocalSkinsWarningWindow inherits Window {
+    no-frame: Theme.x11-frame;
     title: @tr("Crab Wardrobe — Experimental Feature");
     always-on-top: true;
     icon: Theme.window-icon;
     default-font-family: Theme.font-family;
     default-font-weight: Theme.font-weight;
     preferred-width: 480px;
-    preferred-height: 248px;
+    preferred-height: 248px + Theme.title-height;
     min-width: 430px;
-    min-height: 228px;
+    min-height: 228px + Theme.title-height;
     background: Theme.bg-primary;
 
     in-out property <bool> enable-checked: false;
@@ -23,8 +24,9 @@ export component LocalSkinsWarningWindow inherits Window {
     callback cancelled();
 
     FocusScope {
+        y: Theme.title-height;
+        height: root.height - Theme.title-height;
         width: parent.width;
-        height: parent.height;
         key-pressed(ev) => {
             if (ev.text == Key.Escape) {
                 root.cancelled();

@@ -1,5 +1,5 @@
 // Run on an isolated display with Qt 6, for example
-// c++ -std=c++17 -fPIC tools/desktop_bridge_lifecycle.cpp $(pkg-config --cflags --libs Qt6Widgets) -o /tmp/bridge-test
+// c++ -std=c++17 -fPIC tools/desktop_bridge_lifecycle.cpp $(pkg-config --cflags --libs Qt6Widgets xcb) -o /tmp/bridge-test
 // xvfb-run -a /tmp/bridge-test
 // Compile the bridge in this translation unit to inspect its private registries
 // without introducing a test ABI or exposing QWidget pointers to Rust.
@@ -10,6 +10,29 @@ int main(int argc, char **argv) {
     QApplication app(argc, argv);
     crab_qt_install_app_filters();
     crab_qt_install_app_filters();
+#ifdef CRAB_XCB_FRAME
+    assert(!crab_qt_uses_x11_frame());
+    crab_qt_apply_decorations(0xff272932, 0xffeeeeee);
+    if (app.platformName() == QStringLiteral("xcb")) {
+        assert(crab_qt_uses_x11_frame());
+        QWidget framed;
+        framed.setWindowFlag(Qt::FramelessWindowHint);
+        framed.setWindowTitle(QStringLiteral("CrabMC"));
+        framed.resize(480, 240);
+        framed.show();
+        app.processEvents();
+        auto *title = framed.findChild<QWidget *>("crab-launcher-title");
+        assert(title && title->height() == 30 && title->width() == framed.width());
+        assert(!framed.mask().isEmpty());
+        framed.showMaximized();
+        assert(framed.mask().isEmpty());
+        framed.showNormal();
+        assert(!framed.mask().isEmpty());
+        framed.hide();
+        framed.show();
+        assert(framed.findChildren<QWidget *>("crab-launcher-title").size() == 1);
+    }
+#endif
     {
         QWidget owner;
         track_widget(1, &owner);

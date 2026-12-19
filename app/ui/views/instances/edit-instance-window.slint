@@ -123,14 +123,15 @@ export struct SessionLogLine {
 
 /// Janela Edit Instance reformulada em 4 regiões (referência: Prism Launcher).
 export component EditInstanceWindow inherits Window {
+    no-frame: Theme.x11-frame;
     title: @tr("Edit Instance — ") + root.instance-name;
     icon: root.use-instance-window-icon && root.has-instance-icon ? root.instance-icon : Theme.window-icon;
     default-font-family: Theme.font-family;
     default-font-weight: Theme.font-weight;
     preferred-width: 980px;
-    preferred-height: 740px;
+    preferred-height: 740px + Theme.title-height;
     min-width: 840px;
-    min-height: 560px;
+    min-height: 560px + Theme.title-height;
     background: Theme.bg-primary;
 
     // 0=Version, 1=Mods, 2=Texture Packs, 3=Shader Packs, 4=Worlds, 5=Servers, 6=Settings
@@ -571,6 +572,8 @@ export component EditInstanceWindow inherits Window {
 
     in property <bool> content-mounted: false;
     if root.content-mounted: DialogLayout {
+        y: Theme.title-height;
+        height: root.height - Theme.title-height;
         escape-requested => { return root.escape-requested(); }
         primary-action-enabled: root.instance-name != "" && !root.show-launch-menu && !root.show-mod-updates-menu && !root.show-item-context-menu && !root.show-screenshot-context-menu;
         auto-focus-keys: true;

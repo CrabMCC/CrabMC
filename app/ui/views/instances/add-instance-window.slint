@@ -39,14 +39,15 @@ export struct PackResultItem {
 }
 
 export component AddInstanceWindow inherits Window {
+    no-frame: Theme.x11-frame;
     title: Strings.add-window-title;
     icon: Theme.window-icon;
     default-font-family: Theme.font-family;
     default-font-weight: Theme.font-weight;
     preferred-width: root.active-source >= 2 ? 860px : 720px;
-    preferred-height: 720px;
+    preferred-height: 720px + Theme.title-height;
     min-width: root.active-source >= 2 ? 780px : 700px;
-    min-height: 620px;
+    min-height: 620px + Theme.title-height;
     background: Theme.bg-primary;
 
     in-out property <int> active-source: 0;
@@ -166,8 +167,9 @@ export component AddInstanceWindow inherits Window {
             : root.pack-ready && !root.pack-loading);
 
     FocusScope {
+        y: Theme.title-height;
+        height: root.height - Theme.title-height;
         width: parent.width;
-        height: parent.height;
         key-pressed(ev) => {
             if (ev.text == Key.Return
                 && !root.is-creating
@@ -184,6 +186,8 @@ export component AddInstanceWindow inherits Window {
     }
 
     DialogLayout {
+        y: Theme.title-height;
+        height: root.height - Theme.title-height;
         escape-requested => {
             if (root.show-pack-filters) {
                 root.show-pack-filters = false;

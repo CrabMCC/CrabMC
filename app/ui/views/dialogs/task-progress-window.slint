@@ -20,15 +20,16 @@ export struct DownloadTaskRow {
 /// Compartilhada por todas as operações: instalação/reparação/inicialização de instâncias,
 /// modloaders, runtimes Java, mods, resource packs, shaders e modpacks.
 export component TaskProgressWindow inherits Window {
+    no-frame: Theme.x11-frame;
     title: @tr("Please wait... — CrabMC");
     always-on-top: true;
     icon: Theme.window-icon;
     default-font-family: Theme.font-family;
     default-font-weight: Theme.font-weight;
     preferred-width: root.sign-in ? 420px : 580px;
-    preferred-height: root.sign-in ? 270px : 390px;
+    preferred-height: (root.sign-in ? 270px : 390px) + Theme.title-height;
     min-width: root.sign-in ? 380px : 480px;
-    min-height: root.sign-in ? 245px : 300px;
+    min-height: (root.sign-in ? 245px : 300px) + Theme.title-height;
     background: Theme.bg-primary;
 
     in property <string> task-title: @tr("Running Task");
@@ -83,8 +84,9 @@ export component TaskProgressWindow inherits Window {
     }
 
     FocusScope {
+        y: Theme.title-height;
+        height: root.height - Theme.title-height;
         width: parent.width;
-        height: parent.height;
         key-pressed(ev) => {
             if (ev.text == Key.Escape && root.is-finished) {
                 root.hide-clicked();

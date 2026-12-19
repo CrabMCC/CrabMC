@@ -19,15 +19,16 @@ export struct JvmPresetItem {
 }
 
 export component ManageJvmPresetsWindow inherits Window {
+    no-frame: Theme.x11-frame;
     title: @tr("Manage JVM Presets — CrabMC");
     icon: Theme.window-icon;
     default-font-family: Theme.font-family;
     default-font-weight: Theme.font-weight;
     forward-focus: key-scope;
     preferred-width: 780px;
-    preferred-height: 490px;
+    preferred-height: 490px + Theme.title-height;
     min-width: 640px;
-    min-height: 400px;
+    min-height: 400px + Theme.title-height;
     background: Theme.bg-primary;
 
     in property <[JvmPresetItem]> presets: [];
@@ -54,8 +55,9 @@ export component ManageJvmPresetsWindow inherits Window {
     callback close-clicked();
 
     key-scope := FocusScope {
+        y: Theme.title-height;
+        height: root.height - Theme.title-height;
         width: parent.width;
-        height: parent.height;
         key-pressed(ev) => {
             if (ev.text == Key.Escape) {
                 root.close-clicked();

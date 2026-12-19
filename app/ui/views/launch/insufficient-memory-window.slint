@@ -4,6 +4,7 @@ import { DialogLayout, DialogContent, DialogFooter } from "../../components/layo
 
 /// Janela independente de aviso de memória insuficiente antes do lançamento.
 export component InsufficientMemoryWindow inherits Window {
+    no-frame: Theme.x11-frame;
     title: @tr("Insufficient Memory — CrabMC");
     always-on-top: true;
     icon: Theme.window-icon;
@@ -11,9 +12,9 @@ export component InsufficientMemoryWindow inherits Window {
     default-font-weight: Theme.font-weight;
     forward-focus: key-scope;
     preferred-width: 500px;
-    preferred-height: 290px;
+    preferred-height: 290px + Theme.title-height;
     min-width: 460px;
-    min-height: 265px;
+    min-height: 265px + Theme.title-height;
     background: Theme.bg-primary;
 
     in-out property <string> instance-name: "";
@@ -24,8 +25,9 @@ export component InsufficientMemoryWindow inherits Window {
     callback cancel-clicked();
 
     key-scope := FocusScope {
+        y: Theme.title-height;
+        height: root.height - Theme.title-height;
         width: parent.width;
-        height: parent.height;
         key-pressed(ev) => {
             if (ev.text == Key.Escape) {
                 root.cancel-clicked();

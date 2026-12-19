@@ -118,14 +118,15 @@ component PinnedJavaRow inherits HorizontalLayout {
 }
 
 export component SettingsWindow inherits Window {
+    no-frame: Theme.x11-frame;
     title: @tr("Settings — CrabMC");
     icon: Theme.window-icon;
     default-font-family: Theme.font-family;
     default-font-weight: Theme.font-weight;
     preferred-width: 820px;
-    preferred-height: 720px;
+    preferred-height: 720px + Theme.title-height;
     min-width: 740px;
-    min-height: 540px;
+    min-height: 540px + Theme.title-height;
     background: Theme.bg-primary;
 
     in-out property <int> active-tab: 0; // 0=General, 1=Java, 2=Minecraft, 3=Downloads, 4=About, 5=Appearance, 6=Accounts, 7=Language, 8=Services, 9=Tools, 10=Proxy
@@ -472,6 +473,8 @@ export component SettingsWindow inherits Window {
     in-out property <bool> context-menu-rounded-corners: true;
     in-out property <bool> enable-theme-wallpapers: true;
     in-out property <bool> use-custom-mc-window-title: false;
+    in property <bool> show-launcher-decorations;
+    in-out property <bool> custom-launcher-decorations;
     in-out property <bool> use-instance-icon-as-window-icon: false;
     in-out property <string> wallpaper-opacity-text: "100";
     private property <string> hovered-icon-pack-id: "";
@@ -526,6 +529,8 @@ export component SettingsWindow inherits Window {
 
     in property <bool> content-mounted: false;
     if root.content-mounted: DialogLayout {
+        y: Theme.title-height;
+        height: root.height - Theme.title-height;
         escape-requested => { return root.escape-requested(); }
         primary-action-enabled: !root.show-account-context-menu;
         auto-focus-keys: true;
@@ -3252,6 +3257,12 @@ export component SettingsWindow inherits Window {
 
                             SettingsSection {
                                 title: @tr("Window Customization");
+
+                                if root.show-launcher-decorations: CrabCheckbox {
+                                    label: @tr("Use custom launcher title bars (restart required)");
+                                    checked <=> root.custom-launcher-decorations;
+                                    toggled => { root.save-clicked(); }
+                                }
 
                                 CrabCheckbox {
                                     label: @tr("Use custom Minecraft window title (Experimental)");

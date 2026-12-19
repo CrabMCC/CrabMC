@@ -39,6 +39,10 @@
 #include <windows.h>
 #endif
 
+#ifdef Q_OS_LINUX
+#include "linux_frame.h"
+#endif
+
 namespace {
 
 // ---------------------------------------------------------------------------
@@ -581,6 +585,9 @@ public:
             return QObject::eventFilter(obj, event);
         }
 
+#ifdef CRAB_XCB_FRAME
+        if (handle_x11_frame(widget, event)) return true;
+#endif
         // Track local pointer position on every widget so Wayland/X11/Windows
         // tooltips always anchor to the real cursor without QCursor::pos().
         if (kind == QEvent::MouseMove) {
