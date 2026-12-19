@@ -85,6 +85,11 @@ fn main() -> std::process::ExitCode {
     {
         // SAFETY: before logging, Qt and Tokio spawn any threads.
         unsafe { std::env::set_var("QT_WAYLAND_DECORATION", "bradient") };
+    } else {
+        // SAFETY: before logging, Qt and Tokio spawn any threads.
+        // Clear any inherited `QT_WAYLAND_DECORATION` (e.g. after restarting from
+        // custom title bars) so Qt restores native system window decorations.
+        unsafe { std::env::remove_var("QT_WAYLAND_DECORATION") };
     }
     startup_diagnostics::init_logging();
     let cli_backend = parse_cli_backend(&args);

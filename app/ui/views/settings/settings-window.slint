@@ -2622,6 +2622,9 @@ export component SettingsWindow inherits Window {
                                     options: root.icon-pack-dropdown-options;
                                     selected-id: root.active-icon-pack-id;
                                     selected-label: root.active-icon-pack-label;
+                                    selected-icon: Theme.icon-cube;
+                                    has-selected-icon: true;
+                                    colorize-icons: true;
                                     selected(id) => {
                                         root.active-icon-pack-id = id;
                                         root.icon-pack-selected(id);
@@ -2661,6 +2664,7 @@ export component SettingsWindow inherits Window {
                                     min-width: 240px;
                                     horizontal-stretch: 1;
                                     show-scroll-arrows: true;
+                                    preview-option-font: true;
                                     options: root.font-dropdown-options;
                                     selected-id: root.active-font-id;
                                     selected-label: root.active-font-label;
@@ -2694,12 +2698,6 @@ export component SettingsWindow inherits Window {
                         SettingsSection {
                             title: @tr("Console Appearance");
 
-                            CrabCheckbox {
-                                label: @tr("Use theme default font (JetBrains Mono fallback)");
-                                checked <=> root.console-use-theme-font;
-                                toggled => { root.has-unsaved-changes = true; }
-                            }
-
                             HorizontalLayout {
                                 spacing: Theme.space-md;
                                 alignment: start;
@@ -2712,7 +2710,6 @@ export component SettingsWindow inherits Window {
                                         window-width: root.width;
                                         window-height: root.height;
                                         width: 224px;
-                                        enabled: !root.console-use-theme-font;
                                         show-scroll-arrows: true;
                                         preview-option-font: true;
                                         selected-id: root.console-font-family;

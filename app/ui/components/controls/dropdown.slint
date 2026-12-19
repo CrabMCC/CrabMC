@@ -35,6 +35,7 @@ export component CrabDropdown inherits Rectangle {
     in property <bool> show-scroll-arrows: false;
     in property <bool> preview-option-font: false;
     in property <bool> pixelated-icons: false;
+    in property <bool> colorize-icons: false;
     in property <bool> fallback-folder-icon: false;
     in property <length> window-width;
     in property <length> window-height;
@@ -258,7 +259,7 @@ export component CrabDropdown inherits Rectangle {
                     height: Theme.menu-icon-size;
                     image-fit: contain;
                     image-rendering: root.pixelated-icons && root.selected-id != "" ? pixelated : smooth;
-                    colorize: root.pixelated-icons && root.selected-id == "" ? Theme.icon-secondary : transparent;
+                    colorize: root.colorize-icons ? Theme.icon-primary : (root.pixelated-icons && root.selected-id == "" ? Theme.icon-secondary : transparent);
                 }
             }
 
@@ -292,7 +293,7 @@ export component CrabDropdown inherits Rectangle {
 
             if !root.editable: Text {
                 text: root.selected-label;
-                font-family: root.preview-option-font && root.selected-id != "" ? root.selected-id : Theme.font-family;
+                font-family: root.preview-option-font && root.selected-label != "" ? root.selected-label : Theme.font-family;
                 font-size: Theme.font-md;
                 font-weight: Theme.font-weight;
                 color: root.enabled ? Theme.text-primary : Theme.text-disabled;
@@ -466,7 +467,9 @@ export component CrabDropdown inherits Rectangle {
                                     height: root.pixelated-icons ? 18px : Theme.menu-icon-size;
                                     image-fit: contain;
                                     image-rendering: root.pixelated-icons && opt.id != "" ? pixelated : smooth;
-                                    colorize: root.pixelated-icons && opt.id == "" ? Theme.icon-secondary : transparent;
+                                    colorize: root.colorize-icons
+                                        ? (!opt.enabled ? Theme.text-disabled : opt.id == root.selected-id ? Theme.accent : Theme.icon-primary)
+                                        : (root.pixelated-icons && opt.id == "" ? Theme.icon-secondary : transparent);
                                 }
                             }
                             if root.fallback-folder-icon && !opt.has-icon: VerticalLayout {
@@ -481,7 +484,7 @@ export component CrabDropdown inherits Rectangle {
 
                             Text {
                                 text: opt.label;
-                                font-family: root.preview-option-font && opt.id != "" ? opt.id : Theme.font-family;
+                                font-family: root.preview-option-font && opt.label != "" ? opt.label : Theme.font-family;
                                 font-size: Theme.font-md;
                                 font-weight: opt.id == root.selected-id ? 600 : Theme.font-weight;
                                 color: !opt.enabled

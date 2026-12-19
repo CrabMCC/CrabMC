@@ -549,7 +549,7 @@ thread_local! {
 }
 
 fn is_transient_status_kind(kind: &str) -> bool {
-    matches!(kind, "success" | "info" | "warning")
+    matches!(kind, "success" | "info" | "warning" | "error")
 }
 
 fn apply_main_status(win: &MainWindow, msg: impl Into<String>) {
@@ -576,7 +576,6 @@ fn apply_main_status(win: &MainWindow, msg: impl Into<String>) {
                     }
                     if let Some(w) = weak.upgrade()
                         && !w.get_install_active()
-                        && !w.get_selected_instance_running()
                         && is_transient_status_kind(w.get_status_kind().as_str())
                     {
                         w.set_status_text(SharedString::new());
@@ -892,6 +891,7 @@ fn show_result_dialog(owner: &slint::Window, title: &str, message: &str, variant
             themes.apply_cached_to_theme(&dlg.global::<Theme>(), true);
         }
     });
+    dlg.set_compact(true);
     dlg.set_window_title(SharedString::from(format!("{title} — CrabMC")));
     dlg.set_message(SharedString::from(message));
     dlg.set_confirm_label(localization::message("OK"));
@@ -957,6 +957,7 @@ fn show_action_dialog(
             themes.apply_cached_to_theme(&dlg.global::<Theme>(), true);
         }
     });
+    dlg.set_compact(true);
     dlg.set_window_title(SharedString::from(format!("{title} — CrabMC")));
     dlg.set_message(SharedString::from(message));
     dlg.set_confirm_label(SharedString::from(confirm_label));
@@ -1020,6 +1021,7 @@ fn show_restart_required_dialog(owner: &slint::Window, title: &str, message: &st
             themes.apply_cached_to_theme(&dlg.global::<Theme>(), true);
         }
     });
+    dlg.set_compact(true);
     dlg.set_window_title(SharedString::from(format!("{title} — CrabMC")));
     dlg.set_message(SharedString::from(message));
     dlg.set_confirm_label(SharedString::from("Restart"));
@@ -1042,7 +1044,10 @@ fn show_restart_required_dialog(owner: &slint::Window, title: &str, message: &st
             dismiss(&w);
             if let Ok(exe) = std::env::current_exe() {
                 let args: Vec<_> = std::env::args_os().skip(1).collect();
-                let _ = std::process::Command::new(exe).args(args).spawn();
+                let _ = std::process::Command::new(exe)
+                    .env_remove("QT_WAYLAND_DECORATION")
+                    .args(args)
+                    .spawn();
             }
             let _ = slint::quit_event_loop();
         });
@@ -1058,7 +1063,7 @@ fn show_restart_required_dialog(owner: &slint::Window, title: &str, message: &st
             slint::CloseRequestResponse::KeepWindowShown
         });
     }
-    window_positioning::show_modal_over(dlg.window(), owner, 440.0, 168.0);
+    window_positioning::show_modal_over(dlg.window(), owner, 380.0, 128.0);
     RESULT_DIALOG.with(|slot| {
         *slot.borrow_mut() = Some(dlg);
     });
@@ -6927,7 +6932,7 @@ fn wire_settings_callbacks(
             };
             updated.minecraft.console_font_size = console_font_size;
             updated.minecraft.console_line_spacing = console_line_spacing;
-            updated.minecraft.console_use_theme_font = win.get_console_use_theme_font();
+            updated.minecraft.console_use_theme_font = false;
             updated.minecraft.console_colorize_levels = win.get_console_colorize_levels();
             updated.minecraft.console_show_timestamps = win.get_console_show_timestamps();
             updated.minecraft.console_max_lines = console_max_lines;
@@ -10776,7 +10781,7 @@ fn apply_console_appearance(win: &ConsoleWindow, cfg: &LauncherConfig) {
     win.set_word_wrap(cfg.minecraft.console_word_wrap);
     win.set_show_timestamps(cfg.minecraft.console_show_timestamps);
     win.set_colorize_levels(cfg.minecraft.console_colorize_levels);
-    win.set_use_theme_font(cfg.minecraft.console_use_theme_font);
+    win.set_use_theme_font(false);
     win.set_custom_font_family(SharedString::from(&cfg.minecraft.console_font_family));
     let sz = cfg.minecraft.console_font_size as f32;
     win.set_console_font_size(sz);
@@ -19232,7 +19237,8 @@ fn sync_settings_icon_packs_ui(win: &SettingsWindow, svc: &Services) {
         .lock()
         .map(|g| g.config.appearance.icon_pack_id.clone())
         .unwrap_or_else(|_| DEFAULT_ICON_PACK_ID.to_string());
-    let packs = discover_icon_packs(&svc.paths.icon_packs_dir());
+    let icon_packs_dir = svc.paths.icon_packs_dir();
+    let packs = discover_icon_packs(&icon_packs_dir);
     let active_label = packs
         .iter()
         .find(|p| p.id == active_id)
@@ -19240,13 +19246,16 @@ fn sync_settings_icon_packs_ui(win: &SettingsWindow, svc: &Services) {
         .unwrap_or_else(|| active_id.clone());
     let dropdown_opts: Vec<DropdownOption> = packs
         .iter()
-        .map(|p| DropdownOption {
-            id: SharedString::from(&p.id),
-            label: SharedString::from(&p.name),
-            detail: SharedString::from(&p.author),
-            enabled: true,
-            icon: Image::default(),
-            has_icon: false,
+        .map(|p| {
+            let cube = icon_pack_ui::load_pack_cube_icon(&p.id, &icon_packs_dir);
+            DropdownOption {
+                id: SharedString::from(&p.id),
+                label: SharedString::from(&p.name),
+                detail: SharedString::from(&p.author),
+                enabled: true,
+                has_icon: cube.is_some(),
+                icon: cube.unwrap_or_default(),
+            }
         })
         .collect();
     let items: Vec<IconPackItem> = packs
@@ -19289,13 +19298,16 @@ fn sync_settings_icon_packs_ui_async(win: &SettingsWindow, svc: &Services) {
                 .unwrap_or_else(|| active_id.clone());
             let dropdown_opts: Vec<DropdownOption> = packs
                 .iter()
-                .map(|p| DropdownOption {
-                    id: SharedString::from(&p.id),
-                    label: SharedString::from(&p.name),
-                    detail: SharedString::from(&p.author),
-                    enabled: true,
-                    icon: Image::default(),
-                    has_icon: false,
+                .map(|p| {
+                    let cube = icon_pack_ui::load_pack_cube_icon(&p.id, &dir);
+                    DropdownOption {
+                        id: SharedString::from(&p.id),
+                        label: SharedString::from(&p.name),
+                        detail: SharedString::from(&p.author),
+                        enabled: true,
+                        has_icon: cube.is_some(),
+                        icon: cube.unwrap_or_default(),
+                    }
                 })
                 .collect();
             let items: Vec<IconPackItem> = packs

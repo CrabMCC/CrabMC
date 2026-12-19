@@ -299,7 +299,13 @@ void configure_popup_or_tooltip_flags(QWidget *w) {
     Qt::WindowFlags flags = w->windowFlags();
     Qt::WindowFlags desired = flags | Qt::FramelessWindowHint;
     if (wt == Qt::ToolTip) {
-        desired |= Qt::WindowDoesNotAcceptFocus | Qt::WindowTransparentForInput;
+        desired |= Qt::WindowDoesNotAcceptFocus;
+#ifndef _WIN32
+        // On Windows, Qt::WindowTransparentForInput sets WS_EX_LAYERED without
+        // layered alpha attributes, making native Qt::ToolTip widgets invisible.
+        // WA_TransparentForMouseEvents already provides click-through on Windows.
+        desired |= Qt::WindowTransparentForInput;
+#endif
         if (!w->testAttribute(Qt::WA_ShowWithoutActivating)) {
             w->setAttribute(Qt::WA_ShowWithoutActivating, true);
         }

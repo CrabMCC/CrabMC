@@ -72,12 +72,16 @@ fn dispatch_platform_notification(title: &str, body: &str, _kind: NotificationKi
     let esc_body = xml_escape(body).replace('\'', "''");
 
     let script = format!(
-        "[Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime] > $null; \
+        "$aumid = 'CrabMC'; \
+         $regPath = 'HKCU:\\Software\\Classes\\AppUserModelId\\' + $aumid; \
+         if (-not (Test-Path $regPath)) {{ New-Item -Path $regPath -Force | Out-Null }}; \
+         Set-ItemProperty -Path $regPath -Name 'DisplayName' -Value 'CrabMC' -Force; \
+         [Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime] > $null; \
          [Windows.Data.Xml.Dom.XmlDocument, Windows.Data.Xml.Dom.XmlDocument, ContentType = WindowsRuntime] > $null; \
          $xml = New-Object Windows.Data.Xml.Dom.XmlDocument; \
-         $xml.LoadXml('<toast><visual><binding template=\"ToastText02\"><text id=\"1\">{esc_title}</text><text id=\"2\">{esc_body}</text></binding></visual></toast>'); \
+         $xml.LoadXml('<toast><visual><binding template=\"ToastGeneric\"><text>{esc_title}</text><text>{esc_body}</text></binding></visual></toast>'); \
          $toast = [Windows.UI.Notifications.ToastNotification]::new($xml); \
-         [Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier('CrabMC').Show($toast)"
+         [Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier($aumid).Show($toast)"
     );
 
     let _ = Command::new("powershell.exe")

@@ -17,7 +17,16 @@ All notable changes to CrabMC are documented in this file.
 - **Instance Context Menu Launch Submenu**: Added a right-pointing submenu (`>`) to **Launch** in the instance context menu, reusing all Launch dropdown actions, shortcuts, profilers, and the nested **Launch As** account submenu.
 - **Toolbar Dropdown Alignment**: Aligned main toolbar dropdowns (`Folders`, `Groups`, `Help`, `Accounts`) flush with the toolbar separator.
 - **Status Bar Contrast**: Subtly increased status bar text contrast across all themes (`Theme.text-secondary.mix(Theme.text-primary, 0.35)` for values, `Theme.text-secondary` for labels).
-- **Group Context Menu Header Icon**: Displayed the group's assigned custom icon to the left of its name in the group context menu header, reserving matching horizontal space when unassigned so the header stays aligned with actions below.
+- **Group Context Menu Header Icon & Consistent Header Alignment**: Displayed the group's assigned custom icon to the left of its name in the group context menu header, and standardized all context menu headers (launcher, instance, group) to reserve the same icon slot on the left so header titles align cleanly with actions below.
+- **Compact Restart Required Dialog**: Sized the Restart Required dialog compactly (`380x128`) with fixed bounds around its message and **Later** / **Restart** buttons.
+- **Icon Pack Dropdown Preview**: Added the active pack's `cube` icon preview inside the Appearance → Icons dropdown button and option rows.
+- **Console Appearance Simplification**: Removed the **Use theme default font** checkbox from Console Appearance; the console now always uses the selected font with automatic fallback to **JetBrains Mono**.
+- **Native Window Decorations on Restart**: Cleared inherited `QT_WAYLAND_DECORATION` when `custom_launcher_decorations` is disabled (both on startup in `main.rs` and when respawning from the Restart Required dialog) so disabling custom title bars restores actual native system window decorations.
+- **Windows Native Tooltips Fix**: Avoided setting `Qt::WindowTransparentForInput` on `Qt::ToolTip` under Windows (`app/native/desktop.cpp`), preventing `WS_EX_LAYERED` without alpha attributes from making tooltips invisible while preserving click-through via `WA_TransparentForMouseEvents`.
+- **Windows Native Notifications Fix**: Registered the per-user `HKCU\Software\Classes\AppUserModelId\CrabMC` AUMID and switched to `ToastGeneric` in `app/src/platform/notifications.rs` so WinRT Toast notifications display reliably on Windows 10/11.
+- **Icon Pack & Font Previews in Appearance**: Applied `Theme.icon-primary` / `Theme.accent` colorization to icon pack preview rows in `CrabDropdown`, and enabled live per-font previews (`opt.label` / `selected-label`) on both the Appearance → Fonts dropdown options and trigger button.
+- **Transient Status Bar Expiration**: Included transient `error` messages in the 10-second auto-clear timer and removed the unrelated `selected_instance_running` guard so all temporary status messages expire after 10 seconds while keeping persistent states (`busy`, `downloading`, `running`) intact.
+- **Bootstrap Icons (Filled) Polish**: Replaced remaining outline icons (`plus`, `copy`, `notebook-pen`, `globe`) in `bootstrap-filled` with official filled variants (`plus-square-fill.svg`, `clipboard-fill.svg`, `journal-bookmark-fill.svg`, `globe-americas-fill.svg`).
 
 ## [26.13] — 2026-12-18 (Pre-release)
 

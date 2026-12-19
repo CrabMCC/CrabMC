@@ -51,6 +51,11 @@ pub(super) fn clear_icon_cache() {
     ICON_IMAGE_CACHE.with(|c| c.borrow_mut().clear());
 }
 
+/// Carrega o ícone `cube` do icon pack especificado (usando o cache limitado) para prévia no dropdown.
+pub(super) fn load_pack_cube_icon(pack_id: &str, user_dir: &Path) -> Option<slint::Image> {
+    load_cached_icon(pack_id, "cube", user_dir)
+}
+
 /// Gera o modelo com os 10 ícones de amostra para o painel Icon Preview.
 pub(super) fn build_preview_images(pack_id: &str, user_dir: &Path) -> ModelRc<slint::Image> {
     let imgs: Vec<slint::Image> = PREVIEW_ICON_KEYS
