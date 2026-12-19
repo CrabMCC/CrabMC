@@ -152,7 +152,7 @@ export component CrabStatusBar inherits Rectangle {
                 text: @tr("Minecraft {0}", root.selected-instance-version);
                 font-size: Theme.font-xs;
                 font-weight: Theme.font-weight;
-                color: Theme.text-secondary;
+                color: Theme.text-secondary.mix(Theme.text-primary, 0.35);
                 vertical-alignment: center;
             }
         }
@@ -213,7 +213,7 @@ export component CrabStatusBar inherits Rectangle {
                     ? Theme.error-text
                     : root.status-kind == "warning"
                         ? Theme.warning-text
-                        : Theme.text-secondary;
+                        : Theme.text-secondary.mix(Theme.text-primary, 0.35);
                 horizontal-stretch: 1;
                 vertical-alignment: center;
                 overflow: elide;
@@ -246,7 +246,7 @@ export component CrabStatusBar inherits Rectangle {
             Text {
                 text: @tr("Played:");
                 font-size: Theme.font-xs;
-                color: Theme.text-disabled;
+                color: Theme.text-secondary;
                 vertical-alignment: center;
             }
 
@@ -254,7 +254,7 @@ export component CrabStatusBar inherits Rectangle {
                 text: root.selected-instance-playtime;
                 font-size: Theme.font-xs;
                 font-weight: Theme.font-weight;
-                color: Theme.text-secondary;
+                color: Theme.text-secondary.mix(Theme.text-primary, 0.35);
                 vertical-alignment: center;
             }
         }
@@ -286,7 +286,7 @@ export component CrabStatusBar inherits Rectangle {
             Text {
                 text: @tr("Last played:");
                 font-size: Theme.font-xs;
-                color: Theme.text-disabled;
+                color: Theme.text-secondary;
                 vertical-alignment: center;
             }
 
@@ -294,7 +294,7 @@ export component CrabStatusBar inherits Rectangle {
                 text: root.selected-instance-last-played;
                 font-size: Theme.font-xs;
                 font-weight: Theme.font-weight;
-                color: Theme.text-secondary;
+                color: Theme.text-secondary.mix(Theme.text-primary, 0.35);
                 vertical-alignment: center;
             }
         }

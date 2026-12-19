@@ -350,6 +350,7 @@ export component MainWindow inherits Window {
     in-out property <string> group-context-name: "";
     in-out property <bool> group-context-collapsed: false;
     in-out property <bool> group-context-has-icon: false;
+    in-out property <image> group-context-icon;
     in-out property <length> group-context-x: 0px;
     in-out property <length> group-context-y: 0px;
     in-out property <bool> show-delete-group-dialog: false;
@@ -1316,6 +1317,7 @@ export component MainWindow inherits Window {
                                             root.group-context-name = section.name;
                                             root.group-context-collapsed = section.collapsed;
                                             root.group-context-has-icon = section.has-custom-icon;
+                                            root.group-context-icon = section.custom-icon;
                                             root.group-context-x = self.absolute-position.x + self.mouse-x;
                                             root.group-context-y = self.absolute-position.y + self.mouse-y;
                                             root.show-group-context-menu = true;
@@ -2058,7 +2060,7 @@ export component MainWindow inherits Window {
             dismissed => { root.show-help-menu = false; }
             anchor-x: root.help-x;
             open-above: root.toolbar-position == "bottom";
-            anchor-y: self.open-above ? root.help-y - 6px : root.help-y + root.help-height + 6px;
+            anchor-y: self.open-above ? root.help-y - 1px : root.help-y + root.help-height - 1px;
             ContextMenuItem {
                 text: @tr("Search for Updates");
                 icon: Theme.icon-refresh;
@@ -2093,7 +2095,7 @@ export component MainWindow inherits Window {
             dismissed => { root.show-folders-menu = false; }
             anchor-x: root.folders-btn-x;
             open-above: root.toolbar-position == "bottom";
-            anchor-y: self.open-above ? root.folders-btn-y - 6px : root.folders-btn-y + root.folders-btn-h + 6px;
+            anchor-y: self.open-above ? root.folders-btn-y - 1px : root.folders-btn-y + root.folders-btn-h - 1px;
 
             for item in [
                 { key: "launcher", label: @tr("Launcher Folder"), icon: Theme.icon-folder },
@@ -2131,7 +2133,7 @@ export component MainWindow inherits Window {
             dismissed => { root.show-groups-menu = false; }
             anchor-x: root.groups-btn-x;
             open-above: root.toolbar-position == "bottom";
-            anchor-y: self.open-above ? root.groups-btn-y - 6px : root.groups-btn-y + root.groups-btn-h + 6px;
+            anchor-y: self.open-above ? root.groups-btn-y - 1px : root.groups-btn-y + root.groups-btn-h - 1px;
 
             ContextMenuItem {
                 text: @tr("Add Group");
@@ -2160,7 +2162,7 @@ export component MainWindow inherits Window {
             align-end: !Theme.native-popups;
             anchor-x: root.accounts-btn-x + (Theme.native-popups ? 0px : root.accounts-btn-w);
             open-above: root.toolbar-position == "bottom";
-            anchor-y: self.open-above ? root.accounts-btn-y - 6px : root.accounts-btn-y + root.accounts-btn-h + 6px;
+            anchor-y: self.open-above ? root.accounts-btn-y - 1px : root.accounts-btn-y + root.accounts-btn-h - 1px;
             for acc[idx] in root.accounts: ContextMenuItem {
                 text: acc.username;
                 shortcut: idx < 9 ? "Ctrl+" + (idx + 1) : idx == 9 ? "Ctrl+0" : "";
@@ -2207,7 +2209,12 @@ export component MainWindow inherits Window {
             anchor-x: root.group-context-x;
             anchor-y: root.group-context-y;
 
-            ContextMenuHeader { text: root.group-context-name; }
+            ContextMenuHeader {
+                text: root.group-context-name;
+                reserve-icon-space: true;
+                has-icon: root.group-context-has-icon;
+                icon: root.group-context-icon;
+            }
             ContextMenuDivider {}
             ContextMenuItem {
                 text: @tr("Rename Group");
@@ -2319,14 +2326,87 @@ export component MainWindow inherits Window {
                 }
                 ContextMenuDivider { }
 
-                ContextMenuItem {
+                instance-launch-submenu := ContextMenuSubmenuItem {
                     text: @tr("Launch");
-                    shortcut: "Enter";
                     icon: Theme.icon-rocket;
                     enabled: !root.selected-instance-running && root.selected-instance-status-code != "installing";
-                    clicked => {
-                        root.show-instance-context-menu = false;
-                        root.launch-instance-clicked(root.selected-instance-id);
+                    open-left: false;
+                    parent-opened: root.show-instance-context-menu;
+
+                    ContextMenuItem {
+                        text: @tr("Launch");
+                        shortcut: "Enter";
+                        icon: Theme.icon-rocket;
+                        enabled: !root.selected-instance-running && root.selected-instance-status-code != "installing";
+                        clicked => {
+                            instance-launch-submenu.close-submenu();
+                            root.show-instance-context-menu = false;
+                            root.launch-instance-clicked(root.selected-instance-id);
+                        }
+                    }
+                    instance-launch-as-submenu := ContextMenuSubmenuItem {
+                        text: @tr("Launch As");
+                        icon: Theme.icon-user;
+                        enabled: !root.selected-instance-running && root.selected-instance-status-code != "installing";
+                        open-left: false;
+                        parent-opened: root.show-instance-context-menu;
+                        for acc in root.accounts: ContextMenuItem {
+                            text: acc.username;
+                            icon: acc.avatar.width > 0 ? acc.avatar
+                                : acc.kind == "Offline" ? Theme.offline-account-avatar : Theme.icon-user;
+                            preserve-icon-colors: acc.avatar.width > 0 || acc.kind == "Offline";
+                            pixelated-icon: self.preserve-icon-colors;
+                            enabled: !root.selected-instance-running && root.selected-instance-status-code != "installing";
+                            clicked => {
+                                instance-launch-as-submenu.close-submenu();
+                                instance-launch-submenu.close-submenu();
+                                root.show-instance-context-menu = false;
+                                root.launch-as-clicked(root.selected-instance-id, acc.id);
+                            }
+                        }
+                    }
+                    ContextMenuItem {
+                        text: @tr("Launch Offline");
+                        shortcut: "Ctrl+Shift+O";
+                        icon: Theme.icon-user;
+                        enabled: !root.selected-instance-running && root.selected-instance-status-code != "installing";
+                        clicked => {
+                            instance-launch-submenu.close-submenu();
+                            root.show-instance-context-menu = false;
+                            root.launch-offline-requested(root.selected-instance-id);
+                        }
+                    }
+                    ContextMenuItem {
+                        text: @tr("Launch Demo");
+                        shortcut: "Ctrl+Alt+O";
+                        icon: Theme.icon-flask-conical;
+                        enabled: !root.selected-instance-running && root.selected-instance-status-code != "installing";
+                        clicked => {
+                            instance-launch-submenu.close-submenu();
+                            root.show-instance-context-menu = false;
+                            root.launch-demo-clicked(root.selected-instance-id);
+                        }
+                    }
+                    if root.jprofiler-available || root.visualvm-available: ContextMenuDivider {}
+                    if root.jprofiler-available: ContextMenuItem {
+                        text: @tr("Launch with JProfiler");
+                        icon: Theme.icon-flask-conical;
+                        enabled: !root.selected-instance-running && root.selected-instance-status-code != "installing";
+                        clicked => {
+                            instance-launch-submenu.close-submenu();
+                            root.show-instance-context-menu = false;
+                            root.launch-with-jprofiler-clicked(root.selected-instance-id);
+                        }
+                    }
+                    if root.visualvm-available: ContextMenuItem {
+                        text: @tr("Launch with VisualVM");
+                        icon: Theme.icon-terminal;
+                        enabled: !root.selected-instance-running && root.selected-instance-status-code != "installing";
+                        clicked => {
+                            instance-launch-submenu.close-submenu();
+                            root.show-instance-context-menu = false;
+                            root.launch-with-visualvm-clicked(root.selected-instance-id);
+                        }
                     }
                 }
                 ContextMenuItem {

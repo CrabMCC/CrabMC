@@ -156,12 +156,32 @@ export component CrabMenuOverlay inherits Rectangle {
 /// Cabeçalho informativo não clicável para menus de contexto.
 export component ContextMenuHeader inherits Rectangle {
     in property <string> text;
+    in property <bool> reserve-icon-space: false;
+    in property <bool> has-icon: false;
+    in property <image> icon;
     height: Theme.context-menu-header-height;
     preferred-width: header-layout.preferred-width;
 
     header-layout := HorizontalLayout {
         padding-left: Theme.context-menu-item-padding;
         padding-right: Theme.context-menu-item-padding;
+        spacing: Theme.space-sm;
+
+        if Theme.context-menu-show-icons && root.reserve-icon-space: VerticalLayout {
+            alignment: center;
+            if root.has-icon: Image {
+                source: root.icon;
+                width: Theme.menu-icon-size;
+                height: Theme.menu-icon-size;
+                image-fit: contain;
+            }
+            if !root.has-icon: Rectangle {
+                width: Theme.menu-icon-size;
+                height: Theme.menu-icon-size;
+                background: transparent;
+            }
+        }
+
         Text {
             text: root.text;
             font-family: Theme.font-family;

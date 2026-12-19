@@ -4416,3 +4416,15 @@ msgstr "O mod \"{0}\" possui {1} dependência(s) obrigatória(s) ausente(s)."
 
 msgid "Use custom launcher title bars (restart required)"
 msgstr "Usar barras de título personalizadas no launcher (requer reinício)"
+
+msgid "Label Rounded Corners"
+msgstr "Cantos Arredondados nos Rótulos"
+
+msgid "Later"
+msgstr "Depois"
+
+msgid "Restart"
+msgstr "Reiniciar"
+
+msgid "Restart Required"
+msgstr "Reinicialização Necessária"

@@ -8,6 +8,17 @@ All notable changes to CrabMC are documented in this file.
 - Linux Qt users can opt into custom launcher title bars in Settings → Appearance → Window Customization. Restart to apply. Wayland uses Qt's Bradient decoration where supported. X11 uses a themed title bar and requests the window manager's own menu on right-click.
 - Reduced the main toolbar height from 44 to 40 logical pixels at both dock positions. Button and icon sizes, typography and horizontal spacing are unchanged.
 
+## [Unreleased]
+
+### UI & UX Refinements
+- **Navigation Button Foreground Contrast**: Kept unselected navigation items (`NavigationItem`, `AboutTabButton`) at full `Theme.text-primary` / `Theme.icon-primary` foreground contrast (pure white in AMOLED themes) while preserving disabled states and light-theme legibility.
+- **Instance Label Rounded Corners**: Added **Label Rounded Corners** under Global Settings → Appearance → Display Options (`AppearanceSettings::label_rounded_corners`, persisted in `config.json`) to toggle rounded corners on instance labels.
+- **Custom Launcher Title Bars Default & Restart Prompt**: Enabled **Use custom launcher title bars** by default on Linux (preserving explicitly saved preferences) and added a **Restart Required** dialog with **Later** and **Restart** actions whenever the setting is toggled.
+- **Instance Context Menu Launch Submenu**: Added a right-pointing submenu (`>`) to **Launch** in the instance context menu, reusing all Launch dropdown actions, shortcuts, profilers, and the nested **Launch As** account submenu.
+- **Toolbar Dropdown Alignment**: Aligned main toolbar dropdowns (`Folders`, `Groups`, `Help`, `Accounts`) flush with the toolbar separator.
+- **Status Bar Contrast**: Subtly increased status bar text contrast across all themes (`Theme.text-secondary.mix(Theme.text-primary, 0.35)` for values, `Theme.text-secondary` for labels).
+- **Group Context Menu Header Icon**: Displayed the group's assigned custom icon to the left of its name in the group context menu header, reserving matching horizontal space when unassigned so the header stays aligned with actions below.
+
 ## [26.13] — 2026-12-18 (Pre-release)
 
 ### Launcher & Qt Backend

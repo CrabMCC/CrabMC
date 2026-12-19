@@ -404,6 +404,7 @@ export component SettingsWindow inherits Window {
     in-out property <bool> grid-show-name: true;
     in-out property <bool> grid-show-version: false;
     in-out property <bool> hide-sidebar-version-and-modloader: false;
+    in-out property <bool> label-rounded-corners: true;
     in-out property <int> grid-sort-by: 1; // 0=Name, 1=Creation Date, 2=Last Played, 3=Manual Order
 
     // About / Status
@@ -475,6 +476,7 @@ export component SettingsWindow inherits Window {
     in-out property <bool> use-custom-mc-window-title: false;
     in property <bool> show-launcher-decorations;
     in-out property <bool> custom-launcher-decorations;
+    callback custom-launcher-decorations-toggled(bool);
     in-out property <bool> use-instance-icon-as-window-icon: false;
     in-out property <string> wallpaper-opacity-text: "100";
     private property <string> hovered-icon-pack-id: "";
@@ -2967,6 +2969,7 @@ export component SettingsWindow inherits Window {
                                     CrabCheckbox { label: @tr("Show Instance Name"); checked <=> root.grid-show-name; toggled => { root.has-unsaved-changes = true; } }
                                     CrabCheckbox { label: @tr("Show Minecraft Version"); checked <=> root.grid-show-version; toggled => { root.has-unsaved-changes = true; } }
                                     CrabCheckbox { label: @tr("Hide Instance Version and Modloader"); checked <=> root.hide-sidebar-version-and-modloader; toggled => { root.has-unsaved-changes = true; root.save-clicked(); } }
+                                    CrabCheckbox { label: @tr("Label Rounded Corners"); checked <=> root.label-rounded-corners; toggled => { root.has-unsaved-changes = true; root.save-clicked(); } }
                                 }
 
                                 HorizontalLayout {
@@ -2982,6 +2985,7 @@ export component SettingsWindow inherits Window {
                                             root.grid-show-name = true;
                                             root.grid-show-version = false;
                                             root.hide-sidebar-version-and-modloader = false;
+                                            root.label-rounded-corners = true;
                                             root.grid-sort-by = 1;
                                             root.save-clicked();
                                         }
@@ -3261,7 +3265,7 @@ export component SettingsWindow inherits Window {
                                 if root.show-launcher-decorations: CrabCheckbox {
                                     label: @tr("Use custom launcher title bars (restart required)");
                                     checked <=> root.custom-launcher-decorations;
-                                    toggled => { root.save-clicked(); }
+                                    toggled => { root.custom-launcher-decorations-toggled(root.custom-launcher-decorations); }
                                 }
 
                                 CrabCheckbox {

@@ -792,6 +792,7 @@ struct BroadcasterInner {
     show_context_menu_icons: bool,
     show_context_menu_shortcuts: bool,
     context_menu_rounded_corners: bool,
+    label_rounded_corners: bool,
     enable_theme_wallpapers: bool,
     native_dialog_icons: Option<[Image; 4]>,
     wallpaper_opacity_pct: u32,
@@ -1010,6 +1011,59 @@ fn show_action_dialog(
     });
 }
 
+fn show_restart_required_dialog(owner: &slint::Window, title: &str, message: &str) {
+    let Ok(dlg) = ConfirmDialogWindow::new() else {
+        return;
+    };
+    ACTIVE_THEMES.with(|slot| {
+        if let Some(themes) = slot.borrow().as_ref() {
+            themes.apply_cached_to_theme(&dlg.global::<Theme>(), true);
+        }
+    });
+    dlg.set_window_title(SharedString::from(format!("{title} — CrabMC")));
+    dlg.set_message(SharedString::from(message));
+    dlg.set_confirm_label(SharedString::from("Restart"));
+    dlg.set_cancel_label(SharedString::from("Later"));
+    dlg.set_confirm_variant(SharedString::from("info"));
+    dlg.set_confirm_icon(SharedString::new());
+    dlg.set_show_cancel(true);
+
+    let dismiss = |w: &Weak<ConfirmDialogWindow>| {
+        if let Some(win) = w.upgrade() {
+            window_sizes::hide(win.window());
+        }
+        RESULT_DIALOG.with(|slot| {
+            slot.borrow_mut().take();
+        });
+    };
+    {
+        let w = dlg.as_weak();
+        dlg.on_confirmed(move || {
+            dismiss(&w);
+            if let Ok(exe) = std::env::current_exe() {
+                let args: Vec<_> = std::env::args_os().skip(1).collect();
+                let _ = std::process::Command::new(exe).args(args).spawn();
+            }
+            let _ = slint::quit_event_loop();
+        });
+    }
+    {
+        let w = dlg.as_weak();
+        dlg.on_cancelled(move || dismiss(&w));
+    }
+    {
+        let w = dlg.as_weak();
+        dlg.window().on_close_requested(move || {
+            dismiss(&w);
+            slint::CloseRequestResponse::KeepWindowShown
+        });
+    }
+    window_positioning::show_modal_over(dlg.window(), owner, 440.0, 168.0);
+    RESULT_DIALOG.with(|slot| {
+        *slot.borrow_mut() = Some(dlg);
+    });
+}
+
 fn notify_user(
     state: &Arc<Mutex<AppState>>,
     title: &str,
@@ -1068,6 +1122,7 @@ impl ThemeBroadcaster {
                 show_context_menu_icons: true,
                 show_context_menu_shortcuts: true,
                 context_menu_rounded_corners: true,
+                label_rounded_corners: true,
                 enable_theme_wallpapers: true,
                 native_dialog_icons: load_native_qt_dialog_icons(),
                 wallpaper_opacity_pct: 100,
@@ -1132,6 +1187,7 @@ impl ThemeBroadcaster {
         global.set_context_menu_show_icons(inner.show_context_menu_icons);
         global.set_context_menu_show_shortcuts(inner.show_context_menu_shortcuts);
         global.set_context_menu_rounded_corners(inner.context_menu_rounded_corners);
+        global.set_label_rounded_corners(inner.label_rounded_corners);
         global.set_enable_theme_wallpapers(inner.enable_theme_wallpapers);
         if let Some([warn, info, crit, quest]) = &inner.native_dialog_icons {
             global.set_has_native_dialog_icons(true);
@@ -1308,6 +1364,13 @@ impl ThemeBroadcaster {
             t.set_context_menu_show_icons(show_icons);
             t.set_context_menu_show_shortcuts(show_shortcuts);
             t.set_context_menu_rounded_corners(rounded);
+        });
+    }
+
+    fn apply_label_rounded_corners(&self, rounded: bool) {
+        self.inner.borrow_mut().label_rounded_corners = rounded;
+        self.for_each_theme(|t| {
+            t.set_label_rounded_corners(rounded);
         });
     }
 }
@@ -2905,6 +2968,8 @@ pub fn run(
             cfg_snapshot.appearance.show_context_menu_shortcuts,
             cfg_snapshot.appearance.context_menu_rounded_corners,
         );
+        theme_broadcaster
+            .apply_label_rounded_corners(cfg_snapshot.appearance.label_rounded_corners);
         setup_window.set_current_step(resume_step);
         setup_ui::sync_setup_window(&setup_window, &services);
         log_step("FirstRunSetupWindow::new+sync", t_win);
@@ -3788,6 +3853,7 @@ fn configure_main_window(
         cfg.appearance.show_context_menu_shortcuts,
         cfg.appearance.context_menu_rounded_corners,
     );
+    theme_broadcaster.apply_label_rounded_corners(cfg.appearance.label_rounded_corners);
 
     main_window.set_app_version(display_version().into());
     main_window.set_show_status_bar(cfg.appearance.show_status_bar);
@@ -6815,6 +6881,12 @@ fn wire_settings_callbacks(
             updated.appearance.show_mc_version = win.get_grid_show_version();
             updated.appearance.hide_sidebar_version_and_modloader =
                 win.get_hide_sidebar_version_and_modloader();
+            updated.appearance.label_rounded_corners = win.get_label_rounded_corners();
+            ACTIVE_THEMES.with(|slot| {
+                if let Some(t) = slot.borrow().as_ref() {
+                    t.apply_label_rounded_corners(updated.appearance.label_rounded_corners);
+                }
+            });
             updated.appearance.enable_ui_animations = win.get_enable_ui_animations();
             updated.appearance.enable_blur_effects = win.get_enable_blur_effects();
             updated.appearance.enable_glass_overlays = win.get_enable_glass_overlays();
@@ -10927,6 +10999,7 @@ fn populate_settings_window(win: &SettingsWindow, state: &Arc<Mutex<AppState>>) 
         win.set_show_context_menu_icons(cfg.appearance.show_context_menu_icons);
         win.set_show_context_menu_shortcuts(cfg.appearance.show_context_menu_shortcuts);
         win.set_context_menu_rounded_corners(cfg.appearance.context_menu_rounded_corners);
+        win.set_label_rounded_corners(cfg.appearance.label_rounded_corners);
         win.set_enable_theme_wallpapers(cfg.appearance.enable_theme_wallpapers);
         win.set_use_custom_mc_window_title(cfg.appearance.use_custom_mc_window_title);
         win.set_show_launcher_decorations(
@@ -13435,6 +13508,7 @@ fn apply_grid_appearance(win: &MainWindow, cfg: &LauncherConfig) {
     t.set_context_menu_show_icons(cfg.appearance.show_context_menu_icons);
     t.set_context_menu_show_shortcuts(cfg.appearance.show_context_menu_shortcuts);
     t.set_context_menu_rounded_corners(cfg.appearance.context_menu_rounded_corners);
+    t.set_label_rounded_corners(cfg.appearance.label_rounded_corners);
     t.set_enable_theme_wallpapers(cfg.appearance.enable_theme_wallpapers);
     t.set_wallpaper_opacity((cfg.appearance.wallpaper_opacity.min(100) as f32) / 100.0);
 }
@@ -19863,6 +19937,30 @@ fn wire_rename_change_version_and_settings_accounts(
         );
     }
     {
+        let sw_weak = settings_window.as_weak();
+        let svc = svc.clone();
+        settings_window.on_custom_launcher_decorations_toggled(move |enabled| {
+            let cfg_opt = svc.state.lock().ok().map(|mut g| {
+                g.config.appearance.custom_launcher_decorations = enabled;
+                g.config.clone()
+            });
+            if let Some(cfg) = cfg_opt {
+                let paths = svc.paths.clone();
+                let rt = svc.rt.clone();
+                rt.spawn(async move {
+                    let _ = save_config(&paths, &cfg).await;
+                });
+            }
+            if let Some(sw) = sw_weak.upgrade() {
+                show_restart_required_dialog(
+                    sw.window(),
+                    "Restart Required",
+                    "Changes to custom launcher title bars will take effect after restarting CrabMC.",
+                );
+            }
+        });
+    }
+    {
         let broadcaster = theme_broadcaster.clone();
         let svc = svc.clone();
         settings_window.on_tooltips_prefs_changed(move |enabled, rounded| {
@@ -19914,6 +20012,30 @@ fn wire_rename_change_version_and_settings_accounts(
         );
     }
     {
+        let sw_weak = settings_window.as_weak();
+        let svc = svc.clone();
+        settings_window.on_custom_launcher_decorations_toggled(move |enabled| {
+            let cfg_opt = svc.state.lock().ok().map(|mut g| {
+                g.config.appearance.custom_launcher_decorations = enabled;
+                g.config.clone()
+            });
+            if let Some(cfg) = cfg_opt {
+                let paths = svc.paths.clone();
+                let rt = svc.rt.clone();
+                rt.spawn(async move {
+                    let _ = save_config(&paths, &cfg).await;
+                });
+            }
+            if let Some(sw) = sw_weak.upgrade() {
+                show_restart_required_dialog(
+                    sw.window(),
+                    "Restart Required",
+                    "Changes to custom launcher title bars will take effect after restarting CrabMC.",
+                );
+            }
+        });
+    }
+    {
         let broadcaster = theme_broadcaster.clone();
         let svc = svc.clone();
         settings_window.on_context_menu_prefs_changed(
@@ -19934,6 +20056,30 @@ fn wire_rename_change_version_and_settings_accounts(
                 }
             },
         );
+    }
+    {
+        let sw_weak = settings_window.as_weak();
+        let svc = svc.clone();
+        settings_window.on_custom_launcher_decorations_toggled(move |enabled| {
+            let cfg_opt = svc.state.lock().ok().map(|mut g| {
+                g.config.appearance.custom_launcher_decorations = enabled;
+                g.config.clone()
+            });
+            if let Some(cfg) = cfg_opt {
+                let paths = svc.paths.clone();
+                let rt = svc.rt.clone();
+                rt.spawn(async move {
+                    let _ = save_config(&paths, &cfg).await;
+                });
+            }
+            if let Some(sw) = sw_weak.upgrade() {
+                show_restart_required_dialog(
+                    sw.window(),
+                    "Restart Required",
+                    "Changes to custom launcher title bars will take effect after restarting CrabMC.",
+                );
+            }
+        });
     }
     {
         let sw_weak = settings_window.as_weak();

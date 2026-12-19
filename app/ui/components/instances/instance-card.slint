@@ -225,7 +225,7 @@ export component InstanceCard inherits Rectangle {
             height: root.is-renaming
                 ? max(Theme.instance-label-height, rename-input.preferred-height + 8px)
                 : Theme.instance-label-height;
-            border-radius: Theme.radius-sm;
+            border-radius: Theme.label-rounded-corners ? Theme.radius-sm : 0px;
             background: root.is-renaming ? Theme.bg-primary
                 : root.selected ? Theme.accent
                 : touch.has-hover && !root.drag-preview ? Theme.bg-interactive-hover
