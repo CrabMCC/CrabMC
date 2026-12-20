@@ -12,10 +12,12 @@ export component LocalSkinsWarningWindow inherits Window {
     icon: Theme.window-icon;
     default-font-family: Theme.font-family;
     default-font-weight: Theme.font-weight;
-    preferred-width: 480px;
-    preferred-height: 248px + Theme.title-height;
-    min-width: 430px;
-    min-height: 228px + Theme.title-height;
+    preferred-width: 440px;
+    preferred-height: 212px + Theme.title-height;
+    min-width: 420px;
+    min-height: 204px + Theme.title-height;
+    max-width: 480px;
+    max-height: 240px + Theme.title-height;
     background: Theme.bg-primary;
 
     in-out property <bool> enable-checked: false;
@@ -44,19 +46,19 @@ export component LocalSkinsWarningWindow inherits Window {
             show-header-divider: false;
 
             DialogContent {
-                content-padding: Theme.space-lg;
-                content-spacing: Theme.space-md;
+                content-padding: Theme.space-md;
+                content-spacing: Theme.space-sm;
 
                 HorizontalLayout {
-                    spacing: Theme.space-lg;
+                    spacing: Theme.space-md;
 
                     VerticalLayout {
                         alignment: start;
                         padding-top: 2px;
                         Image {
                             source: Theme.has-native-dialog-icons ? Theme.dialog-icon-warning : Theme.icon-flask-conical;
-                            width: 44px;
-                            height: 44px;
+                            width: 36px;
+                            height: 36px;
                             image-fit: contain;
                             colorize: Theme.has-native-dialog-icons ? transparent : Theme.warning-text;
                         }
@@ -99,7 +101,7 @@ export component LocalSkinsWarningWindow inherits Window {
                         }
 
                         Text {
-                            text: @tr("You can disable it at any time in Minecraft → Patches.");
+                            text: @tr("You can disable it at any time in Minecraft → Tweaks.");
                             font-size: Theme.font-xs;
                             color: Theme.text-secondary;
                             wrap: word-wrap;

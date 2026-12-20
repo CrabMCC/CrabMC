@@ -26,10 +26,10 @@ export component TaskProgressWindow inherits Window {
     icon: Theme.window-icon;
     default-font-family: Theme.font-family;
     default-font-weight: Theme.font-weight;
-    preferred-width: root.sign-in ? 420px : 580px;
-    preferred-height: (root.sign-in ? 270px : 390px) + Theme.title-height;
-    min-width: root.sign-in ? 380px : 480px;
-    min-height: (root.sign-in ? 245px : 300px) + Theme.title-height;
+    preferred-width: root.compact-fetch ? 340px : (root.sign-in ? 420px : 580px);
+    preferred-height: (root.compact-fetch ? 156px : (root.sign-in ? 270px : 390px)) + Theme.title-height;
+    min-width: root.compact-fetch ? 320px : (root.sign-in ? 380px : 480px);
+    min-height: (root.compact-fetch ? 148px : (root.sign-in ? 245px : 300px)) + Theme.title-height;
     background: Theme.bg-primary;
 
     in property <string> task-title: @tr("Running Task");
@@ -37,7 +37,8 @@ export component TaskProgressWindow inherits Window {
     in property <string> step-text: @tr("Preparing...");
     in property <string> task-state: "Running";
     in property <string> task-kind: "minecraft"; // minecraft, modloader, java, launch, modpack, mods
-    private property <bool> sign-in: root.task-kind == "microsoft-auth" || root.task-kind == "account-skin";
+    private property <bool> compact-fetch: root.task-kind == "account-skin";
+    private property <bool> sign-in: root.task-kind == "microsoft-auth" || root.compact-fetch;
     in property <float> overall-progress: 0.0; // 0.0..=1.0
     in property <string> overall-percent-text: "0%";
     in property <float> progress: 0.0; // 0.0..=1.0 (mantido para compatibilidade)
@@ -102,8 +103,8 @@ export component TaskProgressWindow inherits Window {
         if root.sign-in: VerticalLayout {
             width: parent.width;
             height: parent.height;
-            padding: Theme.space-lg;
-            spacing: Theme.space-md;
+            padding: root.compact-fetch ? Theme.space-md : Theme.space-lg;
+            spacing: root.compact-fetch ? Theme.space-sm : Theme.space-md;
 
             if root.task-kind == "microsoft-auth": HorizontalLayout {
                 alignment: center;

@@ -803,6 +803,7 @@ struct BroadcasterInner {
     ms_auth: Option<Weak<MicrosoftAuthWindow>>,
     ms_auth_progress: Option<Weak<MicrosoftAuthProgressWindow>>,
     skin_manager: Option<Weak<SkinManagerWindow>>,
+    skin_downloader: Option<Weak<SkinDownloaderWindow>>,
     skin_manager_progress: Option<Weak<TaskProgressWindow>>,
     skin_manager_confirm: Option<Weak<ConfirmDialogWindow>>,
     skin_manager_local_skins_warning: Option<Weak<LocalSkinsWarningWindow>>,
@@ -1154,6 +1155,14 @@ impl ThemeBroadcaster {
         self.inner.borrow_mut().skin_manager = Some(win);
     }
 
+    fn set_skin_downloader(&self, win: Weak<SkinDownloaderWindow>) {
+        self.inner.borrow_mut().skin_downloader = Some(win);
+    }
+
+    fn clear_skin_downloader(&self) {
+        self.inner.borrow_mut().skin_downloader = None;
+    }
+
     fn set_skin_manager_progress(&self, win: Weak<TaskProgressWindow>) {
         self.inner.borrow_mut().skin_manager_progress = Some(win);
     }
@@ -1265,6 +1274,7 @@ impl ThemeBroadcaster {
             ms_auth,
             ms_auth_progress,
             skin_manager,
+            skin_downloader,
             skin_manager_progress,
             skin_manager_confirm,
             skin_manager_local_skins_warning,
@@ -2771,6 +2781,7 @@ fn run_launcher_event_loop(
         state.config.clone()
     };
     update_ui::shutdown();
+    accounts::skin_downloader_ui::close();
     accounts::skin_manager_ui::shutdown();
     CONSOLE.with(|slot| slot.borrow_mut().take());
     ADD_INSTANCE.with(|slot| {

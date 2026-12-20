@@ -93,6 +93,7 @@ struct SkinManagerUi {
     camera_transition: Option<CameraTransition>,
     camera_timer: Timer,
     active_op: Option<CancellationToken>,
+    fetching_initial_profile: bool,
     session: CancellationToken,
 }
 
@@ -138,6 +139,7 @@ pub(crate) fn wire(main: &MainWindow, themes: &ThemeBroadcaster, services: &Serv
             camera_transition: None,
             camera_timer: Timer::default(),
             active_op: None,
+            fetching_initial_profile: false,
             session: CancellationToken::new(),
         });
     });
@@ -154,6 +156,21 @@ pub(crate) fn wire(main: &MainWindow, themes: &ThemeBroadcaster, services: &Serv
         if let Some(id) = active_id {
             with_ui(|ui| ui.open_for_account(&id, false));
         }
+    });
+}
+
+use super::skin_downloader_ui;
+
+pub(crate) fn on_external_skin_downloaded(entry: LocalSkinEntry, img: RgbaImage) {
+    with_ui(|ui| {
+        let id = entry.id.clone();
+        ui.local_skin_images.insert(id.clone(), img);
+        ui.local_skins.retain(|s| s.id != id);
+        ui.local_skins.push(entry);
+        ui.selected_skin_id = Some(id);
+        ui.sync_library_model();
+        ui.sync_selection_ui();
+        ui.render_preview();
     });
 }
 
@@ -281,7 +298,7 @@ impl SkinManagerUi {
         self.pending_warning_account = Some((account_id, from_settings));
         if let Some(warn_win) = &self.local_skins_warning {
             warn_win.set_enable_checked(false);
-            self.show_from_origin(warn_win.window(), from_settings, 440.0, 264.0);
+            self.show_from_origin(warn_win.window(), from_settings, 440.0, 212.0);
         }
     }
 
@@ -458,6 +475,8 @@ impl SkinManagerUi {
     }
 
     fn close(&mut self) {
+        skin_downloader_ui::close();
+        self.fetching_initial_profile = false;
         self.session.cancel();
         self.cancel_active_op();
         self.cancel_camera_transition();
@@ -558,12 +577,7 @@ impl SkinManagerUi {
             progress.set_is_finished(false);
             progress.set_elapsed_seconds(0);
             if let Some(win) = &self.window {
-                window_positioning::show_centered_over(
-                    progress.window(),
-                    win.window(),
-                    420.0,
-                    270.0,
-                );
+                window_positioning::show_modal_over(progress.window(), win.window(), 340.0, 156.0);
             } else {
                 let _ = progress.show();
             }
@@ -572,6 +586,7 @@ impl SkinManagerUi {
     }
 
     fn finish_progress(&mut self) {
+        self.fetching_initial_profile = false;
         self.active_op = None;
         if let Some(win) = &self.window {
             win.set_busy(false);
@@ -580,10 +595,21 @@ impl SkinManagerUi {
     }
 
     fn hide_progress(&mut self) {
-        dispose_owned(&mut self.progress, "skin_progress_component_destroyed");
+        if let Some(progress) = &self.progress {
+            let _ = progress.hide();
+        }
+        let _ = slint::invoke_from_event_loop(|| {
+            with_ui(|ui| {
+                if ui.active_op.is_none() {
+                    dispose_owned(&mut ui.progress, "skin_progress_component_destroyed");
+                }
+            });
+        });
     }
 
     fn cancel_active_op(&mut self) {
+        let close_skin_manager = self.fetching_initial_profile;
+        self.fetching_initial_profile = false;
         if let Some(token) = self.active_op.take() {
             token.cancel();
         }
@@ -591,6 +617,9 @@ impl SkinManagerUi {
             win.set_busy(false);
         }
         self.hide_progress();
+        if close_skin_manager {
+            self.close();
+        }
     }
 
     fn request_remove_skin(&mut self, skin_id: String) {
@@ -790,6 +819,7 @@ impl SkinManagerUi {
 
     fn load_profile_and_library(&mut self) {
         let cancel = self.show_progress("Loading Minecraft Profile", "Fetching skin and capes...");
+        self.fetching_initial_profile = true;
         let session = self.session.clone();
         let account_id = self.account_id.clone();
         let services = self.services.clone();
@@ -1794,6 +1824,13 @@ fn wire_window_callbacks(win: &SkinManagerWindow) {
 
     win.on_open_skins_folder_clicked(|| {
         with_ui(|ui| ui.open_skins_folder());
+    });
+
+    win.on_download_skins_clicked(|| {
+        with_ui(|ui| {
+            let owner = ui.window.as_ref().map(ComponentHandle::window);
+            skin_downloader_ui::open(owner, ui.services.clone(), ui.themes.clone());
+        });
     });
 
     win.on_apply_skin_clicked(|| {

@@ -98,6 +98,7 @@ export component SkinManagerWindow inherits Window {
     callback remove-skin-clicked(string);
     callback reset-default-skin-clicked();
     callback open-skins-folder-clicked();
+    callback download-skins-clicked();
     callback apply-skin-clicked();
     callback notice-dismissed();
     callback close-clicked();
@@ -768,55 +769,27 @@ export component SkinManagerWindow inherits Window {
                                     }
 
                                     if skin-row.is-editing: Rectangle {
-                                        height: 26px;
-                                        border-radius: Theme.radius-sm;
-                                        background: Theme.bg-primary;
-                                        border-width: 1px;
-                                        border-color: Theme.accent;
-                                        clip: true;
-
+                                        height: 28px;
                                         private property <bool> focus-done: false;
 
                                         Timer {
-                                            interval: 1ms;
+                                            interval: 25ms;
                                             running: !parent.focus-done;
                                             triggered => {
                                                 parent.focus-done = true;
-                                                inline-input.focus();
-                                                inline-input.select-all();
+                                                inline-input.focus-and-select-all();
                                             }
                                         }
 
-                                        HorizontalLayout {
-                                            padding-left: Theme.space-sm;
-                                            padding-right: Theme.space-sm;
-
-                                            inline-input := TextInput {
-                                                horizontal-stretch: 1;
-                                                text <=> root.editing-skin-name;
-                                                color: Theme.text-primary;
-                                                font-size: Theme.font-sm;
-                                                vertical-alignment: center;
-                                                selection-background-color: Theme.accent;
-                                                selection-foreground-color: Theme.text-on-accent;
-                                                single-line: true;
-
-                                                accepted => {
-                                                    if (root.editing-skin-name != "") {
-                                                        root.rename-skin-submitted(skin.id, root.editing-skin-name);
-                                                    }
-                                                    root-focus.focus();
+                                        inline-input := CrabTextInput {
+                                            width: parent.width;
+                                            height: 28px;
+                                            text <=> root.editing-skin-name;
+                                            accepted(val) => {
+                                                if (val != "") {
+                                                    root.rename-skin-submitted(skin.id, val);
                                                 }
-
-                                                key-pressed(ev) => {
-                                                    if (ev.text == Key.Escape) {
-                                                        root.editing-skin-id = "";
-                                                        root.editing-skin-name = "";
-                                                        root-focus.focus();
-                                                        return accept;
-                                                    }
-                                                    reject
-                                                }
+                                                root-focus.focus();
                                             }
                                         }
                                     }
@@ -1022,55 +995,27 @@ export component SkinManagerWindow inherits Window {
                                 }
 
                                 if grid-card.is-editing: Rectangle {
-                                    height: 22px;
-                                    border-radius: Theme.radius-sm;
-                                    background: Theme.bg-secondary;
-                                    border-width: 1px;
-                                    border-color: Theme.accent;
-                                    clip: true;
-
+                                    height: 26px;
                                     private property <bool> grid-focus-done: false;
 
                                     Timer {
-                                        interval: 1ms;
+                                        interval: 25ms;
                                         running: !parent.grid-focus-done;
                                         triggered => {
                                             parent.grid-focus-done = true;
-                                            grid-inline-input.focus();
-                                            grid-inline-input.select-all();
+                                            grid-inline-input.focus-and-select-all();
                                         }
                                     }
 
-                                    HorizontalLayout {
-                                        padding-left: 4px;
-                                        padding-right: 4px;
-
-                                        grid-inline-input := TextInput {
-                                            horizontal-stretch: 1;
-                                            text <=> root.editing-skin-name;
-                                            color: Theme.text-primary;
-                                            font-size: Theme.font-xs;
-                                            vertical-alignment: center;
-                                            selection-background-color: Theme.accent;
-                                            selection-foreground-color: Theme.text-on-accent;
-                                            single-line: true;
-
-                                            accepted => {
-                                                if (root.editing-skin-name != "") {
-                                                    root.rename-skin-submitted(skin.id, root.editing-skin-name);
-                                                }
-                                                root-focus.focus();
+                                    grid-inline-input := CrabTextInput {
+                                        width: parent.width;
+                                        height: 26px;
+                                        text <=> root.editing-skin-name;
+                                        accepted(val) => {
+                                            if (val != "") {
+                                                root.rename-skin-submitted(skin.id, val);
                                             }
-
-                                            key-pressed(ev) => {
-                                                if (ev.text == Key.Escape) {
-                                                    root.editing-skin-id = "";
-                                                    root.editing-skin-name = "";
-                                                    root-focus.focus();
-                                                    return accept;
-                                                }
-                                                reject
-                                            }
+                                            root-focus.focus();
                                         }
                                     }
                                 }
@@ -1118,6 +1063,17 @@ export component SkinManagerWindow inherits Window {
         }
 
         DialogFooter {
+            CrabButton {
+                text: @tr("Download Skins");
+                icon: Theme.icon-download;
+                has-icon: true;
+                variant: "secondary";
+                enabled: !root.busy;
+                clicked => {
+                    root.download-skins-clicked();
+                }
+            }
+
             Rectangle {
                 horizontal-stretch: 1;
             }
@@ -1155,7 +1111,9 @@ export component SkinManagerWindow inherits Window {
         focus-on-open: true;
         dismissed => {
             root.ctx-menu-open = false;
-            root-focus.focus();
+            if (root.editing-skin-id == "") {
+                root-focus.focus();
+            }
         }
 
         ContextMenuItem {

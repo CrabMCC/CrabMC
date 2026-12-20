@@ -124,7 +124,7 @@ export struct SessionLogLine {
 /// Janela Edit Instance reformulada em 4 regiões (referência: Prism Launcher).
 export component EditInstanceWindow inherits Window {
     no-frame: Theme.x11-frame;
-    title: @tr("Edit Instance — ") + root.instance-name;
+    title: @tr("Manage Instance — ") + root.instance-name;
     icon: root.use-instance-window-icon && root.has-instance-icon ? root.instance-icon : Theme.window-icon;
     default-font-family: Theme.font-family;
     default-font-weight: Theme.font-weight;
@@ -3182,7 +3182,7 @@ export component EditInstanceWindow inherits Window {
                             }
 
                             CrabButton {
-                                text: @tr("Patches");
+                                text: @tr("Tweaks");
                                 icon: Theme.icon-sliders-horizontal;
                                 has-icon: true;
                                 variant: root.settings-subtab == 3 ? "primary" : "secondary";
@@ -3966,7 +3966,7 @@ export component EditInstanceWindow inherits Window {
                                 }
 
                                 SettingsSection {
-                                    title: @tr("Patches");
+                                    title: @tr("Tweaks");
 
                                     CrabCheckbox {
                                         label: @tr("Override Global Patches");

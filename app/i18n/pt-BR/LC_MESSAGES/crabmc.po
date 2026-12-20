@@ -4467,3 +4467,81 @@ msgstr "Pasta atual:"
 
 msgid "New folder:"
 msgstr "Nova pasta:"
+
+msgid "Manage Instance — "
+msgstr "Gerenciar Instância — "
+
+msgid "Tweaks"
+msgstr "Ajustes"
+
+msgid "You can disable it at any time in Minecraft → Tweaks."
+msgstr "Você pode desativá-lo a qualquer momento em Minecraft → Ajustes."
+
+msgid "Download Skins"
+msgstr "Baixar Skins"
+
+msgid "Download Skins — CrabMC"
+msgstr "Baixar Skins — CrabMC"
+
+msgid "Search skins..."
+msgstr "Pesquisar skins..."
+
+msgid "All Categories"
+msgstr "Todas as Categorias"
+
+msgid "Boys"
+msgstr "Masculino"
+
+msgid "Girls"
+msgstr "Feminino"
+
+msgid "Characters"
+msgstr "Personagens"
+
+msgid "Creatures"
+msgstr "Criaturas"
+
+msgid "All Models"
+msgstr "Todos os Modelos"
+
+msgid "Loading skins..."
+msgstr "Carregando skins..."
+
+msgid "Failed to load skins"
+msgstr "Falha ao carregar skins"
+
+msgid "No skins found"
+msgstr "Nenhuma skin encontrada"
+
+msgid "Try adjusting your search or filters."
+msgstr "Tente ajustar sua pesquisa ou filtros."
+
+msgid "Select a skin"
+msgstr "Selecione uma skin"
+
+msgid "Click any skin in the catalogue to inspect it in 3D."
+msgstr "Clique em qualquer skin do catálogo para inspecioná-la em 3D."
+
+msgid "No skin selected"
+msgstr "Nenhuma skin selecionada"
+
+msgid "By "
+msgstr "Por "
+
+msgid "View on Mosaicary"
+msgstr "Ver no Mosaicary"
+
+msgid "Add to Library"
+msgstr "Adicionar à Biblioteca"
+
+msgid "Added to Library"
+msgstr "Adicionada à Biblioteca"
+
+msgid "Adding..."
+msgstr "Adicionando..."
+
+msgid "Catalogue by Mosaicary"
+msgstr "Catálogo por Mosaicary"
+
+msgid "Added '{0}' to your Skin Library."
+msgstr "Skin '{0}' adicionada à sua Biblioteca de Skins."

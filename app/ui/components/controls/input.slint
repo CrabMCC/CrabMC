@@ -22,6 +22,13 @@ export component CrabTextInput inherits Rectangle {
     private property <string> last-known-text: "";
     private property <length> ctx-x: 0px;
     private property <length> ctx-y: 0px;
+    private property <length> scroll-x: 0px;
+
+    changed text => {
+        if (root.text == "") {
+            root.scroll-x = 0px;
+        }
+    }
 
     changed input-focused => {
         if (root.input-focused && !root.has-undo && !root.has-redo) {
@@ -68,7 +75,7 @@ export component CrabTextInput inherits Rectangle {
             }
         }
 
-        Rectangle {
+        input-viewport := Rectangle {
             horizontal-stretch: 1;
             min-width: 0px;
             clip: true;
@@ -113,7 +120,8 @@ export component CrabTextInput inherits Rectangle {
                 }
 
                 input := TextInput {
-                    width: parent.width;
+                    x: -root.scroll-x;
+                    width: max(input-viewport.width, self.preferred-width + 6px);
                     height: parent.height;
                     text <=> root.text;
                     enabled: root.enabled;
@@ -126,12 +134,29 @@ export component CrabTextInput inherits Rectangle {
                     input-type: root.is-password ? InputType.password : InputType.text;
                     single-line: true;
 
+                    cursor-position-changed(pos) => {
+                        let vw = input-viewport.width;
+                        let max-scroll = max(0px, self.preferred-width + 6px - vw);
+                        let margin = 4px;
+                        if (pos.x - root.scroll-x > vw - margin) {
+                            root.scroll-x = min(max-scroll, pos.x - vw + margin);
+                        } else if (pos.x - root.scroll-x < margin) {
+                            root.scroll-x = max(0px, pos.x - margin);
+                        } else if (root.scroll-x > max-scroll) {
+                            root.scroll-x = max-scroll;
+                        }
+                    }
+
                     edited => {
                         if (self.text != root.last-known-text) {
                             root.undo-snapshot = root.last-known-text;
                             root.has-undo = true;
                             root.has-redo = false;
                             root.last-known-text = self.text;
+                        }
+                        let max-scroll = max(0px, self.preferred-width + 6px - input-viewport.width);
+                        if (root.scroll-x > max-scroll) {
+                            root.scroll-x = max-scroll;
                         }
                         root.edited(self.text);
                     }

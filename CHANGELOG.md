@@ -10,7 +10,17 @@ All notable changes to CrabMC are documented in this file.
 
 ## [Unreleased]
 
+### Skin Downloader
+- **Mosaicary Skin Downloader**: Added a `"Download Skins"` button at the far left of the Skin Manager footer opening a dedicated `SkinDownloaderWindow` (`1000×640`) powered by Mosaicary's official public API (`https://mosaicary.com/api/skins`) with search, sorting (`Popular`, `Downloads`, `Newest`), category/model filters, a virtualized 4-column thumbnail grid, a single interactive 3D preview (reusing Skin Manager's renderer with centered Reset View icon), required `"Catalogue by Mosaicary"` attribution link, and **"Add to Library"** direct download into the Skin Library.
+- **Skin Downloader Memory Lifecycle**: Zero initialization before opening; viewport-driven lazy thumbnail loading + pagination; disk cache (`cache/mosaicary/`) with strictly bounded in-memory LRU caches (48 thumbnails, 8 raw 3D preview skins) and a 4-permit concurrency semaphore; complete window destruction and resource release on close with full async cancellation.
+
 ### UI & UX Refinements
+- **Horizontal Text Input Scrolling**: Added caret-tracking horizontal scrolling (`cursor-position-changed` + `scroll-x`) to the shared `CrabTextInput` component so all single-line text fields throughout CrabMC automatically follow the caret when typing, navigating with arrow keys, selecting text, or using Home/End.
+- **Inline Skin Renaming Fix**: Switched Skin Manager's inline skin rename fields (List and Grid views) to `CrabTextInput` and prevented the context menu's `dismissed` handler from stealing focus back while renaming is active.
+- **Skin Manager Loading Dialog**: Made the `"Please wait..."` dialog while fetching Microsoft skins and capes compact (`340x156`), modal over Skin Manager, and ensured closing/cancelling it cancels the fetch, closes the Skin Manager, and releases associated resources.
+- **Crab Wardrobe Warning Dialog**: Sized `LocalSkinsWarningWindow` compactly (`440x212`, bounded `420x204`–`480x240`) around its content, removing excess empty vertical space.
+- **Manage Instance Window Title**: Renamed the `"Edit Instance — "` window title to `"Manage Instance — "`.
+- **Tweaks Sub-Tab Label**: Renamed the `"Patches"` sub-tab label to `"Tweaks"` in both Global Settings and Instance Settings without changing internal identifiers or config keys.
 - **Disabled Content Contrast**: Improved text and icon contrast for disabled mods, resource packs, and shader packs (`opacity: 0.72–0.78`) so disabled items remain legible across all themes while staying visually distinct from enabled entries.
 - **Split Button Visual Cleanup**: Removed the internal vertical separator line between the main button and chevron across all `CrabSplitButton` instances while preserving independent click actions.
 - **Offline Username Validation Fix**: Unwrapped `LauncherError::Auth` in live username validation (`on_username_changed`) so Add/Rename Offline Account displays `"Must be between 3 and 16 characters"` without the `"authentication error:"` prefix.
