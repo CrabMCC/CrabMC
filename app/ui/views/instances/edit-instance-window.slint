@@ -1050,7 +1050,7 @@ export component EditInstanceWindow inherits Window {
                                         VerticalLayout {
                                             width: 32px;
                                             alignment: center;
-                                            opacity: m.enabled ? 1.0 : 0.52;
+                                            opacity: m.enabled ? 1.0 : 0.72;
                                             if m.has-icon: Image {
                                                 source: m.icon;
                                                 width: 28px;
@@ -1073,7 +1073,7 @@ export component EditInstanceWindow inherits Window {
                                             font-size: Theme.font-md;
                                             font-weight: 600;
                                             color: m.warning != "" ? Theme.warning-text : Theme.text-primary;
-                                            opacity: m.enabled ? 1.0 : 0.62;
+                                            opacity: m.enabled ? 1.0 : 0.78;
                                             horizontal-stretch: 2;
                                             vertical-alignment: center;
                                             overflow: elide;
@@ -1082,7 +1082,7 @@ export component EditInstanceWindow inherits Window {
                                             text: m.version;
                                             font-size: Theme.font-xs;
                                             color: Theme.text-secondary;
-                                            opacity: m.enabled ? 1.0 : 0.56;
+                                            opacity: m.enabled ? 1.0 : 0.76;
                                             width: 84px;
                                             vertical-alignment: center;
                                             overflow: elide;
@@ -1091,7 +1091,7 @@ export component EditInstanceWindow inherits Window {
                                             text: m.last-modified;
                                             font-size: Theme.font-xs;
                                             color: Theme.text-secondary;
-                                            opacity: m.enabled ? 1.0 : 0.56;
+                                            opacity: m.enabled ? 1.0 : 0.76;
                                             width: 88px;
                                             vertical-alignment: center;
                                             overflow: elide;
@@ -1102,7 +1102,7 @@ export component EditInstanceWindow inherits Window {
                                             color: m.provider == "Modrinth" || m.provider == "CurseForge"
                                                 ? Theme.accent
                                                 : Theme.text-secondary;
-                                            opacity: m.enabled ? 1.0 : 0.56;
+                                            opacity: m.enabled ? 1.0 : 0.76;
                                             width: 76px;
                                             vertical-alignment: center;
                                         }
@@ -1400,7 +1400,7 @@ export component EditInstanceWindow inherits Window {
                                         VerticalLayout {
                                             width: 32px;
                                             alignment: center;
-                                            opacity: pk.enabled ? 1.0 : 0.52;
+                                            opacity: pk.enabled ? 1.0 : 0.72;
                                             if pk.has-icon: Image {
                                                 source: pk.icon;
                                                 width: 28px;
@@ -1430,7 +1430,7 @@ export component EditInstanceWindow inherits Window {
                                                 font-size: Theme.font-md;
                                                 font-weight: 600;
                                                 color: pk.incompatible ? Theme.danger : Theme.text-primary;
-                                                opacity: pk.enabled ? 1.0 : 0.62;
+                                                opacity: pk.enabled ? 1.0 : 0.78;
                                                 vertical-alignment: center;
                                                 overflow: elide;
                                             }
@@ -1462,7 +1462,7 @@ export component EditInstanceWindow inherits Window {
                                             text: pk.version-or-format;
                                             font-size: Theme.font-xs;
                                             color: pk.incompatible ? Theme.danger : Theme.text-secondary;
-                                            opacity: pk.enabled ? 1.0 : 0.56;
+                                            opacity: pk.enabled ? 1.0 : 0.76;
                                             width: 108px;
                                             vertical-alignment: center;
                                             overflow: elide;
@@ -1471,7 +1471,7 @@ export component EditInstanceWindow inherits Window {
                                             text: pk.last-modified;
                                             font-size: Theme.font-xs;
                                             color: Theme.text-secondary;
-                                            opacity: pk.enabled ? 1.0 : 0.56;
+                                            opacity: pk.enabled ? 1.0 : 0.76;
                                             width: 104px;
                                             vertical-alignment: center;
                                             overflow: elide;
@@ -1482,7 +1482,7 @@ export component EditInstanceWindow inherits Window {
                                             color: pk.provider == "Modrinth" || pk.provider == "CurseForge"
                                                 ? Theme.accent
                                                 : Theme.text-secondary;
-                                            opacity: pk.enabled ? 1.0 : 0.56;
+                                            opacity: pk.enabled ? 1.0 : 0.76;
                                             width: 76px;
                                             vertical-alignment: center;
                                         }
@@ -1800,7 +1800,7 @@ export component EditInstanceWindow inherits Window {
                                         VerticalLayout {
                                             width: 32px;
                                             alignment: center;
-                                            opacity: sp.enabled ? 1.0 : 0.52;
+                                            opacity: sp.enabled ? 1.0 : 0.72;
                                             if sp.has-icon: Image {
                                                 source: sp.icon;
                                                 width: 28px;
@@ -1825,7 +1825,7 @@ export component EditInstanceWindow inherits Window {
                                             font-size: Theme.font-md;
                                             font-weight: 600;
                                             color: Theme.text-primary;
-                                            opacity: sp.enabled ? 1.0 : 0.62;
+                                            opacity: sp.enabled ? 1.0 : 0.78;
                                             horizontal-stretch: 2;
                                             vertical-alignment: center;
                                             overflow: elide;
@@ -1834,7 +1834,7 @@ export component EditInstanceWindow inherits Window {
                                             text: sp.version-or-format;
                                             font-size: Theme.font-xs;
                                             color: Theme.text-secondary;
-                                            opacity: sp.enabled ? 1.0 : 0.56;
+                                            opacity: sp.enabled ? 1.0 : 0.76;
                                             width: 108px;
                                             vertical-alignment: center;
                                             overflow: elide;
@@ -1843,7 +1843,7 @@ export component EditInstanceWindow inherits Window {
                                             text: sp.last-modified;
                                             font-size: Theme.font-xs;
                                             color: Theme.text-secondary;
-                                            opacity: sp.enabled ? 1.0 : 0.56;
+                                            opacity: sp.enabled ? 1.0 : 0.76;
                                             width: 104px;
                                             vertical-alignment: center;
                                             overflow: elide;
@@ -1854,7 +1854,7 @@ export component EditInstanceWindow inherits Window {
                                             color: sp.provider == "Modrinth" || sp.provider == "CurseForge"
                                                 ? Theme.accent
                                                 : Theme.text-secondary;
-                                            opacity: sp.enabled ? 1.0 : 0.56;
+                                            opacity: sp.enabled ? 1.0 : 0.76;
                                             width: 76px;
                                             vertical-alignment: center;
                                         }
@@ -3095,13 +3095,6 @@ export component EditInstanceWindow inherits Window {
                                             root.reset-to-global-clicked();
                                         }
                                     }
-                                }
-                                CrabButton {
-                                    text: @tr("Open Global Settings");
-                                    icon: Theme.icon-settings;
-                                    has-icon: true;
-                                    variant: "secondary";
-                                    clicked => { root.open-global-settings-clicked(); }
                                 }
                             }
                         }

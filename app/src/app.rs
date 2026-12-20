@@ -5862,6 +5862,26 @@ fn wire_settings_callbacks(
         });
     }
 
+    // Open Java Runtime Folder
+    {
+        settings_window.on_open_java_runtime_folder_clicked(move |path_str| {
+            let p = PathBuf::from(path_str.to_string().trim());
+            let folder = p
+                .parent()
+                .map(|parent| {
+                    if parent.file_name().and_then(|n| n.to_str()) == Some("bin") {
+                        parent.parent().unwrap_or(parent)
+                    } else {
+                        parent
+                    }
+                })
+                .unwrap_or(&p);
+            if folder.exists() {
+                let _ = open_in_file_manager(folder);
+            }
+        });
+    }
+
     // Remove Managed Java Runtime
     {
         let settings_weak = settings_window.as_weak();
@@ -5869,12 +5889,16 @@ fn wire_settings_callbacks(
         settings_window.on_remove_managed_java_clicked(move |path_str| {
             let p = PathBuf::from(path_str.to_string().trim());
             let runtimes_root = svc.paths.runtimes_dir();
+            let Some(w) = settings_weak.upgrade() else {
+                return;
+            };
             if !p.starts_with(&runtimes_root) {
-                if let Some(w) = settings_weak.upgrade() {
-                    w.set_java_status_message(localization::message(
-                        "Only Crab-managed runtimes inside runtimes/ can be removed here.",
-                    ));
-                }
+                show_result_dialog(
+                    w.window(),
+                    "Cannot Remove Runtime",
+                    "This Java runtime is system-installed or externally managed and cannot be removed by CrabMC.",
+                    "warning",
+                );
                 return;
             }
             // Encontra o diretório raiz imediato do runtime gerenciado sob `runtimes/`
@@ -5888,34 +5912,48 @@ fn wire_settings_callbacks(
             };
             let settings_weak = settings_weak.clone();
             let svc = svc.clone();
-            let rt = svc.rt.clone();
-            rt.spawn(async move {
-                let res = tokio::fs::remove_dir_all(&dir_to_remove).await;
-                let custom = svc
-                    .state
-                    .lock()
-                    .map(|g| g.config.java.custom_paths.clone())
-                    .unwrap_or_default();
-                let runtimes = discover_java_runtimes(&svc.paths, &custom).await;
-                if let Ok(mut g) = svc.state.lock() {
-                    g.java_runtimes = runtimes;
-                    if g.config.java.manual_path.as_deref() == Some(p.to_string_lossy().as_ref()) {
-                        g.config.java.manual_path = None;
-                    }
-                }
-                let msg = match res {
-                    Ok(()) => "Removed managed Java runtime.".to_string(),
-                    Err(err) => format!("Failed to remove managed runtime: {err}"),
-                };
-                let state = svc.state.clone();
-                let _ = slint::invoke_from_event_loop(move || {
-                    if let Some(w) = settings_weak.upgrade() {
-                        w.set_java_manual_path(SharedString::new());
-                        populate_java_list(&w, &state);
-                        w.set_java_status_message(localization::message(&msg));
-                    }
-                });
-            });
+            let dir_display = dir_to_remove.display().to_string();
+            show_action_dialog(
+                w.window(),
+                "Remove Java Runtime",
+                &format!(
+                    "Are you sure you want to remove this CrabMC-managed Java runtime?\n\n{dir_display}"
+                ),
+                "Remove",
+                "danger",
+                move || {
+                    let rt = svc.rt.clone();
+                    rt.spawn(async move {
+                        let res = tokio::fs::remove_dir_all(&dir_to_remove).await;
+                        let custom = svc
+                            .state
+                            .lock()
+                            .map(|g| g.config.java.custom_paths.clone())
+                            .unwrap_or_default();
+                        let runtimes = discover_java_runtimes(&svc.paths, &custom).await;
+                        if let Ok(mut g) = svc.state.lock() {
+                            g.java_runtimes = runtimes;
+                            if g.config.java.manual_path.as_deref()
+                                == Some(p.to_string_lossy().as_ref())
+                            {
+                                g.config.java.manual_path = None;
+                            }
+                        }
+                        let msg = match res {
+                            Ok(()) => "Removed managed Java runtime.".to_string(),
+                            Err(err) => format!("Failed to remove managed runtime: {err}"),
+                        };
+                        let state = svc.state.clone();
+                        let _ = slint::invoke_from_event_loop(move || {
+                            if let Some(w) = settings_weak.upgrade() {
+                                w.set_java_manual_path(SharedString::new());
+                                populate_java_list(&w, &state);
+                                w.set_java_status_message(localization::message(&msg));
+                            }
+                        });
+                    });
+                },
+            );
         });
     }
 
@@ -21112,7 +21150,11 @@ fn wire_native_dialog_windows(
                     if effective.is_empty() {
                         ow.set_error_message(SharedString::new());
                     } else {
-                        ow.set_error_message(localization::message(&err.to_string()));
+                        let msg = match err {
+                            crab_launcher::error::LauncherError::Auth(m) => m,
+                            other => other.to_string(),
+                        };
+                        ow.set_error_message(localization::message(&msg));
                     }
                 }
             }

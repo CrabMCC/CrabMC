@@ -28,8 +28,8 @@ export component CrabSplitButton inherits Rectangle {
     private property <bool> any-pressed: main-touch.pressed || drop-touch.pressed;
 
     height: Theme.button-height;
-    preferred-width: main-layout.preferred-width + 1px + root.chevron-width;
-    min-width: main-layout.preferred-width + 1px + root.chevron-width;
+    preferred-width: main-layout.preferred-width + root.chevron-width;
+    min-width: main-layout.preferred-width + root.chevron-width;
     border-radius: Theme.radius-sm;
     border-width: root.variant == "ghost" ? 0px : 1px;
     border-color: !root.enabled
@@ -148,16 +148,6 @@ export component CrabSplitButton inherits Rectangle {
                     overflow: elide;
                 }
             }
-        }
-
-        // Subtle inner divider
-        Rectangle {
-            width: 1px;
-            background: !root.enabled
-                ? Theme.border-subtle
-                : root.variant == "ghost"
-                    ? (root.any-hover ? Theme.border : transparent)
-                    : #00000028;
         }
 
         // Dropdown chevron half

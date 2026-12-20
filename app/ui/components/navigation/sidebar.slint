@@ -402,12 +402,12 @@ export component InstanceSidebar inherits Rectangle {
 
             CrabButton {
                 text: Strings.edit-instance;
-                icon: Theme.icon-edit;
+                icon: Theme.icon-settings;
                 has-icon: true;
                 variant: "ghost";
                 enabled: !root.is-installing && !root.needs-install;
                 align-left: true;
-                tooltip: @tr("Edit mods, worlds, and settings (Ctrl+I)");
+                tooltip: @tr("Manage mods, worlds, and settings (Ctrl+I)");
                 tooltip-align: "end";
                 clicked => {
                     root.edit-clicked();

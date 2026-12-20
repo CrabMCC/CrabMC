@@ -11,6 +11,13 @@ All notable changes to CrabMC are documented in this file.
 ## [Unreleased]
 
 ### UI & UX Refinements
+- **Disabled Content Contrast**: Improved text and icon contrast for disabled mods, resource packs, and shader packs (`opacity: 0.72–0.78`) so disabled items remain legible across all themes while staying visually distinct from enabled entries.
+- **Split Button Visual Cleanup**: Removed the internal vertical separator line between the main button and chevron across all `CrabSplitButton` instances while preserving independent click actions.
+- **Offline Username Validation Fix**: Unwrapped `LauncherError::Auth` in live username validation (`on_username_changed`) so Add/Rename Offline Account displays `"Must be between 3 and 16 characters"` without the `"authentication error:"` prefix.
+- **Java Installations Context Menu**: Removed the standalone `"Remove Managed Java"` button from Global Settings → Java → Installations and added a native right-click context menu on Java runtime entries with `"Open Runtime Folder"` and `"Remove"` (confirmation dialog for CrabMC-managed runtimes; warning dialog with a single `"OK"` button for system/externally managed runtimes).
+- **Instance Settings Header Cleanup**: Removed `"Open Global Settings"` from the instance Settings page so `"Reset to Global"` remains cleanly visible.
+- **Manage Instance Rename & Icon**: Renamed `"Edit Instance"` to `"Manage Instance"` and switched its sidebar icon to the gear icon (`Theme.icon-settings`), updating tooltips and translations.
+- **Rename Instance Folder Dialog Polish**: Refined spacing, alignment, information hierarchy (`Current folder:` vs `New folder:`), and footer button placement in `RenameFolderConfirmWindow`.
 - **Accounts Double-Click Activation**: Double-clicking an account row in Settings → Accounts activates it as the default account and immediately synchronizes the checkbox, toolbar, and account menus.
 - **Offline Username Length Message**: Standardized the Add/Rename Offline Account length validation message to `"Must be between 3 and 16 characters"`.
 - **Skin Manager Default Size**: Adjusted the default Skin Manager window size to `826x550` while preserving resizing support.

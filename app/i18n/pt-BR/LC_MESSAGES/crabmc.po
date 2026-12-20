@@ -4449,3 +4449,21 @@ msgstr "O nome de usuário não pode conter caracteres de controle."
 
 msgid "Must be between 3 and 16 characters"
 msgstr "Deve ter entre 3 e 16 caracteres"
+
+msgid "Manage Instance"
+msgstr "Gerenciar Instância"
+
+msgid "Manage mods, worlds, and settings (Ctrl+I)"
+msgstr "Gerenciar mods, mundos e configurações (Ctrl+I)"
+
+msgid "Open Runtime Folder"
+msgstr "Abrir Pasta do Runtime"
+
+msgid "Cannot Remove Runtime"
+msgstr "Não é Possível Remover o Runtime"
+
+msgid "Current folder:"
+msgstr "Pasta atual:"
+
+msgid "New folder:"
+msgstr "Nova pasta:"

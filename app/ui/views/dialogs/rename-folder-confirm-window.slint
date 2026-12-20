@@ -2,7 +2,7 @@ import { Theme } from "../../theme.slint";
 import { CrabButton } from "../../components/controls/button.slint";
 import { DialogLayout, DialogContent, DialogFooter } from "../../components/layout/dialog-layout.slint";
 
-/// Janela independente de confirmação ao renomear instância quando a política é "Ask what to do".
+/// Confirmation dialog when renaming an instance under the "Ask what to do" folder policy.
 export component RenameFolderConfirmWindow inherits Window {
     no-frame: Theme.x11-frame;
     title: @tr("Rename Instance Folder — CrabMC");
@@ -10,10 +10,10 @@ export component RenameFolderConfirmWindow inherits Window {
     icon: Theme.window-icon;
     default-font-family: Theme.font-family;
     default-font-weight: Theme.font-weight;
-    preferred-width: 450px;
-    preferred-height: 228px + Theme.title-height;
-    min-width: 410px;
-    min-height: 214px + Theme.title-height;
+    preferred-width: 460px;
+    preferred-height: 248px + Theme.title-height;
+    min-width: 420px;
+    min-height: 232px + Theme.title-height;
     background: Theme.bg-primary;
 
     in-out property <string> instance-id: "";
@@ -40,20 +40,22 @@ export component RenameFolderConfirmWindow inherits Window {
 
         DialogLayout {
             heading: @tr("Rename instance folder?");
-            subtitle: @tr("Do you also want to rename the physical folder for '{0}'?", root.old-name);
+            subtitle: @tr("Do you also want to rename the folder for '{0}'?", root.new-name != "" ? root.new-name : root.old-name);
 
             DialogContent {
                 content-padding: Theme.space-lg;
 
                 HorizontalLayout {
-                    spacing: Theme.space-lg;
+                    spacing: Theme.space-md;
+                    alignment: stretch;
 
                     VerticalLayout {
                         alignment: center;
+                        horizontal-stretch: 0;
                         Image {
                             source: Theme.has-native-dialog-icons ? Theme.dialog-icon-question : Theme.icon-folder;
-                            width: 40px;
-                            height: 40px;
+                            width: 36px;
+                            height: 36px;
                             image-fit: contain;
                             colorize: Theme.has-native-dialog-icons ? transparent : Theme.accent;
                         }
@@ -67,27 +69,54 @@ export component RenameFolderConfirmWindow inherits Window {
                         border-color: Theme.border;
 
                         VerticalLayout {
-                            padding: Theme.space-sm;
-                            spacing: 4px;
+                            padding: Theme.space-md;
+                            spacing: Theme.space-sm;
 
-                            Text {
-                                text: @tr("New Name: ") + root.new-name;
-                                font-size: Theme.font-xs;
-                                font-weight: 600;
-                                color: Theme.text-primary;
-                                overflow: elide;
+                            HorizontalLayout {
+                                spacing: Theme.space-sm;
+                                Text {
+                                    text: @tr("Current folder:");
+                                    width: 104px;
+                                    font-size: Theme.font-xs;
+                                    color: Theme.text-secondary;
+                                    vertical-alignment: center;
+                                }
+                                Text {
+                                    text: root.current-folder;
+                                    horizontal-stretch: 1;
+                                    font-family: Theme.console-font-family;
+                                    font-size: Theme.font-xs;
+                                    color: Theme.text-secondary;
+                                    vertical-alignment: center;
+                                    overflow: elide;
+                                }
                             }
-                            Text {
-                                text: @tr("Current Folder: ") + root.current-folder;
-                                font-size: Theme.font-xs;
-                                color: Theme.text-secondary;
-                                overflow: elide;
+
+                            Rectangle {
+                                height: 1px;
+                                background: Theme.border-subtle;
                             }
-                            Text {
-                                text: @tr("New Folder: ") + root.target-folder;
-                                font-size: Theme.font-xs;
-                                color: Theme.text-secondary;
-                                overflow: elide;
+
+                            HorizontalLayout {
+                                spacing: Theme.space-sm;
+                                Text {
+                                    text: @tr("New folder:");
+                                    width: 104px;
+                                    font-size: Theme.font-xs;
+                                    font-weight: 600;
+                                    color: Theme.text-primary;
+                                    vertical-alignment: center;
+                                }
+                                Text {
+                                    text: root.target-folder;
+                                    horizontal-stretch: 1;
+                                    font-family: Theme.console-font-family;
+                                    font-size: Theme.font-xs;
+                                    font-weight: 600;
+                                    color: Theme.accent;
+                                    vertical-alignment: center;
+                                    overflow: elide;
+                                }
                             }
                         }
                     }
