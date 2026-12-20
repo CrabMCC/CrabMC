@@ -8,6 +8,8 @@ const ALLOWED_SERVICE_URLS: &[&str] = &[
     "https://console.curseforge.com/",
     "https://modrinth.com/settings/pats",
     "https://portal.azure.com/#view/Microsoft_AAD_RegisteredApps/ApplicationsListBlade",
+    "https://mosaicary.com/",
+    "https://mosaicary.com/skins",
 ];
 
 fn apply_snapshot(win: &SettingsWindow, snap: &ServiceCredentialsSnapshot) {

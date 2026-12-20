@@ -1,8 +1,143 @@
-import { ScrollView } from "std-widgets.slint";
+import { Theme } from "../../theme.slint";
 
-/// ScrollView compartilhado do CrabMC sem drag-to-scroll (mouse-drag-pan-enabled: false).
-/// Preserva rolagem pela roda do mouse, barra de rolagem, navegação por teclado,
-/// seleção de texto e interações legítimas de drag-and-drop.
-export component CrabScrollView inherits ScrollView {
-    mouse-drag-pan-enabled: false;
+/// Overlay vertical scrollbar that automatically hides when inactive and reveals
+/// during scrolling or pointer interaction without causing any layout shift.
+export component CrabAutoHideScrollBar inherits Rectangle {
+    in property <length> content-size: 0px;
+    in property <length> page-size: 0px;
+    in-out property <length> scroll-offset: 0px; // positive distance scrolled from top
+    in property <bool> active: false;
+    callback interacted();
+
+    private property <bool> scrollable: root.content-size > root.page-size + 1px;
+    private property <length> max-scroll: max(1px, root.content-size - root.page-size);
+    private property <length> track-h: max(1px, root.height - 8px);
+    private property <length> thumb-h: root.scrollable
+        ? max(28px, root.track-h * (root.page-size / max(1px, root.content-size)))
+        : 0px;
+    private property <length> max-thumb-y: max(1px, root.track-h - root.thumb-h);
+    private property <length> thumb-y: 4px + root.max-thumb-y * clamp(root.scroll-offset / root.max-scroll, 0.0, 1.0);
+    private property <bool> dragging: false;
+    private property <length> drag-start-y: 0px;
+    private property <length> drag-start-offset: 0px;
+
+    width: 10px;
+    background: transparent;
+    visible: root.scrollable;
+
+    rail-touch := TouchArea {
+        enabled: root.scrollable;
+        mouse-cursor: root.dragging ? grabbing : pointer;
+
+        pointer-event(ev) => {
+            if (ev.kind == PointerEventKind.down && ev.button == PointerEventButton.left) {
+                root.interacted();
+                if (self.mouse-y >= root.thumb-y && self.mouse-y <= root.thumb-y + root.thumb-h) {
+                    root.dragging = true;
+                    root.drag-start-y = self.mouse-y;
+                    root.drag-start-offset = root.scroll-offset;
+                } else {
+                    let ratio = clamp((self.mouse-y - 4px - root.thumb-h / 2) / root.max-thumb-y, 0.0, 1.0);
+                    root.scroll-offset = ratio * root.max-scroll;
+                    root.dragging = true;
+                    root.drag-start-y = self.mouse-y;
+                    root.drag-start-offset = root.scroll-offset;
+                }
+            } else if (ev.kind == PointerEventKind.up || ev.kind == PointerEventKind.cancel) {
+                root.dragging = false;
+            } else if (ev.kind == PointerEventKind.move && root.dragging) {
+                let dy = self.mouse-y - root.drag-start-y;
+                let delta = (dy / root.max-thumb-y) * root.max-scroll;
+                root.scroll-offset = clamp(root.drag-start-offset + delta, 0px, root.max-scroll);
+                root.interacted();
+            }
+        }
+    }
+
+    Rectangle {
+        x: (rail-touch.has-hover || root.dragging) ? 2px : 3px;
+        y: root.thumb-y;
+        width: (rail-touch.has-hover || root.dragging) ? 6px : 4px;
+        height: root.thumb-h;
+        border-radius: self.width / 2;
+        background: root.dragging ? Theme.accent : Theme.text-secondary;
+        opacity: (root.active || rail-touch.has-hover || root.dragging) ? (root.dragging ? 0.92 : 0.72) : 0.0;
+
+        animate opacity { duration: 180ms; easing: ease-out; }
+        animate width { duration: 120ms; easing: ease-out; }
+        animate x { duration: 120ms; easing: ease-out; }
+    }
+}
+
+/// Shared CrabMC ScrollView without drag-to-scroll (`interactive: false`) and with
+/// zero-layout-shift overlay scrollbars that auto-hide when inactive.
+export component CrabScrollView inherits Rectangle {
+    in-out property <length> content-width <=> flick.content-width;
+    in-out property <length> content-height <=> flick.content-height;
+    in-out property <length> content-x <=> flick.content-x;
+    in-out property <length> content-y <=> flick.content-y;
+    out property <length> visible-width: flick.width;
+    out property <length> visible-height: flick.height;
+    in property <bool> mouse-drag-pan-enabled: false;
+    in property <ScrollBarPolicy> horizontal-scrollbar-policy: ScrollBarPolicy.as-needed;
+    in property <ScrollBarPolicy> vertical-scrollbar-policy: ScrollBarPolicy.as-needed;
+
+    callback scrolled();
+
+    private property <bool> bar-active: false;
+    private property <length> last-y: 0px;
+
+    clip: true;
+
+    hide-timer := Timer {
+        interval: 900ms;
+        running: root.bar-active;
+        triggered => {
+            root.bar-active = false;
+        }
+    }
+
+    flick := Flickable {
+        width: parent.width;
+        height: parent.height;
+        interactive: root.mouse-drag-pan-enabled;
+        flicked => {
+            root.bar-active = true;
+            hide-timer.restart();
+            root.scrolled();
+        }
+
+        @children
+    }
+
+    changed content-y => {
+        if (root.content-y != root.last-y) {
+            root.last-y = root.content-y;
+            root.bar-active = true;
+            hide-timer.restart();
+        }
+    }
+
+    if root.vertical-scrollbar-policy != ScrollBarPolicy.always-off: CrabAutoHideScrollBar {
+        x: parent.width - self.width - 1px;
+        y: 0px;
+        height: parent.height;
+        content-size: flick.content-height;
+        page-size: flick.height;
+        scroll-offset: max(0px, -flick.content-y);
+        active: root.bar-active;
+
+        changed scroll-offset => {
+            let target = -self.scroll-offset;
+            if (flick.content-y != target) {
+                flick.content-y = target;
+                root.scrolled();
+            }
+        }
+
+        interacted => {
+            root.bar-active = true;
+            hide-timer.restart();
+        }
+    }
 }

@@ -4545,3 +4545,60 @@ msgstr "Catálogo por Mosaicary"
 
 msgid "Added '{0}' to your Skin Library."
 msgstr "Skin '{0}' adicionada à sua Biblioteca de Skins."
+
+msgid "Mosaicary"
+msgstr "Mosaicary"
+
+msgid "Enable Mosaicary Skin Downloader"
+msgstr "Ativar Baixador de Skins do Mosaicary"
+
+msgid "Allows browsing and downloading community skins from Mosaicary inside the Skin Manager. Disabling this hides the Download Skins button and prevents any requests to Mosaicary while preserving skins already in your library."
+msgstr "Permite navegar e baixar skins da comunidade pelo Mosaicary dentro do Gerenciador de Skins. Desativar esta opção oculta o botão Baixar Skins e impede qualquer requisição ao Mosaicary, preservando as skins já salvas na sua biblioteca."
+
+msgid "Open Mosaicary"
+msgstr "Abrir Mosaicary"
+
+msgid "Browse and download community skins from Mosaicary"
+msgstr "Navegar e baixar skins da comunidade pelo Mosaicary"
+
+msgid "Close Skin Manager"
+msgstr "Fechar Gerenciador de Skins"
+
+msgid "Equip the selected skin on your account"
+msgstr "Equipar a skin selecionada na sua conta"
+
+msgid "Search the Mosaicary skin catalogue"
+msgstr "Pesquisar no catálogo de skins do Mosaicary"
+
+msgid "Load the next page of skins"
+msgstr "Carregar a próxima página de skins"
+
+msgid "Open this skin's page on Mosaicary"
+msgstr "Abrir a página desta skin no Mosaicary"
+
+msgid "Download and save this skin into your local Skin Library"
+msgstr "Baixar e salvar esta skin na sua Biblioteca de Skins local"
+
+msgid "Visit Mosaicary skin catalogue in your browser"
+msgstr "Visitar o catálogo de skins do Mosaicary no navegador"
+
+msgid "Close Skin Downloader"
+msgstr "Fechar Baixador de Skins"
+
+msgid "Change Group — "
+msgstr "Alterar Grupo — "
+
+msgid "Import Theme — CrabMC"
+msgstr "Importar Tema — CrabMC"
+
+msgid "Optional author name"
+msgstr "Nome do autor (opcional)"
+
+msgid "Summary"
+msgstr "Resumo"
+
+msgid "Optional modpack description"
+msgstr "Descrição do modpack (opcional)"
+
+msgid "Optional"
+msgstr "Opcional"

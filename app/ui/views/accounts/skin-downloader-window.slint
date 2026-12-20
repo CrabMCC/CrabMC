@@ -5,6 +5,7 @@ import { CrabTextInput } from "../../components/controls/input.slint";
 import { CrabDropdown, DropdownOption } from "../../components/controls/dropdown.slint";
 import { CrabStatusBanner } from "../../components/feedback/status-banner.slint";
 import { CrabPanelState } from "../../components/feedback/panel-state.slint";
+import { CrabMenuOverlay, ContextMenuHeader, ContextMenuDivider, ContextMenuItem } from "../../components/navigation/context-menu.slint";
 import { DialogLayout, DialogFooter } from "../../components/layout/dialog-layout.slint";
 
 export struct SkinDownloaderCard {
@@ -12,6 +13,7 @@ export struct SkinDownloaderCard {
     name: string,
     by: string,
     arms: string,
+    page-url: string,
     thumbnail: image,
     has-thumbnail: bool,
     downloaded: bool,
@@ -29,6 +31,7 @@ component DownloaderCardTile inherits Rectangle {
     in property <SkinDownloaderCard> card;
     in property <bool> selected: false;
     callback clicked(string);
+    callback context-menu-requested(string, string, string, bool, length, length);
 
     height: 164px;
     border-radius: Theme.radius-md;
@@ -46,6 +49,18 @@ component DownloaderCardTile inherits Rectangle {
         clicked => {
             if (root.card.id != "") {
                 root.clicked(root.card.id);
+            }
+        }
+        pointer-event(ev) => {
+            if (ev.kind == PointerEventKind.down && ev.button == PointerEventButton.right && root.card.id != "") {
+                root.context-menu-requested(
+                    root.card.id,
+                    root.card.name,
+                    root.card.page-url,
+                    root.card.downloaded,
+                    self.absolute-position.x + self.mouse-x,
+                    self.absolute-position.y + self.mouse-y,
+                );
             }
         }
     }
@@ -167,6 +182,7 @@ export component SkinDownloaderWindow inherits Window {
     callback load-more-clicked();
     callback retry-clicked();
     callback download-selected-clicked();
+    callback download-skin-by-id(string);
     callback open-skin-page-clicked(string);
     callback open-credit-clicked();
     callback preview-drag(float, float);
@@ -178,6 +194,14 @@ export component SkinDownloaderWindow inherits Window {
     private property <bool> dragging: false;
     private property <length> drag-last-x: 0px;
     private property <length> drag-last-y: 0px;
+
+    private property <bool> card-ctx-open: false;
+    private property <length> card-ctx-x: 0px;
+    private property <length> card-ctx-y: 0px;
+    private property <string> card-ctx-id: "";
+    private property <string> card-ctx-name: "";
+    private property <string> card-ctx-page-url: "";
+    private property <bool> card-ctx-downloaded: false;
 
     DialogLayout {
         y: Theme.title-height;
@@ -214,6 +238,7 @@ export component SkinDownloaderWindow inherits Window {
 
                     CrabButton {
                         text: @tr("Search");
+                        tooltip: @tr("Search the Mosaicary skin catalogue");
                         icon: Theme.icon-search;
                         has-icon: true;
                         variant: "secondary";
@@ -357,6 +382,15 @@ export component SkinDownloaderWindow inherits Window {
                                 card: row.item0;
                                 selected: row.item0.id != "" && row.item0.id == root.selected-id;
                                 clicked(id) => { root.card-selected(id); }
+                                context-menu-requested(id, name, url, dl, cx, cy) => {
+                                    root.card-ctx-id = id;
+                                    root.card-ctx-name = name;
+                                    root.card-ctx-page-url = url;
+                                    root.card-ctx-downloaded = dl;
+                                    root.card-ctx-x = cx;
+                                    root.card-ctx-y = cy;
+                                    root.card-ctx-open = true;
+                                }
                             }
 
                             if row.count > 1: DownloaderCardTile {
@@ -364,6 +398,15 @@ export component SkinDownloaderWindow inherits Window {
                                 card: row.item1;
                                 selected: row.item1.id != "" && row.item1.id == root.selected-id;
                                 clicked(id) => { root.card-selected(id); }
+                                context-menu-requested(id, name, url, dl, cx, cy) => {
+                                    root.card-ctx-id = id;
+                                    root.card-ctx-name = name;
+                                    root.card-ctx-page-url = url;
+                                    root.card-ctx-downloaded = dl;
+                                    root.card-ctx-x = cx;
+                                    root.card-ctx-y = cy;
+                                    root.card-ctx-open = true;
+                                }
                             }
                             if row.count <= 1: Rectangle { horizontal-stretch: 1; }
 
@@ -372,6 +415,15 @@ export component SkinDownloaderWindow inherits Window {
                                 card: row.item2;
                                 selected: row.item2.id != "" && row.item2.id == root.selected-id;
                                 clicked(id) => { root.card-selected(id); }
+                                context-menu-requested(id, name, url, dl, cx, cy) => {
+                                    root.card-ctx-id = id;
+                                    root.card-ctx-name = name;
+                                    root.card-ctx-page-url = url;
+                                    root.card-ctx-downloaded = dl;
+                                    root.card-ctx-x = cx;
+                                    root.card-ctx-y = cy;
+                                    root.card-ctx-open = true;
+                                }
                             }
                             if row.count <= 2: Rectangle { horizontal-stretch: 1; }
 
@@ -380,6 +432,15 @@ export component SkinDownloaderWindow inherits Window {
                                 card: row.item3;
                                 selected: row.item3.id != "" && row.item3.id == root.selected-id;
                                 clicked(id) => { root.card-selected(id); }
+                                context-menu-requested(id, name, url, dl, cx, cy) => {
+                                    root.card-ctx-id = id;
+                                    root.card-ctx-name = name;
+                                    root.card-ctx-page-url = url;
+                                    root.card-ctx-downloaded = dl;
+                                    root.card-ctx-x = cx;
+                                    root.card-ctx-y = cy;
+                                    root.card-ctx-open = true;
+                                }
                             }
                             if row.count <= 3: Rectangle { horizontal-stretch: 1; }
                         }
@@ -417,6 +478,7 @@ export component SkinDownloaderWindow inherits Window {
 
                     if root.has-more: CrabButton {
                         text: root.loading-more ? @tr("Loading...") : @tr("Load More");
+                        tooltip: @tr("Load the next page of skins");
                         icon: Theme.icon-refresh;
                         has-icon: true;
                         variant: "secondary";
@@ -436,7 +498,9 @@ export component SkinDownloaderWindow inherits Window {
                     vertical-stretch: 1;
                     min-height: 290px;
                     border-radius: Theme.radius-md;
-                    background: Theme.bg-secondary;
+                    background: Theme.is-light-theme
+                        ? #343434.mix(Theme.bg-secondary, 0.18)
+                        : #252525.mix(Theme.bg-secondary, 0.16);
                     border-width: 1px;
                     border-color: Theme.border;
                     clip: true;
@@ -458,24 +522,33 @@ export component SkinDownloaderWindow inherits Window {
                     if root.selected-id != "": TouchArea {
                         mouse-cursor: root.dragging ? grabbing : grab;
                         pointer-event(event) => {
-                            if (event.kind == PointerEventKind.down && event.button == PointerEventButton.left) {
-                                root.dragging = true;
+                            if (event.button == PointerEventButton.left) {
+                                if (event.kind == PointerEventKind.down) {
+                                    root.dragging = true;
+                                    root.drag-last-x = self.mouse-x;
+                                    root.drag-last-y = self.mouse-y;
+                                } else if (event.kind == PointerEventKind.up || event.kind == PointerEventKind.cancel) {
+                                    root.dragging = false;
+                                }
+                            }
+                        }
+                        moved => {
+                            if (root.dragging) {
+                                let dx = (self.mouse-x - root.drag-last-x) / 1px;
+                                let dy = (self.mouse-y - root.drag-last-y) / 1px;
                                 root.drag-last-x = self.mouse-x;
                                 root.drag-last-y = self.mouse-y;
-                            } else if (event.kind == PointerEventKind.up || event.kind == PointerEventKind.cancel) {
-                                root.dragging = false;
-                            } else if (event.kind == PointerEventKind.move && root.dragging) {
-                                root.preview-drag(
-                                    (self.mouse-x - root.drag-last-x) / 1px,
-                                    (self.mouse-y - root.drag-last-y) / 1px
-                                );
-                                root.drag-last-x = self.mouse-x;
-                                root.drag-last-y = self.mouse-y;
+                                if (dx != 0 || dy != 0) {
+                                    root.preview-drag(dx, dy);
+                                }
                             }
                         }
                         scroll-event(event) => {
-                            if (event.delta-y != 0px) {
-                                root.preview-zoom(event.delta-y / 1px);
+                            if (event.delta-y > 0px) {
+                                root.preview-zoom(1.0);
+                                return accept;
+                            } else if (event.delta-y < 0px) {
+                                root.preview-zoom(-1.0);
                                 return accept;
                             }
                             reject
@@ -534,6 +607,7 @@ export component SkinDownloaderWindow inherits Window {
                             alignment: start;
                             CrabButton {
                                 text: @tr("View on Mosaicary");
+                                tooltip: @tr("Open this skin's page on Mosaicary");
                                 icon: Theme.icon-external-link;
                                 has-icon: true;
                                 variant: "ghost";
@@ -550,6 +624,7 @@ export component SkinDownloaderWindow inherits Window {
                         : root.selected-downloaded
                             ? @tr("Added to Library")
                             : @tr("Add to Library");
+                    tooltip: @tr("Download and save this skin into your local Skin Library");
                     icon: root.selected-downloaded ? Theme.icon-check : Theme.icon-download;
                     has-icon: true;
                     variant: "primary";
@@ -563,6 +638,7 @@ export component SkinDownloaderWindow inherits Window {
             // Required Mosaicary attribution link on the catalogue screen
             CrabButton {
                 text: @tr("Catalogue by Mosaicary");
+                tooltip: @tr("Visit Mosaicary skin catalogue in your browser");
                 icon: Theme.icon-external-link;
                 has-icon: true;
                 variant: "ghost";
@@ -573,10 +649,46 @@ export component SkinDownloaderWindow inherits Window {
 
             CrabButton {
                 text: @tr("Close");
+                tooltip: @tr("Close Skin Downloader");
                 icon: Theme.icon-x;
                 has-icon: true;
                 variant: "secondary";
                 clicked => { root.close-clicked(); }
+            }
+        }
+    }
+
+    CrabMenuOverlay {
+        width: root.width;
+        height: root.height;
+        anchor-x: root.card-ctx-x;
+        anchor-y: root.card-ctx-y;
+        opened: root.card-ctx-open;
+        focus-on-open: true;
+        dismissed => { root.card-ctx-open = false; }
+
+        if root.card-ctx-name != "": ContextMenuHeader {
+            text: root.card-ctx-name;
+        }
+        if root.card-ctx-name != "": ContextMenuDivider {}
+
+        ContextMenuItem {
+            text: @tr("Add to Library");
+            icon: root.card-ctx-downloaded ? Theme.icon-check : Theme.icon-download;
+            enabled: root.card-ctx-id != "" && !root.downloading;
+            clicked => {
+                root.card-ctx-open = false;
+                root.download-skin-by-id(root.card-ctx-id);
+            }
+        }
+
+        ContextMenuItem {
+            text: @tr("View on Mosaicary");
+            icon: Theme.icon-external-link;
+            enabled: root.card-ctx-page-url != "";
+            clicked => {
+                root.card-ctx-open = false;
+                root.open-skin-page-clicked(root.card-ctx-page-url);
             }
         }
     }

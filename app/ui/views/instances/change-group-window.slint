@@ -9,7 +9,11 @@ import { GroupOption } from "edit-instance-window.slint";
 /// Janela independente "Change Group" reutilizada por toda a interface.
 export component ChangeGroupWindow inherits Window {
     no-frame: Theme.x11-frame;
-    title: root.manage-mode ? @tr("Manage Groups — CrabMC") : @tr("Change Group — CrabMC");
+    title: root.manage-mode
+        ? @tr("Manage Groups — CrabMC")
+        : root.instance-name != ""
+            ? @tr("Change Group — ") + root.instance-name
+            : @tr("Change Group — CrabMC");
     in-out property <bool> manage-mode: false;
     icon: Theme.window-icon;
     default-font-family: Theme.font-family;
@@ -96,36 +100,8 @@ export component ChangeGroupWindow inherits Window {
         primary-action-triggered => { root.apply-clicked(root.instance-id, root.selected-group-id); }
 
         DialogContent {
-            content-padding: Theme.space-lg;
-            content-spacing: Theme.space-md;
-
-        // Cabeçalho com ícone e nome da instância
-        HorizontalLayout {
-            spacing: Theme.space-sm;
-
-            Image {
-                source: root.has-instance-icon && !root.manage-mode ? root.instance-icon : Theme.icon-cube;
-                width: 28px;
-                height: 28px;
-                image-fit: contain;
-                colorize: root.has-instance-icon && !root.manage-mode ? transparent : Theme.accent;
-            }
-
-            VerticalLayout {
-                alignment: center;
-                Text {
-                    text: root.manage-mode ? @tr("Manage Groups") : root.instance-name;
-                    font-size: Theme.font-lg;
-                    font-weight: 600;
-                    color: Theme.text-primary;
-                }
-                Text {
-                    text: @tr("Select a group for this instance");
-                    font-size: Theme.font-xs;
-                    color: Theme.text-secondary;
-                }
-            }
-        }
+            content-padding: Theme.space-md;
+            content-spacing: Theme.space-sm;
 
         search-input := CrabTextInput {
             text <=> root.search-query;

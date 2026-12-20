@@ -1,5 +1,5 @@
 import { CrabInlineRenameInput } from "../controls/inline-rename-input.slint";
-import { ScrollView } from "std-widgets.slint";
+import { CrabScrollView } from "../layout/scroll-view.slint";
 import { Theme } from "../../theme.slint";
 import { Strings } from "../../strings.slint";
 import { CrabButton } from "../controls/button.slint";
@@ -66,7 +66,7 @@ export component InstanceSidebar inherits Rectangle {
         y: -root.blur-offset-y;
         width: root.window-width;
         height: root.window-height;
-        source: @image-url("../../../resources/themes/vice/wallpaper-blurred.png");
+        source: Theme.theme-wallpaper-blurred;
         image-fit: cover;
         opacity: Theme.wallpaper-opacity;
     }
@@ -108,7 +108,7 @@ export component InstanceSidebar inherits Rectangle {
         }
     }
 
-    if root.has-selection: sidebar-scroll := ScrollView {
+    if root.has-selection: sidebar-scroll := CrabScrollView {
         x: 1px;
         y: 0px;
         width: parent.width - 1px;

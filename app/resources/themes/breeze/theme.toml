@@ -1,0 +1,30 @@
+schema_version = 1
+
+[metadata]
+id = "breeze"
+name = "Breeze"
+version = "1.0.0"
+
+[colors]
+background = "#f4f7fa"
+surface = "#fbfdff"
+surface_elevated = "#e8eef5"
+border = "#cdd7e4"
+border_subtle = "#dee6f0"
+accent = "#2563eb"
+accent_hover = "#3b82f6"
+accent_pressed = "#1d4ed8"
+accent_muted = "#2563eb22"
+accent_foreground = "#ffffff"
+text_primary = "#182230"
+text_secondary = "#526277"
+text_disabled = "#8d9bae"
+hover = "#e3eaf3"
+pressed = "#d6e0ec"
+danger = "#dc2626"
+success = "#16a34a"
+warning = "#d97706"
+console_bg = "#eef3f8"
+
+[geometry]
+border_radius = 4

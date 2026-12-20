@@ -1,5 +1,6 @@
-import { ListView, ScrollView } from "std-widgets.slint";
+import { ListView } from "std-widgets.slint";
 import { Theme } from "../../theme.slint";
+import { CrabScrollView } from "../../components/layout/scroll-view.slint";
 import { DialogLayout, DialogContent, DialogFooter } from "../../components/layout/dialog-layout.slint";
 import { CrabButton } from "../../components/controls/button.slint";
 import { CrabCheckbox } from "../../components/controls/checkbox.slint";
@@ -34,6 +35,7 @@ export component SkinManagerWindow inherits Window {
 
     // Account mode
     in property <bool> is-offline-account: false;
+    in property <bool> mosaicary-enabled: true;
 
     // 3D Preview state
     in property <image> preview-image;
@@ -177,7 +179,7 @@ export component SkinManagerWindow inherits Window {
 
             // LEFT PANEL: Independent ScrollView so 3D preview, Preview Elytra, Player Model & Capes
             // are always accessible on compact / high-DPI screens without clipping or pushing the footer.
-            ScrollView {
+            CrabScrollView {
                 width: 296px;
                 horizontal-stretch: 0;
                 vertical-stretch: 1;
@@ -896,7 +898,7 @@ export component SkinManagerWindow inherits Window {
                     }
 
                     // GRID VIEW (compact Prism-inspired responsive grid with independent scrollbar & right-click menu)
-                    if root.skins.length > 0 && root.library-view-mode == "grid": grid-flick := ScrollView {
+                    if root.skins.length > 0 && root.library-view-mode == "grid": grid-flick := CrabScrollView {
                         width: parent.width;
                         height: parent.height;
 
@@ -1063,8 +1065,9 @@ export component SkinManagerWindow inherits Window {
         }
 
         DialogFooter {
-            CrabButton {
+            if root.mosaicary-enabled: CrabButton {
                 text: @tr("Download Skins");
+                tooltip: @tr("Browse and download community skins from Mosaicary");
                 icon: Theme.icon-download;
                 has-icon: true;
                 variant: "secondary";
@@ -1080,6 +1083,7 @@ export component SkinManagerWindow inherits Window {
 
             CrabButton {
                 text: @tr("Close");
+                tooltip: @tr("Close Skin Manager");
                 icon: Theme.icon-x;
                 has-icon: true;
                 variant: "secondary";
@@ -1090,6 +1094,7 @@ export component SkinManagerWindow inherits Window {
 
             CrabButton {
                 text: @tr("Apply Skin");
+                tooltip: @tr("Equip the selected skin on your account");
                 icon: Theme.icon-check;
                 has-icon: true;
                 variant: "primary";

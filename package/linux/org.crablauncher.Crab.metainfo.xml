@@ -25,6 +25,11 @@
   </provides>
   <content_rating type="oars-1.1" />
   <releases>
+    <release version="26.14" date="2026-12-20" type="development">
+      <description>
+        <p>Mosaicary Skin Downloader with virtualized catalogue, bounded caches, interactive 3D preview, card context menus, and Services toggle; shared auto-hiding overlay scrollbars; caret-following horizontal text input scrolling; compact content-adaptive dialogs; Manage Instance and Tweaks polish; Java Installations context menu; and inline skin renaming fixes.</p>
+      </description>
+    </release>
     <release version="26.13" date="2026-12-18" type="development">
       <description>
         <p>Official unmodified upstream Slint 1.19.1 with an independent C++17/Qt 6 Native Desktop Bridge (zero vendored backends), redesigned true AMOLED black Obsidian theme with purple accents and borders, Cosmos theme removal, unified content download progress, live Mods/Textures/Shaders refresh, Check for Updates split button, 3-column Install Java Runtime redesign, tabbed About CrabMC dialog, tooltip and Status Bar polish, and Wayland account-scroll tooltip crash fix.</p>

@@ -11,9 +11,11 @@ export component TextInputDialogWindow inherits Window {
     default-font-family: Theme.font-family;
     default-font-weight: Theme.font-weight;
     preferred-width: 390px;
-    preferred-height: 176px + Theme.title-height;
+    preferred-height: 158px + Theme.title-height;
     min-width: 340px;
-    min-height: 164px + Theme.title-height;
+    min-height: 148px + Theme.title-height;
+    max-width: 520px;
+    max-height: 220px + Theme.title-height;
     background: Theme.bg-primary;
 
     in-out property <string> window-title: @tr("Input — CrabMC");
@@ -48,7 +50,7 @@ export component TextInputDialogWindow inherits Window {
             subtitle: root.subtitle;
 
             DialogContent {
-                content-padding: Theme.space-lg;
+                content-padding: Theme.space-md;
                 content-spacing: Theme.space-sm;
 
                 text-field := CrabTextInput {

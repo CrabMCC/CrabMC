@@ -458,7 +458,7 @@ fn capture(window: &slint::Window, key: &'static str, size: Option<winit::dpi::P
     });
 }
 
-pub(super) fn restore(window: &slint::Window) {
+pub(super) fn restore(window: &slint::Window) -> bool {
     if let Some(key) = key_for(window)
         && let Some(geom) = saved_geometry(key)
     {
@@ -477,7 +477,9 @@ pub(super) fn restore(window: &slint::Window) {
         if geom.maximized && !should_disable_maximize(key) {
             window.set_maximized(true);
         }
+        return true;
     }
+    false
 }
 
 pub(super) fn forget(window: &slint::Window) {

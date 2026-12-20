@@ -174,6 +174,7 @@ export component SettingsWindow inherits Window {
     callback tool-use-system-editor-toggled(bool);
 
     // Services (Custom Credentials — stored securely in OS keyring + Download Servers)
+    in-out property <bool> service-mosaicary-enabled: true;
     in-out property <string> service-curseforge-key: "";
     in-out property <bool> service-curseforge-custom: false;
     in-out property <string> service-modrinth-token: "";
@@ -807,55 +808,6 @@ export component SettingsWindow inherits Window {
                                 label: @tr("Never rename the folder");
                                 selected: root.rename-folder-policy == 2;
                                 clicked => { root.rename-folder-policy = 2; root.has-unsaved-changes = true; root.save-clicked(); }
-                            }
-                        }
-
-                        SettingsSection {
-                            title: @tr("Folders");
-
-                            HorizontalLayout {
-                                spacing: Theme.space-sm;
-                                Text { text: @tr("Instances"); width: 112px; font-size: Theme.font-sm; color: Theme.text-secondary; vertical-alignment: center; }
-                                CrabTextInput { horizontal-stretch: 1; text <=> root.folder-instances; placeholder: @tr("Default instances directory"); edited => { root.has-unsaved-changes = true; } accepted => { root.has-unsaved-changes = true; } }
-                                CrabButton { text: @tr("Browse"); variant: "secondary"; clicked => { root.browse-folder-clicked("instances"); } }
-                            }
-                            HorizontalLayout {
-                                spacing: Theme.space-sm;
-                                Text { text: "Mods"; width: 112px; font-size: Theme.font-sm; color: Theme.text-secondary; vertical-alignment: center; }
-                                CrabTextInput { horizontal-stretch: 1; text <=> root.folder-mods; placeholder: @tr("Default shared mods directory"); edited => { root.has-unsaved-changes = true; } accepted => { root.has-unsaved-changes = true; } }
-                                CrabButton { text: @tr("Browse"); variant: "secondary"; clicked => { root.browse-folder-clicked("mods"); } }
-                            }
-                            HorizontalLayout {
-                                spacing: Theme.space-sm;
-                                Text { text: @tr("Icons"); width: 112px; font-size: Theme.font-sm; color: Theme.text-secondary; vertical-alignment: center; }
-                                CrabTextInput { horizontal-stretch: 1; text <=> root.folder-icons; placeholder: @tr("Default icons directory"); edited => { root.has-unsaved-changes = true; } accepted => { root.has-unsaved-changes = true; } }
-                                CrabButton { text: @tr("Browse"); variant: "secondary"; clicked => { root.browse-folder-clicked("icons"); } }
-                            }
-                            HorizontalLayout {
-                                spacing: Theme.space-sm;
-                                Text { text: @tr("Java Runtimes"); width: 112px; font-size: Theme.font-sm; color: Theme.text-secondary; vertical-alignment: center; }
-                                CrabTextInput { horizontal-stretch: 1; text <=> root.folder-java-runtimes; placeholder: @tr("Default Java runtimes directory"); edited => { root.has-unsaved-changes = true; } accepted => { root.has-unsaved-changes = true; } }
-                                CrabButton { text: @tr("Browse"); variant: "secondary"; clicked => { root.browse-folder-clicked("runtimes"); } }
-                            }
-                            HorizontalLayout {
-                                spacing: Theme.space-sm;
-                                Text { text: "Skins"; width: 112px; font-size: Theme.font-sm; color: Theme.text-secondary; vertical-alignment: center; }
-                                CrabTextInput { horizontal-stretch: 1; text <=> root.folder-skins; placeholder: @tr("Default skins directory"); edited => { root.has-unsaved-changes = true; } accepted => { root.has-unsaved-changes = true; } }
-                                CrabButton { text: @tr("Browse"); variant: "secondary"; clicked => { root.browse-folder-clicked("skins"); } }
-                            }
-                            HorizontalLayout {
-                                spacing: Theme.space-sm;
-                                Text { text: @tr("Downloads"); width: 112px; font-size: Theme.font-sm; color: Theme.text-secondary; vertical-alignment: center; }
-                                CrabTextInput { horizontal-stretch: 1; text <=> root.folder-downloads; placeholder: @tr("Default downloads directory"); edited => { root.has-unsaved-changes = true; } accepted => { root.has-unsaved-changes = true; } }
-                                CrabButton { text: @tr("Browse"); variant: "secondary"; clicked => { root.browse-folder-clicked("downloads"); } }
-                            }
-                            HorizontalLayout {
-                                alignment: start;
-                                CrabButton {
-                                    text: @tr("Reset Folder Paths");
-                                    variant: "secondary";
-                                    clicked => { root.reset-folder-paths-clicked(); }
-                                }
                             }
                         }
 
@@ -2227,7 +2179,7 @@ export component SettingsWindow inherits Window {
                                 }
 
                                 SettingsSection {
-                                    title: @tr("Tweaks");
+                                    title: @tr("Patches");
 
                                     VerticalLayout {
                                         spacing: 2px;
@@ -4183,6 +4135,42 @@ export component SettingsWindow inherits Window {
                                 font-size: Theme.font-xs;
                                 color: Theme.text-secondary;
                                 wrap: word-wrap;
+                            }
+                        }
+
+                        // Seção 3: Mosaicary
+                        Text {
+                            text: @tr("Mosaicary");
+                            font-size: Theme.font-md;
+                            font-weight: 600;
+                            color: Theme.text-secondary;
+                        }
+
+                        SettingsSection {
+                            CrabCheckbox {
+                                label: @tr("Enable Mosaicary Skin Downloader");
+                                checked <=> root.service-mosaicary-enabled;
+                                toggled(v) => {
+                                    root.has-unsaved-changes = true;
+                                }
+                            }
+
+                            Text {
+                                text: @tr("Allows browsing and downloading community skins from Mosaicary inside the Skin Manager. Disabling this hides the Download Skins button and prevents any requests to Mosaicary while preserving skins already in your library.");
+                                font-size: Theme.font-xs;
+                                color: Theme.text-secondary;
+                                wrap: word-wrap;
+                            }
+
+                            HorizontalLayout {
+                                alignment: start;
+                                CrabButton {
+                                    text: @tr("Open Mosaicary");
+                                    icon: Theme.icon-external-link;
+                                    has-icon: true;
+                                    variant: "ghost";
+                                    clicked => { root.open-service-url("https://mosaicary.com/"); }
+                                }
                             }
                         }
                     }

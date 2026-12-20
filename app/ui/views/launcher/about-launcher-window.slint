@@ -1,4 +1,4 @@
-import { ScrollView } from "std-widgets.slint";
+import { CrabScrollView } from "../../components/layout/scroll-view.slint";
 import { Theme } from "../../theme.slint";
 import { DialogLayout, DialogContent, DialogFooter } from "../../components/layout/dialog-layout.slint";
 import { CrabButton } from "../../components/controls/button.slint";
@@ -166,7 +166,7 @@ export component AboutLauncherWindow inherits Window {
                 Rectangle { height: 1px; background: Theme.border-subtle; }
 
                 // Tab 0: About
-                if root.active-tab == 0: ScrollView {
+                if root.active-tab == 0: CrabScrollView {
                     vertical-stretch: 1;
                     horizontal-scrollbar-policy: always-off;
                     content-width: self.visible-width;
@@ -206,7 +206,7 @@ export component AboutLauncherWindow inherits Window {
                 }
 
                 // Tab 1: Credits
-                if root.active-tab == 1: ScrollView {
+                if root.active-tab == 1: CrabScrollView {
                     vertical-stretch: 1;
                     horizontal-scrollbar-policy: always-off;
                     content-width: self.visible-width;
@@ -223,7 +223,7 @@ export component AboutLauncherWindow inherits Window {
                 }
 
                 // Tab 2: License
-                if root.active-tab == 2: ScrollView {
+                if root.active-tab == 2: CrabScrollView {
                     vertical-stretch: 1;
                     horizontal-scrollbar-policy: always-off;
                     content-width: self.visible-width;
@@ -253,7 +253,7 @@ export component AboutLauncherWindow inherits Window {
                 }
 
                 // Tab 3: About Qt
-                if root.active-tab == 3: ScrollView {
+                if root.active-tab == 3: CrabScrollView {
                     vertical-stretch: 1;
                     horizontal-scrollbar-policy: always-off;
                     content-width: self.visible-width;

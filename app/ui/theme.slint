@@ -6,7 +6,6 @@ import "../resources/fonts/jetbrains-mono/JetBrainsMono-Regular.ttf";
 import "../resources/fonts/fira-code/FiraCode-Regular.ttf";
 import "../resources/fonts/ibm-plex-mono/IBMPlexMono-Regular.ttf";
 import "../resources/fonts/source-code-pro/SourceCodePro-Regular.ttf";
-import "../resources/themes/vice/fonts/pricedown.otf";
 
 export global Theme {
     in property <bool> x11-frame;
@@ -24,6 +23,8 @@ export global Theme {
         ? @image-url("../resources/branding/logos/logo-full-dark.svg")
         : @image-url("../resources/branding/logos/logo-full.svg");
     in-out property <bool> is-vice-theme: false;
+    in-out property <image> theme-wallpaper;
+    in-out property <image> theme-wallpaper-blurred;
     in-out property <bool> enable-ui-animations: true;
     in-out property <bool> enable-blur-effects: true;
     in-out property <bool> enable-glass-overlays: true;

@@ -843,7 +843,7 @@ dependencies = [
 
 [[package]]
 name = "crabmc"
-version = "26.13.0"
+version = "26.14.0"
 dependencies = [
  "arboard",
  "cc",

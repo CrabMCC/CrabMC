@@ -44,6 +44,7 @@ import { SelectIconWindow, SelectableIconItem } from "views/instances/select-ico
 import { TaskProgressWindow, DownloadTaskRow } from "views/dialogs/task-progress-window.slint";
 import { DownloadModsWindow, RemoteModListItem, ReviewModItem, DescriptionBlockItem, FilterOptionItem } from "views/mods/download-mods-window.slint";
 import { RenameFolderConfirmWindow } from "views/dialogs/rename-folder-confirm-window.slint";
+import { ThemeImportPreviewWindow } from "views/dialogs/theme-import-preview-window.slint";
 import { CrabErrorBanner } from "components/feedback/error-banner.slint";
 import { JavaIncompatibleWindow } from "views/java/java-incompatible-window.slint";
 import { InsufficientMemoryWindow } from "views/launch/insufficient-memory-window.slint";
@@ -78,6 +79,7 @@ export {
     DescriptionBlockItem,
     FilterOptionItem,
     RenameFolderConfirmWindow,
+    ThemeImportPreviewWindow,
     JavaIncompatibleWindow,
     InsufficientMemoryWindow,
     ManageJvmPresetsWindow,
@@ -703,7 +705,7 @@ export component MainWindow inherits Window {
         Image {
             width: parent.width;
             height: parent.height;
-            source: @image-url("../resources/themes/vice/wallpaper.png");
+            source: Theme.theme-wallpaper;
             image-fit: cover;
             opacity: Theme.wallpaper-opacity;
         }

@@ -477,7 +477,7 @@ fn default_theme_id() -> String {
 }
 
 fn default_icon_pack_id() -> String {
-    "lucide".to_string()
+    "fluent-system".to_string()
 }
 
 impl Default for AppearanceSettings {
@@ -898,6 +898,20 @@ fn default_http_timeout_secs() -> u32 {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ServicesSettings {
+    #[serde(default = "default_true")]
+    pub mosaicary_enabled: bool,
+}
+
+impl Default for ServicesSettings {
+    fn default() -> Self {
+        Self {
+            mosaicary_enabled: true,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct LauncherConfig {
     #[serde(default = "default_schema_version")]
     pub schema_version: u32,
@@ -929,6 +943,8 @@ pub struct LauncherConfig {
     pub tools: ToolsSettings,
     #[serde(default)]
     pub proxy: ProxySettings,
+    #[serde(default)]
+    pub services: ServicesSettings,
 }
 
 fn default_schema_version() -> u32 {
@@ -1017,6 +1033,7 @@ impl Default for LauncherConfig {
             downloads: DownloadSettings::default(),
             tools: ToolsSettings::default(),
             proxy: ProxySettings::default(),
+            services: ServicesSettings::default(),
         }
     }
 }
@@ -1026,6 +1043,10 @@ impl LauncherConfig {
     /// Retorna `true` se houve alteração de schema ou campos migrados.
     pub fn migrate(&mut self) -> bool {
         let mut changed = false;
+        if self.appearance.icon_pack_id == "lucide-dark" {
+            self.appearance.icon_pack_id = "fluent-system".to_string();
+            changed = true;
+        }
         if self.schema_version < CONFIG_SCHEMA_VERSION {
             if let Some(legacy_restore) = self.minecraft.restore_on_exit.take() {
                 self.minecraft.reopen_on_exit = legacy_restore;

@@ -25,18 +25,18 @@ const BUILTIN_THEMES: &[BuiltinTheme] = &[
     builtin_theme!("crab-light"),
     builtin_theme!("crab-dark"),
     builtin_theme!("amoled"),
-    builtin_theme!("obsidian"),
-    builtin_theme!("evergreen"),
-    builtin_theme!("warm-paper"),
-    builtin_theme!("nord"),
-    builtin_theme!("legacy"),
-    builtin_theme!("deep-dark"),
-    builtin_theme!("vice"),
-    builtin_theme!("graphite"),
-    builtin_theme!("catppuccin-mocha"),
-    builtin_theme!("tokyo-night"),
-    builtin_theme!("gruvbox"),
+    builtin_theme!("breeze"),
 ];
+
+fn fallback_builtin_for_migrated_theme(theme_id: &str) -> Option<&'static str> {
+    match theme_id {
+        "warm-paper" => Some("crab-light"),
+        "obsidian" => Some("amoled"),
+        "evergreen" | "nord" | "legacy" | "deep-dark" | "vice" | "graphite"
+        | "catppuccin-mocha" | "tokyo-night" | "gruvbox" => Some("crab-dark"),
+        _ => None,
+    }
+}
 
 fn safe_relative_path(path: &str) -> bool {
     !path.is_empty()
@@ -145,10 +145,18 @@ pub fn load_theme_by_id(theme_id: &str, user_themes_dir: &Path) -> ResolvedTheme
     }
 
     // Fallback completo para temas customizados do usuário (que podem herdar de qualquer tema).
-    discover_and_load_themes(user_themes_dir)
+    if let Some(custom) = discover_and_load_themes(user_themes_dir)
         .into_iter()
         .find(|t| t.id == theme_id)
-        .unwrap_or_default()
+    {
+        return custom;
+    }
+
+    if let Some(fallback_id) = fallback_builtin_for_migrated_theme(theme_id) {
+        return load_theme_by_id(fallback_id, user_themes_dir);
+    }
+
+    ResolvedTheme::default()
 }
 
 /// Descobre todos os temas oficiais embutidos e temas personalizados em `<data_dir>/themes/`,
@@ -366,6 +374,122 @@ fn apply_color(target: &mut RgbaColor, hex: Option<&str>) {
     {
         *target = parsed;
     }
+}
+
+#[derive(Debug, Clone)]
+pub struct ThemeZipPreview {
+    pub id: String,
+    pub name: String,
+    pub author: String,
+    pub version: String,
+    pub palette: [RgbaColor; 6],
+    pub preview_image: Option<image::RgbaImage>,
+}
+
+/// Validates a theme `.zip` archive without installing it and extracts its display metadata,
+/// resolved color swatches, and optional `preview.png` image.
+pub fn inspect_theme_zip(
+    zip_path: &Path,
+    user_themes_dir: &Path,
+) -> std::result::Result<ThemeZipPreview, String> {
+    let file = std::fs::File::open(zip_path).map_err(|e| format!("Failed to open ZIP: {e}"))?;
+    let mut archive = zip::ZipArchive::new(file).map_err(|e| format!("Invalid theme ZIP: {e}"))?;
+
+    let mut manifest_raw: Option<String> = None;
+    let mut root_prefix = String::new();
+    for i in 0..archive.len() {
+        let mut entry = archive
+            .by_index(i)
+            .map_err(|e| format!("ZIP read error: {e}"))?;
+        let name = entry.name().replace('\\', "/");
+        if name == "theme.toml" || name.ends_with("/theme.toml") {
+            let mut s = String::new();
+            std::io::Read::read_to_string(&mut entry, &mut s)
+                .map_err(|e| format!("Failed to read theme.toml: {e}"))?;
+            if let Some(idx) = name.rfind("theme.toml") {
+                root_prefix = name[..idx].to_string();
+            }
+            manifest_raw = Some(s);
+            break;
+        }
+    }
+
+    let raw = manifest_raw.ok_or_else(|| "ZIP does not contain theme.toml".to_string())?;
+    let manifest: ThemeManifest =
+        toml::from_str(&raw).map_err(|e| format!("Invalid theme.toml: {e}"))?;
+    let safe_id: String = manifest
+        .metadata
+        .id
+        .chars()
+        .filter(|c| c.is_ascii_alphanumeric() || *c == '-' || *c == '_')
+        .collect();
+    if safe_id.is_empty() {
+        return Err("Theme metadata.id is empty or invalid".into());
+    }
+
+    let mut preview_bytes: Option<Vec<u8>> = None;
+    for i in 0..archive.len() {
+        let mut entry = archive
+            .by_index(i)
+            .map_err(|e| format!("ZIP read error: {e}"))?;
+        let name = entry.name().replace('\\', "/");
+        let Some(rel) = name.strip_prefix(&root_prefix) else {
+            continue;
+        };
+        if rel.is_empty() || rel.ends_with('/') {
+            continue;
+        }
+        if !safe_relative_path(rel) {
+            return Err(format!("Unsafe path inside theme ZIP: {rel}"));
+        }
+        if rel.eq_ignore_ascii_case("preview.png") && entry.size() <= 4 * 1024 * 1024 {
+            let mut buf = Vec::with_capacity(entry.size() as usize);
+            if std::io::Read::read_to_end(&mut entry, &mut buf).is_ok() {
+                preview_bytes = Some(buf);
+            }
+        }
+    }
+
+    // Resolve palette against base theme (if any) so inherited colors are accurate.
+    let mut resolved = if let Some(ref base_id) = manifest.metadata.base {
+        load_theme_by_id(base_id, user_themes_dir)
+    } else {
+        ResolvedTheme::default()
+    };
+    let c = &manifest.colors;
+    apply_color(&mut resolved.bg_primary, c.background.as_deref());
+    apply_color(&mut resolved.bg_secondary, c.surface.as_deref());
+    apply_color(&mut resolved.border, c.border.as_deref());
+    apply_color(&mut resolved.accent, c.accent.as_deref());
+    apply_color(&mut resolved.text_primary, c.text_primary.as_deref());
+    apply_color(&mut resolved.text_secondary, c.text_secondary.as_deref());
+
+    let preview_image = preview_bytes.and_then(|bytes| {
+        image::load_from_memory(&bytes).ok().map(|img| {
+            let resized = if img.width() > 380 || img.height() > 220 {
+                img.thumbnail(380, 220)
+            } else {
+                img
+            };
+            resized.to_rgba8()
+        })
+    });
+
+    Ok(ThemeZipPreview {
+        id: safe_id,
+        name: manifest.metadata.name,
+        author: manifest.metadata.author,
+        version: manifest.metadata.version,
+        palette: [
+            resolved.bg_primary,
+            resolved.bg_secondary,
+            resolved.border,
+            resolved.accent,
+            resolved.text_primary,
+            resolved.text_secondary,
+        ],
+        preview_image,
+    })
 }
 
 /// Importa um tema personalizado em formato `.zip` contendo `theme.toml` para `user_themes_dir`.

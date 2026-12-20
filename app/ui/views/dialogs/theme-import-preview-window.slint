@@ -1,0 +1,141 @@
+import { Theme } from "../../theme.slint";
+import { CrabButton } from "../../components/controls/button.slint";
+import { DialogLayout, DialogContent, DialogFooter } from "../../components/layout/dialog-layout.slint";
+
+component PaletteSwatch inherits Rectangle {
+    in property <color> swatch-color;
+    width: 24px;
+    height: 24px;
+    border-radius: 12px;
+    background: root.swatch-color;
+    border-width: 1px;
+    border-color: Theme.border;
+}
+
+/// Compact preview and confirmation dialog shown after selecting a theme ZIP archive.
+export component ThemeImportPreviewWindow inherits Window {
+    no-frame: Theme.x11-frame;
+    title: @tr("Import Theme — CrabMC");
+    always-on-top: true;
+    icon: Theme.window-icon;
+    default-font-family: Theme.font-family;
+    default-font-weight: Theme.font-weight;
+    in property <bool> has-preview: false;
+    preferred-width: 396px;
+    preferred-height: (root.has-preview ? 344px : 172px) + Theme.title-height;
+    min-width: 360px;
+    min-height: (root.has-preview ? 320px : 160px) + Theme.title-height;
+    max-width: 480px;
+    max-height: (root.has-preview ? 400px : 210px) + Theme.title-height;
+    background: Theme.bg-primary;
+
+    in property <string> theme-name: "";
+    in property <string> theme-subtitle: "";
+    in property <color> swatch0: #18181b;
+    in property <color> swatch1: #27272a;
+    in property <color> swatch2: #3f3f46;
+    in property <color> swatch3: #ff751f;
+    in property <color> swatch4: #fafafa;
+    in property <color> swatch5: #a1a1aa;
+    in property <image> preview-image;
+
+    callback import-confirmed();
+    callback cancelled();
+
+    FocusScope {
+        y: Theme.title-height;
+        height: root.height - Theme.title-height;
+        width: parent.width;
+        key-pressed(ev) => {
+            if (ev.text == Key.Escape) {
+                root.cancelled();
+                return accept;
+            }
+            if (ev.text == Key.Return) {
+                root.import-confirmed();
+                return accept;
+            }
+            reject
+        }
+
+        DialogLayout {
+            heading: "";
+            show-header-divider: false;
+
+            DialogContent {
+                content-padding: Theme.space-md;
+                content-spacing: Theme.space-sm;
+
+                VerticalLayout {
+                    spacing: 2px;
+
+                    Text {
+                        text: root.theme-name;
+                        font-size: Theme.font-lg;
+                        font-weight: 600;
+                        color: Theme.text-primary;
+                        overflow: elide;
+                    }
+
+                    if root.theme-subtitle != "": Text {
+                        text: root.theme-subtitle;
+                        font-size: Theme.font-xs;
+                        color: Theme.text-secondary;
+                        overflow: elide;
+                    }
+                }
+
+                // Color palette circular swatches
+                HorizontalLayout {
+                    spacing: Theme.space-sm;
+                    alignment: start;
+
+                    PaletteSwatch { swatch-color: root.swatch0; }
+                    PaletteSwatch { swatch-color: root.swatch1; }
+                    PaletteSwatch { swatch-color: root.swatch2; }
+                    PaletteSwatch { swatch-color: root.swatch3; }
+                    PaletteSwatch { swatch-color: root.swatch4; }
+                    PaletteSwatch { swatch-color: root.swatch5; }
+                }
+
+                // Optional preview.png image
+                if root.has-preview: Rectangle {
+                    vertical-stretch: 1;
+                    min-height: 150px;
+                    border-radius: Theme.radius-sm;
+                    background: Theme.bg-secondary;
+                    border-width: 1px;
+                    border-color: Theme.border;
+                    clip: true;
+
+                    Image {
+                        width: parent.width;
+                        height: parent.height;
+                        source: root.preview-image;
+                        image-fit: contain;
+                    }
+                }
+            }
+
+            DialogFooter {
+                Rectangle { horizontal-stretch: 1; }
+
+                CrabButton {
+                    text: @tr("Cancel");
+                    icon: Theme.icon-x;
+                    has-icon: true;
+                    variant: "secondary";
+                    clicked => { root.cancelled(); }
+                }
+
+                CrabButton {
+                    text: @tr("Import");
+                    icon: Theme.icon-download;
+                    has-icon: true;
+                    variant: "primary";
+                    clicked => { root.import-confirmed(); }
+                }
+            }
+        }
+    }
+}

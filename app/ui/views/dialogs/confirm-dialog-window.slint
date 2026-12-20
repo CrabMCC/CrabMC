@@ -13,12 +13,14 @@ export component ConfirmDialogWindow inherits Window {
     default-font-weight: Theme.font-weight;
     forward-focus: key-scope;
     in-out property <bool> compact: false;
-    preferred-width: root.compact ? 380px : 420px;
-    preferred-height: (root.compact ? 128px : 156px) + Theme.title-height;
-    min-width: root.compact ? 380px : 360px;
-    min-height: (root.compact ? 128px : 132px) + Theme.title-height;
-    max-width: root.compact ? 380px : 720px;
-    max-height: root.compact ? (128px + Theme.title-height) : 480px;
+    in-out property <length> dialog-width: root.compact ? 380px : 420px;
+    in-out property <length> dialog-height: root.compact ? 128px : 152px;
+    preferred-width: root.dialog-width;
+    preferred-height: root.dialog-height + Theme.title-height;
+    min-width: 340px;
+    min-height: 120px + Theme.title-height;
+    max-width: 640px;
+    max-height: 460px + Theme.title-height;
     background: Theme.bg-primary;
 
     in-out property <string> window-title: @tr("Confirm — CrabMC");

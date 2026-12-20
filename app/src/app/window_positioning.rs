@@ -204,12 +204,8 @@ fn position_hidden_over_parent(
     fallback_logical_width: f32,
     fallback_logical_height: f32,
 ) {
-    super::window_sizes::restore(child);
-    let current = child.size();
-    if (current.width == 0 || current.height == 0)
-        && fallback_logical_width > 0.0
-        && fallback_logical_height > 0.0
-    {
+    let restored = super::window_sizes::restore(child);
+    if !restored && fallback_logical_width > 0.0 && fallback_logical_height > 0.0 {
         child.set_size(slint::LogicalSize::new(
             fallback_logical_width,
             fallback_logical_height,

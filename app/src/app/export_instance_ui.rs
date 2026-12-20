@@ -5,8 +5,8 @@ use super::{
 };
 use crab_launcher::error::LauncherError;
 use crab_launcher::services::modpack::{
-    CurseForgeExportResolution, ExportFile, ExportFormat, export_files,
-    export_instance_with_curseforge, resolve_curseforge_export_mods,
+    CurseForgeExportResolution, ExportFile, ExportFormat, ExportMetadata, export_files,
+    export_instance_with_options, resolve_curseforge_export_mods,
 };
 use slint::{CloseRequestResponse, ComponentHandle};
 use std::path::PathBuf;
@@ -22,6 +22,7 @@ use tokio_util::sync::CancellationToken;
 struct Selection {
     files: Vec<ExportFile>,
     expanded: BTreeSet<String>,
+    optional: BTreeSet<String>,
     rows: Vec<Range<usize>>,
 }
 
@@ -44,6 +45,7 @@ impl Selection {
                     true,
                     expanded,
                     false,
+                    &self.optional,
                 ));
                 self.rows.push(range);
                 if expanded {
@@ -55,6 +57,7 @@ impl Selection {
                             false,
                             false,
                             true,
+                            &self.optional,
                         ));
                         self.rows.push(file_index..file_index + 1);
                     }
@@ -67,6 +70,7 @@ impl Selection {
                     false,
                     false,
                     false,
+                    &self.optional,
                 ));
                 self.rows.push(index..index + 1);
                 index += 1;
@@ -96,11 +100,17 @@ fn export_row(
     folder: bool,
     expanded: bool,
     nested: bool,
+    optional: &BTreeSet<String>,
 ) -> ExportEntry {
     let count = files.iter().filter(|file| file.included).count();
     let size = files
         .iter()
         .fold(0u64, |total, file| total.saturating_add(file.size));
+    let can_optional = !folder
+        && files.len() == 1
+        && files[0].path.starts_with("mods/")
+        && files[0].path.ends_with(".jar");
+    let is_optional = can_optional && optional.contains(&files[0].path);
     ExportEntry {
         path: name.into(),
         size_label: format_bytes(size).into(),
@@ -109,6 +119,8 @@ fn export_row(
         folder,
         expanded,
         nested,
+        can_optional,
+        optional: is_optional,
     }
 }
 
@@ -146,15 +158,25 @@ pub(super) fn wire(main: &MainWindow, themes: &ThemeBroadcaster, svc: &Services)
             window
         };
         window.set_instance_id(id);
-        window.set_instance_name(instance.name.into());
+        window.set_instance_name(SharedString::from(&instance.name));
         window.set_export_format(SharedString::from(
             ExportFormat::from_id(format_id.as_str()).id(),
         ));
         window.set_ready(false);
         window.set_busy(true);
         window.set_entries(ModelRc::default());
+        window.set_pack_name(SharedString::from(&instance.name));
+        window.set_pack_version(SharedString::from("1.0.0"));
+        window.set_pack_author(SharedString::new());
+        window.set_pack_summary(SharedString::new());
         window.set_status(localization::message("Reading instance files…"));
-        window_positioning::show_centered_over(window.window(), main.window(), 640.0, 480.0);
+        let is_pack = format_id == "modrinth" || format_id == "curseforge";
+        window_positioning::show_centered_over(
+            window.window(),
+            main.window(),
+            640.0,
+            if is_pack { 560.0 } else { 480.0 },
+        );
 
         let weak = window.as_weak();
         let game = svc.paths.instance_game_dir(&instance.dir_name);
@@ -225,6 +247,24 @@ fn connect(
     });
     let weak = window.as_weak();
     let choices = selection.clone();
+    window.on_toggle_optional(move |index, opt| {
+        if let Some(window) = weak.upgrade() {
+            let mut choices = choices.lock().unwrap();
+            if let Some(range) = choices.rows.get(index as usize).cloned()
+                && range.len() == 1
+            {
+                let path = choices.files[range.start].path.clone();
+                if opt {
+                    choices.optional.insert(path);
+                } else {
+                    choices.optional.remove(&path);
+                }
+                choices.refresh(&window);
+            }
+        }
+    });
+    let weak = window.as_weak();
+    let choices = selection.clone();
     window.on_toggle_folder(move |folder| {
         if let Some(window) = weak.upgrade() {
             let mut choices = choices.lock().unwrap();
@@ -284,14 +324,23 @@ fn connect(
         };
         let title = title.to_string();
         let filter = filter.to_string();
-        let selected = selection
-            .lock()
-            .unwrap()
-            .files
-            .iter()
-            .filter(|file| file.included)
-            .map(|file| file.path.clone())
-            .collect::<Vec<_>>();
+        let (selected, optional_files) = {
+            let guard = selection.lock().unwrap();
+            let sel = guard
+                .files
+                .iter()
+                .filter(|file| file.included)
+                .map(|file| file.path.clone())
+                .collect::<Vec<_>>();
+            (sel, guard.optional.clone())
+        };
+        let export_meta = ExportMetadata {
+            name: window.get_pack_name().to_string(),
+            version: window.get_pack_version().to_string(),
+            author: window.get_pack_author().to_string(),
+            summary: window.get_pack_summary().to_string(),
+            optional_files,
+        };
         let game = svc.paths.instance_game_dir(&instance.dir_name);
         window.set_busy(true);
         window.set_status(SharedString::new());
@@ -359,12 +408,13 @@ fn connect(
                 };
 
                 let mut last_update = None;
-                let result = export_instance_with_curseforge(
+                let result = export_instance_with_options(
                     &instance,
                     &game,
                     format,
                     &selected,
                     &cf_resolution,
+                    &export_meta,
                     &destination,
                     |completed, path| {
                         if path.is_some()

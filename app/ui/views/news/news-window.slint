@@ -1,4 +1,4 @@
-import { ScrollView } from "std-widgets.slint";
+import { CrabScrollView } from "../../components/layout/scroll-view.slint";
 import { Theme } from "../../theme.slint";
 import { DialogLayout, DialogContent, DialogFooter } from "../../components/layout/dialog-layout.slint";
 import { CrabButton } from "../../components/controls/button.slint";
@@ -62,7 +62,7 @@ export component NewsWindow inherits Window {
                     : @tr("Could not load news from GitHub and no cached announcement is available.");
             }
 
-            if root.blocks.length > 0: ScrollView {
+            if root.blocks.length > 0: CrabScrollView {
                 vertical-stretch: 1;
                 content-width: self.visible-width;
                 content-height: news-col.preferred-height;

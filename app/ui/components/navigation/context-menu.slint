@@ -67,7 +67,9 @@ export component CrabMenuOverlay inherits Rectangle {
                 root.revealed = true;
             }
         } else if (popup.is-open) {
-            if (Theme.disable-special-effects || !root.revealed) {
+            if (Theme.native-popups || Theme.disable-special-effects || !root.revealed) {
+                root.closing = false;
+                root.revealed = false;
                 popup.close();
             } else {
                 root.revealed = false;

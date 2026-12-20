@@ -1,6 +1,6 @@
 import { Theme } from "../../theme.slint";
 import { DialogLayout, DialogContent, DialogFooter } from "../../components/layout/dialog-layout.slint";
-import { ScrollView } from "std-widgets.slint";
+import { CrabScrollView } from "../../components/layout/scroll-view.slint";
 import { CrabButton } from "../../components/controls/button.slint";
 import { CrabTextInput } from "../../components/controls/input.slint";
 import { CrabMenuOverlay, ContextMenuItem } from "../../components/navigation/context-menu.slint";
@@ -146,7 +146,7 @@ export component SelectIconWindow inherits Window {
         }
 
         // Grade de ícones disponíveis
-        icon-flick := ScrollView {
+        icon-flick := CrabScrollView {
             vertical-stretch: 1;
             horizontal-scrollbar-policy: always-off;
             property <length> cell-h: 78px;

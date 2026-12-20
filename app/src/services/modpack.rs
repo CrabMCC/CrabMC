@@ -259,6 +259,15 @@ pub async fn resolve_curseforge_export_mods(
     Ok(resolution)
 }
 
+#[derive(Debug, Clone, Default)]
+pub struct ExportMetadata {
+    pub name: String,
+    pub version: String,
+    pub author: String,
+    pub summary: String,
+    pub optional_files: std::collections::BTreeSet<String>,
+}
+
 pub fn export_instance(
     instance: &crate::core::instance::InstanceMetadata,
     game: &Path,
@@ -269,12 +278,14 @@ pub fn export_instance(
     cancellation: &tokio_util::sync::CancellationToken,
 ) -> Result<()> {
     let empty_cf = CurseForgeExportResolution::default();
-    export_instance_with_curseforge(
+    let empty_meta = ExportMetadata::default();
+    export_instance_with_options(
         instance,
         game,
         format,
         selected,
         &empty_cf,
+        &empty_meta,
         destination,
         progress,
         cancellation,
@@ -289,6 +300,32 @@ pub fn export_instance_with_curseforge(
     selected: &[String],
     cf_resolution: &CurseForgeExportResolution,
     destination: &Path,
+    progress: impl FnMut(usize, Option<&str>),
+    cancellation: &tokio_util::sync::CancellationToken,
+) -> Result<()> {
+    let empty_meta = ExportMetadata::default();
+    export_instance_with_options(
+        instance,
+        game,
+        format,
+        selected,
+        cf_resolution,
+        &empty_meta,
+        destination,
+        progress,
+        cancellation,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn export_instance_with_options(
+    instance: &crate::core::instance::InstanceMetadata,
+    game: &Path,
+    format: ExportFormat,
+    selected: &[String],
+    cf_resolution: &CurseForgeExportResolution,
+    export_meta: &ExportMetadata,
+    destination: &Path,
     mut progress: impl FnMut(usize, Option<&str>),
     cancellation: &tokio_util::sync::CancellationToken,
 ) -> Result<()> {
@@ -298,6 +335,18 @@ pub fn export_instance_with_curseforge(
     {
         return Err(error("Missing or invalid Minecraft/modloader version."));
     }
+    let pack_name = if export_meta.name.trim().is_empty() {
+        instance.name.as_str()
+    } else {
+        export_meta.name.trim()
+    };
+    let pack_version = if export_meta.version.trim().is_empty() {
+        "1.0.0"
+    } else {
+        export_meta.version.trim()
+    };
+    let pack_author = export_meta.author.trim();
+    let pack_summary = export_meta.summary.trim();
     let (metadata, prefix) = match format {
         ExportFormat::CrabZip => {
             let mut components = vec![serde_json::json!({
@@ -345,15 +394,28 @@ pub fn export_instance_with_curseforge(
                 };
                 dependencies.insert(key, &loader.version);
             }
+            let mut index_obj = serde_json::json!({
+                "formatVersion": 1,
+                "game": "minecraft",
+                "versionId": pack_version,
+                "name": pack_name,
+                "dependencies": dependencies,
+                "files": [],
+            });
+            if !pack_summary.is_empty()
+                && let Some(map) = index_obj.as_object_mut()
+            {
+                map.insert(
+                    "summary".to_string(),
+                    serde_json::Value::String(pack_summary.to_string()),
+                );
+            }
             (
                 vec![(
                     "modrinth.index.json",
-                    serde_json::to_vec_pretty(&serde_json::json!({
-                        "formatVersion": 1, "game": "minecraft", "versionId": "1.0.0",
-                        "name": instance.name, "dependencies": dependencies, "files": [],
-                    }))?,
+                    serde_json::to_vec_pretty(&index_obj)?,
                 )],
-                "client-overrides/",
+                "overrides/",
             )
         }
         ExportFormat::CurseForge => {
@@ -375,16 +437,17 @@ pub fn export_instance_with_curseforge(
                     "primary": true,
                 }));
             }
-            let mut manifest_files: Vec<&CurseForgeExportFile> =
-                cf_resolution.matched_mods.values().collect();
-            manifest_files.sort_unstable_by_key(|f| (f.project_id, f.file_id));
+            let mut manifest_files: Vec<(&String, &CurseForgeExportFile)> =
+                cf_resolution.matched_mods.iter().collect();
+            manifest_files.sort_unstable_by_key(|(_, f)| (f.project_id, f.file_id));
             let files_json: Vec<serde_json::Value> = manifest_files
                 .into_iter()
-                .map(|f| {
+                .map(|(path, f)| {
+                    let is_optional = export_meta.optional_files.contains(path);
                     serde_json::json!({
                         "projectID": f.project_id,
                         "fileID": f.file_id,
-                        "required": f.required,
+                        "required": f.required && !is_optional,
                     })
                 })
                 .collect();
@@ -398,9 +461,9 @@ pub fn export_instance_with_curseforge(
                         },
                         "manifestType": "minecraftModpack",
                         "manifestVersion": 1,
-                        "name": instance.name,
-                        "version": "1.0.0",
-                        "author": "",
+                        "name": pack_name,
+                        "version": pack_version,
+                        "author": pack_author,
                         "files": files_json,
                         "overrides": "overrides",
                     }))?,

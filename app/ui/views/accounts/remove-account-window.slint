@@ -12,9 +12,11 @@ export component RemoveAccountWindow inherits Window {
     default-font-family: Theme.font-family;
     default-font-weight: Theme.font-weight;
     preferred-width: 420px;
-    preferred-height: 224px + Theme.title-height;
+    preferred-height: 204px + Theme.title-height;
     min-width: 380px;
-    min-height: 210px + Theme.title-height;
+    min-height: 192px + Theme.title-height;
+    max-width: 520px;
+    max-height: 260px + Theme.title-height;
     background: Theme.bg-primary;
 
     in-out property <string> account-id: "";
@@ -41,8 +43,8 @@ export component RemoveAccountWindow inherits Window {
             show-header-divider: false;
 
             DialogContent {
-                content-padding: Theme.space-lg;
-                content-spacing: Theme.space-md;
+                content-padding: Theme.space-md;
+                content-spacing: Theme.space-sm;
 
             // Cartão resumo da conta (avatar + username + tipo)
             Rectangle {

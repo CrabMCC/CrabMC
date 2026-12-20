@@ -1,9 +1,12 @@
 use std::cell::RefCell;
 use std::collections::HashSet;
 use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 use image::RgbaImage;
-use slint::{ComponentHandle, Image, ModelRc, SharedPixelBuffer, SharedString, VecModel};
+use slint::{
+    ComponentHandle, Image, ModelRc, SharedPixelBuffer, SharedString, Timer, TimerMode, VecModel,
+};
 use tokio_util::sync::CancellationToken;
 
 use crate::app::{
@@ -14,7 +17,9 @@ use crab_launcher::core::auth::mosaicary::{
     BoundedImageCache, MAX_MEMORY_SKIN_ENTRIES, MAX_MEMORY_THUMB_ENTRIES, MOSAICARY_CREDIT_URL,
     MOSAICARY_PAGE_SIZE, MosaicaryClient, MosaicaryQuery, MosaicarySkinItem,
 };
-use crab_launcher::core::auth::skin_renderer::{PreviewCamera, RenderedFrame, SkinPreviewRenderer};
+use crab_launcher::core::auth::skin_renderer::{
+    PreviewCamera, RenderedFrame, SkinPreviewRenderer, shortest_angle_delta_deg,
+};
 use crab_launcher::core::auth::skins::{SkinLibrary, SkinVariant, validate_skin_png};
 use crab_launcher::error::LauncherError;
 
@@ -25,6 +30,15 @@ const ROW_HEIGHT_PX: f32 = 172.0;
 const PREFETCH_ROWS: usize = 2;
 const PREVIEW_W: u32 = 260;
 const PREVIEW_H: u32 = 280;
+const CAMERA_TRANSITION_MS: f32 = 320.0;
+
+struct CameraTransition {
+    start: PreviewCamera,
+    target_yaw: f32,
+    target_pitch: f32,
+    started_at: Instant,
+    duration_ms: f32,
+}
 
 thread_local! {
     /// Lazily initialized only when the user opens the Skin Downloader,
@@ -57,6 +71,8 @@ struct SkinDownloaderUi {
 
     selected_id: Option<String>,
     camera: PreviewCamera,
+    camera_transition: Option<CameraTransition>,
+    camera_timer: Timer,
 }
 
 fn with_downloader(f: impl FnOnce(&mut SkinDownloaderUi)) {
@@ -68,6 +84,15 @@ fn with_downloader(f: impl FnOnce(&mut SkinDownloaderUi)) {
 }
 
 pub(crate) fn open(owner: Option<&slint::Window>, services: Services, themes: ThemeBroadcaster) {
+    let mosaicary_enabled = services
+        .state
+        .lock()
+        .map(|g| g.config.services.mosaicary_enabled)
+        .unwrap_or(true);
+    if !mosaicary_enabled {
+        return;
+    }
+
     let already_open = SKIN_DOWNLOADER.with(|cell| cell.borrow().is_some());
     if already_open {
         with_downloader(|ui| {
@@ -121,6 +146,8 @@ pub(crate) fn open(owner: Option<&slint::Window>, services: Services, themes: Th
         last_viewport_height: 460.0,
         selected_id: None,
         camera: PreviewCamera::default(),
+        camera_transition: None,
+        camera_timer: Timer::default(),
     };
 
     SKIN_DOWNLOADER.with(|cell| {
@@ -134,6 +161,8 @@ pub(crate) fn close() {
     let existing = SKIN_DOWNLOADER.with(|cell| cell.borrow_mut().take());
     if let Some(mut ui) = existing {
         ui.session.cancel();
+        ui.camera_transition = None;
+        ui.camera_timer.stop();
         if let Some(win) = &ui.window {
             win.set_rows(ModelRc::new(VecModel::<SkinDownloaderRow>::default()));
             win.set_preview_image(Image::default());
@@ -196,6 +225,7 @@ fn wire_callbacks(win: &SkinDownloaderWindow) {
 
     win.on_preview_drag(|dx, dy| {
         with_downloader(|ui| {
+            ui.cancel_camera_transition();
             ui.camera.orbit(dx, dy);
             ui.render_selected_preview();
         });
@@ -203,6 +233,7 @@ fn wire_callbacks(win: &SkinDownloaderWindow) {
 
     win.on_preview_zoom(|delta| {
         with_downloader(|ui| {
+            ui.cancel_camera_transition();
             ui.camera.adjust_zoom(delta);
             ui.render_selected_preview();
         });
@@ -210,13 +241,23 @@ fn wire_callbacks(win: &SkinDownloaderWindow) {
 
     win.on_preview_reset_clicked(|| {
         with_downloader(|ui| {
-            ui.camera = PreviewCamera::default();
+            ui.camera.zoom = PreviewCamera::DEFAULT_ZOOM;
             ui.render_selected_preview();
+            ui.animate_camera_to(PreviewCamera::FRONT_YAW, PreviewCamera::FRONT_PITCH);
         });
     });
 
     win.on_download_selected_clicked(|| {
-        with_downloader(|ui| ui.download_selected_skin());
+        with_downloader(|ui| {
+            if let Some(id) = ui.selected_id.clone() {
+                ui.download_skin_by_id(&id);
+            }
+        });
+    });
+
+    win.on_download_skin_by_id(|id| {
+        let id = id.to_string();
+        with_downloader(|ui| ui.download_skin_by_id(&id));
     });
 
     win.on_open_skin_page_clicked(|url| {
@@ -357,6 +398,7 @@ impl SkinDownloaderUi {
                         name: SharedString::from(&item.name),
                         by: SharedString::from(item.by.as_deref().unwrap_or("")),
                         arms: SharedString::from(&item.arms),
+                        page_url: SharedString::from(&item.page),
                         has_thumbnail: cached.is_some(),
                         thumbnail: cached.unwrap_or_default(),
                         downloaded: downloaded.contains(&item.id),
@@ -541,10 +583,64 @@ impl SkinDownloaderUi {
         }
     }
 
-    fn download_selected_skin(&mut self) {
-        let Some(id) = self.selected_id.clone() else {
+    fn cancel_camera_transition(&mut self) {
+        self.camera_transition = None;
+        self.camera_timer.stop();
+    }
+
+    fn animate_camera_to(&mut self, target_yaw: f32, target_pitch: f32) {
+        let disable_effects = self
+            .window
+            .as_ref()
+            .is_some_and(|w| w.global::<Theme>().get_disable_special_effects());
+
+        let yaw_diff = shortest_angle_delta_deg(self.camera.yaw_deg, target_yaw).abs();
+        let pitch_diff = (target_pitch - self.camera.pitch_deg).abs();
+        if yaw_diff < 0.25 && pitch_diff < 0.25 {
+            self.cancel_camera_transition();
+            return;
+        }
+
+        if disable_effects {
+            self.cancel_camera_transition();
+            self.camera.yaw_deg = target_yaw;
+            self.camera.pitch_deg = target_pitch;
+            self.render_selected_preview();
+            return;
+        }
+
+        self.camera_transition = Some(CameraTransition {
+            start: self.camera,
+            target_yaw,
+            target_pitch,
+            started_at: Instant::now(),
+            duration_ms: CAMERA_TRANSITION_MS,
+        });
+        self.camera_timer
+            .start(TimerMode::Repeated, Duration::from_millis(16), || {
+                with_downloader(|ui| ui.step_camera_transition());
+            });
+    }
+
+    fn step_camera_transition(&mut self) {
+        let Some(ref tr) = self.camera_transition else {
+            self.camera_timer.stop();
             return;
         };
+        let elapsed = tr.started_at.elapsed().as_secs_f32() * 1000.0;
+        let t = (elapsed / tr.duration_ms).clamp(0.0, 1.0);
+        let ease = 1.0 - (1.0 - t).powi(3);
+        let dyaw = shortest_angle_delta_deg(tr.start.yaw_deg, tr.target_yaw);
+        let dpitch = tr.target_pitch - tr.start.pitch_deg;
+        self.camera.yaw_deg = (tr.start.yaw_deg + dyaw * ease).rem_euclid(360.0);
+        self.camera.pitch_deg = tr.start.pitch_deg + dpitch * ease;
+        self.render_selected_preview();
+        if t >= 1.0 {
+            self.cancel_camera_transition();
+        }
+    }
+
+    fn download_skin_by_id(&mut self, id: &str) {
         let Some(item) = self.items.iter().find(|s| s.id == id).cloned() else {
             return;
         };
@@ -620,6 +716,7 @@ fn empty_card() -> SkinDownloaderCard {
         name: SharedString::new(),
         by: SharedString::new(),
         arms: SharedString::new(),
+        page_url: SharedString::new(),
         thumbnail: Image::default(),
         has_thumbnail: false,
         downloaded: false,

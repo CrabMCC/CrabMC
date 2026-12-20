@@ -80,7 +80,7 @@ use crab_launcher::core::resources::worlds::{
     list_worlds, read_world_seed, rename_world, reset_world_icon, saves_dir,
 };
 use crab_launcher::core::themes::loader::{
-    discover_and_load_themes, import_theme_zip, load_theme_by_id,
+    discover_and_load_themes, import_theme_zip, inspect_theme_zip, load_theme_by_id,
 };
 use crab_launcher::core::themes::model::{ResolvedTheme, RgbaColor, ThemeEffect};
 use crab_launcher::core::tweaks::model::{PerformanceTweaks, SystemCapabilities};
@@ -881,6 +881,27 @@ thread_local! {
         const { std::cell::RefCell::new(None) };
     static RESULT_DIALOG: std::cell::RefCell<Option<ConfirmDialogWindow>> =
         const { std::cell::RefCell::new(None) };
+    static THEME_IMPORT_PREVIEW: std::cell::RefCell<Option<ThemeImportPreviewWindow>> =
+        const { std::cell::RefCell::new(None) };
+}
+
+fn estimate_dialog_size(message: &str) -> (f32, f32) {
+    let char_len = message.chars().count();
+    let width: f32 = if char_len <= 90 {
+        380.0
+    } else if char_len <= 220 {
+        430.0
+    } else {
+        480.0
+    };
+    let chars_per_line = ((width - 110.0) / 7.2).max(34.0) as usize;
+    let wrapped_lines: usize = message
+        .lines()
+        .map(|l| l.chars().count().div_ceil(chars_per_line).max(1))
+        .sum::<usize>()
+        .max(1);
+    let height = (96.0 + (wrapped_lines as f32) * 20.0).clamp(124.0, 420.0);
+    (width, height)
 }
 
 fn show_result_dialog(owner: &slint::Window, title: &str, message: &str, variant: &str) {
@@ -924,19 +945,10 @@ fn show_result_dialog(owner: &slint::Window, title: &str, message: &str, variant
         });
     }
 
-    let line_count = message.lines().count().max(1);
-    let wrapped_lines = message
-        .lines()
-        .map(|l| (l.chars().count() / 48).max(1))
-        .sum::<usize>()
-        .max(line_count);
-    let modal_h = match wrapped_lines {
-        0..=2 => 140.0,
-        3..=4 => 168.0,
-        5..=7 => 204.0,
-        _ => 248.0,
-    };
-    window_positioning::show_modal_over(dlg.window(), owner, 420.0, modal_h);
+    let (modal_w, modal_h) = estimate_dialog_size(message);
+    dlg.set_dialog_width(modal_w);
+    dlg.set_dialog_height(modal_h);
+    window_positioning::show_modal_over(dlg.window(), owner, modal_w, modal_h);
     RESULT_DIALOG.with(|slot| {
         *slot.borrow_mut() = Some(dlg);
     });
@@ -997,17 +1009,10 @@ fn show_action_dialog(
         });
     }
 
-    let wrapped_lines = message
-        .lines()
-        .map(|l| (l.chars().count() / 46).max(1))
-        .sum::<usize>()
-        .max(1);
-    let modal_h = match wrapped_lines {
-        0..=2 => 148.0,
-        3..=4 => 176.0,
-        _ => 210.0,
-    };
-    window_positioning::show_modal_over(dlg.window(), owner, 440.0, modal_h);
+    let (modal_w, modal_h) = estimate_dialog_size(message);
+    dlg.set_dialog_width(modal_w);
+    dlg.set_dialog_height(modal_h);
+    window_positioning::show_modal_over(dlg.window(), owner, modal_w, modal_h);
     RESULT_DIALOG.with(|slot| {
         *slot.borrow_mut() = Some(dlg);
     });
@@ -4494,9 +4499,12 @@ fn wire_main_callbacks(
         let svc = svc.clone();
         main_window.on_select_account(move |id| {
             let id_str = id.to_string();
-            if let Some(main) = main_weak.upgrade() {
-                main.invoke_focus_shortcuts();
-            }
+            let focus_weak = main_weak.clone();
+            let _ = slint::invoke_from_event_loop(move || {
+                if let Some(main) = focus_weak.upgrade() {
+                    main.invoke_focus_shortcuts();
+                }
+            });
             let main_weak = main_weak.clone();
             let svc = svc.clone();
             let rt = svc.rt.clone();
@@ -6464,29 +6472,144 @@ fn wire_settings_callbacks(
                     else {
                         return Ok(None);
                     };
-                    let name = src
-                        .file_name()
-                        .and_then(|n| n.to_str())
-                        .unwrap_or("theme.zip")
-                        .to_string();
-                    import_theme_zip(&src, &dest_dir).map(|_| Some(name))
+                    inspect_theme_zip(&src, &dest_dir).map(|preview| Some((src, preview)))
                 })
                 .await;
                 match res {
-                    Ok(Ok(Some(name))) => {
-                        let themes = discover_and_load_themes(&svc.paths.themes_dir());
-                        if let Ok(mut g) = svc.state.lock() {
-                            g.themes = themes;
-                        }
+                    Ok(Ok(Some((src, preview)))) => {
                         let _ = slint::invoke_from_event_loop(move || {
-                            if let Some(sw) = settings_weak.upgrade() {
-                                populate_themes_list(&sw, &svc.state);
-                                sw.set_error_message(SharedString::new());
-                                sw.set_status_message(localization::template(
-                                    "Imported theme: {0}",
-                                    &[&name],
-                                ));
+                            let Some(sw) = settings_weak.upgrade() else {
+                                return;
+                            };
+                            let Ok(dlg) = ThemeImportPreviewWindow::new() else {
+                                return;
+                            };
+                            ACTIVE_THEMES.with(|slot| {
+                                if let Some(themes) = slot.borrow().as_ref() {
+                                    themes.apply_cached_to_theme(&dlg.global::<Theme>(), false);
+                                }
+                            });
+
+                            dlg.set_theme_name(SharedString::from(&preview.name));
+                            let mut meta_parts = Vec::new();
+                            if !preview.author.trim().is_empty() {
+                                meta_parts.push(format!("by {}", preview.author.trim()));
                             }
+                            if !preview.version.trim().is_empty() {
+                                meta_parts.push(format!("v{}", preview.version.trim()));
+                            }
+                            dlg.set_theme_subtitle(SharedString::from(meta_parts.join(" · ")));
+                            dlg.set_swatch0(to_slint_color(preview.palette[0]));
+                            dlg.set_swatch1(to_slint_color(preview.palette[1]));
+                            dlg.set_swatch2(to_slint_color(preview.palette[2]));
+                            dlg.set_swatch3(to_slint_color(preview.palette[3]));
+                            dlg.set_swatch4(to_slint_color(preview.palette[4]));
+                            dlg.set_swatch5(to_slint_color(preview.palette[5]));
+
+                            let has_preview = if let Some(rgba) = preview.preview_image {
+                                dlg.set_preview_image(slint::Image::from_rgba8(
+                                    slint::SharedPixelBuffer::clone_from_slice(
+                                        rgba.as_raw(),
+                                        rgba.width(),
+                                        rgba.height(),
+                                    ),
+                                ));
+                                true
+                            } else {
+                                dlg.set_preview_image(slint::Image::default());
+                                false
+                            };
+                            dlg.set_has_preview(has_preview);
+
+                            let close_preview = || {
+                                THEME_IMPORT_PREVIEW.with(|slot| {
+                                    if let Some(win) = slot.borrow_mut().take() {
+                                        win.set_preview_image(slint::Image::default());
+                                        window_sizes::hide(win.window());
+                                    }
+                                });
+                            };
+
+                            dlg.on_cancelled(move || close_preview());
+                            dlg.window().on_close_requested(move || {
+                                close_preview();
+                                slint::CloseRequestResponse::KeepWindowShown
+                            });
+
+                            {
+                                let settings_weak = settings_weak.clone();
+                                let svc = svc.clone();
+                                let theme_name = preview.name.clone();
+                                dlg.on_import_confirmed(move || {
+                                    close_preview();
+                                    let dest_dir = svc.paths.themes_dir();
+                                    let src = src.clone();
+                                    let settings_weak = settings_weak.clone();
+                                    let svc = svc.clone();
+                                    let theme_name = theme_name.clone();
+                                    svc.rt.clone().spawn(async move {
+                                        let import_res = tokio::task::spawn_blocking(move || {
+                                            import_theme_zip(&src, &dest_dir)
+                                        })
+                                        .await;
+                                        match import_res {
+                                            Ok(Ok(imported_id)) => {
+                                                let themes = discover_and_load_themes(
+                                                    &svc.paths.themes_dir(),
+                                                );
+                                                if let Ok(mut g) = svc.state.lock() {
+                                                    g.themes = themes;
+                                                }
+                                                let _ = slint::invoke_from_event_loop(move || {
+                                                    if let Some(sw) = settings_weak.upgrade() {
+                                                        populate_themes_list(&sw, &svc.state);
+                                                        sw.invoke_apply_theme_clicked(
+                                                            SharedString::from(&imported_id),
+                                                        );
+                                                        sw.set_error_message(SharedString::new());
+                                                        sw.set_status_message(
+                                                            localization::template(
+                                                                "Imported theme: {0}",
+                                                                &[&theme_name],
+                                                            ),
+                                                        );
+                                                    }
+                                                });
+                                            }
+                                            Ok(Err(err)) => {
+                                                let _ = slint::invoke_from_event_loop(move || {
+                                                    if let Some(sw) = settings_weak.upgrade() {
+                                                        sw.set_error_message(
+                                                            localization::message(&err),
+                                                        );
+                                                    }
+                                                });
+                                            }
+                                            Err(err) => {
+                                                let msg = err.to_string();
+                                                let _ = slint::invoke_from_event_loop(move || {
+                                                    if let Some(sw) = settings_weak.upgrade() {
+                                                        sw.set_error_message(
+                                                            localization::message(&msg),
+                                                        );
+                                                    }
+                                                });
+                                            }
+                                        }
+                                    });
+                                });
+                            }
+
+                            let modal_h = if has_preview { 344.0 } else { 172.0 };
+                            window_positioning::show_modal_over(
+                                dlg.window(),
+                                sw.window(),
+                                396.0,
+                                modal_h,
+                            );
+                            THEME_IMPORT_PREVIEW.with(|slot| {
+                                *slot.borrow_mut() = Some(dlg);
+                            });
                         });
                     }
                     Ok(Ok(None)) => {}
@@ -6887,6 +7010,8 @@ fn wire_settings_callbacks(
             updated.general.download_game_files_on_creation =
                 win.get_download_game_files_on_creation();
             updated.general.enable_system_notifications = win.get_enable_system_notifications();
+            updated.services.mosaicary_enabled = win.get_service_mosaicary_enabled();
+            accounts::skin_manager_ui::sync_mosaicary_enabled(updated.services.mosaicary_enabled);
             updated.java.auto_select = win.get_java_auto_select();
             updated.java.auto_download = win.get_java_auto_download();
             updated.java.preferred_provider =
@@ -10935,6 +11060,7 @@ fn populate_settings_window(win: &SettingsWindow, state: &Arc<Mutex<AppState>>) 
         win.set_launch_on_double_click(cfg.general.launch_on_double_click);
         win.set_download_game_files_on_creation(cfg.general.download_game_files_on_creation);
         win.set_enable_system_notifications(cfg.general.enable_system_notifications);
+        win.set_service_mosaicary_enabled(cfg.services.mosaicary_enabled);
 
         // Java
         pinned_java_ui::sync(win, &cfg.java);
@@ -11348,6 +11474,25 @@ fn apply_theme_to_global(theme_global: &Theme, resolved: &ResolvedTheme) {
     theme_global.set_adaptive_status_colors(resolved.adaptive_status_colors);
     let is_vice = resolved.id == "vice";
     theme_global.set_is_vice_theme(is_vice);
+    if let Some(ref dir) = resolved.source_dir {
+        let wp_path = dir.join("wallpaper.png");
+        let wp_img = if wp_path.is_file() {
+            slint::Image::load_from_path(&wp_path).unwrap_or_default()
+        } else {
+            slint::Image::default()
+        };
+        let blur_path = dir.join("wallpaper-blurred.png");
+        let blur_img = if blur_path.is_file() {
+            slint::Image::load_from_path(&blur_path).unwrap_or_default()
+        } else {
+            slint::Image::default()
+        };
+        theme_global.set_theme_wallpaper(wp_img);
+        theme_global.set_theme_wallpaper_blurred(blur_img);
+    } else {
+        theme_global.set_theme_wallpaper(slint::Image::default());
+        theme_global.set_theme_wallpaper_blurred(slint::Image::default());
+    }
     theme_global.set_chrome_bg(to_slint_color(resolved.bg_secondary));
     theme_global.set_radius_sm(resolved.border_radius as f32);
     theme_global.set_radius_md((resolved.border_radius + 1) as f32);

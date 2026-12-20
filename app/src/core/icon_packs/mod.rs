@@ -3,16 +3,16 @@ use serde::{Deserialize, Serialize};
 use std::path::{Component, Path, PathBuf};
 use zip::ZipArchive;
 
-pub const DEFAULT_ICON_PACK_ID: &str = "lucide";
+pub const DEFAULT_ICON_PACK_ID: &str = "fluent-system";
 
 const BUILTIN_ICON_PACKS: &[(&str, &str)] = &[
     (
-        "lucide",
-        include_str!("../../../resources/icons/interface/lucide/manifest.json"),
+        "fluent-system",
+        include_str!("../../../resources/icons/interface/fluent-system/manifest.json"),
     ),
     (
-        "lucide-dark",
-        include_str!("../../../resources/icons/interface/lucide-dark/manifest.json"),
+        "lucide",
+        include_str!("../../../resources/icons/interface/lucide/manifest.json"),
     ),
     (
         "phosphor-fill",
@@ -21,10 +21,6 @@ const BUILTIN_ICON_PACKS: &[(&str, &str)] = &[
     (
         "tabler",
         include_str!("../../../resources/icons/interface/tabler/manifest.json"),
-    ),
-    (
-        "fluent-system",
-        include_str!("../../../resources/icons/interface/fluent-system/manifest.json"),
     ),
     (
         "bootstrap-filled",
@@ -363,7 +359,7 @@ pub fn builtin_icon_svg_bytes(pack_id: &str, icon_key: &str) -> Option<&'static 
         "tabler" => match_pack_icons!("tabler", icon_key),
         "fluent-system" => match_pack_icons!("fluent-system", icon_key),
         "bootstrap-filled" => match_pack_icons!("bootstrap-filled", icon_key),
-        "lucide" | "lucide-dark" => match_pack_icons!("lucide", icon_key),
+        "lucide" => match_pack_icons!("lucide", icon_key),
         _ => None,
     }
 }

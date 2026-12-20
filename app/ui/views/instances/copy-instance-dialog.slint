@@ -1,4 +1,4 @@
-import { ScrollView } from "std-widgets.slint";
+import { CrabScrollView } from "../../components/layout/scroll-view.slint";
 import { Theme } from "../../theme.slint";
 import { CrabButton } from "../../components/controls/button.slint";
 import { CrabTextInput } from "../../components/controls/input.slint";
@@ -84,7 +84,7 @@ export component CopyInstanceWindow inherits Window {
                 content-padding: 0px;
                 content-spacing: 0px;
 
-                ScrollView {
+                CrabScrollView {
                     vertical-stretch: 1;
                     min-height: 0px;
                     mouse-drag-pan-enabled: false;

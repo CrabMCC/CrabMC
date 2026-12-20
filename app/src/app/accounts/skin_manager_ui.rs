@@ -161,6 +161,17 @@ pub(crate) fn wire(main: &MainWindow, themes: &ThemeBroadcaster, services: &Serv
 
 use super::skin_downloader_ui;
 
+pub(crate) fn sync_mosaicary_enabled(enabled: bool) {
+    if !enabled {
+        skin_downloader_ui::close();
+    }
+    with_ui(|ui| {
+        if let Some(win) = &ui.window {
+            win.set_mosaicary_enabled(enabled);
+        }
+    });
+}
+
 pub(crate) fn on_external_skin_downloaded(entry: LocalSkinEntry, img: RgbaImage) {
     with_ui(|ui| {
         let id = entry.id.clone();
@@ -420,7 +431,14 @@ impl SkinManagerUi {
 
         if let Some(win) = &self.window {
             let normalized_mode = if view_mode == "grid" { "grid" } else { "list" };
+            let mosaicary_enabled = self
+                .services
+                .state
+                .lock()
+                .map(|g| g.config.services.mosaicary_enabled)
+                .unwrap_or(true);
             win.set_is_offline_account(is_offline);
+            win.set_mosaicary_enabled(mosaicary_enabled);
             win.set_preview_elytra(false);
             win.set_library_view_mode(SharedString::from(normalized_mode));
             win.set_notice_text(SharedString::new());
