@@ -1,0 +1,583 @@
+import { ListView } from "std-widgets.slint";
+import { Theme } from "../../theme.slint";
+import { CrabButton } from "../../components/controls/button.slint";
+import { CrabTextInput } from "../../components/controls/input.slint";
+import { CrabDropdown, DropdownOption } from "../../components/controls/dropdown.slint";
+import { CrabStatusBanner } from "../../components/feedback/status-banner.slint";
+import { CrabPanelState } from "../../components/feedback/panel-state.slint";
+import { DialogLayout, DialogFooter } from "../../components/layout/dialog-layout.slint";
+
+export struct SkinDownloaderCard {
+    id: string,
+    name: string,
+    by: string,
+    arms: string,
+    thumbnail: image,
+    has-thumbnail: bool,
+    downloaded: bool,
+}
+
+export struct SkinDownloaderRow {
+    count: int,
+    item0: SkinDownloaderCard,
+    item1: SkinDownloaderCard,
+    item2: SkinDownloaderCard,
+    item3: SkinDownloaderCard,
+}
+
+component DownloaderCardTile inherits Rectangle {
+    in property <SkinDownloaderCard> card;
+    in property <bool> selected: false;
+    callback clicked(string);
+
+    height: 164px;
+    border-radius: Theme.radius-md;
+    background: root.selected
+        ? Theme.accent-muted
+        : tile-touch.has-hover ? Theme.bg-interactive : Theme.bg-primary;
+    border-width: 1px;
+    border-color: root.selected
+        ? Theme.accent
+        : tile-touch.has-hover ? Theme.border : Theme.border-subtle;
+    clip: true;
+
+    tile-touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            if (root.card.id != "") {
+                root.clicked(root.card.id);
+            }
+        }
+    }
+
+    VerticalLayout {
+        padding: Theme.space-sm;
+        spacing: 4px;
+
+        Rectangle {
+            vertical-stretch: 1;
+            clip: true;
+
+            if root.card.has-thumbnail: Image {
+                width: 98px;
+                height: 98px;
+                x: (parent.width - self.width) / 2;
+                y: (parent.height - self.height) / 2;
+                source: root.card.thumbnail;
+                image-fit: contain;
+            }
+
+            if !root.card.has-thumbnail: Image {
+                width: 24px;
+                height: 24px;
+                x: (parent.width - self.width) / 2;
+                y: (parent.height - self.height) / 2;
+                source: Theme.icon-user;
+                colorize: Theme.icon-secondary;
+                opacity: 0.45;
+            }
+
+            if root.card.downloaded: Rectangle {
+                x: parent.width - 20px;
+                y: 2px;
+                width: 18px;
+                height: 18px;
+                border-radius: 9px;
+                background: Theme.success;
+
+                Image {
+                    x: 3px;
+                    y: 3px;
+                    width: 12px;
+                    height: 12px;
+                    source: Theme.icon-check;
+                    colorize: #ffffff;
+                }
+            }
+        }
+
+        Text {
+            text: root.card.name;
+            font-size: Theme.font-xs;
+            font-weight: root.selected ? 600 : 500;
+            color: root.selected ? Theme.accent : Theme.text-primary;
+            horizontal-alignment: center;
+            overflow: elide;
+        }
+
+        if root.card.by != "": Text {
+            text: root.card.by;
+            font-size: Theme.font-xs;
+            color: Theme.text-secondary;
+            horizontal-alignment: center;
+            overflow: elide;
+        }
+    }
+}
+
+export component SkinDownloaderWindow inherits Window {
+    no-frame: Theme.x11-frame;
+    title: @tr("Download Skins — CrabMC");
+    icon: Theme.window-icon;
+    default-font-family: Theme.font-family;
+    default-font-weight: Theme.font-weight;
+    preferred-width: 1000px;
+    preferred-height: 640px + Theme.title-height;
+    min-width: 820px;
+    min-height: 520px + Theme.title-height;
+    background: Theme.bg-primary;
+
+    // Catalogue state
+    in-out property <string> search-query: "";
+    in-out property <string> sort-id: "popular";
+    in-out property <string> sort-label: @tr("Popular");
+    in-out property <string> category-id: "";
+    in-out property <string> category-label: @tr("All Categories");
+    in-out property <string> arms-id: "";
+    in-out property <string> arms-label: @tr("All Models");
+
+    in property <[SkinDownloaderRow]> rows: [];
+    in property <bool> loading: false;
+    in property <bool> loading-more: false;
+    in property <bool> has-more: false;
+    in property <string> error-message: "";
+    in property <string> status-text: "";
+
+    // Selected skin & single interactive 3D preview
+    in property <string> selected-id: "";
+    in property <string> selected-name: "";
+    in property <string> selected-by: "";
+    in property <string> selected-arms: "";
+    in property <string> selected-stats: "";
+    in property <string> selected-page-url: "";
+    in property <bool> selected-downloaded: false;
+    in property <bool> downloading: false;
+    in property <bool> preview-loading: false;
+    in property <image> preview-image;
+
+    // Status banner
+    in-out property <string> notice-text: "";
+    in property <string> notice-kind: "info";
+
+    // Callbacks
+    callback search-submitted(string);
+    callback filters-changed(string, string, string);
+    callback card-selected(string);
+    callback viewport-changed(length, length);
+    callback load-more-clicked();
+    callback retry-clicked();
+    callback download-selected-clicked();
+    callback open-skin-page-clicked(string);
+    callback open-credit-clicked();
+    callback preview-drag(float, float);
+    callback preview-zoom(float);
+    callback preview-reset-clicked();
+    callback close-clicked();
+    callback notice-dismissed();
+
+    private property <bool> dragging: false;
+    private property <length> drag-last-x: 0px;
+    private property <length> drag-last-y: 0px;
+
+    DialogLayout {
+        y: Theme.title-height;
+        height: root.height - Theme.title-height;
+        heading: "";
+        show-header-divider: false;
+        escape-requested => {
+            root.close-clicked();
+            return true;
+        }
+
+        HorizontalLayout {
+            vertical-stretch: 1;
+            padding: Theme.space-md;
+            spacing: Theme.space-md;
+
+            // Left / Main Catalogue Panel
+            VerticalLayout {
+                horizontal-stretch: 1;
+                spacing: Theme.space-sm;
+
+                // Search & Filters Row
+                HorizontalLayout {
+                    spacing: Theme.space-xs;
+
+                    CrabTextInput {
+                        horizontal-stretch: 1;
+                        text <=> root.search-query;
+                        placeholder: @tr("Search skins...");
+                        accepted => {
+                            root.search-submitted(root.search-query);
+                        }
+                    }
+
+                    CrabButton {
+                        text: @tr("Search");
+                        icon: Theme.icon-search;
+                        has-icon: true;
+                        variant: "secondary";
+                        enabled: !root.loading;
+                        clicked => {
+                            root.search-submitted(root.search-query);
+                        }
+                    }
+                }
+
+                HorizontalLayout {
+                    spacing: Theme.space-xs;
+
+                    CrabDropdown {
+                        window-width: root.width;
+                        window-height: root.height;
+                        width: 140px;
+                        selected-id: root.sort-id;
+                        selected-label: root.sort-label;
+                        options: [
+                            { id: "popular", label: @tr("Popular"), enabled: true },
+                            { id: "downloads", label: @tr("Downloads"), enabled: true },
+                            { id: "new", label: @tr("Newest"), enabled: true },
+                        ];
+                        selected(id) => {
+                            root.sort-id = id;
+                            root.sort-label = id == "downloads"
+                                ? @tr("Downloads")
+                                : id == "new" ? @tr("Newest") : @tr("Popular");
+                            root.filters-changed(root.sort-id, root.category-id, root.arms-id);
+                        }
+                    }
+
+                    CrabDropdown {
+                        window-width: root.width;
+                        window-height: root.height;
+                        width: 156px;
+                        selected-id: root.category-id;
+                        selected-label: root.category-label;
+                        options: [
+                            { id: "", label: @tr("All Categories"), enabled: true },
+                            { id: "boys", label: @tr("Boys"), enabled: true },
+                            { id: "girls", label: @tr("Girls"), enabled: true },
+                            { id: "characters", label: @tr("Characters"), enabled: true },
+                            { id: "creatures", label: @tr("Creatures"), enabled: true },
+                        ];
+                        selected(id) => {
+                            root.category-id = id;
+                            root.category-label = id == "boys" ? @tr("Boys")
+                                : id == "girls" ? @tr("Girls")
+                                : id == "characters" ? @tr("Characters")
+                                : id == "creatures" ? @tr("Creatures")
+                                : @tr("All Categories");
+                            root.filters-changed(root.sort-id, root.category-id, root.arms-id);
+                        }
+                    }
+
+                    CrabDropdown {
+                        window-width: root.width;
+                        window-height: root.height;
+                        width: 136px;
+                        selected-id: root.arms-id;
+                        selected-label: root.arms-label;
+                        options: [
+                            { id: "", label: @tr("All Models"), enabled: true },
+                            { id: "classic", label: @tr("Classic"), enabled: true },
+                            { id: "slim", label: @tr("Slim"), enabled: true },
+                        ];
+                        selected(id) => {
+                            root.arms-id = id;
+                            root.arms-label = id == "classic" ? @tr("Classic")
+                                : id == "slim" ? @tr("Slim")
+                                : @tr("All Models");
+                            root.filters-changed(root.sort-id, root.category-id, root.arms-id);
+                        }
+                    }
+
+                    Rectangle { horizontal-stretch: 1; }
+                }
+
+                // Virtualized Grid Container
+                Rectangle {
+                    vertical-stretch: 1;
+                    border-radius: Theme.radius-md;
+                    background: Theme.bg-secondary;
+                    border-width: 1px;
+                    border-color: Theme.border;
+                    clip: true;
+
+                    if root.loading && root.rows.length == 0: CrabPanelState {
+                        loading: true;
+                        title: @tr("Loading skins...");
+                    }
+
+                    if !root.loading && root.error-message != "" && root.rows.length == 0: VerticalLayout {
+                        alignment: center;
+                        spacing: Theme.space-sm;
+                        padding: Theme.space-lg;
+
+                        CrabPanelState {
+                            title: @tr("Failed to load skins");
+                            detail: root.error-message;
+                            icon: Theme.icon-x;
+                            tone: Theme.error-text;
+                        }
+
+                        HorizontalLayout {
+                            alignment: center;
+                            CrabButton {
+                                text: @tr("Retry");
+                                icon: Theme.icon-refresh;
+                                has-icon: true;
+                                variant: "secondary";
+                                clicked => { root.retry-clicked(); }
+                            }
+                        }
+                    }
+
+                    if !root.loading && root.error-message == "" && root.rows.length == 0: CrabPanelState {
+                        title: @tr("No skins found");
+                        detail: @tr("Try adjusting your search or filters.");
+                        icon: Theme.icon-search;
+                    }
+
+                    if root.rows.length > 0: grid-list := ListView {
+                        width: parent.width;
+                        height: parent.height;
+                        scrolled => {
+                            root.viewport-changed(self.content-y, self.height);
+                        }
+
+                        for row in root.rows: HorizontalLayout {
+                            padding-left: Theme.space-sm;
+                            padding-right: Theme.space-sm;
+                            padding-top: 4px;
+                            padding-bottom: 4px;
+                            spacing: Theme.space-sm;
+
+                            DownloaderCardTile {
+                                horizontal-stretch: 1;
+                                card: row.item0;
+                                selected: row.item0.id != "" && row.item0.id == root.selected-id;
+                                clicked(id) => { root.card-selected(id); }
+                            }
+
+                            if row.count > 1: DownloaderCardTile {
+                                horizontal-stretch: 1;
+                                card: row.item1;
+                                selected: row.item1.id != "" && row.item1.id == root.selected-id;
+                                clicked(id) => { root.card-selected(id); }
+                            }
+                            if row.count <= 1: Rectangle { horizontal-stretch: 1; }
+
+                            if row.count > 2: DownloaderCardTile {
+                                horizontal-stretch: 1;
+                                card: row.item2;
+                                selected: row.item2.id != "" && row.item2.id == root.selected-id;
+                                clicked(id) => { root.card-selected(id); }
+                            }
+                            if row.count <= 2: Rectangle { horizontal-stretch: 1; }
+
+                            if row.count > 3: DownloaderCardTile {
+                                horizontal-stretch: 1;
+                                card: row.item3;
+                                selected: row.item3.id != "" && row.item3.id == root.selected-id;
+                                clicked(id) => { root.card-selected(id); }
+                            }
+                            if row.count <= 3: Rectangle { horizontal-stretch: 1; }
+                        }
+                    }
+
+                    // Overlay notice banner
+                    CrabStatusBanner {
+                        x: Theme.space-sm;
+                        y: parent.height - self.height - Theme.space-sm;
+                        width: parent.width - Theme.space-sm * 2;
+                        text: root.notice-text;
+                        kind: root.notice-kind;
+                        is-error: root.notice-kind == "error";
+                        auto-hide-after: 3500ms;
+                        dismissed => {
+                            root.notice-text = "";
+                            root.notice-dismissed();
+                        }
+                    }
+                }
+
+                // Bottom catalogue status + Load More
+                HorizontalLayout {
+                    spacing: Theme.space-sm;
+                    alignment: space-between;
+
+                    Text {
+                        text: root.status-text;
+                        font-size: Theme.font-xs;
+                        color: Theme.text-secondary;
+                        vertical-alignment: center;
+                        horizontal-stretch: 1;
+                        overflow: elide;
+                    }
+
+                    if root.has-more: CrabButton {
+                        text: root.loading-more ? @tr("Loading...") : @tr("Load More");
+                        icon: Theme.icon-refresh;
+                        has-icon: true;
+                        variant: "secondary";
+                        enabled: !root.loading && !root.loading-more;
+                        clicked => { root.load-more-clicked(); }
+                    }
+                }
+            }
+
+            // Right Panel: Single Interactive 3D Preview + Details + Add to Library
+            VerticalLayout {
+                width: 296px;
+                spacing: Theme.space-sm;
+
+                // Interactive 3D Preview Box
+                Rectangle {
+                    vertical-stretch: 1;
+                    min-height: 290px;
+                    border-radius: Theme.radius-md;
+                    background: Theme.bg-secondary;
+                    border-width: 1px;
+                    border-color: Theme.border;
+                    clip: true;
+
+                    if root.selected-id != "": Image {
+                        width: parent.width;
+                        height: parent.height;
+                        source: root.preview-image;
+                        image-fit: contain;
+                        image-rendering: pixelated;
+                    }
+
+                    if root.selected-id == "": CrabPanelState {
+                        title: @tr("Select a skin");
+                        detail: @tr("Click any skin in the catalogue to inspect it in 3D.");
+                        icon: Theme.icon-user;
+                    }
+
+                    if root.selected-id != "": TouchArea {
+                        mouse-cursor: root.dragging ? grabbing : grab;
+                        pointer-event(event) => {
+                            if (event.kind == PointerEventKind.down && event.button == PointerEventButton.left) {
+                                root.dragging = true;
+                                root.drag-last-x = self.mouse-x;
+                                root.drag-last-y = self.mouse-y;
+                            } else if (event.kind == PointerEventKind.up || event.kind == PointerEventKind.cancel) {
+                                root.dragging = false;
+                            } else if (event.kind == PointerEventKind.move && root.dragging) {
+                                root.preview-drag(
+                                    (self.mouse-x - root.drag-last-x) / 1px,
+                                    (self.mouse-y - root.drag-last-y) / 1px
+                                );
+                                root.drag-last-x = self.mouse-x;
+                                root.drag-last-y = self.mouse-y;
+                            }
+                        }
+                        scroll-event(event) => {
+                            if (event.delta-y != 0px) {
+                                root.preview-zoom(event.delta-y / 1px);
+                                return accept;
+                            }
+                            reject
+                        }
+                    }
+
+                    if root.selected-id != "": CrabButton {
+                        x: parent.width - self.width - Theme.space-xs;
+                        y: Theme.space-xs;
+                        width: 28px;
+                        height: 28px;
+                        horizontal-padding: 0px;
+                        icon: Theme.icon-refresh;
+                        has-icon: true;
+                        tooltip: @tr("Reset View");
+                        variant: "secondary";
+                        clicked => { root.preview-reset-clicked(); }
+                    }
+                }
+
+                // Selected Skin Metadata Card
+                Rectangle {
+                    border-radius: Theme.radius-md;
+                    background: Theme.bg-secondary;
+                    border-width: 1px;
+                    border-color: Theme.border;
+
+                    VerticalLayout {
+                        padding: Theme.space-sm;
+                        spacing: 4px;
+
+                        Text {
+                            text: root.selected-name != "" ? root.selected-name : @tr("No skin selected");
+                            font-size: Theme.font-sm;
+                            font-weight: 600;
+                            color: Theme.text-primary;
+                            overflow: elide;
+                        }
+
+                        if root.selected-by != "": Text {
+                            text: @tr("By ") + root.selected-by;
+                            font-size: Theme.font-xs;
+                            color: Theme.text-secondary;
+                            overflow: elide;
+                        }
+
+                        if root.selected-stats != "": Text {
+                            text: root.selected-stats;
+                            font-size: Theme.font-xs;
+                            color: Theme.text-secondary;
+                            overflow: elide;
+                        }
+
+                        if root.selected-page-url != "": HorizontalLayout {
+                            padding-top: 4px;
+                            alignment: start;
+                            CrabButton {
+                                text: @tr("View on Mosaicary");
+                                icon: Theme.icon-external-link;
+                                has-icon: true;
+                                variant: "ghost";
+                                clicked => { root.open-skin-page-clicked(root.selected-page-url); }
+                            }
+                        }
+                    }
+                }
+
+                // Primary Add to Library Button
+                CrabButton {
+                    text: root.downloading
+                        ? @tr("Adding...")
+                        : root.selected-downloaded
+                            ? @tr("Added to Library")
+                            : @tr("Add to Library");
+                    icon: root.selected-downloaded ? Theme.icon-check : Theme.icon-download;
+                    has-icon: true;
+                    variant: "primary";
+                    enabled: root.selected-id != "" && !root.downloading;
+                    clicked => { root.download-selected-clicked(); }
+                }
+            }
+        }
+
+        DialogFooter {
+            // Required Mosaicary attribution link on the catalogue screen
+            CrabButton {
+                text: @tr("Catalogue by Mosaicary");
+                icon: Theme.icon-external-link;
+                has-icon: true;
+                variant: "ghost";
+                clicked => { root.open-credit-clicked(); }
+            }
+
+            Rectangle { horizontal-stretch: 1; }
+
+            CrabButton {
+                text: @tr("Close");
+                icon: Theme.icon-x;
+                has-icon: true;
+                variant: "secondary";
+                clicked => { root.close-clicked(); }
+            }
+        }
+    }
+}
