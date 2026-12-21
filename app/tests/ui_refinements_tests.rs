@@ -66,11 +66,11 @@ fn all_five_icon_packs_embed_every_themed_icon_svg() {
     let packs = discover_icon_packs(tmp.path());
     let ids: Vec<&str> = packs.iter().map(|p| p.id.as_str()).collect();
     for expected in [
+        "fluent-system",
         "lucide",
-        "lucide-dark",
         "phosphor-fill",
         "tabler",
-        "fluent-system",
+        "bootstrap-filled",
     ] {
         assert!(
             ids.contains(&expected),

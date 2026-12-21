@@ -698,25 +698,7 @@ fn theme_engine_loads_5_official_themes_and_rejects_path_traversal() {
     let tmp = TempDir::new().expect("tempdir");
     let themes = discover_and_load_themes(tmp.path());
     let ids: Vec<&str> = themes.iter().map(|t| t.id.as_str()).collect();
-    assert_eq!(
-        ids,
-        vec![
-            "crab-light",
-            "crab-dark",
-            "amoled",
-            "obsidian",
-            "evergreen",
-            "warm-paper",
-            "nord",
-            "legacy",
-            "deep-dark",
-            "vice",
-            "graphite",
-            "catppuccin-mocha",
-            "tokyo-night",
-            "gruvbox"
-        ]
-    );
+    assert_eq!(ids, vec!["crab-light", "crab-dark", "amoled", "breeze"]);
 
     let custom_dir = tmp.path().join("my-custom");
     std::fs::create_dir_all(&custom_dir).expect("mkdir");
@@ -727,7 +709,7 @@ schema_version = 1
 [metadata]
 id = "my-custom"
 name = "My Custom"
-base = "nord"
+base = "crab-dark"
 [colors]
 accent = "#ff00aa"
 "##,

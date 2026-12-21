@@ -3,23 +3,21 @@ use crab_launcher::core::themes::model::{RgbaColor, ThemeEffect};
 use std::io::Write;
 
 #[test]
-fn obsidian_uses_true_amoled_black_with_purple_accents_and_borders() {
+fn breeze_uses_cool_white_surfaces_and_blue_accent_and_migrated_obsidian_falls_back_to_amoled() {
     let folder = tempfile::tempdir().unwrap();
-    let obsidian = load_theme_by_id("obsidian", folder.path());
+    let breeze = load_theme_by_id("breeze", folder.path());
 
-    assert_eq!(obsidian.id, "obsidian");
-    assert_eq!(obsidian.name, "Obsidian");
+    assert_eq!(breeze.id, "breeze");
+    assert_eq!(breeze.name, "Breeze");
     assert_eq!(
-        obsidian.bg_primary,
-        RgbaColor::parse_hex("#000000").unwrap()
+        breeze.bg_primary,
+        RgbaColor::parse_hex("#f4f7fa").unwrap()
     );
-    assert_eq!(
-        obsidian.bg_secondary,
-        RgbaColor::parse_hex("#000000").unwrap()
-    );
-    assert_eq!(obsidian.accent, RgbaColor::parse_hex("#a855f7").unwrap());
-    assert_eq!(obsidian.border, RgbaColor::parse_hex("#6d42b8").unwrap());
-    assert!(obsidian.effects.is_empty());
+    assert_eq!(breeze.accent, RgbaColor::parse_hex("#2563eb").unwrap());
+    assert!(breeze.effects.is_empty());
+
+    let migrated = load_theme_by_id("obsidian", folder.path());
+    assert_eq!(migrated.id, "amoled");
 }
 
 #[test]

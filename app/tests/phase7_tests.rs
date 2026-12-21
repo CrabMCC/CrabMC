@@ -13,12 +13,8 @@ use zip::write::SimpleFileOptions;
 #[test]
 fn vice_theme_font_wallpaper_and_instant_apply_regressions() {
     assert!(
-        std::path::Path::new("resources/themes/vice/fonts/pricedown.otf").is_file(),
-        "Pricedown font must be bundled under assets/themes/vice/fonts/"
-    );
-    assert!(
-        std::path::Path::new("resources/themes/vice/wallpaper.png").is_file(),
-        "Vice wallpaper must be moved to assets/themes/vice/wallpaper.png"
+        std::path::Path::new("resources/themes/breeze/theme.toml").is_file(),
+        "Built-in Breeze theme must exist under resources/themes/breeze/"
     );
     assert!(
         !std::path::Path::new("tests/vice.png").exists(),
@@ -27,15 +23,17 @@ fn vice_theme_font_wallpaper_and_instant_apply_regressions() {
 
     let theme_slint = std::fs::read_to_string("ui/theme.slint").unwrap();
     assert!(
-        theme_slint.contains("resources/themes/vice/fonts/pricedown.otf"),
-        "ui/theme.slint must import pricedown.otf"
+        theme_slint.contains("theme-wallpaper")
+            && theme_slint.contains("theme-wallpaper-blurred"),
+        "ui/theme.slint must expose dynamic theme wallpaper properties"
     );
 
     let app_slint = std::fs::read_to_string("ui/app.slint").unwrap();
     assert!(
         app_slint.contains("Theme.enable-theme-wallpapers")
-            && app_slint.contains("Theme.is-vice-theme"),
-        "MainWindow must wire Vice theme and wallpaper visibility"
+            && app_slint.contains("Theme.is-vice-theme")
+            && app_slint.contains("Theme.theme-wallpaper"),
+        "MainWindow must wire dynamic theme wallpaper visibility"
     );
 
     let settings_slint =
@@ -171,24 +169,19 @@ fn servers_dat_nbt_roundtrip_preserves_unknown_fields() {
 
 #[test]
 fn vice_real_background_blur_and_edit_instance_tabs_wiring() {
-    assert!(
-        std::path::Path::new("resources/themes/vice/wallpaper-blurred.png").is_file(),
-        "Pre-blurred Vice wallpaper asset must exist"
-    );
-
     let toolbar_slint = std::fs::read_to_string("ui/components/navigation/toolbar.slint").unwrap();
     let status_bar_slint =
         std::fs::read_to_string("ui/components/layout/status-bar.slint").unwrap();
     assert!(
-        toolbar_slint.contains("resources/themes/vice/wallpaper-blurred.png")
-            && status_bar_slint.contains("resources/themes/vice/wallpaper-blurred.png"),
-        "Toolbar and Status Bar must use wallpaper-blurred.png for real Vice backdrop blur"
+        toolbar_slint.contains("Theme.theme-wallpaper-blurred")
+            && status_bar_slint.contains("Theme.theme-wallpaper-blurred"),
+        "Toolbar and Status Bar must use Theme.theme-wallpaper-blurred for dynamic backdrop blur"
     );
 
     let sidebar_slint = std::fs::read_to_string("ui/components/navigation/sidebar.slint").unwrap();
     assert!(
-        sidebar_slint.contains("resources/themes/vice/wallpaper-blurred.png"),
-        "Instance Sidebar must use wallpaper-blurred.png for real Vice backdrop blur"
+        sidebar_slint.contains("Theme.theme-wallpaper-blurred"),
+        "Instance Sidebar must use Theme.theme-wallpaper-blurred for dynamic backdrop blur"
     );
 
     let edit_slint =

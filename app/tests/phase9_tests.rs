@@ -194,7 +194,6 @@ fn icon_packs_discovery_fallback_import_and_settings_preview_panel() {
     use crab_launcher::core::icon_packs::{discover_icon_packs, resolve_icon_svg_path};
 
     assert!(std::path::Path::new("resources/icons/interface/lucide/manifest.json").is_file());
-    assert!(std::path::Path::new("resources/icons/interface/lucide-dark/manifest.json").is_file());
     assert!(
         std::path::Path::new("resources/icons/interface/phosphor-fill/manifest.json").is_file()
     );
@@ -205,13 +204,12 @@ fn icon_packs_discovery_fallback_import_and_settings_preview_panel() {
 
     let tmp = tempfile::tempdir().unwrap();
     let packs = discover_icon_packs(tmp.path());
-    assert_eq!(packs.len(), 6);
-    assert_eq!(packs[0].id, "lucide");
-    assert_eq!(packs[1].id, "lucide-dark");
+    assert_eq!(packs.len(), 5);
+    assert_eq!(packs[0].id, "fluent-system");
+    assert_eq!(packs[1].id, "lucide");
     assert_eq!(packs[2].id, "phosphor-fill");
     assert_eq!(packs[3].id, "tabler");
-    assert_eq!(packs[4].id, "fluent-system");
-    assert_eq!(packs[5].id, "bootstrap-filled");
+    assert_eq!(packs[4].id, "bootstrap-filled");
 
     let custom_dir = tmp.path().join("my-custom");
     std::fs::create_dir_all(custom_dir.join("icons")).unwrap();
@@ -221,7 +219,7 @@ fn icon_packs_discovery_fallback_import_and_settings_preview_panel() {
     )
     .unwrap();
     let packs2 = discover_icon_packs(tmp.path());
-    assert_eq!(packs2.len(), 7);
+    assert_eq!(packs2.len(), 6);
     let custom_pack = packs2.iter().find(|p| p.id == "my-custom").unwrap();
     let fallback = resolve_icon_svg_path(custom_pack, "settings.svg")
         .expect("missing icon must fall back to lucide");
@@ -320,8 +318,7 @@ fn world_backup_integrity_toolbar_unification_recommended_stars_and_task_progres
 
     // 3. Recommended Versions (star.svg presente em assets e icon-packs)
     assert!(std::path::Path::new("resources/icons/interface/lucide/icons/star.svg").is_file());
-    assert!(std::path::Path::new("resources/icons/interface/lucide/icons/star.svg").is_file());
-    assert!(std::path::Path::new("resources/icons/interface/lucide-dark/icons/star.svg").is_file());
+    assert!(std::path::Path::new("resources/icons/interface/fluent-system/icons/star.svg").is_file());
     let add_slint =
         std::fs::read_to_string("ui/views/instances/add-instance-window.slint").unwrap();
     assert!(add_slint.contains("Theme.icon-star"));
