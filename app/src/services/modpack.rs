@@ -2700,7 +2700,7 @@ mod tests {
 
         for (format, prefix) in [
             (ExportFormat::CrabZip, ".minecraft"),
-            (ExportFormat::Modrinth, "client-overrides"),
+            (ExportFormat::Modrinth, "overrides"),
         ] {
             let files = export_files(&game, format).unwrap();
             assert_eq!(files.len(), 3);
