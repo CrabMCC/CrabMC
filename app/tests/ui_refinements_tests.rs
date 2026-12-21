@@ -34,18 +34,16 @@ fn test_paths(tmp: &TempDir) -> AppPaths {
 }
 
 #[test]
-fn themes_remove_crab_team_and_include_evergreen_and_warm_paper() {
+fn themes_remove_crab_team_and_include_core_builtin_themes() {
     let tmp = TempDir::new().unwrap();
     let themes = discover_and_load_themes(tmp.path());
-    assert!(
-        themes.iter().any(|t| t.id == "evergreen"),
-        "Evergreen theme must be discovered"
-    );
-    assert!(
-        themes.iter().any(|t| t.id == "warm-paper"),
-        "Warm Paper theme must be discovered"
-    );
-    assert!(themes.len() >= 9);
+    assert_eq!(themes.len(), 4);
+    for id in ["crab-light", "crab-dark", "amoled", "breeze"] {
+        assert!(
+            themes.iter().any(|t| t.id == id),
+            "Built-in theme '{id}' must be discovered"
+        );
+    }
 
     for entry in std::fs::read_dir("resources/themes").unwrap().flatten() {
         let toml_path = entry.path().join("theme.toml");

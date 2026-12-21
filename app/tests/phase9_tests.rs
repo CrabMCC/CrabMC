@@ -233,8 +233,8 @@ fn icon_packs_discovery_fallback_import_and_settings_preview_panel() {
 
     let settings_slint =
         std::fs::read_to_string("ui/views/settings/settings-window.slint").unwrap();
-    assert!(settings_slint.contains("preferred-height: 720px;"));
-    assert!(settings_slint.contains("text: @tr(\"Icons\");"));
+    assert!(settings_slint.contains("preferred-height: 720px"));
+    assert!(settings_slint.contains("import-icon-pack-clicked"));
     assert!(settings_slint.contains("import-theme-clicked"));
     assert!(!settings_slint.contains("text: \"Open Themes Folder\";"));
     assert!(!settings_slint.contains("text: \"Open Icons Folder\";"));
@@ -262,7 +262,7 @@ fn icon_packs_discovery_fallback_import_and_settings_preview_panel() {
         ("ui/components/controls/button.slint", "Theme.icon-primary"),
         (
             "ui/components/navigation/navigation-item.slint",
-            "Theme.icon-secondary",
+            "Theme.icon-primary",
         ),
         (
             "ui/components/navigation/context-menu.slint",
